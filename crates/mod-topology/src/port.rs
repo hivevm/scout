@@ -42,9 +42,7 @@ pub(crate) fn resolve(reported: &Reported, interfaces: &[Interface]) -> PortRef 
     let found = match reported.id_type.as_str() {
         port_id::INTERFACE_INDEX => by_index(),
         port_id::INTERFACE_NAME => by_name(),
-        port_id::MAC => interfaces
-            .iter()
-            .find(|i| !i.mac.is_empty() && i.mac.eq_ignore_ascii_case(id)),
+        port_id::MAC => interfaces.iter().find(|i| !i.mac.is_empty() && i.mac == id),
         port_id::LOCAL => by_name().or_else(by_index),
         _ => None,
     };
@@ -60,22 +58,13 @@ pub(crate) fn resolve(reported: &Reported, interfaces: &[Interface]) -> PortRef 
     )
 }
 
-/// The name of a port no interface matches: its description where its identifier is a MAC
-/// address or empty, else its identifier.
+/// The name of a port no interface matches: its description where its identifier is of the type
+/// `mac` or empty, else its identifier.
 fn shown(reported: &Reported) -> String {
-    let is_mac = reported.id_type == port_id::MAC || looks_like_mac(&reported.id);
+    let is_mac = reported.id_type == port_id::MAC;
     if (is_mac || reported.id.is_empty()) && !reported.description.is_empty() {
         reported.description.clone()
     } else {
         reported.id.clone()
     }
-}
-
-/// Whether a text is six hexadecimal pairs separated by colons or hyphens.
-pub(crate) fn looks_like_mac(text: &str) -> bool {
-    let pairs: Vec<&str> = text.split([':', '-']).collect();
-    pairs.len() == 6
-        && pairs
-            .iter()
-            .all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_hexdigit()))
 }

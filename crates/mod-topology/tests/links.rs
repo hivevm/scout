@@ -444,6 +444,22 @@ fn r3_a_neighbour_port_named_by_a_mac_is_shown_by_its_description() {
 
 // Verifies: G-8
 #[test]
+fn r3_a_port_identifier_that_only_looks_like_a_mac_is_shown_as_it_is() {
+    let neighbour = Neighbor {
+        port: Some(Reported {
+            description: "LAN:3".into(),
+            ..port("00:00:5e:00:53:b0", port_id::LOCAL)
+        }),
+        ..fritz_box()
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &neighbour);
+    let topology = seen.derive(&[zyxel()]);
+    assert_eq!(topology.links[0].ends[1].port.name, "00:00:5e:00:53:b0");
+}
+
+// Verifies: G-8
+#[test]
 fn r4_a_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided_link() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.50", &fritz_box());
@@ -458,7 +474,6 @@ fn r4_a_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided_link() {
         topology.placeholders[0].identifiers,
         [
             Identifier::of(identifier::CHASSIS_ID, "00:00:5e:00:53:af"),
-            Identifier::of(identifier::MAC, "00:00:5e:00:53:af"),
             Identifier::of(identifier::NAME, "fritz.box"),
         ]
     );

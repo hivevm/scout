@@ -29,7 +29,7 @@ use core_model::{Device, DeviceId, Identifier, Observation};
 use prost::Message;
 
 pub use port::PortRef;
-use port::{PortKey, looks_like_mac, resolve};
+use port::{PortKey, resolve};
 
 /// What the links are derived from.
 #[derive(Clone, Copy, Debug)]
@@ -280,12 +280,6 @@ fn neighbour_ids(neighbor: &Neighbor) -> Vec<Identifier> {
     let mut ids = Vec::new();
     if !neighbor.chassis_id.is_empty() {
         ids.push(Identifier::of(identifier::CHASSIS_ID, &neighbor.chassis_id));
-        if looks_like_mac(&neighbor.chassis_id) {
-            ids.push(Identifier::of(
-                identifier::MAC,
-                &neighbor.chassis_id.to_ascii_lowercase().replace('-', ":"),
-            ));
-        }
     }
     for address in &neighbor.management_addresses {
         ids.push(Identifier::of(identifier::ADDRESS, address));
