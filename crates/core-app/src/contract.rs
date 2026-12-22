@@ -22,7 +22,8 @@ use crate::{
 };
 
 /// Expands to one `#[test]` for each case of the contract. `$fresh` is evaluated once per case
-/// and must give something that dereferences to an empty repository.
+/// and must give something that dereferences to an empty repository. A case missing from the
+/// list fails `tests/contract_cases.rs` of this crate.
 #[macro_export]
 macro_rules! repository_contract {
     ($fresh:expr) => {
