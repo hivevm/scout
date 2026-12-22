@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use core_app::{
     Changes, Derivation, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Paged,
-    Repository, StoreError, StoredObservations,
+    Repository, StoreError, Stored,
 };
 use core_model::{Batch, Device, Observation};
 
@@ -53,7 +53,7 @@ fn key(observation: &Observation) -> Key {
     (observation.scope.clone(), subject, name, version)
 }
 
-impl StoredObservations for State {
+impl Stored for State {
     fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError> {
         Ok(self
             .observations
@@ -62,11 +62,19 @@ impl StoredObservations for State {
             .cloned()
             .collect())
     }
+
+    fn derived(&self, target: &DeriveScope) -> Result<Derived, StoreError> {
+        Ok(self.derived.get(target).cloned().unwrap_or_default())
+    }
 }
 
-impl StoredObservations for MemoryRepository {
+impl Stored for MemoryRepository {
     fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError> {
         self.lock().observations(query)
+    }
+
+    fn derived(&self, target: &DeriveScope) -> Result<Derived, StoreError> {
+        self.lock().derived(target)
     }
 }
 
@@ -103,6 +111,12 @@ impl Repository for MemoryRepository {
             .values()
             .flat_map(|derived| &derived.devices)
             .filter(|d| filter.scope.as_ref().is_none_or(|scope| &d.scope == scope))
+            .filter(|d| {
+                filter
+                    .id
+                    .as_ref()
+                    .is_none_or(|id| &d.id == id || d.aliases.contains(id))
+            })
             .cloned()
             .collect();
         devices.sort_by(|a, b| a.id.cmp(&b.id));

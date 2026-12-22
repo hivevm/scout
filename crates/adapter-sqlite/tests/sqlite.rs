@@ -9,10 +9,10 @@ use std::time::{Duration, SystemTime};
 use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository};
 use core_app::{
     Changes, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Repository, StoreError,
-    StoredObservations,
+    Stored,
 };
 use core_model::schema::discovery::reachable::v1::Reachable;
-use core_model::{Batch, Identifier, Kind, Observation};
+use core_model::{Batch, Device, DeviceId, Identifier, Kind, Observation};
 use prost::Message;
 use tempfile::TempDir;
 
@@ -58,7 +58,7 @@ fn reachable(id: &str, subject: &str, address: &str) -> Observation {
 }
 
 fn store(repository: &SqliteRepository, observation: Observation) -> Changes {
-    let nothing = |_: &Changes, _: &dyn StoredObservations| Ok(Vec::new());
+    let nothing = |_: &Changes, _: &dyn Stored| Ok(Vec::new());
     let batch = Batch {
         observations: vec![observation],
     };
@@ -92,7 +92,7 @@ fn a_reopened_database_holds_what_was_stored() {
                 devices: vec![device.clone()],
             },
         )];
-        let derive = |_: &Changes, _: &dyn StoredObservations| Ok(results.clone());
+        let derive = |_: &Changes, _: &dyn Stored| Ok(results.clone());
         let batch = Batch {
             observations: vec![reachable("o1", "192.0.2.10", "192.0.2.10")],
         };
@@ -206,5 +206,127 @@ fn a_recorded_device_body_of_schema_version_1_still_decodes() {
     let devices = repository
         .devices(&DeviceFilter::default(), Page::default())
         .unwrap();
-    assert_eq!(devices.items, [core_app::contract::device("d1", "lab")]);
+    // Schema version 1 knew no aliases.
+    let device = Device {
+        aliases: Vec::new(),
+        ..core_app::contract::device("d1", "lab")
+    };
+    assert_eq!(devices.items, [device]);
+}
+
+fn inventory() -> DeriveScope {
+    DeriveScope {
+        module: "inventory".into(),
+        scope: "lab".into(),
+    }
+}
+
+/// The results of the inventory in `lab`, as the next derivation reads them.
+fn earlier(repository: &SqliteRepository) -> Derived {
+    let read = std::cell::RefCell::new(Derived::default());
+    let derive = |_: &Changes, stored: &dyn Stored| {
+        *read.borrow_mut() = stored.derived(&inventory())?;
+        Ok(Vec::new())
+    };
+    let batch = Batch {
+        observations: vec![reachable("read", "192.0.2.99", "192.0.2.99")],
+    };
+    repository.append(&batch, &derive).unwrap();
+    read.into_inner()
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results
+#[test]
+fn pruning_leaves_the_results() {
+    let dir = TempDir::new().unwrap();
+    let clock = TestClock::new();
+    let repository = open(&dir.path().join("scout.db"), clock.clone());
+    let results = Derived {
+        devices: vec![core_app::contract::device("d1", "lab")],
+    };
+    let derive = |_: &Changes, _: &dyn Stored| Ok(vec![(inventory(), results.clone())]);
+    let batch = Batch {
+        observations: vec![reachable("o1", "192.0.2.10", "192.0.2.10")],
+    };
+    repository.append(&batch, &derive).unwrap();
+    store(&repository, reachable("o2", "192.0.2.10", "192.0.2.11"));
+    clock.advance(91 * DAY);
+
+    assert_eq!(repository.prune(DEFAULT_RETENTION).unwrap(), 1);
+
+    assert_eq!(earlier(&repository), results);
+    let by_alias = DeviceFilter {
+        id: Some(DeviceId("d1-was".into())),
+        ..DeviceFilter::default()
+    };
+    let found = repository.devices(&by_alias, Page::default()).unwrap();
+    assert_eq!(found.items, results.devices);
+}
+
+/// The tables of schema version 1, as that version created them.
+const SCHEMA_V1: &str = "
+CREATE TABLE observations (
+    seq INTEGER PRIMARY KEY,
+    scope TEXT NOT NULL,
+    key BLOB NOT NULL,
+    payload BLOB NOT NULL,
+    complete INTEGER NOT NULL,
+    stored_at_ms INTEGER NOT NULL,
+    envelope BLOB NOT NULL
+);
+CREATE INDEX observations_by_key ON observations (key, seq);
+CREATE INDEX observations_by_scope ON observations (scope, seq);
+CREATE INDEX observations_by_age ON observations (stored_at_ms);
+CREATE TABLE devices (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    id TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    body BLOB NOT NULL,
+    PRIMARY KEY (module, derive_scope, position)
+);
+CREATE INDEX devices_by_id ON devices (id);
+PRAGMA user_version = 1;
+";
+
+// Verifies: ARC-derivers-read-their-earlier-results API-sqlite-transaction-per-batch
+/// A database of schema version 1 opens, and its results carry over: listed, found by their
+/// identifier, and read by the next derivation.
+#[test]
+fn a_database_of_schema_version_1_opens_with_its_results() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection.execute_batch(SCHEMA_V1).unwrap();
+    connection
+        .execute(
+            "INSERT INTO devices (module, derive_scope, position, id, scope, body)
+             VALUES ('inventory', 'lab', 0, 'd1', 'lab', ?1)",
+            [recorded("stored-device.v1.hex")],
+        )
+        .unwrap();
+    drop(connection);
+    let device = Device {
+        aliases: Vec::new(),
+        ..core_app::contract::device("d1", "lab")
+    };
+
+    let repository = open(&path, TestClock::new());
+
+    let by_id = DeviceFilter {
+        id: Some(DeviceId("d1".into())),
+        ..DeviceFilter::default()
+    };
+    let found = repository.devices(&by_id, Page::default()).unwrap();
+    assert_eq!(found.items, std::slice::from_ref(&device));
+    assert_eq!(
+        earlier(&repository),
+        Derived {
+            devices: vec![device]
+        }
+    );
+    drop(repository);
+    let reopened = open(&path, TestClock::new());
+    assert_eq!(reopened.devices(&by_id, Page::default()).unwrap().total, 1);
 }

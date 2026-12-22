@@ -29,6 +29,7 @@ fn reachable(id: &str, scope: &str, address: &str) -> Observation {
 fn lab_devices(core: &impl Inquiry) -> Vec<core_model::Device> {
     let filter = DeviceFilter {
         scope: Some("lab".into()),
+        ..DeviceFilter::default()
     };
     core.devices(&filter, Page::default()).unwrap().items
 }

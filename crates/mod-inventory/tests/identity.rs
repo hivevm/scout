@@ -1,7 +1,7 @@
 //! The identity rules of the inventory, through its deriver, fed with generated observations: the
 //! cases I1–I7 and R1 of the spec, weak identifiers, and merges and splits by hand.
 
-use core_app::{DeriveInput, Deriver};
+use core_app::{DeriveInput, Derived, Deriver};
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
@@ -176,6 +176,7 @@ fn derive_all(observations: Vec<Observation>) -> Vec<Device> {
         .derive(&DeriveInput {
             scope: "lab".into(),
             observations,
+            ..DeriveInput::default()
         })
         .devices
 }
@@ -1219,4 +1220,245 @@ fn d3_a_failure_for_wrong_credentials_keeps_the_device() {
         "{devices:#?}"
     );
     assert_eq!(devices[0].serial_numbers, ["S"]);
+}
+
+/// Derives the observations with the devices derived before, as the core does each batch.
+fn derive_after(earlier: &[Device], observations: Vec<Observation>) -> Vec<Device> {
+    Inventory
+        .derive(&DeriveInput {
+            scope: "lab".into(),
+            observations,
+            earlier: Derived {
+                devices: earlier.to_vec(),
+            },
+        })
+        .devices
+}
+
+/// Derives each batch in turn from every observation so far and the devices of the batch before,
+/// from no devices at first, and returns the devices after each batch.
+fn derive_batches(batches: Vec<Vec<Observation>>) -> Vec<Vec<Device>> {
+    let mut stored = Vec::new();
+    let mut after = Vec::new();
+    let mut devices = Vec::new();
+    for batch in batches {
+        stored.extend(batch);
+        devices = derive_after(&devices, stored.clone());
+        after.push(devices.clone());
+    }
+    after
+}
+
+/// Each device by its identifier, its aliases, and the addresses it holds, in order.
+fn named(devices: &[Device]) -> Vec<String> {
+    let mut named: Vec<String> = devices
+        .iter()
+        .map(|d| {
+            let aliases: Vec<&str> = d.aliases.iter().map(|a| a.0.as_str()).collect();
+            format!(
+                "{} aka [{}] at [{}]",
+                d.id.0,
+                aliases.join(" "),
+                d.addresses.join(" ")
+            )
+        })
+        .collect();
+    named.sort();
+    named
+}
+
+fn probe(probe: Probe) -> Vec<Observation> {
+    probe.observations
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results Q-3
+#[test]
+fn a_device_known_by_its_address_keeps_its_identifier_when_it_answers_with_a_serial_number() {
+    let after = derive_batches(vec![
+        probe(Probe::new("r1", 1_000, &[("address", A)]).reachable(A)),
+        probe(
+            Probe::new("r2", 2_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ),
+    ]);
+    assert_eq!(
+        named(&after[0]),
+        ["lab/address=192.0.2.10 aka [] at [192.0.2.10]"]
+    );
+    assert_eq!(
+        named(&after[1]),
+        ["lab/address=192.0.2.10 aka [] at [192.0.2.10]"],
+        "{:#?}",
+        after[1]
+    );
+    assert_eq!(after[1][0].serial_numbers, ["S"]);
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results Q-3
+#[test]
+fn a_stack_keeps_its_identifier_when_a_unit_with_a_smaller_serial_number_joins_it() {
+    let stack = |run, at_ms| {
+        Probe::new(run, at_ms, &[("address", A)])
+            .system(ZYXEL)
+            .chassis("S5")
+            .chassis("S7")
+    };
+    let after = derive_batches(vec![
+        probe(stack("r1", 1_000)),
+        probe(stack("r2", 2_000).chassis("S2")),
+    ]);
+    assert_eq!(
+        named(&after[0]),
+        ["lab/serial=890:S5 aka [] at [192.0.2.10]"]
+    );
+    assert_eq!(after[1][0].serial_numbers, ["S2", "S5", "S7"]);
+    assert_eq!(
+        named(&after[1]),
+        ["lab/serial=890:S5 aka [] at [192.0.2.10]"],
+        "{:#?}",
+        after[1]
+    );
+}
+
+const BASE_MAC: &str = "00:13:49:00:00:01";
+
+/// A device by its MAC at A, then one by its serial number at B, then a sighting at C that holds
+/// both, which merges them.
+fn bridged() -> Vec<Vec<Observation>> {
+    vec![
+        probe(Probe::new("r1", 1_000, &[("address", A), ("mac", BASE_MAC)]).system(ZYXEL)),
+        probe(
+            Probe::new("r2", 2_000, &[("address", B)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ),
+        probe(
+            Probe::new("r3", 3_000, &[("address", "192.0.2.12"), ("mac", BASE_MAC)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ),
+    ]
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results G-5 Q-3
+#[test]
+fn two_devices_merged_keep_the_identifier_of_the_one_seen_first_and_the_other_as_an_alias() {
+    let after = derive_batches(bridged());
+    assert_eq!(
+        named(&after[1]),
+        [
+            "lab/mac=00:13:49:00:00:01 aka [] at [192.0.2.10]",
+            "lab/serial=890:S aka [] at [192.0.2.11]",
+        ]
+    );
+    assert_eq!(
+        named(&after[2]),
+        ["lab/mac=00:13:49:00:00:01 aka [lab/serial=890:S] at [192.0.2.10 192.0.2.11 192.0.2.12]"],
+        "{:#?}",
+        after[2]
+    );
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results G-13 Q-3
+#[test]
+fn a_merged_device_split_by_hand_keeps_its_identifier_on_one_side_and_both_stay_apart() {
+    let mut batches = bridged();
+    batches.push(vec![correction(
+        "undo",
+        4_000,
+        Action::Split,
+        &[Identifier::of("mac", BASE_MAC)],
+        &[Identifier::of("serial", "890:S")],
+    )]);
+    // Both are seen again, then the device of the MAC moves to D.
+    batches.push(probe(
+        Probe::new("r5", 5_000, &[("address", A), ("mac", BASE_MAC)]).system(ZYXEL),
+    ));
+    batches.push(probe(
+        Probe::new("r5", 5_001, &[("address", B)])
+            .system(ZYXEL)
+            .chassis("S"),
+    ));
+    batches.push(probe(
+        Probe::new("r6", 6_000, &[("address", "192.0.2.13"), ("mac", BASE_MAC)]).system(ZYXEL),
+    ));
+    let after = derive_batches(batches);
+    assert_eq!(
+        named(&after[2]),
+        ["lab/mac=00:13:49:00:00:01 aka [lab/serial=890:S] at [192.0.2.10 192.0.2.11 192.0.2.12]"],
+    );
+    // The side of the serial number gets an identifier of its own again: the one it had before
+    // the merge, which no other device holds once the split parts them.
+    let split = [
+        "lab/mac=00:13:49:00:00:01 aka [] at [192.0.2.10]",
+        "lab/serial=890:S aka [] at [192.0.2.11 192.0.2.12]",
+    ];
+    assert_eq!(named(&after[3]), split, "{:#?}", after[3]);
+    assert_eq!(named(&after[4]), split, "{:#?}", after[4]);
+    assert_eq!(named(&after[5]), split, "{:#?}", after[5]);
+    assert_eq!(
+        named(&after[6]),
+        [
+            "lab/mac=00:13:49:00:00:01 aka [] at [192.0.2.10 192.0.2.13]",
+            "lab/serial=890:S aka [] at [192.0.2.11 192.0.2.12]",
+        ],
+        "{:#?}",
+        after[6]
+    );
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results
+#[test]
+fn a_device_keeps_its_identifier_after_the_observations_it_was_founded_on_are_pruned() {
+    let founding = probe(Probe::new("r1", 1_000, &[("address", A)]).reachable(A));
+    let answer = probe(
+        Probe::new("r2", 2_000, &[("address", A)])
+            .system(ZYXEL)
+            .chassis("S"),
+    );
+    let after = derive_batches(vec![founding, answer.clone()]);
+    let earlier = &after[1];
+    assert_eq!(earlier[0].id.0, "lab/address=192.0.2.10");
+    // The founding observation is gone; the next batch brings another state of the answer.
+    let changed = probe(
+        Probe::new("r3", 3_000, &[("address", A)])
+            .system(OTHER_MODEL)
+            .chassis("S"),
+    );
+    let mut stored = answer;
+    stored.extend(changed);
+    let devices = derive_after(earlier, stored);
+    assert_eq!(
+        named(&devices),
+        ["lab/address=192.0.2.10 aka [] at [192.0.2.10]"],
+        "{devices:#?}"
+    );
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results
+#[test]
+fn the_same_observations_derived_twice_from_no_results_give_the_same_identifiers() {
+    let mut batches = bridged();
+    batches.push(probe(
+        Probe::new("r4", 4_000, &[("address", A)])
+            .system(ZYXEL)
+            .chassis("S")
+            .chassis("S1"),
+    ));
+    batches.push(probe(
+        Probe::new("r4", 4_001, &[("address", "192.0.2.14")])
+            .system(ZYXEL)
+            .chassis("S"),
+    ));
+    let first = derive_batches(batches.clone());
+    let second = derive_batches(batches);
+    assert_eq!(first, second);
+    let ids =
+        |devices: &[Device]| -> Vec<String> { devices.iter().map(|d| d.id.0.clone()).collect() };
+    let last = first.last().unwrap();
+    let mut unique = ids(last);
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), last.len(), "{last:#?}");
 }

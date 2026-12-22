@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use core_app::{
     Changes, Derivation, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Paged,
-    Repository, StoreError, StoredObservations,
+    Repository, StoreError, Stored,
 };
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
@@ -26,8 +26,9 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 /// How long a change is kept unless the caller says otherwise: 90 days.
 pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
-/// The version of the schema below, kept in `PRAGMA user_version` (§8).
-const SCHEMA_VERSION: u32 = 1;
+/// The version of the schema, kept in `PRAGMA user_version` (§8): one more than the steps of
+/// [`MIGRATIONS`].
+const SCHEMA_VERSION: u32 = 2;
 
 /// The tables of schema version 1.
 ///
@@ -60,6 +61,22 @@ CREATE TABLE devices (
 CREATE INDEX devices_by_id ON devices (id);
 ";
 
+/// The steps from each schema version to the next, the first from version 1 to version 2. Each
+/// step carries the results over (ARC-derivers-read-their-earlier-results §6).
+///
+/// - Version 2 adds `device_aliases`: each alias of a derived device, by which a device filter
+///   finds it. Version 1 knew no aliases, so the step adds no row.
+const MIGRATIONS: [&str; 1] = ["
+CREATE TABLE device_aliases (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    alias TEXT NOT NULL,
+    id TEXT NOT NULL
+);
+CREATE INDEX device_aliases_by_alias ON device_aliases (alias);
+CREATE INDEX device_aliases_by_scope ON device_aliases (module, derive_scope);
+"];
+
 /// Where the adapter takes the time from.
 pub trait Clock: Send + Sync {
     /// The time now.
@@ -86,7 +103,8 @@ fn failed(error: impl Display) -> StoreError {
 }
 
 impl SqliteRepository {
-    /// Opens the database at `path`, and creates it and its tables where they do not exist.
+    /// Opens the database at `path`, and creates it and its tables where they do not exist. It
+    /// migrates a database of an earlier schema version to this one.
     ///
     /// # Errors
     ///
@@ -96,16 +114,21 @@ impl SqliteRepository {
         let version: u32 = connection
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(failed)?;
-        match version {
-            0 => {
-                let tx = connection.transaction().map_err(failed)?;
+        if version > SCHEMA_VERSION {
+            return Err(StoreError(format!("unknown schema version {version}")));
+        }
+        if version < SCHEMA_VERSION {
+            let tx = connection.transaction().map_err(failed)?;
+            if version == 0 {
                 tx.execute_batch(SCHEMA).map_err(failed)?;
-                tx.pragma_update(None, "user_version", SCHEMA_VERSION)
-                    .map_err(failed)?;
-                tx.commit().map_err(failed)?;
             }
-            SCHEMA_VERSION => {}
-            other => return Err(StoreError(format!("unknown schema version {other}"))),
+            let first_step = usize::try_from(version.max(1) - 1).map_err(failed)?;
+            for step in &MIGRATIONS[first_step..] {
+                tx.execute_batch(step).map_err(failed)?;
+            }
+            tx.pragma_update(None, "user_version", SCHEMA_VERSION)
+                .map_err(failed)?;
+            tx.commit().map_err(failed)?;
         }
         Ok(Self {
             connection: Mutex::new(connection),
@@ -248,19 +271,28 @@ fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, St
     Ok(changes)
 }
 
-/// Replaces the results of one derive scope.
+/// Replaces the results of one derive scope, and the aliases of its devices.
 fn replace(
     tx: &Transaction<'_>,
     target: &DeriveScope,
     derived: &Derived,
 ) -> Result<(), StoreError> {
-    tx.prepare_cached("DELETE FROM devices WHERE module = ?1 AND derive_scope = ?2")
+    for table in ["devices", "device_aliases"] {
+        tx.prepare_cached(&format!(
+            "DELETE FROM {table} WHERE module = ?1 AND derive_scope = ?2"
+        ))
         .and_then(|mut delete| delete.execute(params![target.module, target.scope]))
         .map_err(failed)?;
+    }
     let mut insert = tx
         .prepare_cached(
             "INSERT INTO devices (module, derive_scope, position, id, scope, body)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .map_err(failed)?;
+    let mut insert_alias = tx
+        .prepare_cached(
+            "INSERT INTO device_aliases (module, derive_scope, alias, id) VALUES (?1, ?2, ?3, ?4)",
         )
         .map_err(failed)?;
     for (position, device) in derived.devices.iter().enumerate() {
@@ -274,8 +306,34 @@ fn replace(
                 StoredDevice::from(device.clone()).encode_to_vec()
             ])
             .map_err(failed)?;
+        for alias in &device.aliases {
+            insert_alias
+                .execute(params![target.module, target.scope, alias.0, device.id.0])
+                .map_err(failed)?;
+        }
     }
     Ok(())
+}
+
+/// The results of one derive scope as they were last committed, its devices in the order derived.
+fn derived(connection: &Connection, target: &DeriveScope) -> Result<Derived, StoreError> {
+    let mut statement = connection
+        .prepare_cached(
+            "SELECT id, scope, body FROM devices WHERE module = ?1 AND derive_scope = ?2
+             ORDER BY position",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![target.module, target.scope], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get::<_, Vec<u8>>(2)?))
+        })
+        .map_err(failed)?;
+    let mut devices = Vec::new();
+    for row in rows {
+        let (id, scope, body) = row.map_err(failed)?;
+        devices.push(device(id, scope, &body)?);
+    }
+    Ok(Derived { devices })
 }
 
 fn device(id: String, scope: String, body: &[u8]) -> Result<Device, StoreError> {
@@ -316,6 +374,8 @@ struct StoredDevice {
     merges: Vec<StoredMerge>,
     #[prost(message, repeated, tag = "13")]
     conflicts: Vec<StoredConflict>,
+    #[prost(string, repeated, tag = "14")]
+    aliases: Vec<String>,
 }
 
 /// An [`AddressSeen`] in a [`StoredDevice`].
@@ -359,6 +419,7 @@ impl From<Device> for StoredDevice {
     fn from(device: Device) -> Self {
         let Device {
             id: _,
+            aliases,
             scope: _,
             identifiers,
             vendor,
@@ -388,6 +449,7 @@ impl From<Device> for StoredDevice {
             evidence,
             merges: merges.into_iter().map(Into::into).collect(),
             conflicts: conflicts.into_iter().map(Into::into).collect(),
+            aliases: aliases.into_iter().map(|alias| alias.0).collect(),
         }
     }
 }
@@ -445,6 +507,7 @@ impl StoredDevice {
     fn into_device(self, id: String, scope: String) -> Device {
         Device {
             id: DeviceId(id),
+            aliases: self.aliases.into_iter().map(DeviceId).collect(),
             scope,
             identifiers: self.identifiers,
             vendor: self.vendor,
@@ -492,17 +555,31 @@ impl StoredDevice {
 /// The view of a unit of work, its own uncommitted changes included.
 struct Unit<'a>(&'a Transaction<'a>);
 
-impl StoredObservations for Unit<'_> {
+impl Stored for Unit<'_> {
     fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError> {
         observations(self.0, query)
     }
+
+    fn derived(&self, target: &DeriveScope) -> Result<Derived, StoreError> {
+        derived(self.0, target)
+    }
 }
 
-impl StoredObservations for SqliteRepository {
+impl Stored for SqliteRepository {
     fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError> {
         observations(&*self.lock()?, query)
     }
+
+    fn derived(&self, target: &DeriveScope) -> Result<Derived, StoreError> {
+        derived(&*self.lock()?, target)
+    }
 }
+
+/// The devices a filter matches: of scope `?1` and of identifier or alias `?2`, each where set.
+const MATCHES: &str = "(?1 IS NULL OR scope = ?1)
+    AND (?2 IS NULL OR id = ?2 OR EXISTS (
+        SELECT 1 FROM device_aliases AS a WHERE a.alias = ?2 AND a.id = devices.id
+            AND a.module = devices.module AND a.derive_scope = devices.derive_scope))";
 
 impl Repository for SqliteRepository {
     fn append(&self, batch: &Batch, derive: &Derivation<'_>) -> Result<Changes, StoreError> {
@@ -519,23 +596,24 @@ impl Repository for SqliteRepository {
 
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError> {
         let connection = self.lock()?;
+        let id = filter.id.as_ref().map(|id| id.0.as_str());
         let total: i64 = connection
             .query_row(
-                "SELECT COUNT(*) FROM devices WHERE ?1 IS NULL OR scope = ?1",
-                params![filter.scope],
+                &format!("SELECT COUNT(*) FROM devices WHERE {MATCHES}"),
+                params![filter.scope, id],
                 |row| row.get(0),
             )
             .map_err(failed)?;
         let mut statement = connection
-            .prepare_cached(
-                "SELECT id, scope, body FROM devices WHERE ?1 IS NULL OR scope = ?1
-                 ORDER BY id, module, derive_scope, position LIMIT ?2 OFFSET ?3",
-            )
+            .prepare_cached(&format!(
+                "SELECT id, scope, body FROM devices WHERE {MATCHES}
+                     ORDER BY id, module, derive_scope, position LIMIT ?3 OFFSET ?4"
+            ))
             .map_err(failed)?;
         let limit = i64::try_from(page.limit).unwrap_or(i64::MAX);
         let offset = i64::try_from(page.offset).unwrap_or(i64::MAX);
         let rows = statement
-            .query_map(params![filter.scope, limit, offset], |row| {
+            .query_map(params![filter.scope, id, limit, offset], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get::<_, Vec<u8>>(2)?))
             })
             .map_err(failed)?;

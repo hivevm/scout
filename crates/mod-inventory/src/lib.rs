@@ -1,9 +1,11 @@
 //! The inventory: derives devices from observations by their identifiers.
 //!
 //! It reads the observations of a scope into sightings, one per subject and run, assigns them to
-//! devices by the identity rules of [`identity`], and builds each device from its sightings.
+//! devices by the identity rules of [`identity`], names each by the identifier it got when it was
+//! first seen ([`names`]), and builds each device from its sightings.
 
 mod identity;
+mod names;
 mod output;
 mod sighting;
 
@@ -22,7 +24,12 @@ impl Deriver for Inventory {
         let read = sighting::read(&input.observations);
         let assigned = identity::assign(&read.sightings, &read.corrections);
         Derived {
-            devices: output::devices(&input.scope, &read.sightings, &assigned),
+            devices: output::devices(
+                &input.scope,
+                &read.sightings,
+                &assigned,
+                &input.earlier.devices,
+            ),
         }
     }
 }
@@ -48,6 +55,7 @@ mod tests {
         DeriveInput {
             scope: "lab".into(),
             observations,
+            ..DeriveInput::default()
         }
     }
 

@@ -18,7 +18,7 @@ use prost::Message;
 
 use crate::{
     Changes, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Repository, StoreError,
-    StoredObservations,
+    Stored,
 };
 
 /// Expands to one `#[test]` for each case of the contract. `$fresh` is evaluated once per case
@@ -38,6 +38,9 @@ macro_rules! repository_contract {
             the_derivation_reads_the_batch_it_derives_from,
             a_failed_derivation_leaves_the_repository_as_it_was,
             a_panicking_derivation_leaves_the_repository_usable,
+            the_derivation_reads_the_results_last_committed,
+            a_failed_unit_of_work_leaves_the_earlier_results_as_they_were,
+            a_device_is_found_by_its_identifier_or_an_alias,
         );
     };
     (@cases $fresh:expr; $($case:ident),* $(,)?) => {
@@ -54,7 +57,7 @@ macro_rules! repository_contract {
 type Results = Result<Vec<(DeriveScope, Derived)>, StoreError>;
 
 /// A derivation that derives nothing.
-fn nothing(_: &Changes, _: &dyn StoredObservations) -> Results {
+fn nothing(_: &Changes, _: &dyn Stored) -> Results {
     Ok(Vec::new())
 }
 
@@ -100,6 +103,10 @@ pub fn device(id: &str, scope: &str) -> Device {
     let elsewhere = Identifier::of("address", "192.0.2.11");
     Device {
         id: DeviceId(id.into()),
+        aliases: vec![
+            DeviceId(format!("{id}-was")),
+            DeviceId(format!("{id}-before")),
+        ],
         scope: scope.into(),
         identifiers: vec![address.clone(), serial.clone()],
         vendor: "9".into(),
@@ -193,7 +200,7 @@ fn device_ids(repository: &dyn Repository) -> Vec<String> {
 
 /// Stores a batch whose derivation returns the given results.
 fn derive_into(repository: &dyn Repository, id: &str, results: Vec<(DeriveScope, Derived)>) {
-    let derive = move |_: &Changes, _: &dyn StoredObservations| Ok(results.clone());
+    let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
     let mut unique = reachable(id, "192.0.2.10");
     unique.subject = vec![Identifier::of("address", id)];
     repository.append(&batch(vec![unique]), &derive).unwrap();
@@ -300,6 +307,7 @@ pub fn derived_results_replace_only_their_derive_scope(repository: &dyn Reposito
     assert_eq!(device_ids(repository), ["c", "d"]);
     let lab = DeviceFilter {
         scope: Some("lab".into()),
+        ..DeviceFilter::default()
     };
     let listed = repository.devices(&lab, Page::default()).unwrap();
     assert_eq!(listed.items, [device("d", "lab")]);
@@ -361,7 +369,7 @@ pub fn the_derivation_reads_the_batch_it_derives_from(repository: &dyn Repositor
     repository
         .append(&batch(vec![reachable("o1", "192.0.2.10")]), &nothing)
         .unwrap();
-    let derive = |changes: &Changes, stored: &dyn StoredObservations| {
+    let derive = |changes: &Changes, stored: &dyn Stored| {
         assert_eq!(changes.stored, ["o2"]);
         assert_eq!(changes.scopes, ["lab"]);
         let query = ObservationQuery {
@@ -400,7 +408,7 @@ pub fn a_failed_derivation_leaves_the_repository_as_it_was(repository: &dyn Repo
     derive_into(repository, "o1", first);
     let before = all(repository);
     let again = batch(vec![reachable("o2", "192.0.2.11")]);
-    let fail = |_: &Changes, _: &dyn StoredObservations| -> Results {
+    let fail = |_: &Changes, _: &dyn Stored| -> Results {
         Err(StoreError("the derivation failed".into()))
     };
     let error = repository.append(&again, &fail).unwrap_err();
@@ -408,7 +416,7 @@ pub fn a_failed_derivation_leaves_the_repository_as_it_was(repository: &dyn Repo
     assert_eq!(all(repository), before);
     assert_eq!(device_ids(repository), ["a"]);
 
-    let replaced = |_: &Changes, _: &dyn StoredObservations| -> Results {
+    let replaced = |_: &Changes, _: &dyn Stored| -> Results {
         Ok(vec![(
             inventory("lab"),
             Derived {
@@ -434,7 +442,7 @@ pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repo
     derive_into(repository, "o1", first);
     let before = all(repository);
     let again = batch(vec![reachable("o2", "192.0.2.11")]);
-    let panics = |_: &Changes, _: &dyn StoredObservations| -> Results {
+    let panics = |_: &Changes, _: &dyn Stored| -> Results {
         panic!("the derivation panicked, as this contract case wants")
     };
     let unwound = catch_unwind(AssertUnwindSafe(|| repository.append(&again, &panics)));
@@ -442,7 +450,7 @@ pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repo
     assert_eq!(all(repository), before);
     assert_eq!(device_ids(repository), ["a"]);
 
-    let replaced = |_: &Changes, _: &dyn StoredObservations| -> Results {
+    let replaced = |_: &Changes, _: &dyn Stored| -> Results {
         Ok(vec![(
             inventory("lab"),
             Derived {
@@ -453,4 +461,127 @@ pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repo
     let changes = repository.append(&again, &replaced).unwrap();
     assert_eq!(changes.stored, ["o2"]);
     assert_eq!(device_ids(repository), ["b"]);
+}
+
+/// The results a derivation reads back for each derive scope, in the order of `targets`.
+fn earlier_of(repository: &dyn Repository, targets: Vec<DeriveScope>) -> Vec<Derived> {
+    let read = std::cell::RefCell::new(Vec::new());
+    let derive = |_: &Changes, stored: &dyn Stored| -> Results {
+        for target in &targets {
+            read.borrow_mut().push(stored.derived(target)?);
+        }
+        Ok(Vec::new())
+    };
+    let mut unique = reachable("read", "192.0.2.10");
+    unique.subject = vec![Identifier::of(
+        "address",
+        &format!("read-{}", all(repository).len()),
+    )];
+    repository.append(&batch(vec![unique]), &derive).unwrap();
+    read.into_inner()
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results
+/// A derivation reads the results the same module last committed for the same derive scope, every
+/// field and the order of its devices, and nothing for a derive scope without results.
+pub fn the_derivation_reads_the_results_last_committed(repository: &dyn Repository) {
+    let other_module = DeriveScope {
+        module: "topology".into(),
+        scope: "lab".into(),
+    };
+    let lab = |devices| Derived { devices };
+    derive_into(
+        repository,
+        "o1",
+        vec![
+            (
+                inventory("lab"),
+                lab(vec![device("b", "lab"), device("a", "lab")]),
+            ),
+            (inventory("office"), lab(vec![device("c", "office")])),
+            (other_module.clone(), lab(vec![device("t", "lab")])),
+        ],
+    );
+    derive_into(
+        repository,
+        "o2",
+        vec![(
+            inventory("lab"),
+            lab(vec![device("z", "lab"), device("y", "lab")]),
+        )],
+    );
+    let read = earlier_of(
+        repository,
+        vec![inventory("lab"), other_module, inventory("nowhere")],
+    );
+    assert_eq!(
+        read,
+        [
+            lab(vec![device("z", "lab"), device("y", "lab")]),
+            lab(vec![device("t", "lab")]),
+            Derived::default(),
+        ]
+    );
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results
+/// A unit of work that fails, or whose derivation panics, leaves the earlier results as they were
+/// for the next derivation.
+pub fn a_failed_unit_of_work_leaves_the_earlier_results_as_they_were(repository: &dyn Repository) {
+    let committed = Derived {
+        devices: vec![device("a", "lab")],
+    };
+    derive_into(
+        repository,
+        "o1",
+        vec![(inventory("lab"), committed.clone())],
+    );
+    let again = batch(vec![reachable("o2", "192.0.2.11")]);
+    let fail = |_: &Changes, stored: &dyn Stored| -> Results {
+        stored.derived(&inventory("lab"))?;
+        Err(StoreError("the derivation failed".into()))
+    };
+    let panics = |_: &Changes, _: &dyn Stored| -> Results {
+        panic!("the derivation panicked, as this contract case wants")
+    };
+    assert!(repository.append(&again, &fail).is_err());
+    let unwound = catch_unwind(AssertUnwindSafe(|| repository.append(&again, &panics)));
+    assert!(unwound.is_err(), "the panic reaches the caller");
+    assert_eq!(earlier_of(repository, vec![inventory("lab")]), [committed]);
+}
+
+// Verifies: G-5 Q-3
+/// A filter by an identifier finds the one device of that identifier, or the one that holds it as
+/// an alias, and nothing for an identifier no device has had.
+pub fn a_device_is_found_by_its_identifier_or_an_alias(repository: &dyn Repository) {
+    let devices = vec![device("a", "lab"), device("b", "lab")];
+    derive_into(
+        repository,
+        "o1",
+        vec![(inventory("lab"), Derived { devices })],
+    );
+    let found = |id: &str| {
+        let filter = DeviceFilter {
+            id: Some(DeviceId(id.into())),
+            ..DeviceFilter::default()
+        };
+        let page = repository.devices(&filter, Page::default()).unwrap();
+        assert_eq!(page.total, page.items.len());
+        page.items.into_iter().map(|d| d.id.0).collect::<Vec<_>>()
+    };
+    assert_eq!(found("a"), ["a"]);
+    assert_eq!(found("b-was"), ["b"]);
+    assert_eq!(found("a-before"), ["a"]);
+    assert!(found("c").is_empty());
+    let elsewhere = DeviceFilter {
+        scope: Some("office".into()),
+        id: Some(DeviceId("a-was".into())),
+    };
+    assert_eq!(
+        repository
+            .devices(&elsewhere, Page::default())
+            .unwrap()
+            .total,
+        0
+    );
 }
