@@ -36,7 +36,7 @@ fn rank(kind: &str) -> u8 {
 }
 
 /// The identifier of a device: its scope and its best identifier, or, known by weak identifiers
-/// alone, the first address it was seen at and its object identifier.
+/// alone, the first address it was asked at and its object identifier.
 fn anchor(scope: &str, group: &Group, sightings: &[Sighting]) -> String {
     let best = group
         .ids
@@ -47,7 +47,7 @@ fn anchor(scope: &str, group: &Group, sightings: &[Sighting]) -> String {
         return format!("{scope}/{kind}={value}");
     }
     let first = &sightings[group.sightings[0]];
-    let mut id = match first.addresses.first() {
+    let mut id = match first.asked.first() {
         Some(address) => format!("{scope}/{}={address}", identifier::ADDRESS),
         None => {
             let (kind, value) = first.subject.first().cloned().unwrap_or_default();
@@ -113,7 +113,7 @@ fn device(
         for i in &s.interfaces {
             interfaces.insert(i.index, i.clone());
         }
-        for address in &s.addresses {
+        for address in &s.asked {
             let entry = history.entry(address.clone()).or_insert(AddressSeen {
                 address: address.clone(),
                 first_seen_ms: s.first_ms,
@@ -125,11 +125,16 @@ fn device(
     }
     let components: Vec<Component> = components.into_values().collect();
     let chassis: Vec<&Component> = components.iter().filter(|c| is_chassis(c)).collect();
-    let addresses: Vec<String> = history
+    let held: Vec<String> = history
         .keys()
         .filter(|a| assigned.holders.get(*a) == Some(&g))
         .cloned()
         .collect();
+    let mut addresses: BTreeSet<String> = held.iter().cloned().collect();
+    if let Some(latest) = seen.iter().rev().find(|s| !s.listed.is_empty()) {
+        addresses.extend(latest.listed.iter().cloned());
+    }
+    let addresses: Vec<String> = addresses.into_iter().collect();
 
     let mut identifiers: Vec<Identifier> = group
         .ids
@@ -137,11 +142,7 @@ fn device(
         .filter(|(kind, _)| kind != identifier::ADDRESS)
         .map(identifier)
         .collect();
-    identifiers.extend(
-        addresses
-            .iter()
-            .map(|a| Identifier::of(identifier::ADDRESS, a)),
-    );
+    identifiers.extend(held.iter().map(|a| Identifier::of(identifier::ADDRESS, a)));
     identifiers.sort_by(|a, b| (&a.kind, &a.value).cmp(&(&b.kind, &b.value)));
 
     let mut evidence: BTreeSet<String> = group.evidence.clone();

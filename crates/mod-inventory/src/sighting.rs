@@ -35,7 +35,11 @@ pub(crate) struct Sighting {
     pub interfaces: Vec<Interface>,
     /// What recognizes the device, except its addresses.
     pub identifiers: BTreeSet<Id>,
-    pub addresses: BTreeSet<String>,
+    /// The addresses the source asked, which recognize the device as weak identifiers.
+    pub asked: BTreeSet<String>,
+    /// The addresses the device lists of its own. They recognize nothing: several devices may
+    /// list one address, such as a loopback or a virtual router address.
+    pub listed: BTreeSet<String>,
 }
 
 impl Sighting {
@@ -44,10 +48,10 @@ impl Sighting {
         self.system.as_ref().map_or("", |s| s.object_id.as_str())
     }
 
-    /// Its identifiers and its addresses together.
+    /// Its identifiers and the addresses asked together.
     pub fn all_ids(&self) -> BTreeSet<Id> {
         let mut all = self.identifiers.clone();
-        all.extend(self.addresses.iter().map(|a| address_id(a)));
+        all.extend(self.asked.iter().map(|a| address_id(a)));
         all
     }
 }
@@ -186,10 +190,10 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
         sighting.observations.push(observation.id.clone());
         match fact {
             Fact::Reachable(reachable) if !reachable.address.is_empty() => {
-                sighting.addresses.insert(reachable.address);
+                sighting.asked.insert(reachable.address);
             }
             Fact::Address(address) if !address.address.is_empty() => {
-                sighting.addresses.insert(address.address);
+                sighting.listed.insert(address.address);
             }
             Fact::System(system) => {
                 let latest = systems
@@ -244,7 +248,7 @@ fn recognize(sighting: &mut Sighting) {
         }
         match kind.as_str() {
             identifier::ADDRESS => {
-                sighting.addresses.insert(value.clone());
+                sighting.asked.insert(value.clone());
             }
             identifier::MAC | identifier::CHASSIS_ID if is_virtual_router_mac(value) => {}
             _ => {

@@ -558,3 +558,74 @@ fn a_changed_component_alone_keeps_the_last_system_answer_of_its_subject() {
     assert_eq!(holding(&devices, "S2").addresses, [A]);
     assert_eq!(holding(&devices, "S2").vendor, "890");
 }
+
+// Verifies: G-5
+#[test]
+fn an_address_a_device_lists_recognizes_no_device() {
+    // Two switches of one model, without engine IDs, each listing the same loopback address.
+    let listing = |address| {
+        Probe::new("r1", 1_000, &[("address", address)])
+            .system(ZYXEL)
+            .address(address)
+            .address("127.0.0.1")
+    };
+    let devices = derive(vec![listing(B), listing(A)], vec![]);
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    for device in &devices {
+        assert!(device.merges.is_empty(), "{device:#?}");
+        assert!(device.addresses.contains(&"127.0.0.1".to_owned()));
+        assert!(
+            !device
+                .identifiers
+                .contains(&Identifier::of("address", "127.0.0.1")),
+            "{device:#?}"
+        );
+    }
+    let mut ids: Vec<&str> = devices.iter().map(|d| d.id.0.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(
+        ids,
+        [
+            format!("lab/address={A}/object={ZYXEL}"),
+            format!("lab/address={B}/object={ZYXEL}")
+        ]
+    );
+
+    // With engine IDs, the listed address stays with both, run after run.
+    let engine = |run, at_ms, address, id| {
+        Probe::new(run, at_ms, &[("address", address), ("engine-id", id)])
+            .system(ZYXEL)
+            .address("127.0.0.1")
+    };
+    let devices = derive(
+        vec![
+            engine("r1", 1_000, A, "e1"),
+            engine("r1", 1_000, B, "e2"),
+            engine("r2", 2_000, B, "e2"),
+            engine("r2", 2_001, A, "e1"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    assert!(
+        devices
+            .iter()
+            .all(|d| d.addresses.contains(&"127.0.0.1".to_owned())),
+        "{devices:#?}"
+    );
+}
+
+// Verifies: G-5
+#[test]
+fn a_device_known_by_weak_identifiers_alone_is_named_by_the_address_asked() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", B)])
+                .system(ZYXEL)
+                .address(A),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].id.0, format!("lab/address={B}/object={ZYXEL}"));
+}

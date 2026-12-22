@@ -14,7 +14,7 @@ pub struct Device {
     /// The scope it was observed in.
     pub scope: String,
     /// What it is recognized by: its strong and medium identifiers, its name, and the addresses it
-    /// holds.
+    /// was asked at and holds.
     pub identifiers: Vec<Identifier>,
     /// The enterprise number of its vendor, from its object identifier; empty if unknown.
     pub vendor: String,
@@ -30,9 +30,11 @@ pub struct Device {
     pub components: Vec<Component>,
     /// Its interfaces, by index.
     pub interfaces: Vec<Interface>,
-    /// The addresses it holds now. An address seen later at another device is no longer its own.
+    /// The addresses it holds now: each address it was asked at that no other device was asked at
+    /// later, and the addresses its latest answer lists of its own. A listed address recognizes
+    /// no device, so several devices may list it.
     pub addresses: Vec<String>,
-    /// Every address it was seen at.
+    /// Every address it was asked at.
     pub address_history: Vec<AddressSeen>,
     /// The observations it rests on.
     pub evidence: Vec<String>,

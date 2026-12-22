@@ -214,7 +214,7 @@ impl<'a> Rules<'a> {
         let s = &self.sightings[sighting];
         let ids = s.all_ids();
         let weak_sighting = !ids.iter().any(|(k, _)| strength(k) >= Strength::Medium);
-        s.addresses
+        s.asked
             .iter()
             .filter_map(|address| self.holders.get(address))
             .map(|&g| self.find(g))
@@ -245,7 +245,7 @@ impl<'a> Rules<'a> {
             }
         }
         let holds_address = |g: &usize| {
-            s.addresses
+            s.asked
                 .iter()
                 .any(|a| self.holders.get(a).is_some_and(|&h| self.find(h) == *g))
         };
@@ -267,7 +267,7 @@ impl<'a> Rules<'a> {
             }
             first
         } else if let Some(holder) = self.holder_for(sighting) {
-            let address = s.addresses.iter().find(|a| {
+            let address = s.asked.iter().find(|a| {
                 self.holders
                     .get(*a)
                     .is_some_and(|&h| self.find(h) == holder)
@@ -284,7 +284,7 @@ impl<'a> Rules<'a> {
                 self.conflict(target, g, by);
             }
         }
-        for address in &self.sightings[sighting].addresses {
+        for address in &self.sightings[sighting].asked {
             self.holders.insert(address.clone(), target);
         }
     }
