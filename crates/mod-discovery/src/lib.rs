@@ -244,7 +244,9 @@ fn follow(
         .iter()
         .find(|&&a| in_ranges(scope, a))
         .ok_or(Reason::OutsideRanges)?;
-    let hop = hops.get(&address).copied().unwrap_or(u32::MAX);
+    // The reporter is a target of the run, so its job gives it a hop, and each address it reports
+    // one more at most.
+    let hop = hops[&address];
     if hop > scope.hop_limit {
         return Err(Reason::BeyondHopLimit);
     }
