@@ -1,6 +1,6 @@
 # SEC-action-references: The workflows reference the actions of GitHub and of hivevm by their major version tag, raised by Dependabot
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** .github/workflows/, .github/dependabot.yml, scripts/host/github/check-action-refs.sh

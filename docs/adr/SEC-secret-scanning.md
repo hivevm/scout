@@ -1,6 +1,6 @@
 # SEC-secret-scanning: gitleaks scans every push beside GitHub's push protection, and recorded device data is committed without its credentials
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** every commit, .gitleaks.toml, scripts/check-secrets.sh, recorded device data under crates/, .devcontainer/devcontainer.json, .github/workflows/checks.yml, scripts/host/github/check-pins.sh

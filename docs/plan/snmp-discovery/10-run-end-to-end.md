@@ -1,0 +1,47 @@
+# Ticket: A run end to end, started and followed through the API
+
+## What to build
+
+The core runs a run: an operator starts it through the API for a scope; the core asks
+`mod-discovery` for targets, dispatches jobs to the collector, takes the observations in, asks
+`mod-discovery` again for the neighbours found, and derives inventory and topology when the jobs
+are done. The run reports its progress and its failures. The `app` crate wires every adapter of
+this spec into one binary.
+
+## Acceptance criteria
+
+- [ ] Given a scope over a range of simulated SNMP agents in the test process, two of them LLDP
+      neighbours of each other and one an excluded address, when an operator starts a run, then
+      the run completes, the excluded agent saw no request, and the API lists the devices and one
+      confirmed link between the two.
+- [ ] Given a neighbour reported in the allowed ranges but not in the swept range, then it is
+      queried in the same run, once.
+- [ ] Given a run in progress, when its status is fetched, then it names the targets done, open,
+      and failed.
+- [ ] Given a second run in which one agent is silent, then its links are stale and its device is
+      kept.
+- [ ] Given a reader's token, when it starts a run, then it is refused with 403.
+- [ ] The binary starts from a configuration file and serves the API.
+
+## Read first
+
+- Touches: `crates/core-app/`, `crates/app/`, `crates/adapter-rest/`, `crates/collector/`
+- Glossary: Run, Job, Target, Scope, Collector, Stale.
+- The spec's sections *Solution*, *Discovery*, and *Collector in process*.
+- Seam: HTTP requests against the wired binary with simulated agents.
+
+## Blocked by
+
+- docs/plan/snmp-discovery/05-discovery-targets.md
+- docs/plan/snmp-discovery/07-credential-store.md
+- docs/plan/snmp-discovery/09-snmp-neighbours.md
+
+## Mode
+
+unattended —
+- a test decides each criterion;
+- the scope is the core's run and the wiring, and a wrong result costs one revert;
+- it calls the secrets port but changes no credential code, and it fits under the cap of two;
+- a wrong run shows in the end-to-end tests, which prove it right;
+- stop: past three failing attempts at one criterion, the session writes its state here and hands
+  off.

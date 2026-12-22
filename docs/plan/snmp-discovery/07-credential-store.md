@@ -1,0 +1,41 @@
+# Ticket: SNMP credentials stored encrypted, written through the API, never read back
+
+## What to build
+
+The secrets port gets its first adapter: SNMP v2c communities and v3 users with their keys,
+stored encrypted with an AEAD cipher, the key read from a file that only the service may read.
+An administrator writes, assigns to a scope, and deletes credentials through the API; no request
+returns one. A job receives only the credentials of its target's scope. An ADR records the cipher
+and the key file before the code.
+
+## Acceptance criteria
+
+- [ ] Given a stored credential, when the database file is read directly, then the secret does not
+      appear in it.
+- [ ] Given an administrator's token, when it writes a credential, then the response names the
+      credential and its scope and holds no secret.
+- [ ] Given any token, when it lists or fetches credentials, then no response holds a secret.
+- [ ] Given a job for a target in scope `a`, when it asks for credentials, then it receives only
+      those assigned to `a`.
+- [ ] Given a key file readable by others than the service, then the application refuses to start
+      and says why.
+- [ ] Given a wrong key, then the application refuses to decrypt and logs no secret.
+- [ ] No log line of any test holds a stored secret.
+
+## Read first
+
+- Touches: `crates/adapter-secrets-file/`, `crates/core-app/`, `crates/adapter-rest/`,
+  `crates/app/`, `Cargo.toml`, `deny.toml`, `docs/adr/`
+- Glossary: Credential, Scope, Job.
+- Specification Q-1; the spec's section *Credentials*; SEC-secret-scanning for the redaction
+  marker in test data.
+- Seam: the secrets port and HTTP requests against the wired application.
+
+## Blocked by
+
+- docs/plan/snmp-discovery/06-rest-api.md
+
+## Mode
+
+with the human — it stores, encrypts, and hands out credentials, which DEV-agent-harness never
+leaves to unattended work.

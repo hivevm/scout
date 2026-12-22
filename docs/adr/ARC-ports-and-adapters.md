@@ -147,7 +147,7 @@ them, and one crate that wires both.
   - a core crate that depends on a crate outside the workspace and off the allowlist.
 - The ADR flips to accepted with that test, which lands with the golden path.
 
-**Not mechanically decidable:**
+**Not mechanically decidable:** two properties, because no dependency graph shows them.
 
 - Whether a domain module stays free of I/O, a clock, and randomness through the standard
   library. The allowlist cannot exclude the standard library, so review decides it.
