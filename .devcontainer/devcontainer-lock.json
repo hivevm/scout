@@ -1,0 +1,14 @@
+{
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {
+      "version": "1.1.3",
+      "resolved": "ghcr.io/devcontainers/features/github-cli@sha256:bd7ab48a832228f633239277552c30b353867fef2e5b037e064b4e64f0b843f2",
+      "integrity": "sha256:bd7ab48a832228f633239277552c30b353867fef2e5b037e064b4e64f0b843f2"
+    },
+    "ghcr.io/hivevm/features/nuc:0": {
+      "version": "0.9.0",
+      "resolved": "ghcr.io/hivevm/features/nuc@sha256:4caccee84019dd613dfb125428478267095858630f6482e9b6fa4b187f78b763",
+      "integrity": "sha256:4caccee84019dd613dfb125428478267095858630f6482e9b6fa4b187f78b763"
+    }
+  }
+}

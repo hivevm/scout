@@ -1,0 +1,74 @@
+# Architecture Decision Records
+
+This directory contains all Architecture Decision Records (ADRs) for this project. Accepted ADRs are
+**binding** for humans and coding agents alike (see [`AGENTS.md`](../../AGENTS.md) in the repository
+root). ADRs derive from the specification in [`docs/SPECIFICATION.md`](../SPECIFICATION.md).
+
+## Mechanics
+
+The rules live in three `NUC-` ADRs.
+[NUC-decisions-are-proposed-then-accepted](NUC-decisions-are-proposed-then-accepted.md) decides
+when an ADR is written, how it is developed, who flips its status, and that an accepted one is
+immutable. [NUC-adrs-are-named-by-category](NUC-adrs-are-named-by-category.md) decides how it is
+named, cited, superseded, and indexed. [NUC-base-is-fixed](NUC-base-is-fixed.md) decides the fixed
+base. This section carries only the mechanics of the record;
+[`scripts/check-docs.sh`](../../scripts/check-docs.sh) names in its header which of them it
+verifies.
+
+- **File.** Copy [`template.md`](template.md) to `<CAT>-<slug>.md` and head it
+  `# <CAT>-<slug>: <title>`, the category from the [list](#categories). The identifier follows
+  [NUC-adrs-are-named-by-category §1](NUC-adrs-are-named-by-category.md).
+- **Wording.** The *Decision* and the *Enforcement* follow the writing rule of
+  [`AGENTS.md` §4](../../AGENTS.md#4-working-style).
+- **Index.** The tables below follow
+  [NUC-adrs-are-named-by-category §5](NUC-adrs-are-named-by-category.md). A row lets a reader
+  route a change to the decisions that bind it without opening the file.
+- **Supersession.** The successor's `Supersedes` field and the old ADR's status line
+  `⚪ superseded by <CAT>-<slug>` name each other, as
+  [NUC-adrs-are-named-by-category §4](NUC-adrs-are-named-by-category.md) says. One ADR that
+  supersedes several shrinks the set an agent reads, while the old files stay until a
+  normalization
+  ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
+- **Normalization.** The rules are
+  [NUC-decisions-are-proposed-then-accepted §8](NUC-decisions-are-proposed-then-accepted.md), and
+  the order of work is the `normalize` skill. Its map script moves the references.
+- **Citations.** What counts as a citation, and its form in Markdown, is
+  [NUC-adrs-are-named-by-category §6](NUC-adrs-are-named-by-category.md).
+
+## Index
+
+**The base:** the template's `NUC-` ADRs in this directory, each named with its blob in
+[`NUC.blobs`](NUC.blobs), as `AGENTS.md` is. They bind like any ADR in force, and a project
+extends or narrows a clause in an ADR of its own, never edits one
+([NUC-base-is-fixed §1](NUC-base-is-fixed.md)).
+
+### Categories
+
+The category of an identifier says what its decision is about
+([NUC-adrs-are-named-by-category §2](NUC-adrs-are-named-by-category.md)). The fixed ones:
+
+- **NUC** — the template's own ADRs, reserved to the template repository.
+- **SEC** — security.
+- **OPS** — build, release, deployment, and operation.
+- **API** — interfaces the system offers and consumes, adapters among them.
+
+The project's own follow here, each in the same form with one line on what it holds:
+
+None yet.
+
+**Status legend:** 🟢 accepted · 🟡 proposed · 🔴 rejected · ⚪ superseded
+
+### Binding
+
+The decisions in force: accepted, and proposed ones that bind the work implementing them. This
+is the table a session reads.
+
+None yet.
+
+### Superseded and rejected
+
+The record of what was decided against or replaced: read one when a change touches what it
+governed, to learn why the current decision stands. A row moves here in the change that
+flips its status.
+
+None yet.
