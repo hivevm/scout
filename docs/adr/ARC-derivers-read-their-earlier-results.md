@@ -1,6 +1,6 @@
 # ARC-derivers-read-their-earlier-results: Each domain module derives from the observations of a scope and its own earlier results there, which the repository keeps as state
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** the derive input and the Deriver of crates/core-app/, the Repository port of crates/core-app/ and its contract tests, crates/adapter-memory/, crates/adapter-sqlite/, crates/mod-*/
