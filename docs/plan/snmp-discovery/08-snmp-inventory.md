@@ -42,6 +42,10 @@ crate of IMEdge is published on crates.io.
 - Glossary: Collector, Job, Target, Credential, Complete list.
 - Specification Q-2; the spec's sections *SNMP* and *Rate*; the clean-room and provenance rules
   of the specification's Constraints.
+- The subject contract in the doc of `core_model::kinds`, which the inventory's identity rules
+  rest on: the subject of each observation of a query names the address asked, plus the engine ID
+  once known, and the observations of one query share that subject and their run. An address
+  the device lists goes into `net.address/1`, never into the subject.
 - Seam: the scan dispatch port against the SNMP agent of async-snmp in the test process.
 
 ## Blocked by

@@ -3,7 +3,8 @@
 //!
 //! The subject of an observation about a device names it by every identifier its source knew when
 //! it asked: the address it asked, and the engine ID once the device gave one. The observations of
-//! one query share that subject and the run of their source.
+//! one query share that subject and the run of their source. An address the device lists of its own
+//! goes into `net.address/1`, never into the subject: it recognizes no device.
 
 /// An address answered.
 pub const REACHABLE: (&str, u32) = ("discovery.reachable", 1);
