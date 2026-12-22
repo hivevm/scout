@@ -142,6 +142,7 @@ fn sqlite_violations(crates: &[Krate]) -> Vec<String> {
     }
     found
 }
+
 /// Each crate whose manifest does not live under `crates/` (OPS-rust-toolchain §3).
 fn placement_violations(crates: &[Krate], root: &Path) -> Vec<String> {
     let home = root.join("crates");
