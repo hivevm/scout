@@ -1,0 +1,6 @@
+# collect.failure/1 as version 1 encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+0a 0a 31 39 32 2e 30 2e 32 2e 31 30         # target = "192.0.2.10"
+12 06 73 79 73 74 65 6d                     # step = "system"
+1a 13 63 72 65 64 65 6e 74 69 61 6c 73 20   # reason = "credentials refused"
+72 65 66 75 73 65 64

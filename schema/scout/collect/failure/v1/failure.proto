@@ -1,0 +1,15 @@
+// collect.failure/1: a query of a target that failed (ARC-protobuf-schemas).
+// A failure is no proof that a device is gone. It names no secret.
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.collect.failure.v1;
+
+message Failure {
+  // The address the job queried, in its textual form.
+  string target = 1;
+  // The step of the query that failed, such as reading the system group.
+  string step = 2;
+  // Why it failed, such as a timeout or credentials the device refused.
+  string reason = 3;
+}

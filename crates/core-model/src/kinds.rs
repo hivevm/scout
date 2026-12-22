@@ -24,6 +24,13 @@ pub const NET_ADDRESS: (&str, u32) = ("net.address", 1);
 /// A merge or a split of devices set by hand.
 pub const CORRECTION: (&str, u32) = ("inventory.correction", 1);
 
+/// One neighbour a device reports, with the management addresses it announces.
+pub const NEIGHBOR: (&str, u32) = ("topology.neighbor", 1);
+
+/// A query of a target that failed: the target, the step, and the reason. It is no proof that a
+/// device is gone.
+pub const FAILURE: (&str, u32) = ("collect.failure", 1);
+
 /// The kinds of identifier the core names.
 pub mod identifier {
     /// An address in its textual form, a weak identifier.

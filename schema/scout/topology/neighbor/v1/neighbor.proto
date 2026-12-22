@@ -1,0 +1,11 @@
+// topology.neighbor/1: one neighbour a device reports (ARC-protobuf-schemas).
+// The subject names the reporting device, as every observation of its query does.
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.topology.neighbor.v1;
+
+message Neighbor {
+  // The management addresses the neighbour announces, in their textual form.
+  repeated string management_addresses = 1;
+}
