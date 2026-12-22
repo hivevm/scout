@@ -26,6 +26,12 @@ through `adapter-snmp` alone.
 The maintainer decided on 2026-12-22: `proto-snmp` from the start, with no interim library on
 async-snmp alone and no later switch.
 
+Outside this repository, two preconditions in IMEdge come before the code. Pull request #43 of
+mbrigl/imedge, which extracts `proto-snmp`, must be merged into IMEdge's `main`, since the pin
+names a commit there. The maintainer corrects the placeholder copyright holder "Maintainer" in
+IMEdge's `LICENSE` to Markus Brigl, so that `NOTICE` carries the corrected line from the pinned
+commit.
+
 ## Acceptance criteria
 
 - [ ] Given an SNMP agent in the test process answering v2c, when a job queries it, then the
@@ -72,12 +78,6 @@ async-snmp alone and no later switch.
 ## Blocked by
 
 - docs/plan/snmp-discovery/01-golden-path.md
-
-Outside this repository, two preconditions in IMEdge come before the code. Pull request #43 of
-mbrigl/imedge, which extracts `proto-snmp`, must be merged into IMEdge's `main`, since the pin
-names a commit there. The maintainer corrects the placeholder copyright holder "Maintainer" in
-IMEdge's `LICENSE` to Markus Brigl, so that `NOTICE` carries the corrected line from the pinned
-commit.
 
 ## Mode
 
