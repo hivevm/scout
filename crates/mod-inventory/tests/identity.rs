@@ -1541,6 +1541,58 @@ fn a_merge_by_hand_after_a_split_keeps_the_identifier_of_the_device_seen_first()
     );
 }
 
+// Verifies: ARC-derivers-read-their-earlier-results G-5 Q-3
+#[test]
+fn a_device_seen_first_keeps_its_identifier_once_its_first_sighting_is_pruned() {
+    let x = |run, at_ms| {
+        probe(
+            Probe::new(run, at_ms, &[("address", "192.0.2.13")])
+                .system(ZYXEL)
+                .chassis("X"),
+        )
+    };
+    let s = probe(
+        Probe::new("r2", 2_000, &[("address", B)])
+            .system(ZYXEL)
+            .chassis("S"),
+    );
+    let after = derive_batches(vec![x("r1", 1_500), s.clone(), x("r3", 3_000)]);
+    let earlier = &after[2];
+    // Run r1 is pruned: the oldest sighting X still has is the one of 3,000, after S. Another
+    // batch is derived, so the results come out with S before X.
+    let mut stored = s;
+    stored.extend(x("r3", 3_000));
+    stored.extend(probe(
+        Probe::new("r4", 4_000, &[("address", A), ("mac", BASE_MAC)]).system(ZYXEL),
+    ));
+    let pruned = derive_after(earlier, stored.clone());
+    let first_seen = |devices: &[Device], id: &str| {
+        devices
+            .iter()
+            .find(|d| d.id.0 == id)
+            .map(|d| d.first_seen_ms)
+    };
+    assert_eq!(first_seen(&pruned, "lab/serial=890:X"), Some(1_500));
+    assert_eq!(first_seen(&pruned, "lab/serial=890:S"), Some(2_000));
+    // Then one sighting holds both S and X.
+    stored.extend(probe(
+        Probe::new("r5", 5_000, &[("address", "192.0.2.14")])
+            .system(ZYXEL)
+            .chassis("S")
+            .chassis("X"),
+    ));
+    let merged = derive_after(&pruned, stored);
+    assert_eq!(
+        named(&merged),
+        [
+            "lab/mac=00:13:49:00:00:01 aka [] at [192.0.2.10]",
+            "lab/serial=890:X aka [lab/serial=890:S] at [192.0.2.11 192.0.2.13 192.0.2.14]",
+        ],
+        "{merged:#?}"
+    );
+    assert_eq!(first_seen(&merged, "lab/serial=890:X"), Some(1_500));
+}
+
 // Verifies: ARC-derivers-read-their-earlier-results Q-3
 #[test]
 fn a_device_split_off_is_first_seen_at_its_own_earliest_sighting() {
