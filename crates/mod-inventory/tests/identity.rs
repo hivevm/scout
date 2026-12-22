@@ -1165,3 +1165,35 @@ fn two_devices_no_split_tells_apart_are_not_joined_without_a_merge() {
     );
     assert_every_merge_has_two_sides(&observations);
 }
+
+// Verifies: G-13
+#[test]
+fn a_device_that_holds_both_sides_of_a_split_counts_for_the_stronger_one() {
+    // Engine ID e1 at A, at B, then at C, and a split of {address A, address B} against
+    // {engine-id e1}. Once at A and B, the device holds both sides: it counts for the side of the
+    // engine ID, the stronger, not for that of the two addresses, the more. So the sighting at C,
+    // on the same side, joins it.
+    let engine = |run, at_ms, address| {
+        Probe::new(run, at_ms, &[("address", address), ("engine-id", "e1")]).system(ZYXEL)
+    };
+    let split = correction(
+        "split",
+        9_000,
+        Action::Split,
+        &[Identifier::of("address", A), Identifier::of("address", B)],
+        &[Identifier::of("engine-id", "e1")],
+    );
+    let devices = derive(
+        vec![
+            engine("r1", 1_000, A),
+            engine("r2", 2_000, B),
+            engine("r3", 3_000, "192.0.2.12"),
+        ],
+        vec![split],
+    );
+    assert_eq!(
+        which(&devices),
+        ["lab/engine-id=e1 at [192.0.2.10 192.0.2.11 192.0.2.12]"],
+        "{devices:#?}"
+    );
+}
