@@ -172,6 +172,16 @@ fn history(device: &Device) -> Vec<&str> {
         .collect()
 }
 
+/// Which devices there are: each by its ID and the addresses it holds, in order.
+fn which(devices: &[Device]) -> Vec<String> {
+    let mut which: Vec<String> = devices
+        .iter()
+        .map(|d| format!("{} at [{}]", d.id.0, d.addresses.join(" ")))
+        .collect();
+    which.sort();
+    which
+}
+
 /// A device with serial number S seen at A, then at B.
 fn moved() -> Vec<Probe> {
     vec![
@@ -686,12 +696,17 @@ fn a_correction_by_hand_matches_the_addresses_a_device_holds() {
 }
 
 /// Derives the probes with the extra observations, then once more for each merge with a split by
-/// hand of its `held` against its `joined`, and asserts that the split restores both devices.
-fn assert_each_merge_undoes(probes: fn() -> Vec<Probe>, extra: fn() -> Vec<Observation>) {
+/// hand of its `held` against its `joined`, and asserts which devices each split leaves: `expected`
+/// holds one list per merge, in the order of the devices and their merges.
+fn assert_each_merge_undoes(
+    probes: fn() -> Vec<Probe>,
+    extra: fn() -> Vec<Observation>,
+    expected: &[&[&str]],
+) {
     let merged = derive(probes(), extra());
     let merges: Vec<&core_model::Merge> = merged.iter().flat_map(|d| &d.merges).collect();
-    assert!(!merges.is_empty(), "{merged:#?}");
-    for merge in merges {
+    assert_eq!(merges.len(), expected.len(), "{merged:#?}");
+    for (merge, expected) in merges.into_iter().zip(expected) {
         assert!(
             !merge.held.is_empty() && !merge.joined.is_empty(),
             "{merge:#?}"
@@ -706,8 +721,8 @@ fn assert_each_merge_undoes(probes: fn() -> Vec<Probe>, extra: fn() -> Vec<Obser
         ));
         let restored = derive(probes(), undone);
         assert_eq!(
-            restored.len(),
-            merged.len() + 1,
+            which(&restored),
+            *expected,
             "{merge:#?} undone: {restored:#?}"
         );
     }
@@ -716,7 +731,14 @@ fn assert_each_merge_undoes(probes: fn() -> Vec<Probe>, extra: fn() -> Vec<Obser
 // Verifies: G-13 Q-3
 #[test]
 fn undoing_a_merge_by_a_strong_identifier_restores_both_devices() {
-    assert_each_merge_undoes(moved, Vec::new);
+    assert_each_merge_undoes(
+        moved,
+        Vec::new,
+        &[&[
+            "lab/serial=890:S at [192.0.2.10]",
+            "lab/serial=890:S~2 at [192.0.2.11]",
+        ]],
+    );
 }
 
 // Verifies: G-13 Q-3
@@ -730,6 +752,10 @@ fn undoing_the_claim_of_an_address_that_answered_restores_both_devices() {
             ]
         },
         Vec::new,
+        &[&[
+            "lab/address=192.0.2.10 at []",
+            "lab/engine-id=e1 at [192.0.2.10]",
+        ]],
     );
 }
 
@@ -749,6 +775,7 @@ fn undoing_a_merge_into_a_device_with_more_identifiers_restores_both_devices() {
             ]
         },
         Vec::new,
+        &[&["lab/engine-id=e1 at [192.0.2.10]", "lab/serial=890:S at []"]],
     );
 }
 
@@ -764,6 +791,10 @@ fn undoing_the_recognition_of_a_weak_sighting_restores_both_devices() {
             ]
         },
         Vec::new,
+        &[&[
+            "lab/address=192.0.2.10 at [192.0.2.10]",
+            "lab/engine-id=e1 at []",
+        ]],
     );
 }
 
@@ -789,6 +820,16 @@ fn undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices() {
             ]
         },
         Vec::new,
+        &[
+            &[
+                "lab/mac=00:13:49:00:00:01 at [192.0.2.10]",
+                "lab/serial=890:S at [192.0.2.11 192.0.2.12]",
+            ],
+            &[
+                "lab/serial=890:S at [192.0.2.10 192.0.2.12]",
+                "lab/serial=890:S~2 at [192.0.2.11]",
+            ],
+        ],
     );
 }
 
@@ -811,6 +852,10 @@ fn undoing_a_merge_by_hand_restores_both_devices() {
                 &[Identifier::of("engine-id", "e2")],
             )]
         },
+        &[&[
+            "lab/engine-id=e1 at [192.0.2.10]",
+            "lab/engine-id=e2 at [192.0.2.11]",
+        ]],
     );
 }
 
