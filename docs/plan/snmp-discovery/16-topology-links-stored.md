@@ -14,8 +14,10 @@ the devices the inventory derived, and stores the result with the devices, in th
 the batch. It needs:
 
 - the devices of the inventory in the derive input of the topology, which `DeriveInput`
-  (`crates/core-app/src/derive.rs`) does not carry: by the earlier results that ticket 15 hands
-  each deriver, or by the order of the derivers;
+  (`crates/core-app/src/derive.rs`) does not carry. The earlier results of
+  ARC-derivers-read-their-earlier-results are available (`DeriveInput::earlier`, merged with
+  ticket 15); they hold a module's own results, so the devices come by the order of the derivers
+  or by the earlier results read on that ADR's terms;
 - links, placeholders, ports, and loop hints in `Derived`, which holds devices only;
 - the types of the topology (`Link`, `End`, `EndDevice`, `PortRef`, `PortHint`, `State`,
   `Placeholder`, `Port`, `Loop`) moved from `mod-topology` to `core-model`, so that the core and
@@ -69,8 +71,9 @@ The topology rests on three facts of the repository, all of which this ticket ke
 - Touches: `crates/core-app/`, `crates/core-model/`, `crates/mod-topology/`,
   `crates/adapter-memory/`, `crates/adapter-sqlite/`, `crates/app/`
 - Glossary: Link, Placeholder, Evidence, Stale, Complete list, Port hint, Loop hint, Shared port.
-- ARC-ports-and-adapters §9 (a domain module derives from its input alone); the SQLite ADR of
-  ticket 02 (the unit of work of a batch and its derivation).
+- ARC-ports-and-adapters §9 (a domain module derives from its input alone);
+  ARC-derivers-read-their-earlier-results (the earlier results in the derive input); the SQLite
+  ADR of ticket 02 (the unit of work of a batch and its derivation).
 - The golden path and the entry of `mod-topology` in `docs/ARCHITECTURE.md`; the spec's section
   *Links*.
 - Seam: the core fed with batches of generated observations, through the repository contract,
@@ -79,7 +82,6 @@ The topology rests on three facts of the repository, all of which this ticket ke
 ## Blocked by
 
 - docs/plan/snmp-discovery/14-complete-component-lists.md
-- docs/plan/snmp-discovery/15-fixed-device-ids.md
 
 ## Mode
 
@@ -91,6 +93,6 @@ unattended —
 - a wrong link shows in the criteria's tests, run against both adapters;
 - stop: past three failing attempts at one criterion; or where keeping LLDP and CDP apart needs
   the repository to read a payload, or a change of the observation's key or of the
-  `topology.neighbor/1` schema, beyond an added field; or where the earlier results of ticket 15
-  cannot carry the devices to the topology. The session then writes its state and the open case
-  here and hands off.
+  `topology.neighbor/1` schema, beyond an added field; or where the earlier results of
+  ARC-derivers-read-their-earlier-results cannot carry the devices to the topology. The session
+  then writes its state and the open case here and hands off.
