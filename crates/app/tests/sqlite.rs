@@ -157,3 +157,36 @@ fn a_device_keeps_its_identifier_from_batch_to_batch_and_across_a_restart() {
     assert_eq!(found[0].id, first[0].id);
     assert_eq!(found[0].serial_numbers, ["S"]);
 }
+
+// Verifies: ARC-derivers-read-their-earlier-results API-sqlite-transaction-per-batch Q-3
+#[test]
+fn a_device_keeps_its_identifier_after_pruning_removes_the_observation_it_was_founded_on() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
+    let config = Config::new(dir.path().join("scout.db"));
+    let app = App::open_with_clock(&config, clock.clone()).unwrap();
+    // Founded on an answered address, then known by its serial number, then the address answers
+    // again in a later state, which leaves the founding observation an old change.
+    for observations in [
+        vec![reachable("o1", "192.0.2.10", false)],
+        answer("r2", "192.0.2.10", "S"),
+        vec![reachable("o3", "192.0.2.10", true)],
+    ] {
+        app.core().submit(Batch { observations }).unwrap();
+    }
+    let founded = devices(&app);
+    assert_eq!(founded.len(), 1);
+    assert_eq!(founded[0].id.0, "lab/address=192.0.2.10");
+    clock.advance(91 * DAY);
+    assert_eq!(app.prune().unwrap(), 1);
+    // The next batch of the scope derives anew, without the founding observation.
+    let observations = vec![reachable("o4", "192.0.2.11", true)];
+    app.core().submit(Batch { observations }).unwrap();
+    let after = devices(&app);
+    let device = after
+        .iter()
+        .find(|d| d.serial_numbers == ["S"])
+        .unwrap_or_else(|| panic!("no device of S: {after:#?}"));
+    assert_eq!(device.id, founded[0].id);
+    assert!(!device.evidence.contains(&"o1".to_owned()), "{device:#?}");
+}
