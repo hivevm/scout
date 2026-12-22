@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, crates/, scripts/check-build.sh, .github/workflows/checks.yml, the README's Build, Test & Run section, scripts/check-pins.sh
+- **Applies to:** Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, crates/, scripts/check-build.sh, .github/workflows/checks.yml, the README's Build, Test & Run section, scripts/host/github/check-pins.sh
 - **Role:** toolchain
 
 ## Context
@@ -141,9 +141,10 @@ The README's **Build, Test & Run** section names the commands:
   test, and a license, advisory, ban, or source that `deny.toml` does not allow.
 - The rule `github/check-lists` of `scripts/host/github/check-github.sh` holds the one job, the
   local runner, and the required checks together.
-- `scripts/check-pins.sh` fails on two differences. The Rust version of `rust-toolchain.toml`
-  differs from the one the Rust Feature of the Dev Container names. The version of cargo-deny
-  differs between the Dev Container and the CI job. Its self-test cites this ADR.
+- `scripts/host/github/check-pins.sh` fails on two differences. The Rust version of
+  `rust-toolchain.toml` differs from the one the Rust Feature of the Dev Container names. The
+  version of cargo-deny differs between the Dev Container and the CI job. Its self-test cites this
+  ADR.
 - `Cargo.toml` decides clauses 3 and 5 once the golden path brings it: every crate lives under
   `crates/`, and the workspace enables the two clippy lints. Until then no crate exists. The
   reviewer of the golden path holds both clauses.

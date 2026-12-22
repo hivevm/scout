@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** every commit, .gitleaks.toml, scripts/check-secrets.sh, recorded device data under crates/, .devcontainer/devcontainer.json, .github/workflows/checks.yml, scripts/check-pins.sh
+- **Applies to:** every commit, .gitleaks.toml, scripts/check-secrets.sh, recorded device data under crates/, .devcontainer/devcontainer.json, .github/workflows/checks.yml, scripts/host/github/check-pins.sh
 
 ## Context
 
@@ -99,8 +99,8 @@ data only with its credentials removed.
   and expects `scripts/check-secrets.sh` to fail on each, in a commit, staged, and unstaged. It
   expects the check to pass on the redaction marker and on fields of the code that name a
   credential. It cites this ADR with `Verifies: SEC-secret-scanning`.
-- `scripts/check-pins.sh` fails when the version or the checksum of gitleaks differs between the
-  Dev Container and the CI job. Its self-test cites this ADR.
+- `scripts/host/github/check-pins.sh` fails when the version or the checksum of gitleaks differs
+  between the Dev Container and the CI job. Its self-test cites this ADR.
 - `scripts/check-all.sh` runs the checks on every push, and the CI job runs the same.
 
 **Not mechanically decidable:** whether a credential in a format no rule knows was removed from

@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** .devcontainer/, the toolchain steps of .github/workflows/checks.yml, scripts/check-pins.sh
+- **Applies to:** .devcontainer/, the toolchain steps of .github/workflows/checks.yml, scripts/host/github/check-pins.sh
 - **Extends:** NUC-container-hides-host-daemon §1
 
 ## Context
@@ -120,7 +120,7 @@ We will keep the template's base image, add Rust by its Feature and cargo-deny b
 - `scripts/check-devcontainer.sh` holds the clauses of
   [NUC-container-hides-host-daemon](NUC-container-hides-host-daemon.md) for the new Feature: its
   major version tag, its entry in the lock, and no host socket.
-- `scripts/check-pins.sh` fails when the Feature's Rust version differs from
+- `scripts/host/github/check-pins.sh` fails when the Feature's Rust version differs from
   `rust-toolchain.toml`, and when the version of cargo-deny differs between the Dev Container and
   the CI job. Its self-test cites this ADR with `Verifies: OPS-dev-container`.
 - The ADR flips to accepted once the container builds with the Feature and `scripts/check-all.sh`
