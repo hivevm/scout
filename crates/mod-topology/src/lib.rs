@@ -1,9 +1,9 @@
 //! The topology: derives links from the neighbours devices report and the devices of the inventory.
 //!
 //! Each report of a neighbour gives a link between two ends, each a device or a placeholder and a
-//! port. The reports of one device in one run form its list of neighbours. A complete list
-//! replaces the earlier ones of its device; an incomplete list only adds to them. Reports that
-//! name the same two ends are one link, which rests on all of them.
+//! port. The reports of one device in one run by one protocol form a list of its neighbours. A
+//! complete list replaces the earlier ones of its device and protocol; an incomplete list only
+//! adds to them. Reports that name the same two ends are one link, which rests on all of them.
 //!
 //! A link's state:
 //! - confirmed, where both ends report it;
@@ -223,32 +223,37 @@ fn read<'a>(observations: &'a [Observation], devices: &Devices<'_>) -> Vec<Repor
         .collect()
 }
 
-/// The reports in force: per device, the lists of its runs in the order of time, a complete one
-/// replacing those before it and an incomplete one adding to them.
+/// The reports in force. A list is the reports of one device in one run by one protocol. Per
+/// device and protocol, the lists go in the order of time, a complete one replacing those before
+/// it and an incomplete one adding to them. A list of one protocol replaces none of another.
 fn current<'a>(reports: Vec<Report<'a>>) -> Vec<Report<'a>> {
-    let mut runs: Vec<(i64, Vec<Report<'a>>)> = Vec::new();
-    let mut by_run: HashMap<(usize, &'a str), usize> = HashMap::new();
+    let mut lists: Vec<(i64, Vec<Report<'a>>)> = Vec::new();
+    let mut by_list: HashMap<(usize, &'a str, String), usize> = HashMap::new();
     for report in reports {
         let at = report.observation.observed_at_ms;
-        let index = *by_run
-            .entry((report.reporter, run(report.observation)))
-            .or_insert_with(|| {
-                runs.push((at, Vec::new()));
-                runs.len() - 1
-            });
-        runs[index].0 = runs[index].0.min(at);
-        runs[index].1.push(report);
+        let key = (
+            report.reporter,
+            run(report.observation),
+            report.neighbor.protocol.clone(),
+        );
+        let index = *by_list.entry(key).or_insert_with(|| {
+            lists.push((at, Vec::new()));
+            lists.len() - 1
+        });
+        lists[index].0 = lists[index].0.min(at);
+        lists[index].1.push(report);
     }
-    runs.sort_by_key(|r| r.0);
-    let mut by_reporter: HashMap<usize, Vec<Report<'a>>> = HashMap::new();
-    for (_, list) in runs {
-        let in_force = by_reporter.entry(list[0].reporter).or_default();
+    lists.sort_by_key(|l| l.0);
+    let mut by_table: HashMap<(usize, String), Vec<Report<'a>>> = HashMap::new();
+    for (_, list) in lists {
+        let table = (list[0].reporter, list[0].neighbor.protocol.clone());
+        let in_force = by_table.entry(table).or_default();
         if list.iter().all(|r| r.observation.complete) {
             in_force.clear();
         }
         in_force.extend(list);
     }
-    let mut in_force: Vec<Report<'a>> = by_reporter.into_values().flatten().collect();
+    let mut in_force: Vec<Report<'a>> = by_table.into_values().flatten().collect();
     in_force.sort_by_key(|r| r.order);
     in_force
 }

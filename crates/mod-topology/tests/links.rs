@@ -319,6 +319,32 @@ fn t7_a_complete_table_replaces_the_one_before() {
 
 // Verifies: G-8 G-17
 #[test]
+fn t7_a_complete_table_of_one_protocol_removes_no_link_of_another() {
+    let by_cdp = Neighbor {
+        protocol: "cdp".into(),
+        ..sees(named("ge2"), "c", named("ge1"))
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.1", &by_cdp)
+        .report("r2", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")));
+    let topology = seen.derive(&[a(), b(), c()]);
+    let devices: Vec<_> = topology
+        .links
+        .iter()
+        .map(|l| (l.ends[1].device.clone(), l.evidence.clone()))
+        .collect();
+    assert_eq!(
+        devices,
+        [
+            (known("c"), vec!["o1".to_owned()]),
+            (known("b"), vec!["o2".to_owned()]),
+        ]
+    );
+}
+
+// Verifies: G-8 G-17
+#[test]
 fn t8_the_links_of_a_device_that_does_not_answer_are_stale_not_deleted() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
