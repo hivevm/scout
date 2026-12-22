@@ -1254,7 +1254,7 @@ fn named(devices: &[Device]) -> Vec<String> {
     let mut named: Vec<String> = devices
         .iter()
         .map(|d| {
-            let aliases: Vec<&str> = d.aliases.iter().map(|a| a.0.as_str()).collect();
+            let aliases: Vec<&str> = d.aliases.iter().map(|a| a.id.0.as_str()).collect();
             format!(
                 "{} aka [{}] at [{}]",
                 d.id.0,
@@ -1554,4 +1554,187 @@ fn a_device_split_off_is_first_seen_at_its_own_earliest_sighting() {
     assert_eq!(first_seen("lab/mac=00:13:49:00:00:01"), Some(1_000));
     assert_eq!(first_seen("lab/serial=890:S"), Some(2_000));
     assert_eq!(first_seen("lab/serial=890:X"), Some(1_500));
+}
+
+/// The split of a MAC against a serial number S, by hand.
+fn split_mac_from_serial(at_ms: i64) -> Vec<Observation> {
+    vec![correction(
+        "undo",
+        at_ms,
+        Action::Split,
+        &[Identifier::of("mac", BASE_MAC)],
+        &[Identifier::of("serial", "890:S")],
+    )]
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results G-13 Q-3
+#[test]
+fn after_a_split_an_alias_goes_with_the_side_whose_evidence_it_came_with() {
+    // A device of a MAC at A; a device first known by address B, which then answers with serial
+    // number S; a sighting that holds both merges them; the merge is undone by hand.
+    let after = derive_batches(vec![
+        probe(Probe::new("r1", 1_000, &[("address", A), ("mac", BASE_MAC)]).system(ZYXEL)),
+        probe(Probe::new("r2", 2_000, &[("address", B)]).reachable(B)),
+        probe(
+            Probe::new("r3", 3_000, &[("address", B)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ),
+        probe(
+            Probe::new("r4", 4_000, &[("address", "192.0.2.12"), ("mac", BASE_MAC)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ),
+        split_mac_from_serial(5_000),
+    ]);
+    assert_eq!(
+        named(&after[3]),
+        [
+            "lab/mac=00:13:49:00:00:01 aka [lab/address=192.0.2.11] at [192.0.2.10 192.0.2.11 192.0.2.12]"
+        ],
+        "{:#?}",
+        after[3]
+    );
+    // The device at B gets back the identifier it got when first seen; the other keeps none of it.
+    assert_eq!(
+        named(&after[4]),
+        [
+            "lab/address=192.0.2.11 aka [] at [192.0.2.11 192.0.2.12]",
+            "lab/mac=00:13:49:00:00:01 aka [] at [192.0.2.10]",
+        ],
+        "{:#?}",
+        after[4]
+    );
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results G-13 Q-3
+#[test]
+fn a_device_merged_twice_and_split_once_keeps_the_alias_of_the_side_that_stays() {
+    // The device of the MAC takes S in by a sighting that holds both, then the device of engine ID
+    // e1 by another; S is split off by hand.
+    let after = derive_batches(vec![
+        probe(Probe::new("r1", 1_000, &[("address", A), ("mac", BASE_MAC)]).system(ZYXEL)),
+        probe(
+            Probe::new("r2", 2_000, &[("address", B)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ),
+        probe(
+            Probe::new(
+                "r3",
+                3_000,
+                &[("address", "192.0.2.13"), ("engine-id", "e1")],
+            )
+            .system(ZYXEL),
+        ),
+        probe(
+            Probe::new("r4", 4_000, &[("address", "192.0.2.12"), ("mac", BASE_MAC)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ),
+        probe(
+            Probe::new(
+                "r5",
+                5_000,
+                &[
+                    ("address", "192.0.2.14"),
+                    ("engine-id", "e1"),
+                    ("mac", BASE_MAC),
+                ],
+            )
+            .system(ZYXEL),
+        ),
+        split_mac_from_serial(6_000),
+    ]);
+    assert_eq!(
+        named(&after[4]),
+        [
+            "lab/mac=00:13:49:00:00:01 aka [lab/serial=890:S lab/engine-id=e1] at [192.0.2.10 192.0.2.11 192.0.2.12 192.0.2.13 192.0.2.14]"
+        ],
+        "{:#?}",
+        after[4]
+    );
+    assert_eq!(
+        named(&after[5]),
+        [
+            "lab/mac=00:13:49:00:00:01 aka [lab/engine-id=e1] at [192.0.2.10 192.0.2.13 192.0.2.14]",
+            "lab/serial=890:S aka [] at [192.0.2.11 192.0.2.12]",
+        ],
+        "{:#?}",
+        after[5]
+    );
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results G-13 Q-3
+#[test]
+fn an_alias_inherited_through_two_merges_goes_back_with_its_side() {
+    // S takes in the device of engine ID e1, then the device of the MAC, seen first, takes in S;
+    // e1 is split off by hand from S at B.
+    let after = derive_batches(vec![
+        probe(Probe::new("r1", 1_000, &[("address", A), ("mac", BASE_MAC)]).system(ZYXEL)),
+        probe(
+            Probe::new("r2", 2_000, &[("address", B)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ),
+        probe(
+            Probe::new(
+                "r3",
+                3_000,
+                &[("address", "192.0.2.13"), ("engine-id", "e1")],
+            )
+            .system(ZYXEL),
+        ),
+        probe(
+            Probe::new(
+                "r4",
+                4_000,
+                &[("address", "192.0.2.14"), ("engine-id", "e1")],
+            )
+            .system(ZYXEL)
+            .chassis("S"),
+        ),
+        probe(
+            Probe::new("r5", 5_000, &[("address", "192.0.2.12"), ("mac", BASE_MAC)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ),
+        vec![correction(
+            "undo",
+            6_000,
+            Action::Split,
+            &[Identifier::of("engine-id", "e1")],
+            &[Identifier::of("serial", "890:S"), Identifier::of("address", B)],
+        )],
+    ]);
+    assert_eq!(
+        named(&after[3]),
+        [
+            "lab/mac=00:13:49:00:00:01 aka [] at [192.0.2.10]",
+            "lab/serial=890:S aka [lab/engine-id=e1] at [192.0.2.11 192.0.2.13 192.0.2.14]",
+        ],
+        "{:#?}",
+        after[3]
+    );
+    assert_eq!(
+        named(&after[4]),
+        [
+            "lab/mac=00:13:49:00:00:01 aka [lab/serial=890:S lab/engine-id=e1] at [192.0.2.10 192.0.2.11 192.0.2.12 192.0.2.13 192.0.2.14]"
+        ],
+        "{:#?}",
+        after[4]
+    );
+    let split = named(&after[5]);
+    assert!(
+        split
+            .iter()
+            .any(|d| d.starts_with("lab/engine-id=e1 aka [] at")),
+        "{split:#?}"
+    );
+    assert!(
+        split
+            .iter()
+            .any(|d| d.starts_with("lab/mac=00:13:49:00:00:01 aka [lab/serial=890:S] at")),
+        "{split:#?}"
+    );
 }

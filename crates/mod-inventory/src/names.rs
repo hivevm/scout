@@ -1,139 +1,223 @@
 //! The identifiers of the devices: each device keeps the one it got when it was first seen
 //! (ARC-derivers-read-their-earlier-results).
 //!
-//! A group of sightings continues each earlier device whose evidence it shares; the evidence
-//! outlives pruning, which keeps the latest state of each subject. The groups claim the
-//! identifiers of the devices they continue in the order those were first seen, by the time each
-//! earlier device holds, not by the order of the earlier results: each group the first one that no
-//! group before it claimed, and of groups that continue the same device the one seen first. An
-//! earlier device that a group continues but none claimed was merged into it; its identifier and
-//! its aliases become aliases of the first group that continues it. A group that claims none, new
-//! or split off, gets a new identifier from what founded it. Where that is an alias of a device it
-//! continues, as after the undo of a merge, it takes the alias back; otherwise one handed out
-//! before is told apart by `~2`, `~3`, and so on.
+//! Each earlier device holds names: its identifier and its aliases. Each name rests on the
+//! evidence it came with: an alias on the evidence of the side merged in with it, the identifier
+//! on the rest of the device's evidence. A sighting continues the names whose evidence holds one
+//! of its observations; the evidence outlives pruning, which keeps the latest state of each
+//! subject.
 //!
-//! A device was first seen at the earliest of its sightings and of the times of the earlier
-//! devices whose identifier it claims or holds as an alias. A device split off claims none, so it
-//! does not take the time of the device it was split from.
+//! - Each name goes to the group whose sighting seen first continues it. A name that no sighting
+//!   continues any more stays with its device: with the group of its identifier, or else of its
+//!   first alias continued.
+//! - A group that gets names keeps the one seen first as its identifier, by the time each earlier
+//!   device or alias was first seen, not by the order of the earlier results. The others become its
+//!   aliases. So a merge keeps the identifier of the device seen first, and after a split by hand
+//!   an alias goes with the side whose evidence it came with, never to the other side.
+//! - A group that gets none, new or split off without an alias of its own, gets a new identifier
+//!   from what founded it. One handed out before is told apart by `~2`, `~3`, and so on.
+//!
+//! An alias then rests on the observations of the sightings that continue it, and of each later
+//! sighting of the same subject that continues no name of the group. A device was first seen at
+//! the earliest of its sightings and of the times of its names.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use core_model::{Device, DeviceId};
+use core_model::{Alias, Device, DeviceId};
+
+use crate::sighting::{Id, Sighting};
 
 /// A group of sightings to name.
-pub(crate) struct Unnamed {
-    /// The observations its device rests on.
-    pub evidence: BTreeSet<String>,
+pub(crate) struct Unnamed<'a> {
+    /// Its sightings, by their index in the order seen, ascending.
+    pub sightings: &'a [usize],
     /// The identifier a new device of it gets, before it is told apart.
     pub anchor: String,
-    /// When its earliest sighting was seen, in milliseconds since the Unix epoch.
-    pub first_ms: i64,
 }
 
-/// The name of one group.
+/// The names of one group.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Named {
-    /// The index of the group in the slice named.
-    pub group: usize,
     pub id: DeviceId,
-    pub aliases: Vec<DeviceId>,
+    pub aliases: Vec<Alias>,
     /// When its device was first seen.
     pub first_seen_ms: i64,
 }
 
-/// Names the groups, given in the order founded, from the devices derived before; returns them in
-/// the order they claimed, new devices last.
-pub(crate) fn name(groups: &[Unnamed], earlier: &[Device]) -> Vec<Named> {
-    // The earlier devices by the time first seen. A device of a store that kept no time holds 0
-    // and comes first: it was derived before any device that has one.
-    let mut by_time: Vec<usize> = (0..earlier.len()).collect();
-    by_time.sort_by_key(|&i| (earlier[i].first_seen_ms, i));
-    let earlier: Vec<&Device> = by_time.iter().map(|&i| &earlier[i]).collect();
+/// One identifier an earlier device holds, its own or an alias, with the evidence it came with.
+struct Name<'a> {
+    id: &'a DeviceId,
+    first_seen_ms: i64,
+    evidence: BTreeSet<&'a str>,
+    /// The earlier device that holds it, by its index.
+    device: usize,
+}
 
-    let mut resting_on: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-    for (i, device) in earlier.iter().enumerate() {
-        for observation in &device.evidence {
-            resting_on.entry(observation).or_default().push(i);
+/// The names the earlier devices hold, by the time each device was first seen, the identifier of
+/// a device before its aliases.
+pub(crate) struct Earlier<'a> {
+    names: Vec<Name<'a>>,
+    resting_on: BTreeMap<&'a str, usize>,
+}
+
+impl<'a> Earlier<'a> {
+    pub fn new(devices: &'a [Device]) -> Self {
+        // A device of a store that kept no time holds 0 and comes first: it was derived before any
+        // device that holds one.
+        let mut by_time: Vec<usize> = (0..devices.len()).collect();
+        by_time.sort_by_key(|&i| (devices[i].first_seen_ms, i));
+        let mut names = Vec::new();
+        for i in by_time {
+            let device = &devices[i];
+            let of_aliases: BTreeSet<&str> = device
+                .aliases
+                .iter()
+                .flat_map(|alias| alias.evidence.iter().map(String::as_str))
+                .collect();
+            names.push(Name {
+                id: &device.id,
+                first_seen_ms: device.first_seen_ms,
+                evidence: device
+                    .evidence
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|observation| !of_aliases.contains(observation))
+                    .collect(),
+                device: i,
+            });
+            names.extend(device.aliases.iter().map(|alias| Name {
+                id: &alias.id,
+                first_seen_ms: alias.first_seen_ms,
+                evidence: alias.evidence.iter().map(String::as_str).collect(),
+                device: i,
+            }));
         }
+        let mut resting_on = BTreeMap::new();
+        for (n, name) in names.iter().enumerate() {
+            for &observation in &name.evidence {
+                resting_on.entry(observation).or_insert(n);
+            }
+        }
+        Self { names, resting_on }
     }
-    let continues: Vec<BTreeSet<usize>> = groups
+
+    /// The names a sighting continues: those whose evidence holds one of its observations.
+    fn continued_by(&self, sighting: &Sighting) -> BTreeSet<usize> {
+        sighting
+            .observations
+            .iter()
+            .filter_map(|observation| self.resting_on.get(observation.as_str()).copied())
+            .collect()
+    }
+}
+
+/// Names the groups from the names of the earlier devices; returns one per group, in order.
+pub(crate) fn name(
+    groups: &[Unnamed<'_>],
+    sightings: &[Sighting],
+    earlier: &Earlier<'_>,
+) -> Vec<Named> {
+    let names = &earlier.names;
+    let continued: Vec<Vec<BTreeSet<usize>>> = groups
         .iter()
         .map(|group| {
             group
-                .evidence
+                .sightings
                 .iter()
-                .filter_map(|observation| resting_on.get(observation.as_str()))
-                .flatten()
-                .copied()
+                .map(|&s| earlier.continued_by(&sightings[s]))
                 .collect()
         })
         .collect();
-    let mut order: Vec<usize> = (0..groups.len()).collect();
-    order.sort_by_key(|&g| {
-        let first = continues[g].first().copied().unwrap_or(usize::MAX);
-        (first, groups[g].first_ms, g)
-    });
 
-    let mut claimed = vec![false; earlier.len()];
-    let mut ids: Vec<Option<DeviceId>> = vec![None; groups.len()];
-    let mut aliases: Vec<BTreeSet<DeviceId>> = vec![BTreeSet::new(); groups.len()];
-    let mut first_seen: Vec<i64> = groups.iter().map(|group| group.first_ms).collect();
-    for &g in &order {
-        if let Some(&i) = continues[g].iter().find(|&&i| !claimed[i]) {
-            claimed[i] = true;
-            ids[g] = Some(earlier[i].id.clone());
-            aliases[g].extend(earlier[i].aliases.iter().cloned());
-            first_seen[g] = earliest(first_seen[g], earlier[i]);
-        }
-    }
-    for &g in &order {
-        for &i in &continues[g] {
-            if !claimed[i] {
-                claimed[i] = true;
-                aliases[g].insert(earlier[i].id.clone());
-                aliases[g].extend(earlier[i].aliases.iter().cloned());
-                first_seen[g] = earliest(first_seen[g], earlier[i]);
+    // Each name to the group whose sighting seen first continues it.
+    let mut first: Vec<Option<(usize, usize)>> = vec![None; names.len()];
+    for (g, group) in groups.iter().enumerate() {
+        for (k, &s) in group.sightings.iter().enumerate() {
+            for &n in &continued[g][k] {
+                if first[n].is_none_or(|seen| (s, g) < seen) {
+                    first[n] = Some((s, g));
+                }
             }
         }
     }
-
-    // A group that claims none and continues a device that holds its anchor as an alias takes it
-    // back, as after the undo of a merge.
-    for &g in &order {
-        if ids[g].is_some() {
-            continue;
-        }
-        let back = DeviceId(groups[g].anchor.clone());
-        if continues[g]
-            .iter()
-            .any(|&i| earlier[i].aliases.contains(&back))
-            && let Some(holder) = order.iter().find(|&&h| aliases[h].contains(&back))
-        {
-            aliases[*holder].remove(&back);
-            ids[g] = Some(back);
+    let mut got: Vec<Vec<usize>> = vec![Vec::new(); groups.len()];
+    for n in 0..names.len() {
+        let holder = first[n].or_else(|| {
+            (0..names.len())
+                .filter(|&m| names[m].device == names[n].device)
+                .find_map(|m| first[m])
+        });
+        if let Some((_, g)) = holder {
+            got[g].push(n);
         }
     }
 
-    // Each group still without one gets a new identifier here, so that every group has one.
-    let mut taken: BTreeSet<DeviceId> = earlier
+    let mut taken: BTreeSet<DeviceId> = names.iter().map(|name| name.id.clone()).collect();
+    groups
         .iter()
-        .flat_map(|d| std::iter::once(&d.id).chain(&d.aliases))
-        .cloned()
-        .collect();
-    order
-        .into_iter()
-        .map(|g| {
-            let id = match ids[g].take() {
-                Some(id) => id,
-                None => fresh(&groups[g].anchor, &mut taken),
+        .enumerate()
+        .map(|(g, group)| {
+            let seen = sightings[group.sightings[0]].first_ms;
+            let Some(&own) = got[g].iter().min_by_key(|&&n| (names[n].first_seen_ms, n)) else {
+                return Named {
+                    id: fresh(&group.anchor, &mut taken),
+                    aliases: Vec::new(),
+                    first_seen_ms: seen,
+                };
             };
+            let mut aliases: Vec<(usize, Vec<String>)> =
+                sides(group, sightings, &continued[g], &got[g])
+                    .into_iter()
+                    .filter(|&(n, _)| n != own)
+                    .collect();
+            aliases.sort_by_key(|(n, _)| (names[*n].first_seen_ms, *n));
             Named {
-                group: g,
-                id,
-                aliases: std::mem::take(&mut aliases[g]).into_iter().collect(),
-                first_seen_ms: first_seen[g],
+                id: names[own].id.clone(),
+                aliases: aliases
+                    .into_iter()
+                    .map(|(n, evidence)| Alias {
+                        id: names[n].id.clone(),
+                        first_seen_ms: names[n].first_seen_ms,
+                        evidence,
+                    })
+                    .collect(),
+                first_seen_ms: got[g]
+                    .iter()
+                    .map(|&n| names[n].first_seen_ms)
+                    .filter(|&ms| ms != 0)
+                    .fold(seen, i64::min),
             }
         })
+        .collect()
+}
+
+/// The observations on the side of each name a group got, empty where no sighting is: a sighting
+/// that continues one of them is on its side, and any other on the side of the latest sighting of
+/// its subject before it, if any.
+fn sides(
+    group: &Unnamed<'_>,
+    sightings: &[Sighting],
+    continued: &[BTreeSet<usize>],
+    got: &[usize],
+) -> BTreeMap<usize, Vec<String>> {
+    let mut evidence: BTreeMap<usize, BTreeSet<String>> =
+        got.iter().map(|&n| (n, BTreeSet::new())).collect();
+    let mut latest: BTreeMap<&Vec<Id>, Option<usize>> = BTreeMap::new();
+    for (k, &s) in group.sightings.iter().enumerate() {
+        let sighting = &sightings[s];
+        let side = continued[k]
+            .iter()
+            .copied()
+            .find(|n| got.contains(n))
+            .or_else(|| latest.get(&sighting.subject).copied().flatten());
+        latest.insert(&sighting.subject, side);
+        if let Some(observations) = side.and_then(|n| evidence.get_mut(&n)) {
+            observations.extend(sighting.observations.iter().cloned());
+        }
+    }
+    evidence
+        .into_iter()
+        .map(|(n, observations)| (n, observations.into_iter().collect()))
         .collect()
 }
 
@@ -148,13 +232,4 @@ fn fresh(anchor: &str, taken: &mut BTreeSet<DeviceId>) -> DeviceId {
     }
     taken.insert(id.clone());
     id
-}
-
-/// The earlier of a time and the time an earlier device was first seen, where its store kept one.
-fn earliest(ms: i64, device: &Device) -> i64 {
-    if device.first_seen_ms == 0 {
-        ms
-    } else {
-        ms.min(device.first_seen_ms)
-    }
 }

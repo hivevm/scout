@@ -115,7 +115,7 @@ impl Repository for MemoryRepository {
                 filter
                     .id
                     .as_ref()
-                    .is_none_or(|id| &d.id == id || d.aliases.contains(id))
+                    .is_none_or(|id| &d.id == id || d.aliases.iter().any(|alias| &alias.id == id))
             })
             .cloned()
             .collect();

@@ -19,7 +19,9 @@ use core_app::{
 };
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
-use core_model::{AddressSeen, Batch, Conflict, Device, DeviceId, Identifier, Merge, Observation};
+use core_model::{
+    AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Merge, Observation,
+};
 use prost::Message;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -65,8 +67,9 @@ CREATE INDEX devices_by_id ON devices (id);
 /// step carries the results over (ARC-derivers-read-their-earlier-results §6).
 ///
 /// - Version 2 adds `device_aliases`, the one place the aliases of a derived device are kept: each
-///   alias by the device that holds it and its position among that device's aliases. A device
-///   filter finds a device by it. Version 1 knew no aliases, so the step adds no row.
+///   alias by the device that holds it and its position among that device's aliases, and its
+///   time first seen and evidence encoded as one [`StoredAlias`]. A device filter finds a device by
+///   it. Version 1 knew no aliases, so the step adds no row.
 const MIGRATIONS: [&str; 1] = ["
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
@@ -74,6 +77,7 @@ CREATE TABLE device_aliases (
     id TEXT NOT NULL,
     position INTEGER NOT NULL,
     alias TEXT NOT NULL,
+    body BLOB NOT NULL,
     PRIMARY KEY (module, derive_scope, id, position)
 );
 CREATE INDEX device_aliases_by_alias ON device_aliases (alias);
@@ -294,8 +298,8 @@ fn replace(
         .map_err(failed)?;
     let mut insert_alias = tx
         .prepare_cached(
-            "INSERT INTO device_aliases (module, derive_scope, id, position, alias)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO device_aliases (module, derive_scope, id, position, alias, body)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         )
         .map_err(failed)?;
     for (position, device) in derived.devices.iter().enumerate() {
@@ -316,7 +320,8 @@ fn replace(
                     target.scope,
                     device.id.0,
                     i64::try_from(position).map_err(failed)?,
-                    alias.0
+                    alias.id.0,
+                    StoredAlias::from(alias.clone()).encode_to_vec()
                 ])
                 .map_err(failed)?;
         }
@@ -366,17 +371,25 @@ impl DeviceRow {
     fn into_device(self, connection: &Connection) -> Result<Device, StoreError> {
         let mut statement = connection
             .prepare_cached(
-                "SELECT alias FROM device_aliases WHERE module = ?1 AND derive_scope = ?2 AND id = ?3
+                "SELECT alias, body FROM device_aliases WHERE module = ?1 AND derive_scope = ?2 AND id = ?3
                  ORDER BY position",
             )
             .map_err(failed)?;
         let aliases = statement
             .query_map(params![self.module, self.derive_scope, self.id], |row| {
-                row.get(0).map(DeviceId)
+                Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
             })
             .map_err(failed)?
-            .collect::<Result<Vec<DeviceId>, _>>()
-            .map_err(failed)?;
+            .map(|row| {
+                let (alias, body) = row.map_err(failed)?;
+                let stored = StoredAlias::decode(body.as_slice()).map_err(failed)?;
+                Ok(Alias {
+                    id: DeviceId(alias),
+                    first_seen_ms: stored.first_seen_ms,
+                    evidence: stored.evidence,
+                })
+            })
+            .collect::<Result<Vec<Alias>, StoreError>>()?;
         Ok(Device {
             aliases,
             ..StoredDevice::decode(self.body.as_slice())
@@ -421,6 +434,29 @@ struct StoredDevice {
     conflicts: Vec<StoredConflict>,
     #[prost(int64, tag = "14")]
     first_seen_ms: i64,
+}
+
+/// An [`Alias`] besides its identifier, the `body` of its row in `device_aliases`.
+#[derive(Clone, PartialEq, Message)]
+struct StoredAlias {
+    #[prost(int64, tag = "1")]
+    first_seen_ms: i64,
+    #[prost(string, repeated, tag = "2")]
+    evidence: Vec<String>,
+}
+
+impl From<Alias> for StoredAlias {
+    fn from(alias: Alias) -> Self {
+        let Alias {
+            id: _,
+            first_seen_ms,
+            evidence,
+        } = alias;
+        Self {
+            first_seen_ms,
+            evidence,
+        }
+    }
 }
 
 /// An [`AddressSeen`] in a [`StoredDevice`].

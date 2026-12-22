@@ -19,7 +19,7 @@ pub struct Device {
     /// Its identifier.
     pub id: DeviceId,
     /// The identifiers of the devices merged into it, by which it is found as well.
-    pub aliases: Vec<DeviceId>,
+    pub aliases: Vec<Alias>,
     /// When it was first seen, in milliseconds since the Unix epoch: the earliest of the sightings
     /// it rests on and of the times first seen of the devices whose identifiers it holds. It
     /// outlasts the pruning of the observations it was founded on; 0 where a store of an earlier
@@ -56,6 +56,18 @@ pub struct Device {
     pub merges: Vec<Merge>,
     /// The devices it shares an identifier with but was not merged with.
     pub conflicts: Vec<Conflict>,
+}
+
+/// The identifier of a device merged into another, by which the other is found as well. It keeps
+/// the evidence it came with, so that a split by hand hands it back to that side.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Alias {
+    /// The identifier.
+    pub id: DeviceId,
+    /// When the device merged was first seen, in milliseconds since the Unix epoch.
+    pub first_seen_ms: i64,
+    /// The observations of the side it came with, as the merged device holds them now.
+    pub evidence: Vec<String>,
 }
 
 /// An address a device was seen at, and when.

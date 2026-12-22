@@ -8,7 +8,7 @@ use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{AddressSeen, Conflict, Device, DeviceId, Identifier, Merge};
 
 use crate::identity::{self, Assigned, Group};
-use crate::names::{self, Unnamed};
+use crate::names::{self, Earlier, Unnamed};
 use crate::sighting::{Id, Sighting, enterprise, is_chassis};
 
 /// The bit of the services of a system that routes packets.
@@ -79,8 +79,8 @@ fn evidence(group: &Group) -> BTreeSet<String> {
     evidence
 }
 
-/// Builds the devices of one scope, each named as it was in the devices derived before, in the
-/// order of [`names`](crate::names).
+/// Builds the devices of one scope, each named as it was in the devices derived before
+/// ([`names`](crate::names)), in the order founded.
 pub(crate) fn devices(
     scope: &str,
     sightings: &[Sighting],
@@ -91,26 +91,23 @@ pub(crate) fn devices(
     let unnamed: Vec<Unnamed> = groups
         .iter()
         .map(|(_, group)| Unnamed {
-            evidence: evidence(group),
+            sightings: &group.sightings,
             anchor: anchor(scope, group, sightings),
-            // A group holds a sighting at least, its earliest first: they are in the order seen.
-            first_ms: sightings[group.sightings[0]].first_ms,
         })
         .collect();
-    let named = names::name(&unnamed, earlier);
-    let ids: BTreeMap<usize, DeviceId> = named
+    let named = names::name(&unnamed, sightings, &Earlier::new(earlier));
+    let ids: BTreeMap<usize, DeviceId> = groups
         .iter()
-        .map(|n| (groups[n.group].0, n.id.clone()))
+        .zip(&named)
+        .map(|((g, _), n)| (*g, n.id.clone()))
         .collect();
-    named
-        .into_iter()
-        .map(|n| {
-            let (g, group) = groups[n.group];
-            Device {
-                aliases: n.aliases,
-                first_seen_ms: n.first_seen_ms,
-                ..device(scope, g, group, sightings, assigned, &ids)
-            }
+    groups
+        .iter()
+        .zip(named)
+        .map(|(&(g, group), n)| Device {
+            aliases: n.aliases,
+            first_seen_ms: n.first_seen_ms,
+            ..device(scope, g, group, sightings, assigned, &ids)
         })
         .collect()
 }

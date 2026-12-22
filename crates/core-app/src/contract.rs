@@ -12,7 +12,7 @@ use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{
-    AddressSeen, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge, Observation,
+    AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge, Observation,
 };
 use prost::Message;
 
@@ -104,8 +104,16 @@ pub fn device(id: &str, scope: &str) -> Device {
     Device {
         id: DeviceId(id.into()),
         aliases: vec![
-            DeviceId(format!("{id}-was")),
-            DeviceId(format!("{id}-before")),
+            Alias {
+                id: DeviceId(format!("{id}-was")),
+                first_seen_ms: 1_500,
+                evidence: vec!["o9".into(), "o10".into()],
+            },
+            Alias {
+                id: DeviceId(format!("{id}-before")),
+                first_seen_ms: 2_000,
+                evidence: Vec::new(),
+            },
         ],
         first_seen_ms: 1_000,
         scope: scope.into(),
