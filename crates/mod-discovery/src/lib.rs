@@ -24,6 +24,10 @@ pub struct RunInput<'a> {
     /// The observations of the scope so far.
     pub observations: &'a [Observation],
     /// The jobs dispatched so far; those of another run count for nothing.
+    ///
+    /// The caller may dispatch fewer jobs than it was yielded, such as a few at a time; those it
+    /// held back are yielded again on the next call, unless a report that arrived meanwhile keeps
+    /// them out.
     pub dispatched: &'a [Job],
 }
 

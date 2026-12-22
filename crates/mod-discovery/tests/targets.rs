@@ -66,6 +66,12 @@ impl Run {
 
     /// Asks for the targets, dispatches every job yielded, and names their targets.
     fn step(&mut self) -> Vec<String> {
+        self.step_dispatching(usize::MAX)
+    }
+
+    /// Asks for the targets, dispatches the first `count` jobs yielded, and names the targets of
+    /// all of them.
+    fn step_dispatching(&mut self, count: usize) -> Vec<String> {
         let found = targets(&RunInput {
             run: RUN,
             scope: &self.scope,
@@ -75,7 +81,7 @@ impl Run {
         });
         self.not_queried = found.not_queried;
         let named = found.jobs.iter().map(|j| j.target.clone()).collect();
-        self.dispatched.extend(found.jobs);
+        self.dispatched.extend(found.jobs.into_iter().take(count));
         named
     }
 
@@ -466,12 +472,16 @@ fn an_exclusion_carries_over_every_report_that_shares_an_address() {
 // Verifies: G-1 Q-2
 #[test]
 fn a_starting_address_of_a_device_reported_with_an_excluded_address_gets_no_job() {
+    // The caller dispatches one job at a time, so .4 and .5 are still held back when .1 reports.
     let mut run = Run::new(
         scope(&["192.0.2.1-192.0.2.9"], &["192.0.2.8"], 2),
-        &["192.0.2.1"],
+        &["192.0.2.1", "192.0.2.4-192.0.2.5"],
     );
-    run.step();
+    assert_eq!(
+        run.step_dispatching(1),
+        ["192.0.2.1", "192.0.2.4", "192.0.2.5"]
+    );
     run.reports("192.0.2.1", &["192.0.2.5", "192.0.2.8"]);
-    run.start.push(range("192.0.2.4-192.0.2.5"));
     assert_eq!(run.step(), ["192.0.2.4"]);
+    assert_eq!(run.jobs_naming("192.0.2.5"), 0);
 }
