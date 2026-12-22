@@ -50,8 +50,9 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   and a correction by hand wins. Each device names the merges and conflicts it rests on.
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
-  dispatched: each starting address in an allowed range and in no exclusion, then each neighbour
-  a target reported in the allowed ranges, within the hop limit, once per run. It names each
+  dispatched: each starting address in an allowed range, then each neighbour a target reported in
+  the allowed ranges, within the hop limit. Reports that share an address name one device; it
+  gets one job per run, and none while any of its addresses lies in an exclusion. It names each
   neighbour it does not follow, with the reason. It is not yet wired into a run.
 - **`adapter-memory`** — the repository in memory, for tests and the golden path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
