@@ -6,8 +6,8 @@ Please report security vulnerabilities **privately**. Do not open a public issue
 
 - Use GitHub's
   [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)
-  (**Security → Report a vulnerability**) if enabled, or
-- email the maintainer: <!-- TODO: add a security contact address -->.
+  (**Security → Report a vulnerability**) of this repository. It is the only channel: the
+  maintainer, [@mbrigl](https://github.com/mbrigl), publishes no email address.
 
 Please include enough detail to reproduce the issue: affected version or commit, steps, and
 impact. We aim to acknowledge reports within a reasonable time frame and will coordinate a fix and
@@ -40,7 +40,10 @@ These properties shape the security posture of the coding agents working here:
   are worth knowing. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) is deliberately not gated,
   because [§5](AGENTS.md#5-quality-bar--definition-of-done) requires it to be updated in the same
   change as the structure it describes. And a code owner GitHub does not know matches nobody, so the
-  file enforces nothing until it carries a real handle.
+  file enforces nothing until it carries a real handle. This project has a single maintainer, who
+  cannot approve their own pull request, so the Code-Owner review is not required: the file names
+  the owner, and the specification and the status of an ADR are guarded by the rule alone until a
+  second maintainer joins.
 
 ## Secrets
 

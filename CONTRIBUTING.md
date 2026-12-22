@@ -47,7 +47,8 @@ AGENTS.md             # single source of truth for coding agents
 CONTRIBUTING.md       # how to work on the project: this file, pointing at the rules
 SECURITY.md           # how to report a vulnerability, and what the configuration guarantees
 CODE_OF_CONDUCT.md    # the standards everyone taking part is held to
-LICENSE               # the license the project is released under
+LICENSE               # the license the project is released under, Apache-2.0
+NOTICE                # the copyright holder and the attributions Apache-2.0 carries along
 docs/SPECIFICATION.md # the specification: problem, goals, success criteria
 docs/GLOSSARY.md      # the vocabulary everyone uses, kept current inline
 docs/CONVENTIONS.md   # how this project writes what no check decides, kept current inline
