@@ -360,6 +360,31 @@ fn t5_ports_no_interface_matches_on_both_sides_confirm_no_link() {
     );
 }
 
+/// The edge of N6, as the dispatcher read the maintainer's decision: two reports that name each
+/// other's ports by the same names, none resolving, agree, so nothing contradicts and the link is
+/// confirmed. Devices whose interfaces the inventory lacks can still confirm a link.
+// Verifies: G-8
+#[test]
+fn t5_ports_no_interface_matches_but_named_alike_on_both_sides_confirm_the_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("x"), "b", named("y")))
+        .report("r1", "192.0.2.2", &sees(named("y"), "a", named("x")));
+    let bare = |name, address| device(name, address, &[]);
+    let topology = seen.derive(&[bare("a", "192.0.2.1"), bare("b", "192.0.2.2")]);
+    assert_eq!(topology.links.len(), 1, "{:#?}", topology.links);
+    let link = &topology.links[0];
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence.len(), 2);
+    assert!(link.port_hints.is_empty());
+    let mut ends: Vec<(&str, Option<u32>)> = link
+        .ends
+        .iter()
+        .map(|e| (e.port.name.as_str(), e.port.interface))
+        .collect();
+    ends.sort();
+    assert_eq!(ends, [("x", None), ("y", None)]);
+}
+
 // Verifies: G-8
 #[test]
 fn t5_a_neighbour_port_no_interface_matches_names_no_link_of_two_it_could_be() {
