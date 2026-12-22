@@ -356,3 +356,19 @@ fn a_job_names_its_run_and_scope() {
         }]
     );
 }
+
+// Verifies: G-1
+#[test]
+fn a_job_of_another_run_does_not_keep_its_target_from_this_run() {
+    let mut run = Run::new(
+        scope(&["192.0.2.1-192.0.2.2"], &[], 0),
+        &["192.0.2.1-192.0.2.2"],
+    );
+    run.dispatched.push(Job {
+        run: "r0".into(),
+        scope: "lab".into(),
+        target: "192.0.2.1".into(),
+        hop: 0,
+    });
+    assert_eq!(run.step(), ["192.0.2.1", "192.0.2.2"]);
+}

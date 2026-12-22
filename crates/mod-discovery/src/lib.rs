@@ -23,7 +23,7 @@ pub struct RunInput<'a> {
     pub start: &'a [AddressRange],
     /// The observations of the scope so far.
     pub observations: &'a [Observation],
-    /// The jobs of the run dispatched so far.
+    /// The jobs dispatched so far; those of another run count for nothing.
     pub dispatched: &'a [Job],
 }
 
@@ -73,8 +73,12 @@ pub enum Reason {
 /// run, whichever report came first.
 #[must_use]
 pub fn targets(input: &RunInput<'_>) -> Targets {
-    let mut taken: HashSet<IpAddr> = input
+    let dispatched: Vec<&Job> = input
         .dispatched
+        .iter()
+        .filter(|job| job.run == input.run)
+        .collect();
+    let mut taken: HashSet<IpAddr> = dispatched
         .iter()
         .filter_map(|job| job.target.parse().ok())
         .collect();
@@ -87,7 +91,7 @@ pub fn targets(input: &RunInput<'_>) -> Targets {
         }
     }
     let reports = reports(input);
-    let hops = hops(input.dispatched, &reports);
+    let hops = hops(&dispatched, &reports);
     for report in reports.iter().filter(|r| hops.contains_key(&r.reporter)) {
         if report.addresses.iter().any(|a| taken.contains(a)) {
             continue;
@@ -158,7 +162,7 @@ fn reports(input: &RunInput<'_>) -> Vec<Report> {
 
 /// The fewest neighbour steps from a starting address to each address dispatched or reported:
 /// the hop of its job, or one more than the hop of a target that reported it, whichever is less.
-fn hops(dispatched: &[Job], reports: &[Report]) -> HashMap<IpAddr, u32> {
+fn hops(dispatched: &[&Job], reports: &[Report]) -> HashMap<IpAddr, u32> {
     let mut hops: HashMap<IpAddr, u32> = HashMap::new();
     for job in dispatched {
         if let Ok(address) = job.target.parse() {
