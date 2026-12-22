@@ -83,6 +83,23 @@ fn shared(a: &BTreeSet<Id>, b: &BTreeSet<Id>) -> Option<Id> {
         .cloned()
 }
 
+/// The side of a split by hand a set of identifiers is on: `Some(false)` for `first`, `Some(true)`
+/// for `second`. A set is on a side when it holds every identifier of it. One that holds both is
+/// on the side of more identifiers, and on neither if both are equally many.
+fn side(ids: &BTreeSet<Id>, split: &Correction) -> Option<bool> {
+    let holds = |side: &BTreeSet<Id>| !side.is_empty() && side.is_subset(ids);
+    match (holds(&split.first), holds(&split.second)) {
+        (true, false) => Some(false),
+        (false, true) => Some(true),
+        (true, true) => match split.first.len().cmp(&split.second.len()) {
+            std::cmp::Ordering::Greater => Some(false),
+            std::cmp::Ordering::Less => Some(true),
+            std::cmp::Ordering::Equal => None,
+        },
+        (false, false) => None,
+    }
+}
+
 fn touches(ids: &BTreeSet<Id>, side: &BTreeSet<Id>) -> bool {
     !ids.is_disjoint(side)
 }
@@ -112,12 +129,15 @@ impl<'a> Rules<'a> {
             .collect()
     }
 
-    /// Whether a split by hand forbids one device to hold both sets of identifiers.
+    /// Whether a split by hand forbids one device to hold both sets of identifiers: one is on its
+    /// first side and the other on its second.
     fn split_forbids(&self, a: &BTreeSet<Id>, b: &BTreeSet<Id>) -> bool {
-        self.splits.iter().any(|split| {
-            (touches(a, &split.first) && touches(b, &split.second))
-                || (touches(a, &split.second) && touches(b, &split.first))
-        })
+        self.splits
+            .iter()
+            .any(|split| match (side(a, split), side(b, split)) {
+                (Some(x), Some(y)) => x != y,
+                _ => false,
+            })
     }
 
     fn sighting_evidence(&self, sighting: usize) -> BTreeSet<String> {
@@ -172,8 +192,8 @@ impl<'a> Rules<'a> {
             evidence.extend(self.sighting_evidence(sighting));
             let merge = Merge {
                 by: Some(by),
-                held: g.ids.difference(&ids).cloned().collect(),
-                joined: ids.difference(&g.ids).cloned().collect(),
+                held: self.held(group).into_iter().collect(),
+                joined: ids.iter().cloned().collect(),
                 evidence,
                 by_hand: false,
             };
@@ -216,7 +236,6 @@ impl<'a> Rules<'a> {
     }
 
     fn merge_of(&self, into: usize, from: usize, by: Option<Id>) -> Merge {
-        let (a, b) = (&self.groups[into].ids, &self.groups[from].ids);
         let mut evidence = BTreeSet::new();
         if let Some(id) = &by {
             evidence.extend(self.evidence_of(into, id));
@@ -224,8 +243,8 @@ impl<'a> Rules<'a> {
         }
         Merge {
             by,
-            held: a.difference(b).cloned().collect(),
-            joined: b.difference(a).cloned().collect(),
+            held: self.held(into).into_iter().collect(),
+            joined: self.held(from).into_iter().collect(),
             evidence,
             by_hand: false,
         }
@@ -331,6 +350,8 @@ impl<'a> Rules<'a> {
         let Some(into) = all.next() else { return };
         for from in all {
             let mut merge = self.merge_of(into, from, None);
+            merge.held = correction.first.iter().cloned().collect();
+            merge.joined = correction.second.iter().cloned().collect();
             merge.by_hand = true;
             merge.evidence = BTreeSet::from([correction.observation.clone()]);
             self.absorb(into, from, merge);

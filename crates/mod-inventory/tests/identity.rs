@@ -480,8 +480,9 @@ fn every_merge_lists_its_evidence_and_undoing_it_restores_both_devices() {
     let merge = &merged[0].merges[0];
     assert_eq!(merge.by, Some(Identifier::of("serial", "890:S")));
     assert!(!merge.by_hand);
-    assert_eq!(merge.held, [Identifier::of("address", A)]);
-    assert_eq!(merge.joined, [Identifier::of("address", B)]);
+    let serial = Identifier::of("serial", "890:S");
+    assert_eq!(merge.held, [Identifier::of("address", A), serial.clone()]);
+    assert_eq!(merge.joined, [Identifier::of("address", B), serial]);
     let evidence: Vec<&str> = merge.evidence.iter().map(String::as_str).collect();
     assert_eq!(
         evidence,
@@ -682,4 +683,133 @@ fn a_correction_by_hand_matches_the_addresses_a_device_holds() {
     let devices = derive(probes, vec![split]);
     assert_eq!(devices.len(), 3, "{devices:#?}");
     assert_eq!(history(holding(&devices, "S1")), [A, B]);
+}
+
+/// Derives the probes with the extra observations, then once more for each merge with a split by
+/// hand of its `held` against its `joined`, and asserts that the split restores both devices.
+fn assert_each_merge_undoes(probes: fn() -> Vec<Probe>, extra: fn() -> Vec<Observation>) {
+    let merged = derive(probes(), extra());
+    let merges: Vec<&core_model::Merge> = merged.iter().flat_map(|d| &d.merges).collect();
+    assert!(!merges.is_empty(), "{merged:#?}");
+    for merge in merges {
+        assert!(
+            !merge.held.is_empty() && !merge.joined.is_empty(),
+            "{merge:#?}"
+        );
+        let mut undone = extra();
+        undone.push(correction(
+            "undo",
+            9_000,
+            Action::Split,
+            &merge.held,
+            &merge.joined,
+        ));
+        let restored = derive(probes(), undone);
+        assert_eq!(
+            restored.len(),
+            merged.len() + 1,
+            "{merge:#?} undone: {restored:#?}"
+        );
+    }
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_a_merge_by_a_strong_identifier_restores_both_devices() {
+    assert_each_merge_undoes(moved, Vec::new);
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_the_claim_of_an_address_that_answered_restores_both_devices() {
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A)]).reachable(A),
+                Probe::new("r1", 1_001, &[("address", A), ("engine-id", "e1")]).system(ZYXEL),
+            ]
+        },
+        Vec::new,
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_a_merge_into_a_device_with_more_identifiers_restores_both_devices() {
+    // Serial S at A, then S with a new engine ID at A: the first holds a subset of the second.
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A)])
+                    .system(ZYXEL)
+                    .chassis("S"),
+                Probe::new("r2", 2_000, &[("address", A), ("engine-id", "e1")])
+                    .system(ZYXEL)
+                    .chassis("S"),
+            ]
+        },
+        Vec::new,
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_the_recognition_of_a_weak_sighting_restores_both_devices() {
+    // The engine-ID device at A, then a probe of A that brings no stronger identifier.
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A), ("engine-id", "e1")]).system(ZYXEL),
+                Probe::new("r2", 2_000, &[("address", A)]).reachable(A),
+            ]
+        },
+        Vec::new,
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices() {
+    // A device by its MAC at A and one by its serial at B; a sighting at C holds both.
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A), ("mac", "00:13:49:00:00:01")])
+                    .system(ZYXEL),
+                Probe::new("r1", 1_000, &[("address", B)])
+                    .system(ZYXEL)
+                    .chassis("S"),
+                Probe::new(
+                    "r2",
+                    2_000,
+                    &[("address", "192.0.2.12"), ("mac", "00:13:49:00:00:01")],
+                )
+                .system(ZYXEL)
+                .chassis("S"),
+            ]
+        },
+        Vec::new,
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_a_merge_by_hand_restores_both_devices() {
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A), ("engine-id", "e1")]).system(ZYXEL),
+                Probe::new("r1", 1_000, &[("address", B), ("engine-id", "e2")]).system(ZYXEL),
+            ]
+        },
+        || {
+            vec![correction(
+                "merge",
+                2_000,
+                Action::Merge,
+                &[Identifier::of("engine-id", "e1")],
+                &[Identifier::of("engine-id", "e2")],
+            )]
+        },
+    );
 }

@@ -57,14 +57,18 @@ pub struct AddressSeen {
 
 /// One merge: what the device held before, what joined it, and the identifier that decided it.
 ///
-/// A split by hand of `held` against `joined` undoes it.
+/// A split by hand of `held` against `joined` undoes it. It keeps apart what holds every identifier
+/// of `held` and what holds every identifier of `joined`; what holds both counts for the side of
+/// more identifiers.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Merge {
     /// The identifier both sides shared; empty for a merge by hand.
     pub by: Option<Identifier>,
-    /// The identifiers the device held that the joining side did not.
+    /// The identifiers the device held before, the addresses only those it held then; for a merge
+    /// by hand, the first side of the correction.
     pub held: Vec<Identifier>,
-    /// The identifiers the joining side brought that the device did not hold.
+    /// The identifiers the joining side held; for a merge by hand, the second side of the
+    /// correction, so that a split of the same two sides replaces it.
     pub joined: Vec<Identifier>,
     /// The observations the merge rests on.
     pub evidence: Vec<String>,

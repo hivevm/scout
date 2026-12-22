@@ -10,9 +10,12 @@ import "scout/envelope/v1/envelope.proto";
 message Correction {
   enum Action {
     ACTION_UNSPECIFIED = 0;
-    // The devices recognized by `first` and by `second` are one device.
+    // The devices that hold an identifier of `first` and those that hold one of `second` are one
+    // device.
     ACTION_MERGE = 1;
-    // No device may hold an identifier of `first` together with one of `second`.
+    // A device that holds every identifier of `first` is not joined with one that holds every
+    // identifier of `second`. One that holds both counts for the side of more identifiers, and for
+    // neither if both are equally many.
     ACTION_SPLIT = 2;
   }
   Action action = 1;
