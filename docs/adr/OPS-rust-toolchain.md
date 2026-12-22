@@ -139,6 +139,9 @@ The README's **Build, Test & Run** section names the commands:
   flips to accepted with them.
 - `scripts/check-build.sh` fails on a formatting difference, a clippy warning, a failing build or
   test, and a license, advisory, ban, or source that `deny.toml` does not allow.
+- `scripts/test-check-build.sh` holds the steps of clause 4 and their order with a stub `cargo`,
+  and cites this ADR with `Verifies: OPS-rust-toolchain`. The golden path's tests still decide
+  that the toolchain builds real code.
 - The rule `github/check-lists` of `scripts/host/github/check-github.sh` holds the one job, the
   local runner, and the required checks together.
 - `scripts/host/github/check-pins.sh` fails on two differences. The Rust version of
