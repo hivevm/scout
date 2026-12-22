@@ -1,0 +1,533 @@
+//! The topology: derives links from the neighbours devices report and the devices of the inventory.
+//!
+//! Each report of a neighbour gives a link between two ends, each a device or a placeholder and a
+//! port. The reports of one device in one run form its list of neighbours. A complete list
+//! replaces the earlier ones of its device; an incomplete list only adds to them. Reports that
+//! name the same two ends are one link, which rests on all of them.
+//!
+//! A link's state:
+//! - confirmed, where both ends report it;
+//! - one-sided, where one end reports it and the other does not contradict it;
+//! - conflict, where the other end is a device that reports something else at that port, or
+//!   reports the reporting device at another port;
+//! - stale, where a device at one end failed to answer after it last answered; the link is kept.
+//!
+//! A report that names no neighbour names a port of its device at which none was seen: it keeps
+//! the port and its description, and derives no link.
+//!
+//! It is not a `Deriver` of `core-app`, nor does it depend on that crate: a deriver reads
+//! observations alone and yields devices alone, while the topology reads the devices of the
+//! inventory as well and yields links.
+
+mod port;
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use core_model::kinds::{self, identifier};
+use core_model::schema::topology::neighbor::v1::Neighbor;
+use core_model::{Device, DeviceId, Identifier, Observation};
+use prost::Message;
+
+pub use port::PortRef;
+use port::{PortKey, looks_like_mac, resolve};
+
+/// What the links are derived from.
+#[derive(Clone, Copy, Debug)]
+pub struct TopologyInput<'a> {
+    /// The stored observations of one scope, in the order stored.
+    pub observations: &'a [Observation],
+    /// The devices the inventory derived for that scope.
+    pub devices: &'a [Device],
+}
+
+/// What the topology derived.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Topology {
+    /// The links, in the order they were first reported.
+    pub links: Vec<Link>,
+    /// The neighbours no device matches, which a link ends at.
+    pub placeholders: Vec<Placeholder>,
+    /// The ports of the devices that report, as their reports name them.
+    pub ports: Vec<Port>,
+    /// The links a device reports to itself.
+    pub loops: Vec<Loop>,
+}
+
+/// What one end of a link is.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Node {
+    /// A device of the inventory.
+    Device(DeviceId),
+    /// A placeholder, by its identifier.
+    Placeholder(String),
+}
+
+/// One end of a link: a device or a placeholder, and its port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct End {
+    /// The device or placeholder.
+    pub node: Node,
+    /// Its port.
+    pub port: PortRef,
+}
+
+/// How far a link is to be trusted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// Both ends report it.
+    Confirmed,
+    /// One end reports it, and the other does not contradict it.
+    OneSided,
+    /// The other end reports something else at its port, or the reporting device at another.
+    Conflict,
+    /// A device at one end did not answer since; the link is kept.
+    Stale,
+}
+
+/// A connection between two ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    /// Its two ends, the one reported first first.
+    pub ends: [End; 2],
+    /// Its state.
+    pub state: State,
+    /// The observations it rests on.
+    pub evidence: Vec<String>,
+}
+
+/// A device known only from the reports of its neighbours.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placeholder {
+    /// Its identifier: the kind and the value of its best identifier, joined by `:`.
+    pub id: String,
+    /// What the reports name it by.
+    pub identifiers: Vec<Identifier>,
+}
+
+/// A port of a device, as its reports name it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Port {
+    /// The device.
+    pub device: DeviceId,
+    /// The port.
+    pub port: PortRef,
+    /// The description the device gives it.
+    pub description: String,
+    /// Whether more than one neighbour was reported at it.
+    pub shared: bool,
+}
+
+/// A hint at a loop: a device that reports itself as its neighbour.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Loop {
+    /// The device.
+    pub device: DeviceId,
+    /// The two ports of the link.
+    pub ports: [PortRef; 2],
+    /// The observations it rests on.
+    pub evidence: Vec<String>,
+}
+
+/// Derives the links of one scope.
+#[must_use]
+pub fn links(input: &TopologyInput<'_>) -> Topology {
+    let devices = Devices::new(input.devices);
+    let reports = current(read(input.observations, &devices));
+    let silent: HashSet<DeviceId> = silent(input.observations, &devices)
+        .into_iter()
+        .map(|d| input.devices[d].id.clone())
+        .collect();
+    let mut built = Built::default();
+    for report in &reports {
+        built.add(report, &devices);
+    }
+    built.finish(&silent)
+}
+
+/// The devices of the inventory, found by their identifiers.
+struct Devices<'a> {
+    devices: &'a [Device],
+    by_identifier: HashMap<(&'a str, &'a str), Vec<usize>>,
+}
+
+impl<'a> Devices<'a> {
+    fn new(devices: &'a [Device]) -> Self {
+        let mut by_identifier: HashMap<_, Vec<usize>> = HashMap::new();
+        for (index, device) in devices.iter().enumerate() {
+            for id in &device.identifiers {
+                let found = by_identifier
+                    .entry((id.kind.as_str(), id.value.as_str()))
+                    .or_default();
+                if !found.contains(&index) {
+                    found.push(index);
+                }
+            }
+        }
+        Self {
+            devices,
+            by_identifier,
+        }
+    }
+
+    /// The one device the strongest of the identifiers names; an identifier several devices hold
+    /// names none.
+    fn find(&self, ids: &[Identifier]) -> Option<usize> {
+        let mut sorted: Vec<&Identifier> = ids.iter().collect();
+        sorted.sort_by_key(|id| std::cmp::Reverse(identifier::strength(&id.kind)));
+        sorted.iter().find_map(|id| {
+            match self
+                .by_identifier
+                .get(&(id.kind.as_str(), id.value.as_str()))
+            {
+                Some(found) if found.len() == 1 => Some(found[0]),
+                _ => None,
+            }
+        })
+    }
+}
+
+/// One neighbour a device reported.
+struct Report<'a> {
+    /// Its place in the order stored.
+    order: usize,
+    observation: &'a Observation,
+    reporter: usize,
+    neighbor: Neighbor,
+}
+
+fn is_kind(observation: &Observation, kind: (&str, u32)) -> bool {
+    observation
+        .kind
+        .as_ref()
+        .is_some_and(|k| (k.name.as_str(), k.version) == kind)
+}
+
+fn run(observation: &Observation) -> &str {
+    observation.source.as_ref().map_or("", |s| s.run.as_str())
+}
+
+/// The reports of a device the inventory knows, in the order stored.
+fn read<'a>(observations: &'a [Observation], devices: &Devices<'_>) -> Vec<Report<'a>> {
+    observations
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| is_kind(o, kinds::NEIGHBOR))
+        .filter_map(|(order, observation)| {
+            Some(Report {
+                order,
+                reporter: devices.find(&observation.subject)?,
+                neighbor: Neighbor::decode(observation.payload.as_slice()).ok()?,
+                observation,
+            })
+        })
+        .collect()
+}
+
+/// The reports in force: per device, the lists of its runs in the order of time, a complete one
+/// replacing those before it and an incomplete one adding to them.
+fn current<'a>(reports: Vec<Report<'a>>) -> Vec<Report<'a>> {
+    let mut runs: Vec<(i64, Vec<Report<'a>>)> = Vec::new();
+    let mut by_run: HashMap<(usize, &'a str), usize> = HashMap::new();
+    for report in reports {
+        let at = report.observation.observed_at_ms;
+        let index = *by_run
+            .entry((report.reporter, run(report.observation)))
+            .or_insert_with(|| {
+                runs.push((at, Vec::new()));
+                runs.len() - 1
+            });
+        runs[index].0 = runs[index].0.min(at);
+        runs[index].1.push(report);
+    }
+    runs.sort_by_key(|r| r.0);
+    let mut by_reporter: HashMap<usize, Vec<Report<'a>>> = HashMap::new();
+    for (_, list) in runs {
+        let in_force = by_reporter.entry(list[0].reporter).or_default();
+        if list.iter().all(|r| r.observation.complete) {
+            in_force.clear();
+        }
+        in_force.extend(list);
+    }
+    let mut in_force: Vec<Report<'a>> = by_reporter.into_values().flatten().collect();
+    in_force.sort_by_key(|r| r.order);
+    in_force
+}
+
+/// The devices whose latest observation is a failure.
+fn silent(observations: &[Observation], devices: &Devices<'_>) -> HashSet<usize> {
+    let mut answered: HashMap<usize, i64> = HashMap::new();
+    let mut failed: HashMap<usize, i64> = HashMap::new();
+    for observation in observations {
+        let Some(device) = devices.find(&observation.subject) else {
+            continue;
+        };
+        let latest = if is_kind(observation, kinds::FAILURE) {
+            failed.entry(device).or_insert(i64::MIN)
+        } else {
+            answered.entry(device).or_insert(i64::MIN)
+        };
+        *latest = (*latest).max(observation.observed_at_ms);
+    }
+    failed
+        .into_iter()
+        .filter(|(device, at)| answered.get(device).is_none_or(|answered| at > answered))
+        .map(|(device, _)| device)
+        .collect()
+}
+
+/// What a report names its neighbour by.
+fn neighbour_ids(neighbor: &Neighbor) -> Vec<Identifier> {
+    let mut ids = Vec::new();
+    if !neighbor.chassis_id.is_empty() {
+        ids.push(Identifier::of(identifier::CHASSIS_ID, &neighbor.chassis_id));
+        if looks_like_mac(&neighbor.chassis_id) {
+            ids.push(Identifier::of(
+                identifier::MAC,
+                &neighbor.chassis_id.to_ascii_lowercase().replace('-', ":"),
+            ));
+        }
+    }
+    for address in &neighbor.management_addresses {
+        ids.push(Identifier::of(identifier::ADDRESS, address));
+    }
+    if !neighbor.name.is_empty() {
+        ids.push(Identifier::of(identifier::NAME, &neighbor.name));
+    }
+    ids
+}
+
+type EndKey = (Node, PortKey);
+
+/// A link as its reports build it.
+struct Building {
+    ends: [End; 2],
+    keys: [EndKey; 2],
+    evidence: Vec<String>,
+    /// The ends whose devices report the link.
+    reported_from: BTreeSet<EndKey>,
+}
+
+/// A port as its reports build it.
+struct PortBuilding {
+    port: Port,
+    neighbours: BTreeSet<Node>,
+}
+
+#[derive(Default)]
+struct Built {
+    links: Vec<Building>,
+    by_ends: HashMap<[EndKey; 2], usize>,
+    placeholders: Vec<Placeholder>,
+    by_placeholder: HashMap<String, usize>,
+    ports: Vec<PortBuilding>,
+    by_port: HashMap<EndKey, usize>,
+    /// The devices that report any neighbour.
+    reporting: HashSet<Node>,
+}
+
+impl Built {
+    fn add(&mut self, report: &Report<'_>, devices: &Devices<'_>) {
+        let reporter = &devices.devices[report.reporter];
+        let local_port = report.neighbor.local_port.clone().unwrap_or_default();
+        let local = End {
+            node: Node::Device(reporter.id.clone()),
+            port: resolve(&local_port, &reporter.interfaces),
+        };
+        let ids = neighbour_ids(&report.neighbor);
+        if ids.is_empty() {
+            self.port(&local, &local_port.description, None);
+            return;
+        }
+        let remote_port = report.neighbor.port.clone().unwrap_or_default();
+        let remote = match devices.find(&ids) {
+            Some(found) => {
+                let device = &devices.devices[found];
+                End {
+                    node: Node::Device(device.id.clone()),
+                    port: resolve(&remote_port, &device.interfaces),
+                }
+            }
+            None => End {
+                node: Node::Placeholder(self.placeholder(ids)),
+                port: resolve(&remote_port, &[]),
+            },
+        };
+        self.reporting.insert(local.node.clone());
+        self.port(&local, &local_port.description, Some(&remote.node));
+        self.link(local, remote, &report.observation.id);
+    }
+
+    /// The identifier of the placeholder the identifiers name, recorded with them.
+    fn placeholder(&mut self, mut ids: Vec<Identifier>) -> String {
+        ids.sort_by_key(|id| std::cmp::Reverse(identifier::strength(&id.kind)));
+        let best = &ids[0];
+        let id = format!("{}:{}", best.kind, best.value);
+        match self.by_placeholder.get(&id) {
+            Some(&found) => {
+                let found = &mut self.placeholders[found];
+                for identifier in ids {
+                    if !found.identifiers.contains(&identifier) {
+                        found.identifiers.push(identifier);
+                    }
+                }
+            }
+            None => {
+                self.by_placeholder
+                    .insert(id.clone(), self.placeholders.len());
+                self.placeholders.push(Placeholder {
+                    id: id.clone(),
+                    identifiers: ids,
+                });
+            }
+        }
+        id
+    }
+
+    fn port(&mut self, local: &End, description: &str, neighbour: Option<&Node>) {
+        let Node::Device(device) = &local.node else {
+            return;
+        };
+        let key = (local.node.clone(), local.port.key());
+        let index = *self.by_port.entry(key).or_insert_with(|| {
+            self.ports.push(PortBuilding {
+                port: Port {
+                    device: device.clone(),
+                    port: local.port.clone(),
+                    description: String::new(),
+                    shared: false,
+                },
+                neighbours: BTreeSet::new(),
+            });
+            self.ports.len() - 1
+        });
+        let building = &mut self.ports[index];
+        if building.port.description.is_empty() {
+            description.clone_into(&mut building.port.description);
+        }
+        building.neighbours.extend(neighbour.cloned());
+    }
+
+    fn link(&mut self, local: End, remote: End, observation: &str) {
+        let local_key = (local.node.clone(), local.port.key());
+        let remote_key = (remote.node.clone(), remote.port.key());
+        let mut ends = [local_key.clone(), remote_key.clone()];
+        ends.sort();
+        let index = *self.by_ends.entry(ends).or_insert_with(|| {
+            self.links.push(Building {
+                ends: [local, remote],
+                keys: [local_key.clone(), remote_key],
+                evidence: Vec::new(),
+                reported_from: BTreeSet::new(),
+            });
+            self.links.len() - 1
+        });
+        let building = &mut self.links[index];
+        if !building.evidence.iter().any(|e| e == observation) {
+            building.evidence.push(observation.to_owned());
+        }
+        building.reported_from.insert(local_key);
+    }
+
+    fn confirmed(&self, index: usize) -> bool {
+        let link = &self.links[index];
+        link.keys.iter().all(|k| link.reported_from.contains(k))
+    }
+
+    /// The links in conflict: each that one end reports and the other end, a reporting device,
+    /// contradicts, and each link not confirmed that contradicts it. The other end contradicts by
+    /// reporting another link at its port, or by reporting the first end's device at another port.
+    fn conflicts(&self) -> HashSet<usize> {
+        let mut by_from: HashMap<&EndKey, Vec<usize>> = HashMap::new();
+        let mut by_pair: HashMap<(&Node, &Node), Vec<usize>> = HashMap::new();
+        for (index, link) in self.links.iter().enumerate() {
+            for from in &link.reported_from {
+                by_from.entry(from).or_default().push(index);
+                for key in &link.keys {
+                    by_pair.entry((&from.0, &key.0)).or_default().push(index);
+                }
+            }
+        }
+        let mut conflicts = HashSet::new();
+        for (index, link) in self.links.iter().enumerate() {
+            if self.confirmed(index) {
+                continue;
+            }
+            for (end, other) in [
+                (&link.keys[0], &link.keys[1]),
+                (&link.keys[1], &link.keys[0]),
+            ] {
+                if link.reported_from.contains(end)
+                    || end.0 == other.0
+                    || !self.reporting.contains(&end.0)
+                {
+                    continue;
+                }
+                let contradicting: BTreeSet<usize> = by_from
+                    .get(end)
+                    .into_iter()
+                    .chain(by_pair.get(&(&end.0, &other.0)))
+                    .flatten()
+                    .copied()
+                    .filter(|&j| j != index)
+                    .collect();
+                if !contradicting.is_empty() {
+                    conflicts.insert(index);
+                    conflicts.extend(contradicting.into_iter().filter(|&j| !self.confirmed(j)));
+                }
+            }
+        }
+        conflicts
+    }
+
+    fn finish(self, silent: &HashSet<DeviceId>) -> Topology {
+        let conflicts = self.conflicts();
+        let states: Vec<State> = (0..self.links.len())
+            .map(|index| {
+                if self.confirmed(index) {
+                    State::Confirmed
+                } else if conflicts.contains(&index) {
+                    State::Conflict
+                } else {
+                    State::OneSided
+                }
+            })
+            .collect();
+        let stale = |link: &Building| {
+            link.ends
+                .iter()
+                .any(|e| matches!(&e.node, Node::Device(id) if silent.contains(id)))
+        };
+        let mut loops = Vec::new();
+        let mut links = Vec::new();
+        for (link, state) in self.links.into_iter().zip(states) {
+            let state = if stale(&link) { State::Stale } else { state };
+            if let (Node::Device(device), true) =
+                (&link.ends[0].node, link.keys[0].0 == link.keys[1].0)
+            {
+                loops.push(Loop {
+                    device: device.clone(),
+                    ports: [link.ends[0].port.clone(), link.ends[1].port.clone()],
+                    evidence: link.evidence.clone(),
+                });
+            }
+            links.push(Link {
+                ends: link.ends,
+                state,
+                evidence: link.evidence,
+            });
+        }
+        Topology {
+            links,
+            placeholders: self.placeholders,
+            ports: self
+                .ports
+                .into_iter()
+                .map(|mut p| {
+                    p.port.shared = p.neighbours.len() > 1;
+                    p.port
+                })
+                .collect(),
+            loops,
+        }
+    }
+}
