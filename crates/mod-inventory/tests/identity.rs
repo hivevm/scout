@@ -112,6 +112,20 @@ impl Probe {
         };
         self.with(("discovery.reachable", 1), payload.encode_to_vec())
     }
+
+    /// The same probe in a later run, `r9`, 10 s later.
+    fn again(mut self) -> Self {
+        self.run = "r9".into();
+        self.at_ms += 10_000;
+        for observation in &mut self.observations {
+            observation.id = format!("r9/{}", observation.id);
+            observation.observed_at_ms += 10_000;
+            if let Some(source) = &mut observation.source {
+                source.run = "r9".into();
+            }
+        }
+        self
+    }
 }
 
 fn correction(
@@ -697,7 +711,8 @@ fn a_correction_by_hand_matches_the_addresses_a_device_holds() {
 
 /// Derives the probes with the extra observations, then once more for each merge with a split by
 /// hand of its `held` against its `joined`, and asserts which devices each split leaves: `expected`
-/// holds one list per merge, in the order of the devices and their merges.
+/// holds one list per merge, in the order of the devices and their merges. A later run that brings
+/// every probe again, in the same order, leaves the same devices.
 fn assert_each_merge_undoes(
     probes: fn() -> Vec<Probe>,
     extra: fn() -> Vec<Observation>,
@@ -708,19 +723,30 @@ fn assert_each_merge_undoes(
     assert_eq!(merges.len(), expected.len(), "{merged:#?}");
     assert_every_merge_has_two_sides(&merged);
     for (merge, expected) in merges.into_iter().zip(expected) {
-        let mut undone = extra();
-        undone.push(correction(
-            "undo",
-            9_000,
-            Action::Split,
-            &merge.held,
-            &merge.joined,
-        ));
-        let restored = derive(probes(), undone);
+        let undo = || {
+            let mut undone = extra();
+            undone.push(correction(
+                "undo",
+                9_000,
+                Action::Split,
+                &merge.held,
+                &merge.joined,
+            ));
+            undone
+        };
+        let restored = derive(probes(), undo());
         assert_eq!(
             which(&restored),
             *expected,
             "{merge:#?} undone: {restored:#?}"
+        );
+        let mut again = probes();
+        again.extend(probes().into_iter().map(Probe::again));
+        let restored = derive(again, undo());
+        assert_eq!(
+            which(&restored),
+            *expected,
+            "{merge:#?} undone, then a later run: {restored:#?}"
         );
     }
 }
@@ -937,4 +963,89 @@ fn a_sighting_that_holds_what_the_device_holds_records_no_merge() {
     );
     assert_eq!(which(&devices), ["lab/serial=890:S at [192.0.2.10]"]);
     assert_every_merge_has_two_sides(&devices);
+}
+
+/// The split of the one merge the probes give, of its `held` against its `joined`.
+fn undo_of(probes: Vec<Probe>) -> Observation {
+    let merged = derive(probes, vec![]);
+    let [merge] = merged[0].merges.as_slice() else {
+        panic!("not one merge: {merged:#?}");
+    };
+    correction("undo", 9_000, Action::Split, &merge.held, &merge.joined)
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn an_undone_merge_into_a_device_with_more_identifiers_stays_undone_when_it_moves() {
+    // Serial S at A, then S with engine ID e1 at A, the merge undone.
+    let probes = || {
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S"),
+            Probe::new("r2", 2_000, &[("address", A), ("engine-id", "e1")])
+                .system(ZYXEL)
+                .chassis("S"),
+        ]
+    };
+    let undo = undo_of(probes());
+    let engine = |run, at_ms, address| {
+        Probe::new(run, at_ms, &[("address", address), ("engine-id", "e1")])
+            .system(ZYXEL)
+            .chassis("S")
+    };
+    // The second comes again at A.
+    let mut later = probes();
+    later.push(engine("r3", 3_000, A));
+    let devices = derive(later, vec![undo.clone()]);
+    assert_eq!(
+        which(&devices),
+        ["lab/engine-id=e1 at [192.0.2.10]", "lab/serial=890:S at []"],
+        "{devices:#?}"
+    );
+    // It moves to B, and the first comes back at A.
+    let mut later = probes();
+    later.push(engine("r3", 3_000, B));
+    later.push(
+        Probe::new("r4", 4_000, &[("address", A)])
+            .system(ZYXEL)
+            .chassis("S"),
+    );
+    let devices = derive(later, vec![undo]);
+    assert_eq!(
+        which(&devices),
+        [
+            "lab/engine-id=e1 at [192.0.2.11]",
+            "lab/serial=890:S at [192.0.2.10]"
+        ],
+        "{devices:#?}"
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn an_undone_merge_of_one_serial_at_two_addresses_stays_undone_at_those_addresses() {
+    // S at A, then S at B, the merge undone. Nothing but the address tells the two apart, so the
+    // undo lasts while each stays at its address.
+    let undo = undo_of(moved());
+    let mut later = moved();
+    later.push(
+        Probe::new("r3", 3_000, &[("address", B)])
+            .system(ZYXEL)
+            .chassis("S"),
+    );
+    later.push(
+        Probe::new("r3", 3_001, &[("address", A)])
+            .system(ZYXEL)
+            .chassis("S"),
+    );
+    let devices = derive(later, vec![undo]);
+    assert_eq!(
+        which(&devices),
+        [
+            "lab/serial=890:S at [192.0.2.10]",
+            "lab/serial=890:S~2 at [192.0.2.11]"
+        ],
+        "{devices:#?}"
+    );
 }
