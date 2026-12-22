@@ -1,4 +1,4 @@
-# Glossary — <Project Name>
+# Glossary — Scout Discovery
 
 > The **vocabulary** of this project: the terms everyone, humans and agents alike, uses in code,
 > comments, documentation, and ADRs. What an entry holds, and who adds it when, is

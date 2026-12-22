@@ -1,4 +1,4 @@
-# Specification — <Project Name>
+# Specification — Scout Discovery
 
 > The **specification** of this project: the problem it solves, where it is going, and what has to
 > be true for it to have succeeded, written in the vocabulary of [`GLOSSARY.md`](GLOSSARY.md). It
@@ -255,4 +255,22 @@ What is believed true today and would invalidate the decisions above if it turne
 expected scale, the shape of the data, who operates the result, which dependency stays
 maintained.
 
-- …
+- **Scale:** the networks in view hold a few thousand devices. 50,000 is a design target, not
+  today's load.
+- **Operators:** a security team operates one installation: one server, and several collectors
+  placed near the network segments.
+- **Access:** most managed network devices answer SNMP v2c or v3 and speak LLDP or CDP. Read-only
+  credentials can be obtained for them.
+- **Rules:** firewalls and routers expose their rules through an API or SSH. SNMP alone does not
+  deliver them completely.
+- **Reused crates:**
+  - The Rust port of IMEdge and the hivevm crates of opamp-fleet stay maintained.
+  - Their SNMP, ICMP, and TCP parts can be extracted as neutral crates.
+  - The SNMP part depends on a locally changed async-snmp (DES padding).
+- **IMEdge license:** the IMEdge repositories may be reused under MIT. Some of them carry no
+  license file yet, so this holds only once a license file or a written confirmation exists.
+- **Batfish:** whether Batfish supports the vendors in view is untested.
+- **Vendors:** which vendors come first is open. The only recorded device so far is a Zyxel
+  GS1915-26HPv2.
+- **Zeek:** Zeek's standard logs carry no LLDP or CDP. Whether an add-on package closes that gap
+  is untested.
