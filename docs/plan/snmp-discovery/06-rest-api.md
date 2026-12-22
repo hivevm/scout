@@ -49,6 +49,7 @@ The maintainer chose on 2026-12-22, for the ADR to record:
 - docs/plan/snmp-discovery/02-sqlite-repository.md
 - docs/plan/snmp-discovery/04-topology-neighbours.md
 - docs/plan/snmp-discovery/15-fixed-device-ids.md
+- docs/plan/snmp-discovery/16-topology-links-stored.md
 
 ## Mode
 

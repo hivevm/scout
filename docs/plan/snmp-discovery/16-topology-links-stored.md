@@ -1,0 +1,90 @@
+# Ticket: The links of the topology are derived in each batch and stored
+
+## What to build
+
+Ticket 04 landed `mod-topology` as a free function,
+`mod_topology::links(&TopologyInput { observations, devices })`, like `mod-discovery`. Nothing
+calls it, and no link is stored. Tickets 06 ("given stored devices and links") and 10 ("derives
+inventory and topology", "its links are stale") rest on links that the core derives with each
+batch and the repository keeps. The maintainer decided on 2026-12-22 that this is a ticket of its
+own.
+
+The core derives the topology of a scope after its inventory, from the stored observations and
+the devices the inventory derived, and stores the result with the devices, in the unit of work of
+the batch. It needs:
+
+- the devices of the inventory in the derive input of the topology, which `DeriveInput`
+  (`crates/core-app/src/derive.rs`) does not carry: by the earlier results that ticket 15 hands
+  each deriver, or by the order of the derivers;
+- links, placeholders, ports, and loop hints in `Derived`, which holds devices only;
+- the types of the topology (`Link`, `End`, `EndDevice`, `PortRef`, `PortHint`, `State`,
+  `Placeholder`, `Port`, `Loop`) moved from `mod-topology` to `core-model`, so that the core and
+  the API name them;
+- the repository port storing and listing them, and both adapters, `adapter-memory` and
+  `adapter-sqlite`, with the shared repository tests;
+- `crates/app/` handing the topology to the core with the inventory.
+
+The topology rests on two facts of the repository, both of which this ticket keeps true:
+
+- **The list of neighbours must not mix LLDP and CDP.** Ticket 14 makes the repository compare a
+  complete list whole with the last complete list of its scope, subject, kind, and run.
+  `mod-topology` keys a list of neighbours by protocol as well, so that a complete LLDP list
+  replaces no CDP report. Both protocols send `topology.neighbor/1`, so a list of the
+  repository's key holds both. The repository must not drop, nor replace, the reports of one
+  protocol because of the list of the other.
+- **A repeated failure must count.** An observation equal to the last stored one of its key is
+  dropped. A device that fails, answers, and fails again with the same step and reason then has
+  its second `collect.failure` dropped, so it does not count as silent and its links are not
+  stale.
+
+## Acceptance criteria
+
+- [ ] Given two devices that report each other in a batch, when the batch is stored, then the
+      repository lists one confirmed link between them, with both reports as its evidence.
+- [ ] Given a link stored, when a later batch holds a complete neighbour list of one end without
+      the other, then the link is no longer listed; given an incomplete list instead, then it is
+      still listed.
+- [ ] Given a device whose complete LLDP list and complete CDP list each name a neighbour in one
+      run, when the next run's complete LLDP list names another neighbour and its CDP list is
+      unchanged, then the link reported by CDP is still listed.
+- [ ] Given a device that reports `[N1, N2]` in one run and `[N2, N3]` in the next, both
+      complete, then the links to N2 and N3 are listed and the link to N1 is not.
+- [ ] Given a device that fails, answers, and fails again with the same step and reason, then its
+      links are listed as stale.
+- [ ] Given a neighbour no device matches, then the link ends at a placeholder; when a later batch
+      makes it a device, then the stored link ends at that device and the placeholder is gone.
+- [ ] Given the same batches stored in `adapter-memory` and in `adapter-sqlite`, then both list the
+      same links, placeholders, ports, and loop hints, by the shared repository tests.
+- [ ] Given a stored link, when the batch is derived again with no new observation, then the
+      stored link is unchanged.
+
+## Read first
+
+- Touches: `crates/core-app/`, `crates/core-model/`, `crates/mod-topology/`,
+  `crates/adapter-memory/`, `crates/adapter-sqlite/`, `crates/app/`
+- Glossary: Link, Placeholder, Evidence, Stale, Complete list, Port hint, Loop hint, Shared port.
+- ARC-ports-and-adapters §9 (a domain module derives from its input alone); the SQLite ADR of
+  ticket 02 (the unit of work of a batch and its derivation).
+- The golden path and the entry of `mod-topology` in `docs/ARCHITECTURE.md`; the spec's section
+  *Links*.
+- Seam: the core fed with batches of generated observations, through the repository contract,
+  against both adapters.
+
+## Blocked by
+
+- docs/plan/snmp-discovery/14-complete-component-lists.md
+- docs/plan/snmp-discovery/15-fixed-device-ids.md
+
+## Mode
+
+unattended —
+- a test decides each criterion;
+- the scope is the derive input and output of the core, one domain module's types, and the
+  repository's results; a wrong result costs one revert;
+- it touches no credential code and fits under the cap of two;
+- a wrong link shows in the criteria's tests, run against both adapters;
+- stop: past three failing attempts at one criterion; or where keeping LLDP and CDP apart needs
+  the repository to read a payload, or a change of the observation's key or of the
+  `topology.neighbor/1` schema, beyond an added field; or where the earlier results of ticket 15
+  cannot carry the devices to the topology. The session then writes its state and the open case
+  here and hands off.
