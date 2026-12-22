@@ -66,20 +66,24 @@ rule: they close one path for one agent. A secret that arrives by any other path
 commit message, echoed by a workflow step, pasted into an ADR) is caught by review or by GitHub's
 [secret scanning with push protection](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning),
 which is a repository setting (see [**Repository settings**](CONTRIBUTING.md#repository-settings))
-and does nothing until a maintainer enables it. No check in this repository looks for a secret: a
-regex scan in [`scripts/`](scripts/) would be false confidence rather than enforcement, and a
-scanning toolchain is a dependency a project adds through an ADR of its own once it has credentials
-the built-in patterns miss.
+and does nothing until a maintainer enables it. This project adds a scanner of its own
+([SEC-secret-scanning](docs/adr/SEC-secret-scanning.md)):
+[`scripts/check-secrets.sh`](scripts/check-secrets.sh) runs gitleaks with
+[`.gitleaks.toml`](.gitleaks.toml) over the history and over the staged and unstaged changes, in
+the local runner and in CI. Its rules add the credentials GitHub's patterns miss: SNMP
+communities, SNMPv3 keys, and passwords. Recorded device data carries the redaction marker
+`REDACTED` in their place. A scanner finds a secret only after it was written, so rotation stays
+the remedy.
 
 ## Actions in the workflows
 
-The workflows run first-party actions referenced by major version tag, and
+The workflows run actions of two owners, GitHub's own (`actions/*`) and that of this repository
+(`hivevm/*`), referenced by their major version tag, and
 [`.github/dependabot.yml`](.github/dependabot.yml) raises a pull request when one publishes a new
-major. A tag is mutable: whoever controls the action's repository can repoint it. Whether to pin
-by commit SHA instead is the project's decision; the sensor
-[`scripts/host/github/sensor-action-refs.sh`](scripts/host/github/sensor-action-refs.sh)
-reports the forms in use and a mix of them to the reviewer. Once the project has decided, the same
-script run with `--require` fails on every reference outside the decided form.
+major. A tag is mutable: whoever controls the action's repository can repoint it. The project
+decided for the major tag in [SEC-action-references](docs/adr/SEC-action-references.md). The check
+[`scripts/host/github/check-action-refs.sh`](scripts/host/github/check-action-refs.sh) fails on
+every reference outside that form and on an action of another owner, which joins only by an ADR.
 
 ## Supported versions
 

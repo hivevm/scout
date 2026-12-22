@@ -68,10 +68,6 @@ vocabulary in [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 
 ## Build, Test & Run
 
-<!-- Fill in once the toolchain is chosen. This section is the single source for
-     build/test/lint/run commands; both humans and agents rely on it, and the rule file names
-     it. -->
-
 The toolchain is Rust in one Cargo workspace, pinned by `rust-toolchain.toml`
 ([OPS-rust-toolchain](docs/adr/OPS-rust-toolchain.md)). The Dev Container installs it with
 cargo-deny and gitleaks ([OPS-dev-container](docs/adr/OPS-dev-container.md)).

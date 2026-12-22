@@ -369,6 +369,7 @@ run "Shell lint" scripts/check-shell.sh
 # and lints (OPS-rust-toolchain).
 run "Secret scan self-test" scripts/test-check-secrets.sh
 run "Secret scan" scripts/check-secrets.sh
+run "Build check self-test" scripts/test-check-build.sh
 run "Build, tests, and lints" scripts/check-build.sh
 # The adapter of each host (NUC-host-is-an-adapter §3): every self-test, check, and sensor of a
 # subdirectory of scripts/host/, found by its name, but a sensor whose header says it runs on

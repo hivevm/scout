@@ -4,7 +4,8 @@
 #
 # Each case writes a fixture repository with one workflow and a .github/dependabot.yml, runs the
 # check against it, and asserts the exit code: major tags with Dependabot pass; a commit SHA, a
-# full version tag, a branch, and a missing Dependabot entry for actions fail.
+# full version tag, a branch, an action of an owner other than actions or hivevm, and a missing
+# Dependabot entry for actions fail.
 #
 # Verifies: SEC-action-references
 # Inputs: scripts/host/github/check-action-refs.sh scripts/host/github/sensor-action-refs.sh scripts/lib/
@@ -60,6 +61,10 @@ check "a full version tag fails" fails \
   "$(repo full github-actions "- uses: actions/cache@v6.1.0")"
 check "a branch fails" fails \
   "$(repo branch github-actions "- uses: actions/checkout@main")"
+check "an action of another owner fails" fails \
+  "$(repo stranger github-actions "- uses: actions/checkout@v7" "- uses: someone/tool@v1")"
+check "an action of hivevm passes" passes \
+  "$(repo own github-actions "- uses: hivevm/nuc-tools@v0")"
 check "major tags without a Dependabot entry for actions fail" fails \
   "$(repo nobot cargo "- uses: actions/checkout@v7")"
 

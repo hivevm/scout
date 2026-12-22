@@ -2,10 +2,12 @@
 #
 # Self-test of scripts/check-secrets.sh.
 #
-# Each case writes a fixture repository with the project's .gitleaks.toml, plants a credential or
-# a placeholder in it, and runs the check against it. A credential of this domain fails the check
-# wherever it stands, in a commit, staged, or changed; the placeholder REDACTED and a clean
-# repository pass. The fake credentials are built at run time, so this file carries none.
+# Each case writes a fixture repository with the project's .gitleaks.toml, plants a credential, the
+# redaction marker, or code that names a credential, and runs the check against it. A credential
+# of this domain fails the check wherever it stands, in a commit, staged, or changed, and the
+# failure names its file. The redaction marker REDACTED, a field of the code, and a clean
+# repository pass. Without gitleaks the check skips outside CI and fails in CI. The fake
+# credentials are built at run time, so this file carries none.
 #
 # Verifies: SEC-secret-scanning
 # Inputs: scripts/check-secrets.sh .gitleaks.toml scripts/lib/
@@ -44,37 +46,63 @@ repo() {
   echo "$dir"
 }
 
-# passes <dir> / fails <dir> — the check's exit code on the fixture.
+# commit <dir> <file> <content> — write the file and commit it.
+commit() {
+  printf '%s\n' "$3" > "$1/$2"
+  git -C "$1" add "$2" && git -C "$1" commit -qm "$2"
+}
+
 # shellcheck disable=SC2317,SC2329 # run by check
 passes() { fixture "$1"; bash "$CHECK" --root "$1" > /dev/null 2>&1; }
 # shellcheck disable=SC2317,SC2329 # run by check
 fails() { fixture "$1"; bash "$CHECK" --root "$1" > /dev/null 2>&1; (($? == 1)); }
+# shellcheck disable=SC2317,SC2329 # run by check
+fails_naming() {
+  local out rc
+  fixture "$1"; out="$(bash "$CHECK" --root "$1" 2>&1)"; rc=$?
+  ((rc == 1)) && [[ "$out" == *"$2"* ]]
+}
 
 # The fake credentials, assembled so that no line of this file holds one.
 fake_comm="c0mm$(printf "unity")-Xy7$(printf "q")"
 fake_key="Pr1v$(printf 'Pass')-9k2$(printf 'Lm')"
 fake_token="ghp_$(printf '%s' 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cE1gI3kM5')"
+key_c="comm""unity"
+key_p="pass""word"
 
 d="$(repo clean)"
-printf 'description = "core switch"\n' > "$d/device.toml"
-git -C "$d" add device.toml && git -C "$d" commit -qm "device"
+commit "$d" device.toml 'description = "core switch"'
 check "a repository without a secret passes" passes "$d"
 
-d="$(repo placeholder)"
-printf 'community = "REDACTED"\nauth_key = "REDACTED"\n' > "$d/walk.toml"
-git -C "$d" add walk.toml && git -C "$d" commit -qm "walk"
-check "the placeholder REDACTED passes" passes "$d"
+d="$(repo marker)"
+commit "$d" walk.toml "$key_c = \"REDACTED\"
+auth_key = \"REDACTED\""
+check "the redaction marker REDACTED passes" passes "$d"
+
+d="$(repo code)"
+commit "$d" lib.rs "pub struct Target {
+    pub $key_c: String,
+    pub auth_key: Vec<u8>,
+}
+fn load() -> Result<(), E> { let $key_p = read_env(\"X\")?; Ok(()) }"
+check "fields and variables of the code that name a credential pass" passes "$d"
 
 d="$(repo committed)"
-printf 'community = "%s"\n' "$fake_comm" > "$d/walk.toml"
-git -C "$d" add walk.toml && git -C "$d" commit -qm "walk"
-check "an SNMP community in a commit fails" fails "$d"
+commit "$d" walk.toml "$key_c = \"$fake_comm\""
+check "an SNMP community in a commit fails and names its file" fails_naming "$d" "walk.toml"
 
 d="$(repo removed)"
-printf 'community = "%s"\n' "$fake_comm" > "$d/walk.toml"
-git -C "$d" add walk.toml && git -C "$d" commit -qm "walk"
+commit "$d" walk.toml "$key_c = \"$fake_comm\""
 git -C "$d" rm -q walk.toml && git -C "$d" commit -qm "remove"
 check "an SNMP community removed in a later commit still fails" fails "$d"
+
+d="$(repo unquoted)"
+commit "$d" walk.yaml "$key_c: $fake_comm"
+check "an unquoted SNMP community in data fails" fails "$d"
+
+d="$(repo json)"
+commit "$d" device.json "{\"$key_c\": \"$fake_comm\"}"
+check "an SNMP community under a quoted JSON key fails" fails "$d"
 
 d="$(repo staged)"
 printf '%s_key: %s\n' priv "$fake_key" > "$d/v3.yaml"
@@ -82,14 +110,21 @@ git -C "$d" add v3.yaml
 check "a staged SNMPv3 key fails" fails "$d"
 
 d="$(repo changed)"
-printf 'name = "lab"\n' > "$d/creds.toml"
-git -C "$d" add creds.toml && git -C "$d" commit -qm "creds"
-printf 'name = "lab"\nssh_password = "%s"\n' "$fake_key" > "$d/creds.toml"
+commit "$d" creds.toml 'name = "lab"'
+printf 'name = "lab"\nssh_%s = "%s"\n' "$key_p" "$fake_key" > "$d/creds.toml"
 check "a device password in an unstaged change fails" fails "$d"
 
 d="$(repo token)"
-printf 'GITHUB_TOKEN=%s\n' "$fake_token" > "$d/ci.env.sample"
-git -C "$d" add ci.env.sample && git -C "$d" commit -qm "sample"
+commit "$d" ci.env.sample "GITHUB_TOKEN=$fake_token"
 check "a provider token of the default rules fails" fails "$d"
+
+# Without gitleaks on PATH: a notice outside CI, an error in CI.
+d="$(repo notool)"
+bare="/usr/bin:/bin"
+out="$(PATH="$bare" CI=false bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "without gitleaks the check skips with a notice outside CI" \
+  test "$rc" -eq 0 -a -n "$(grep -F 'secret scan skipped' <<< "$out")"
+PATH="$bare" CI=true bash "$CHECK" --root "$d" > /dev/null 2>&1; rc=$?
+check "without gitleaks the check fails in CI" test "$rc" -eq 1
 
 summary "Secret scan self-test"

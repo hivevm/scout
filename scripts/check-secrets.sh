@@ -42,7 +42,7 @@ config=()
 
 found=0
 for mode in history --staged --pre-commit; do
-  args=(git --no-banner --no-color --redact --log-level warn "${config[@]}")
+  args=(git --no-banner --no-color --redact --verbose --log-level warn "${config[@]}")
   [[ "$mode" == history ]] || args+=("$mode")
   if ! gitleaks "${args[@]}" . 2>&1; then
     echo "Secret scan FAILED: gitleaks found a secret (${mode#--})." >&2

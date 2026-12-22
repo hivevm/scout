@@ -35,6 +35,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Link** — a connection between two ends, each a device and a port, with its evidence and its
   state: confirmed, one-sided, conflict, or stale.
   _Avoid:_ edge, cable.
+- **Network device** — a device that forwards or filters traffic, such as a switch, a router, a
+  firewall, or a wireless controller, as opposed to a host or an endpoint.
 - **Observation** — one fact a source reports about a subject at a time: its source, time, scope,
   subject, kind, completeness, and payload.
 - **Observation kind** — the named, versioned type of an observation, such as
@@ -53,6 +55,10 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   options such as OT probing.
   _Avoid:_ network area.
 - **Server** — the central program that stores observations, derives results, and offers the API.
+- **Source** — what delivers observations: an adapter of a collector, a passive source, or a
+  correction by hand. Every observation names its source.
 - **Stale** — the state of a link or entry that a later run did not confirm. A stale entry is kept,
   not deleted.
 - **Subject** — the identifiers by which an observation names the device it is about.
+- **Target** — an address a job queries. Only an address in the allowed ranges of a scope and
+  outside its exclusions becomes a target.
