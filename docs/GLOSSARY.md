@@ -50,6 +50,9 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   export.
 - **Placeholder** — a device known only from a neighbour's report. It becomes a queried device
   once the system reaches it.
+- **Port hint** — the record that a report names a port of a link's end that resolves to no
+  interface of that device, while the device's own report names the interface. The link is
+  confirmed at that interface; the hint keeps the name that did not resolve.
 - **Reachability** — the answer whether a source may reach a destination on a service: allowed,
   denied, or unknown, with the path.
 - **Rule** — one entry that allows or denies communication: a firewall rule, NAT, an ACL, a host

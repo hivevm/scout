@@ -13,6 +13,10 @@
 //! - stale, where a device at one end is silent in its latest run: it has a failure there and no
 //!   other observation. The link is kept.
 //!
+//! Only a port that resolves to an interface contradicts. Where one side names a port of the other
+//! that resolves to no interface, and the other side's report names the interface, the two reports
+//! are one confirmed link, which keeps a port hint naming the port that did not resolve.
+//!
 //! A port's description is the one the inventory lists for its interface, else the one its report
 //! gives. A description alone derives no link; a report that names no neighbour is dropped.
 //!
@@ -94,6 +98,19 @@ pub struct Link {
     pub state: State,
     /// The observations it rests on.
     pub evidence: Vec<String>,
+    /// The port names its reports gave that resolve to no interface, where the report from the
+    /// other side names the interface.
+    pub port_hints: Vec<PortHint>,
+}
+
+/// A port hint: a port name that one device's report gives the other device's end of a link, which
+/// resolves to no interface of that device, while that device's own report names the interface.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PortHint {
+    /// The device.
+    pub device: DeviceId,
+    /// The port name the report gave.
+    pub name: String,
 }
 
 /// A device known only from the reports of its neighbours.
@@ -332,9 +349,46 @@ type EndKey = (EndDevice, PortKey);
 struct Building {
     ends: [End; 2],
     keys: [EndKey; 2],
-    evidence: Vec<String>,
+    /// The observations, with the place of each in the order stored.
+    evidence: Vec<(usize, String)>,
     /// The ends whose devices report the link.
     reported_from: BTreeSet<EndKey>,
+    port_hints: Vec<PortHint>,
+}
+
+impl Building {
+    /// The port of the end at a device.
+    fn port_at(&self, device: &EndDevice) -> Option<&PortRef> {
+        self.ends
+            .iter()
+            .find(|e| &e.device == device)
+            .map(|e| &e.port)
+    }
+
+    /// The one device that reports it, if one alone does.
+    fn reporter(&self) -> Option<&EndDevice> {
+        let mut from = self.reported_from.iter().map(|k| &k.0);
+        let first = from.next()?;
+        from.all(|d| d == first).then_some(first)
+    }
+
+    /// Whether it joins two distinct devices.
+    fn between_two(&self) -> bool {
+        self.ends[0].device != self.ends[1].device
+    }
+
+    /// Whether the two links join the same two devices at ports that differ only where one of
+    /// them resolves to no interface.
+    fn compatible(&self, other: &Self) -> bool {
+        self.between_two()
+            && self.ends.iter().all(|end| {
+                other.port_at(&end.device).is_some_and(|theirs| {
+                    theirs.key() == end.port.key()
+                        || theirs.interface.is_none()
+                        || end.port.interface.is_none()
+                })
+            })
+    }
 }
 
 /// A port as its reports build it.
@@ -390,7 +444,7 @@ impl Built {
             .unwrap_or(&local_port.description);
         self.reporting.insert(local.device.clone());
         self.port(&local, description, &remote.device);
-        self.link(local, remote, &report.observation.id);
+        self.link(local, remote, report.order, &report.observation.id);
     }
 
     /// The identifier of the placeholder the identifiers name, recorded with them.
@@ -443,7 +497,7 @@ impl Built {
         building.neighbours.insert(neighbour.clone());
     }
 
-    fn link(&mut self, local: End, remote: End, observation: &str) {
+    fn link(&mut self, local: End, remote: End, order: usize, observation: &str) {
         let local_key = (local.device.clone(), local.port.key());
         let remote_key = (remote.device.clone(), remote.port.key());
         let mut ends = [local_key.clone(), remote_key.clone()];
@@ -454,14 +508,90 @@ impl Built {
                 keys: [local_key.clone(), remote_key],
                 evidence: Vec::new(),
                 reported_from: BTreeSet::new(),
+                port_hints: Vec::new(),
             });
             self.links.len() - 1
         });
         let building = &mut self.links[index];
-        if !building.evidence.iter().any(|e| e == observation) {
-            building.evidence.push(observation.to_owned());
+        if !building.evidence.iter().any(|(_, e)| e == observation) {
+            building.evidence.push((order, observation.to_owned()));
         }
         building.reported_from.insert(local_key);
+    }
+
+    /// Joins each two links that one device and the other report alone, where they are
+    /// compatible and the port of each device resolves in one of them at least, and where neither
+    /// is compatible so with a third. The joined link takes the place of the one reported first,
+    /// its ports where they resolve, and a port hint for each port name that does not.
+    fn join(&mut self) {
+        let joinable = |l: &Building, m: &Building| {
+            matches!((l.reporter(), m.reporter()), (Some(x), Some(y)) if x != y)
+                && l.compatible(m)
+                && l.ends.iter().all(|end| {
+                    m.port_at(&end.device).is_some_and(|theirs| {
+                        theirs.key() == end.port.key()
+                            || theirs.interface.is_some()
+                            || end.port.interface.is_some()
+                    })
+                })
+        };
+        let partners: Vec<Vec<usize>> = (0..self.links.len())
+            .map(|i| {
+                (0..self.links.len())
+                    .filter(|&j| j != i && joinable(&self.links[i], &self.links[j]))
+                    .collect()
+            })
+            .collect();
+        let mut joined = HashSet::new();
+        for (i, found) in partners.iter().enumerate() {
+            let &[j] = found.as_slice() else { continue };
+            if i > j || partners[j] != [i] {
+                continue;
+            }
+            let other = &mut self.links[j];
+            let their_ends = other.ends.clone();
+            let evidence = std::mem::take(&mut other.evidence);
+            let port_hints = std::mem::take(&mut other.port_hints);
+            let link = &mut self.links[i];
+            for end in &mut link.ends {
+                let Some(theirs) = their_ends
+                    .iter()
+                    .find(|e| e.device == end.device)
+                    .map(|e| &e.port)
+                else {
+                    continue;
+                };
+                if theirs.key() == end.port.key() {
+                    continue;
+                }
+                let (resolved, unresolved) = if end.port.interface.is_some() {
+                    (end.port.clone(), theirs.clone())
+                } else {
+                    (theirs.clone(), end.port.clone())
+                };
+                if let EndDevice::Known(device) = &end.device {
+                    link.port_hints.push(PortHint {
+                        device: device.clone(),
+                        name: unresolved.name,
+                    });
+                }
+                end.port = resolved;
+            }
+            link.keys = link
+                .ends
+                .each_ref()
+                .map(|e| (e.device.clone(), e.port.key()));
+            link.reported_from = link.keys.iter().cloned().collect();
+            link.evidence.extend(evidence);
+            link.evidence.sort();
+            link.port_hints.extend(port_hints);
+            joined.insert(j);
+        }
+        let mut index = 0;
+        self.links.retain(|_| {
+            index += 1;
+            !joined.contains(&(index - 1))
+        });
     }
 
     fn confirmed(&self, index: usize) -> bool {
@@ -472,6 +602,8 @@ impl Built {
     /// The links in conflict: each that one end reports and the other end, a reporting device,
     /// contradicts, and each link not confirmed that contradicts it. The other end contradicts by
     /// reporting another link at its port, or by reporting the first end's device at another port.
+    /// A link compatible with the first does not contradict it: a port that resolves to no interface
+    /// contradicts no port.
     fn conflicts(&self) -> HashSet<usize> {
         let mut by_from: HashMap<&EndKey, Vec<usize>> = HashMap::new();
         let mut by_pair: HashMap<(&EndDevice, &EndDevice), Vec<usize>> = HashMap::new();
@@ -504,7 +636,7 @@ impl Built {
                     .chain(by_pair.get(&(&end.0, &other.0)))
                     .flatten()
                     .copied()
-                    .filter(|&j| j != index)
+                    .filter(|&j| j != index && !self.links[j].compatible(link))
                     .collect();
                 if !contradicting.is_empty() {
                     conflicts.insert(index);
@@ -515,7 +647,8 @@ impl Built {
         conflicts
     }
 
-    fn finish(self, silent: &HashSet<DeviceId>) -> Topology {
+    fn finish(mut self, silent: &HashSet<DeviceId>) -> Topology {
+        self.join();
         let conflicts = self.conflicts();
         let states: Vec<State> = (0..self.links.len())
             .map(|index| {
@@ -537,19 +670,21 @@ impl Built {
         let mut links = Vec::new();
         for (link, state) in self.links.into_iter().zip(states) {
             let state = if stale(&link) { State::Stale } else { state };
+            let evidence: Vec<String> = link.evidence.into_iter().map(|(_, e)| e).collect();
             if let (EndDevice::Known(device), true) =
                 (&link.ends[0].device, link.keys[0].0 == link.keys[1].0)
             {
                 loops.push(Loop {
                     device: device.clone(),
                     ports: [link.ends[0].port.clone(), link.ends[1].port.clone()],
-                    evidence: link.evidence.clone(),
+                    evidence: evidence.clone(),
                 });
             }
             links.push(Link {
                 ends: link.ends,
                 state,
-                evidence: link.evidence,
+                evidence,
+                port_hints: link.port_hints,
             });
         }
         Topology {

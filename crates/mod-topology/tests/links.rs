@@ -7,7 +7,9 @@ use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port as Reported};
 use core_model::{Device, DeviceId, Identifier, Kind, Observation, Source};
-use mod_topology::{End, EndDevice, Link, PortRef, State, Topology, TopologyInput, links};
+use mod_topology::{
+    End, EndDevice, Link, PortHint, PortRef, State, Topology, TopologyInput, links,
+};
 use prost::Message;
 
 /// A device of the inventory at an address, with a chassis ID and interfaces of index and name.
@@ -261,6 +263,70 @@ fn t5_a_device_that_reports_the_other_at_another_port_contradicts() {
     let topology = seen.derive(&[a(), b()]);
     assert_eq!(topology.links.len(), 2);
     assert!(topology.links.iter().all(|l| l.state == State::Conflict));
+}
+
+// Verifies: G-8 Q-3
+#[test]
+fn t5_a_neighbour_port_no_interface_matches_does_not_contradict() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &sees(named("ge1"), "b", named("GigabitEthernet2")),
+    )
+    .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence, ["o0", "o1"]);
+    assert_eq!(
+        link.port_hints,
+        [PortHint {
+            device: DeviceId("b".into()),
+            name: "GigabitEthernet2".into(),
+        }]
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn t5_ports_no_interface_matches_on_both_sides_contradict_nothing() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &sees(named("ge1"), "b", named("GigabitEthernet2")),
+    )
+    .report(
+        "r1",
+        "192.0.2.2",
+        &sees(named("ge2"), "a", named("GigabitEthernet1")),
+    );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.port_hints.len(), 2);
+}
+
+// Verifies: G-8
+#[test]
+fn t5_a_neighbour_port_no_interface_matches_names_no_link_of_two_it_could_be() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &sees(named("ge1"), "b", named("GigabitEthernet2")),
+    )
+    .report("r1", "192.0.2.2", &sees(named("ge1"), "a", named("ge1")))
+    .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 3);
+    assert!(topology.links.iter().all(|l| l.port_hints.is_empty()));
+    assert!(topology.links.iter().all(|l| l.state == State::OneSided));
 }
 
 // Verifies: G-8
