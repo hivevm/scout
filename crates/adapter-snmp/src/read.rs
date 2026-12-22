@@ -1,0 +1,383 @@
+//! One query of a target: its system group first, with each credential in turn until one is
+//! answered, then its components, interfaces, and addresses with that credential.
+
+use std::collections::BTreeMap;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+use collector::Pace;
+use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::component::v1::Component;
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::system::v1::System;
+use core_model::schema::net::address::v1::Address;
+use core_model::{Credential, Identifier, Kind, Observation, kinds};
+use prost::Message;
+use proto_snmp::{Client, Value, VarBind};
+
+use crate::Settings;
+use crate::mib::{self, addresses, entity, interfaces, system};
+use crate::session::Session;
+
+/// The objects of the first request, in this order.
+const FIRST: [&[u32]; 6] = [
+    system::DESCR,
+    system::OBJECT_ID,
+    system::UP_TIME,
+    system::NAME,
+    system::SERVICES,
+    mib::ENGINE_ID,
+];
+
+/// The steps of a query, as a failure names them.
+const STEP_SYSTEM: &str = "system";
+const STEP_COMPONENTS: &str = "components";
+const STEP_INTERFACES: &str = "interfaces";
+const STEP_ADDRESSES: &str = "addresses";
+
+pub(crate) fn read(
+    client: &Client,
+    settings: &Settings,
+    target: IpAddr,
+    credentials: &[Credential],
+    pace: &Pace<'_>,
+) -> Vec<Observation> {
+    let address = target.to_string();
+    let mut reasons = Vec::new();
+    for credential in credentials {
+        let session = Session::new(client, settings, pace, target, credential);
+        match session.get(&FIRST) {
+            Ok(first) => return Query::new(&session, &address, &first).observe(&first),
+            Err(reason) => reasons.push(reason),
+        }
+    }
+    let reason = match reasons.as_slice() {
+        [] => "the scope holds no credentials".to_owned(),
+        [reason] => reason.clone(),
+        _ => reasons
+            .iter()
+            .enumerate()
+            .map(|(n, reason)| format!("credential {}: {reason}", n + 1))
+            .collect::<Vec<_>>()
+            .join("; "),
+    };
+    let subject = vec![Identifier::of(kinds::identifier::ADDRESS, &address)];
+    vec![failure(&subject, &address, STEP_SYSTEM, &reason)]
+}
+
+/// The query of one target with the credential it answered.
+struct Query<'a> {
+    session: &'a Session<'a>,
+    address: &'a str,
+    subject: Vec<Identifier>,
+    out: Vec<Observation>,
+}
+
+impl<'a> Query<'a> {
+    fn new(session: &'a Session<'a>, address: &'a str, first: &[VarBind]) -> Self {
+        let mut subject = vec![Identifier::of(kinds::identifier::ADDRESS, address)];
+        let engine = first
+            .get(5)
+            .map(|b| hex(&octets(&b.value)))
+            .unwrap_or_default();
+        if !engine.is_empty() {
+            subject.push(Identifier::of(kinds::identifier::ENGINE_ID, &engine));
+        }
+        Self {
+            session,
+            address,
+            subject,
+            out: Vec::new(),
+        }
+    }
+
+    fn observe(mut self, first: &[VarBind]) -> Vec<Observation> {
+        let value = |n: usize| first.get(n).map_or(&Value::Null, |b| &b.value);
+        let reachable = Reachable {
+            address: self.address.to_owned(),
+        };
+        self.push(kinds::REACHABLE, true, &reachable);
+        let system = System {
+            description: text(value(0)),
+            object_id: dotted(value(1)),
+            uptime_centiseconds: u64::from(unsigned(value(2))),
+            name: text(value(3)),
+            services: u32::try_from(integer(value(4))).unwrap_or(0),
+        };
+        self.push(kinds::SYSTEM, true, &system);
+        self.components();
+        self.interfaces();
+        self.addresses();
+        self.out
+    }
+
+    fn components(&mut self) {
+        let columns = [
+            entity::CLASS,
+            entity::NAME,
+            entity::FIRMWARE_REV,
+            entity::SERIAL_NUM,
+            entity::MODEL_NAME,
+        ];
+        let table = self.table(&columns);
+        for row in table.rows.values() {
+            let component = Component {
+                class: row[0]
+                    .as_ref()
+                    .map_or("", |v| entity::class(integer(v)))
+                    .into(),
+                name: row_text(row, 1),
+                firmware: row_text(row, 2),
+                serial_number: row_text(row, 3),
+                model: row_text(row, 4),
+            };
+            self.push(kinds::COMPONENT, table.cut.is_none(), &component);
+        }
+        self.cut(STEP_COMPONENTS, table.cut);
+    }
+
+    fn interfaces(&mut self) {
+        let columns = [
+            interfaces::DESCR,
+            interfaces::TYPE,
+            interfaces::SPEED,
+            interfaces::PHYS_ADDRESS,
+            interfaces::ADMIN_STATUS,
+            interfaces::OPER_STATUS,
+            interfaces::NAME,
+            interfaces::HIGH_SPEED,
+            interfaces::ALIAS,
+        ];
+        let table = self.table(&columns);
+        for (index, row) in &table.rows {
+            let [index] = index.as_slice() else { continue };
+            let speed = row[2].as_ref().map_or(0, unsigned);
+            let speed_bps = match (speed, &row[7]) {
+                (interfaces::SPEED_OVERFLOW, Some(high)) => u64::from(unsigned(high)) * 1_000_000,
+                _ => u64::from(speed),
+            };
+            let name = row_text(row, 6);
+            let interface = Interface {
+                index: *index,
+                name: if name.is_empty() {
+                    row_text(row, 0)
+                } else {
+                    name
+                },
+                r#type: row[1]
+                    .as_ref()
+                    .map_or(0, |v| u32::try_from(integer(v)).unwrap_or(0)),
+                mac: row[3].as_ref().map(|v| mac(&octets(v))).unwrap_or_default(),
+                speed_bps,
+                admin_state: row_status(row, 4),
+                oper_state: row_status(row, 5),
+                description: row_text(row, 8),
+            };
+            self.push(kinds::INTERFACE, table.cut.is_none(), &interface);
+        }
+        self.cut(STEP_INTERFACES, table.cut);
+    }
+
+    fn addresses(&mut self) {
+        let mut table = self.table(&[addresses::IF_INDEX, addresses::PREFIX]);
+        let mut found: Vec<Address> = table
+            .rows
+            .iter()
+            .filter_map(|(index, row)| {
+                Some(Address {
+                    address: inet_address(index)?.to_string(),
+                    interface_index: row[0]
+                        .as_ref()
+                        .map_or(0, |v| u32::try_from(integer(v)).unwrap_or(0)),
+                    prefix_length: row[1].as_ref().map_or(0, prefix_of_pointer),
+                })
+            })
+            .collect();
+        if found.is_empty() && table.cut.is_none() {
+            table = self.table(&[addresses::LEGACY_IF_INDEX, addresses::LEGACY_NET_MASK]);
+            found = table
+                .rows
+                .iter()
+                .filter_map(|(index, row)| {
+                    let [a, b, c, d] = index.as_slice() else {
+                        return None;
+                    };
+                    let octet = |n: &u32| u8::try_from(*n).ok();
+                    let ip = Ipv4Addr::new(octet(a)?, octet(b)?, octet(c)?, octet(d)?);
+                    Some(Address {
+                        address: ip.to_string(),
+                        interface_index: row[0]
+                            .as_ref()
+                            .map_or(0, |v| u32::try_from(integer(v)).unwrap_or(0)),
+                        prefix_length: row[1].as_ref().map_or(0, |v| match v {
+                            Value::IpAddress(mask) => u32::from_be_bytes(*mask).count_ones(),
+                            _ => 0,
+                        }),
+                    })
+                })
+                .collect();
+        }
+        for address in &found {
+            self.push(kinds::NET_ADDRESS, table.cut.is_none(), address);
+        }
+        self.cut(STEP_ADDRESSES, table.cut);
+    }
+
+    /// The columns of one table, joined by their index. It stops at the first column cut off,
+    /// and keeps the rows read before.
+    fn table(&self, columns: &[&[u32]]) -> Table {
+        let mut rows: BTreeMap<Vec<u32>, Vec<Option<Value>>> = BTreeMap::new();
+        for (n, column) in columns.iter().enumerate() {
+            let read = self.session.column(column);
+            for (index, value) in read.rows {
+                rows.entry(index)
+                    .or_insert_with(|| vec![None; columns.len()])[n] = Some(value);
+            }
+            if read.cut.is_some() {
+                return Table {
+                    rows,
+                    cut: read.cut,
+                };
+            }
+        }
+        Table { rows, cut: None }
+    }
+
+    fn push(&mut self, kind: (&str, u32), complete: bool, payload: &impl Message) {
+        self.out.push(Observation {
+            subject: self.subject.clone(),
+            kind: Some(Kind::of(kind.0, kind.1)),
+            complete,
+            payload: payload.encode_to_vec(),
+            ..Observation::default()
+        });
+    }
+
+    fn cut(&mut self, step: &str, cut: Option<String>) {
+        if let Some(reason) = cut {
+            let failure = failure(&self.subject, self.address, step, &reason);
+            self.out.push(failure);
+        }
+    }
+}
+
+/// The rows of a table by their index, each with one value per column, and why it was cut off,
+/// if it was.
+struct Table {
+    rows: BTreeMap<Vec<u32>, Vec<Option<Value>>>,
+    cut: Option<String>,
+}
+
+fn failure(subject: &[Identifier], target: &str, step: &str, reason: &str) -> Observation {
+    let failure = Failure {
+        target: target.to_owned(),
+        step: step.to_owned(),
+        reason: reason.to_owned(),
+    };
+    Observation {
+        subject: subject.to_vec(),
+        kind: Some(Kind::of(kinds::FAILURE.0, kinds::FAILURE.1)),
+        complete: true,
+        payload: failure.encode_to_vec(),
+        ..Observation::default()
+    }
+}
+
+fn row_text(row: &[Option<Value>], n: usize) -> String {
+    row[n].as_ref().map(text).unwrap_or_default()
+}
+
+fn row_status(row: &[Option<Value>], n: usize) -> String {
+    row[n]
+        .as_ref()
+        .map(|v| interfaces::status(integer(v)).to_owned())
+        .unwrap_or_default()
+}
+
+fn octets(value: &Value) -> Vec<u8> {
+    match value {
+        Value::OctetString(bytes) | Value::Opaque(bytes) => bytes.clone(),
+        _ => Vec::new(),
+    }
+}
+
+fn text(value: &Value) -> String {
+    String::from_utf8_lossy(&octets(value))
+        .trim_end_matches('\0')
+        .to_owned()
+}
+
+fn integer(value: &Value) -> i32 {
+    match value {
+        Value::Integer(n) => *n,
+        _ => 0,
+    }
+}
+
+fn unsigned(value: &Value) -> u32 {
+    match value {
+        Value::Counter32(n) | Value::Gauge32(n) | Value::TimeTicks(n) => *n,
+        Value::Integer(n) => u32::try_from(*n).unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn dotted(value: &Value) -> String {
+    match value {
+        Value::ObjectIdentifier(oid) => oid
+            .arcs()
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join("."),
+        _ => String::new(),
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A MAC address as six lowercase hexadecimal pairs separated by colons; empty unless it has six
+/// octets.
+fn mac(bytes: &[u8]) -> String {
+    if bytes.len() != 6 {
+        return String::new();
+    }
+    bytes
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+/// The address of an index of `ipAddressTable`: its type, its length, and its octets.
+fn inet_address(index: &[u32]) -> Option<IpAddr> {
+    let (kind, rest) = index.split_first()?;
+    let (length, octets) = rest.split_first()?;
+    let octets: Vec<u8> = octets
+        .iter()
+        .map(|n| u8::try_from(*n).ok())
+        .collect::<Option<_>>()?;
+    if usize::try_from(*length).ok()? != octets.len() {
+        return None;
+    }
+    match (*kind, octets.as_slice()) {
+        (addresses::IPV4, &[a, b, c, d]) => Some(IpAddr::V4(Ipv4Addr::new(a, b, c, d))),
+        (addresses::IPV6, bytes) => Some(IpAddr::V6(Ipv6Addr::from(
+            <[u8; 16]>::try_from(bytes).ok()?,
+        ))),
+        _ => None,
+    }
+}
+
+/// The prefix length of `ipAddressPrefix`: the last arc of the row of `ipAddressPrefixTable` it
+/// points to; 0 for `zeroDotZero`, which says it is unknown.
+fn prefix_of_pointer(value: &Value) -> u32 {
+    match value {
+        Value::ObjectIdentifier(oid) if oid.arcs().len() > 2 => {
+            oid.arcs().last().copied().unwrap_or(0)
+        }
+        _ => 0,
+    }
+}

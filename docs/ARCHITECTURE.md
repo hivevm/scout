@@ -32,14 +32,17 @@ The crates follow [ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md); the a
 dependencies point inward only, which the architecture test in `crates/app/tests/` holds.
 
 - **`core-model`** — the envelope of an observation, the observation kinds the core knows, the
-  devices derived from them, the scopes discovery is bound to, and the jobs of a run. Its types
-  are generated from the Protobuf files under `schema/`
+  devices derived from them, the scopes discovery is bound to, the jobs of a run, and the
+  credentials a job carries, whose secrets show themselves to no formatter. Its types are
+  generated from the Protobuf files under `schema/`
   ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a payload stays the bytes its source
   sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake and the
   inquiry. Outbound: the repository, which takes a batch and its derivation as one unit of work
-  ([API-sqlite-transaction-per-batch](adr/API-sqlite-transaction-per-batch.md)). The `Core`
-  takes a batch in, stores what changed, and has every domain module derive anew for each scope
+  ([API-sqlite-transaction-per-batch](adr/API-sqlite-transaction-per-batch.md)), and the scan
+  dispatch, which queries the target of a job with the credentials of its scope and returns the
+  observations of the query. The `Core` takes a batch in, stores what changed, and has every
+  domain module derive anew for each scope
   that changed, from its observations and the module's own earlier results there
   ([ARC-derivers-read-their-earlier-results](adr/ARC-derivers-read-their-earlier-results.md)).
   Every port is synchronous
@@ -76,6 +79,20 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   where each names the other's port as the other names its own. It also yields the ports
   reported, the shared ones marked, and a hint at each loop. It is not a `Deriver` and is not yet
   wired: a deriver reads no devices and yields no links.
+- **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
+  It waits before each request until it keeps the rate per collector and the rate per target, 2%
+  below each, and stamps what the reader observed into observations of the job's run and scope.
+  It is neither core nor adapter: it names the port and no adapter, and whoever builds it hands
+  it its reader; nothing wires it into a run yet. In this spec
+  it runs in the server's process.
+- **`adapter-snmp`** — the SNMP reader of the collector, on `proto-snmp` of IMEdge by git, pinned
+  by rev, with IMEdge's copy of async-snmp as the workspace's patch
+  ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
+  of the job that the target answers, it reads the system group and the engine ID, then the
+  ENTITY-MIB, IF-MIB, and IP-MIB tables, column by column with GetBulk; it sends no Set. A table
+  read to its end is a complete list; one cut off is marked incomplete, with a
+  `collect.failure/1` that names the step. Its tests query an agent of async-snmp in the test
+  process, and a responder of their own that pads DES and 3DES with a whole block.
 - **`adapter-memory`** — the repository in memory, for tests and the golden path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored

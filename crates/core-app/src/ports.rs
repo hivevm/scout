@@ -1,4 +1,4 @@
-use core_model::{Batch, Device, DeviceId, Observation};
+use core_model::{Batch, Credential, Device, DeviceId, Job, Observation};
 
 use crate::derive::{DeriveScope, Derived};
 use crate::error::{IntakeError, QueryError, StoreError};
@@ -21,6 +21,17 @@ pub trait Inquiry {
     ///
     /// Fails with the repository.
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, QueryError>;
+}
+
+/// Outbound: a collector queries the target of a job and returns what it observed.
+pub trait ScanDispatch: Send + Sync {
+    /// Queries the target of the job with the credentials of its scope, and returns the
+    /// observations of the query. A query that fails returns `collect.failure/1` observations,
+    /// which prove no device gone.
+    ///
+    /// The dispatch uses the credentials for this query alone. It must not store, log, or return
+    /// them, nor name one in an observation.
+    fn dispatch(&self, job: &Job, credentials: &[Credential]) -> Batch;
 }
 
 /// Outbound: where observations and derived results are kept. Its own observations and results are

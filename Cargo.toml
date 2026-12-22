@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 core-model = { path = "crates/core-model" }
 core-app = { path = "crates/core-app" }
+collector = { path = "crates/collector" }
 mod-inventory = { path = "crates/mod-inventory" }
 adapter-memory = { path = "crates/adapter-memory" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
@@ -27,3 +28,8 @@ tempfile = "3.27.0"
 too_many_lines = "warn"
 cognitive_complexity = "warn"
 iter_over_hash_type = "warn"
+
+# API-snmp-through-proto-snmp §3: IMEdge's copy of async-snmp 0.18.1, which proto-snmp needs, at
+# the same rev as the proto-snmp dependency of crates/adapter-snmp, as IMEdge asks of a consumer.
+[patch.crates-io]
+async-snmp = { git = "https://github.com/mbrigl/imedge", rev = "8e01bff76fc28fafea54846c0938257d580d50f6" }

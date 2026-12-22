@@ -1,0 +1,481 @@
+//! The SNMP adapter at the scan dispatch port, against an agent in the test process: what a job
+//! observes of a device's system, components, interfaces, and addresses.
+
+mod support;
+
+use std::collections::BTreeSet;
+use std::num::NonZeroU32;
+use std::time::Duration;
+
+use async_snmp::{PduType, Value};
+use collector::Rates;
+use core_app::ScanDispatch;
+use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::component::v1::Component;
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::system::v1::System;
+use core_model::schema::net::address::v1::Address;
+use core_model::{Batch, Cipher, Credential, Digest, Identifier, Job, Kind, Observation, Secret};
+use prost::Message;
+use support::{Agent, Objects};
+
+const TARGET: &str = "127.0.0.1";
+
+const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
+const ENTITY: [u32; 11] = [1, 3, 6, 1, 2, 1, 47, 1, 1, 1, 1];
+const IF_TABLE: [u32; 9] = [1, 3, 6, 1, 2, 1, 2, 2, 1];
+const IFX_TABLE: [u32; 10] = [1, 3, 6, 1, 2, 1, 31, 1, 1, 1];
+const IP_ADDRESS: [u32; 9] = [1, 3, 6, 1, 2, 1, 4, 34, 1];
+const IP_ADDR: [u32; 9] = [1, 3, 6, 1, 2, 1, 4, 20, 1];
+
+fn oid(prefix: &[u32], rest: &[u32]) -> Vec<u32> {
+    prefix.iter().chain(rest).copied().collect()
+}
+
+fn text(s: &str) -> Value {
+    Value::OctetString(s.as_bytes().to_vec().into())
+}
+
+/// A unit of a stack or a module of the agent's ENTITY-MIB: index, class, name, model, serial.
+type Entity = (u32, i32, &'static str, &'static str, &'static str);
+
+/// A stack of three units, each a chassis, and one module.
+const STACK: [Entity; 5] = [
+    (1, 11, "Stack", "", ""),
+    (2, 3, "Unit 1", "TS-24", "S1"),
+    (3, 3, "Unit 2", "TS-24", "S2"),
+    (4, 3, "Unit 3", "TS-24", "S3"),
+    (5, 9, "Slot 2", "TM-4", "M1"),
+];
+
+/// A switch with the system group, the entities, two interfaces, and two addresses.
+fn switch(entities: &[Entity]) -> Objects {
+    let mut objects = Objects::new();
+    objects.insert(oid(&SYSTEM, &[1, 0]), text("Test switch, 24 ports"));
+    objects.insert(
+        oid(&SYSTEM, &[2, 0]),
+        Value::ObjectIdentifier(async_snmp::Oid::from_slice(&[
+            1, 3, 6, 1, 4, 1, 99999, 1, 1,
+        ])),
+    );
+    objects.insert(oid(&SYSTEM, &[3, 0]), Value::TimeTicks(123_456));
+    objects.insert(oid(&SYSTEM, &[5, 0]), text("sw-lab-1"));
+    objects.insert(oid(&SYSTEM, &[7, 0]), Value::Integer(6));
+    for (index, class, name, model, serial) in entities {
+        objects.insert(oid(&ENTITY, &[5, *index]), Value::Integer(*class));
+        objects.insert(oid(&ENTITY, &[7, *index]), text(name));
+        objects.insert(
+            oid(&ENTITY, &[9, *index]),
+            text(if *class == 3 { "1.2.3" } else { "" }),
+        );
+        objects.insert(oid(&ENTITY, &[11, *index]), text(serial));
+        objects.insert(oid(&ENTITY, &[13, *index]), text(model));
+    }
+    // Interface 1 at 1 Gbit/s with a description; interface 2 at 10 Gbit/s, beyond ifSpeed,
+    // without one.
+    for (index, speed, mac, oper, name, high) in [
+        (1, 1_000_000_000, 1, 1, "ge1", 1_000),
+        (2, u32::MAX, 2, 2, "xe2", 10_000),
+    ] {
+        objects.insert(oid(&IF_TABLE, &[2, index]), text(&format!("port{index}")));
+        objects.insert(oid(&IF_TABLE, &[3, index]), Value::Integer(6));
+        objects.insert(oid(&IF_TABLE, &[5, index]), Value::Gauge32(speed));
+        objects.insert(
+            oid(&IF_TABLE, &[6, index]),
+            Value::OctetString(vec![0x00, 0x00, 0x5e, 0x00, 0x53, mac].into()),
+        );
+        objects.insert(oid(&IF_TABLE, &[7, index]), Value::Integer(1));
+        objects.insert(oid(&IF_TABLE, &[8, index]), Value::Integer(oper));
+        objects.insert(oid(&IFX_TABLE, &[1, index]), text(name));
+        objects.insert(oid(&IFX_TABLE, &[15, index]), Value::Gauge32(high));
+    }
+    objects.insert(oid(&IFX_TABLE, &[18, 1]), text("uplink to core"));
+    // 192.0.2.10/24 and 2001:db8::10/64 on interface 1.
+    let v4 = [1, 4, 192, 0, 2, 10];
+    let v6 = [
+        2, 16, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10,
+    ];
+    for (index, prefix) in [(&v4[..], 24), (&v6[..], 64)] {
+        objects.insert(oid(&IP_ADDRESS, &oid(&[3], index)), Value::Integer(1));
+        let pointer = oid(&[1, 3, 6, 1, 2, 1, 4, 32, 1, 5, 1], &oid(index, &[prefix]));
+        objects.insert(
+            oid(&IP_ADDRESS, &oid(&[5], index)),
+            Value::ObjectIdentifier(async_snmp::Oid::from_slice(&pointer)),
+        );
+    }
+    objects
+}
+
+fn job() -> Job {
+    Job {
+        run: "run-1".into(),
+        scope: "lab".into(),
+        target: TARGET.into(),
+        hop: 0,
+    }
+}
+
+fn dispatch(agent: &Agent, rates: Rates, credentials: &[Credential]) -> Batch {
+    let state = tempfile::tempdir().unwrap();
+    agent.collector(&state, rates).dispatch(&job(), credentials)
+}
+
+fn of_kind<'a>(batch: &'a Batch, name: &str) -> Vec<&'a Observation> {
+    batch
+        .observations
+        .iter()
+        .filter(|o| o.kind == Some(Kind::of(name, 1)))
+        .collect()
+}
+
+fn decoded<M: Message + Default>(batch: &Batch, name: &str) -> Vec<M> {
+    of_kind(batch, name)
+        .iter()
+        .map(|o| M::decode(o.payload.as_slice()).unwrap())
+        .collect()
+}
+
+fn failures(batch: &Batch) -> Vec<Failure> {
+    decoded(batch, "collect.failure")
+}
+
+fn components(batch: &Batch) -> Vec<Component> {
+    decoded(batch, "inventory.component")
+}
+
+fn serials(batch: &Batch) -> Vec<String> {
+    components(batch)
+        .into_iter()
+        .filter(|c| c.class == "chassis")
+        .map(|c| c.serial_number)
+        .collect()
+}
+
+fn expected_interfaces() -> Vec<Interface> {
+    vec![
+        Interface {
+            index: 1,
+            name: "ge1".into(),
+            r#type: 6,
+            mac: "00:00:5e:00:53:01".into(),
+            speed_bps: 1_000_000_000,
+            admin_state: "up".into(),
+            oper_state: "up".into(),
+            description: "uplink to core".into(),
+        },
+        Interface {
+            index: 2,
+            name: "xe2".into(),
+            r#type: 6,
+            mac: "00:00:5e:00:53:02".into(),
+            speed_bps: 10_000_000_000,
+            admin_state: "up".into(),
+            oper_state: "down".into(),
+            description: String::new(),
+        },
+    ]
+}
+
+/// Asserts that the batch holds what the switch of `STACK` serves, each list complete.
+fn assert_switch(batch: &Batch) {
+    assert_eq!(failures(batch), [], "{batch:?}");
+    let subject = vec![
+        Identifier::of("address", TARGET),
+        Identifier::of("engine-id", support::ENGINE_HEX),
+    ];
+    for o in &batch.observations {
+        assert_eq!(o.subject, subject, "{o:?}");
+        assert!(o.complete, "{o:?}");
+    }
+    assert_eq!(
+        decoded::<Reachable>(batch, "discovery.reachable"),
+        [Reachable {
+            address: TARGET.into()
+        }]
+    );
+    assert_eq!(
+        decoded::<System>(batch, "inventory.system"),
+        [System {
+            name: "sw-lab-1".into(),
+            description: "Test switch, 24 ports".into(),
+            object_id: "1.3.6.1.4.1.99999.1.1".into(),
+            uptime_centiseconds: 123_456,
+            services: 6,
+        }]
+    );
+    let unit = |name: &str, serial: &str| Component {
+        name: name.into(),
+        class: "chassis".into(),
+        model: "TS-24".into(),
+        serial_number: serial.into(),
+        firmware: "1.2.3".into(),
+    };
+    assert_eq!(
+        components(batch),
+        [
+            Component {
+                name: "Stack".into(),
+                class: "stack".into(),
+                ..Component::default()
+            },
+            unit("Unit 1", "S1"),
+            unit("Unit 2", "S2"),
+            unit("Unit 3", "S3"),
+            Component {
+                name: "Slot 2".into(),
+                class: "module".into(),
+                model: "TM-4".into(),
+                serial_number: "M1".into(),
+                firmware: String::new(),
+            },
+        ]
+    );
+    assert_eq!(
+        decoded::<Interface>(batch, "inventory.interface"),
+        expected_interfaces()
+    );
+    assert_eq!(
+        decoded::<Address>(batch, "net.address"),
+        [
+            Address {
+                address: "192.0.2.10".into(),
+                interface_index: 1,
+                prefix_length: 24,
+            },
+            Address {
+                address: "2001:db8::10".into(),
+                interface_index: 1,
+                prefix_length: 64,
+            },
+        ]
+    );
+}
+
+// Verifies: G-4
+#[test]
+fn a_v2c_job_observes_what_the_agent_serves() {
+    let agent = Agent::start(switch(&STACK));
+    assert_switch(&dispatch(&agent, Rates::default(), &[support::community()]));
+}
+
+// Verifies: G-4
+#[test]
+fn a_v3_job_with_authentication_and_privacy_observes_the_same() {
+    let agent = Agent::start(switch(&STACK));
+    for (user, ..) in support::USERS {
+        let batch = dispatch(&agent, Rates::default(), &[support::user(user)]);
+        assert_switch(&batch);
+    }
+}
+
+// Verifies: G-4
+#[test]
+fn each_interface_carries_its_if_alias_as_its_description_or_none() {
+    let agent = Agent::start(switch(&STACK));
+    let batch = dispatch(&agent, Rates::default(), &[support::community()]);
+    let descriptions: Vec<String> = decoded::<Interface>(&batch, "inventory.interface")
+        .into_iter()
+        .map(|i| i.description)
+        .collect();
+    assert_eq!(descriptions, ["uplink to core", ""]);
+}
+
+#[test]
+fn an_agent_without_entity_mib_records_no_failure_and_no_component() {
+    let agent = Agent::start(switch(&[]));
+    let batch = dispatch(&agent, Rates::default(), &[support::community()]);
+    assert_eq!(failures(&batch), []);
+    assert!(components(&batch).is_empty(), "{batch:?}");
+    assert_eq!(of_kind(&batch, "inventory.system").len(), 1);
+}
+
+#[test]
+fn an_agent_with_only_the_deprecated_address_table_lists_its_addresses() {
+    let mut objects: Objects = switch(&STACK)
+        .into_iter()
+        .filter(|(o, _)| !o.starts_with(&IP_ADDRESS))
+        .collect();
+    objects.insert(oid(&IP_ADDR, &[2, 198, 51, 100, 7]), Value::Integer(2));
+    objects.insert(
+        oid(&IP_ADDR, &[3, 198, 51, 100, 7]),
+        Value::IpAddress([255, 255, 255, 0]),
+    );
+    let agent = Agent::start(objects);
+    let batch = dispatch(&agent, Rates::default(), &[support::community()]);
+    assert_eq!(
+        decoded::<Address>(&batch, "net.address"),
+        [Address {
+            address: "198.51.100.7".into(),
+            interface_index: 2,
+            prefix_length: 24,
+        }]
+    );
+}
+
+/// The secrets a batch must not name.
+fn assert_names_no_secret(batch: &Batch, secrets: &[&str]) {
+    let shown = format!("{batch:?}");
+    let bytes = batch.encode_to_vec();
+    for secret in secrets {
+        assert!(!shown.contains(secret), "{secret} in {shown}");
+        assert!(
+            !bytes.windows(secret.len()).any(|w| w == secret.as_bytes()),
+            "{secret} in the bytes of the batch"
+        );
+    }
+}
+
+// Verifies: Q-1
+#[test]
+fn wrong_credentials_are_a_failure_that_names_target_step_and_reason_and_no_secret() {
+    let agent = Agent::start(switch(&STACK));
+    let wrong = support::user_with(
+        "sha-aes",
+        Digest::Sha256,
+        Cipher::Aes128,
+        "wrong-auth-secret",
+    );
+    let batch = dispatch(&agent, Rates::default(), &[wrong]);
+    let [failure] = failures(&batch).try_into().unwrap();
+    assert_eq!(failure.target, TARGET);
+    assert_eq!(failure.step, "system");
+    // The agent of the tests answers a wrong digest with no report, so its refusal reads as
+    // silence.
+    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_eq!(batch.observations.len(), 1, "{batch:?}");
+    assert_names_no_secret(&batch, &["wrong-auth-secret", support::PRIV_PASSWORD]);
+}
+
+#[test]
+fn a_wrong_community_is_a_timeout_and_the_next_credential_is_tried() {
+    let agent = Agent::start(switch(&STACK));
+    let wrong = Credential::Community(Secret::new("wrong-community"));
+    let batch = dispatch(&agent, Rates::default(), std::slice::from_ref(&wrong));
+    let [failure] = failures(&batch).try_into().unwrap();
+    assert_eq!(
+        (failure.target.as_str(), failure.step.as_str()),
+        (TARGET, "system")
+    );
+    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_names_no_secret(&batch, &["wrong-community"]);
+
+    let batch = dispatch(&agent, Rates::default(), &[wrong, support::community()]);
+    assert_switch(&batch);
+}
+
+// Verifies: G-17
+#[test]
+fn a_table_cut_off_by_a_timeout_is_marked_incomplete() {
+    // The agent answers the first two rows of each column of ifTable, then nothing in time.
+    let stalled = |oid: &[u32]| {
+        oid.starts_with(&IF_TABLE)
+            && oid.len() == IF_TABLE.len() + 2
+            && oid[IF_TABLE.len() + 1] >= 2
+    };
+    let agent = Agent::stalling(switch(&STACK), stalled);
+    let state = tempfile::tempdir().unwrap();
+    let collector = agent.collector_with(&state, Rates::default(), |s| {
+        s.repetitions = 2;
+        s.timeout = Duration::from_millis(300);
+        s.retries = 0;
+    });
+    let batch = collector.dispatch(&job(), &[support::community()]);
+    let interfaces = of_kind(&batch, "inventory.interface");
+    assert!(!interfaces.is_empty(), "{batch:?}");
+    assert!(interfaces.iter().all(|o| !o.complete), "{interfaces:?}");
+    assert!(
+        of_kind(&batch, "inventory.component")
+            .iter()
+            .all(|o| o.complete)
+    );
+    let [failure] = failures(&batch).try_into().unwrap();
+    assert_eq!(failure.step, "interfaces");
+    assert!(failure.reason.contains("timeout"), "{failure:?}");
+}
+
+// Verifies: G-17
+#[test]
+fn a_component_list_read_to_its_end_is_complete_and_one_cut_off_is_not() {
+    let agent = Agent::start(switch(&STACK));
+    let before = dispatch(&agent, Rates::default(), &[support::community()]);
+    assert_eq!(serials(&before), ["S1", "S2", "S3"]);
+
+    // The third unit is replaced by one of serial S4.
+    agent
+        .objects
+        .lock()
+        .unwrap()
+        .insert(oid(&ENTITY, &[11, 4]), text("S4"));
+    let after = dispatch(&agent, Rates::default(), &[support::community()]);
+    assert_eq!(serials(&after), ["S1", "S2", "S4"]);
+    let listed = of_kind(&after, "inventory.component");
+    assert!(listed.iter().all(|o| o.complete), "{listed:?}");
+    let runs: BTreeSet<_> = listed
+        .iter()
+        .map(|o| {
+            (
+                o.source.as_ref().unwrap().run.clone(),
+                format!("{:?}", o.subject),
+            )
+        })
+        .collect();
+    assert_eq!(runs.len(), 1, "one list of one subject and run");
+
+    // The same list cut off after its first row is marked incomplete, so it replaces nothing.
+    let stalled = |oid: &[u32]| {
+        oid.starts_with(&ENTITY) && oid.len() == ENTITY.len() + 2 && oid[ENTITY.len() + 1] >= 1
+    };
+    let cut = Agent::stalling(switch(&STACK), stalled);
+    let state = tempfile::tempdir().unwrap();
+    let batch = cut
+        .collector_with(&state, Rates::default(), |s| {
+            s.repetitions = 1;
+            s.timeout = Duration::from_millis(300);
+            s.retries = 0;
+        })
+        .dispatch(&job(), &[support::community()]);
+    let listed = of_kind(&batch, "inventory.component");
+    assert!(!listed.is_empty(), "{batch:?}");
+    assert!(listed.iter().all(|o| !o.complete), "{listed:?}");
+}
+
+// Verifies: Q-2
+#[test]
+fn the_agent_sees_no_more_requests_per_second_than_the_rate_per_target() {
+    let agent = Agent::start(switch(&STACK));
+    let rates = Rates {
+        per_collector: None,
+        per_target: NonZeroU32::new(8),
+    };
+    let batch = dispatch(&agent, rates, &[support::community()]);
+    assert_switch(&batch);
+    let seen: Vec<_> = agent.seen().into_iter().map(|s| s.at).collect();
+    assert!(
+        seen.len() > 8,
+        "the job sends more than one second's requests"
+    );
+    let most = seen
+        .iter()
+        .map(|start| {
+            seen.iter()
+                .filter(|t| **t >= *start && t.duration_since(*start) < Duration::from_secs(1))
+                .count()
+        })
+        .max()
+        .unwrap();
+    assert!(most <= 8, "{most} requests in one second");
+}
+
+// Verifies: Q-2
+#[test]
+fn a_job_sends_no_set_request() {
+    let agent = Agent::start(switch(&STACK));
+    dispatch(&agent, Rates::default(), &[support::community()]);
+    dispatch(&agent, Rates::default(), &[support::user("md5-des")]);
+    let kinds: BTreeSet<u8> = agent.seen().iter().map(|s| s.pdu as u8).collect();
+    assert!(!kinds.is_empty());
+    assert!(!kinds.contains(&(PduType::SetRequest as u8)), "{kinds:?}");
+    let reads = BTreeSet::from([PduType::GetRequest as u8, PduType::GetBulkRequest as u8]);
+    assert!(kinds.is_subset(&reads), "{kinds:?}");
+}

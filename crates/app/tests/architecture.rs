@@ -6,18 +6,23 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum DepKind {
+    #[default]
     Normal,
     Dev,
     Build,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct Dep {
     name: String,
     kind: DepKind,
     features: Vec<String>,
+    /// Where it comes from, such as `git+https://...?rev=...`; none for a member of the workspace.
+    source: Option<String>,
+    /// Its version requirement, such as `=0.18.1`.
+    req: String,
 }
 
 #[derive(Clone, Debug)]
@@ -138,6 +143,85 @@ fn sqlite_violations(crates: &[Krate]) -> Vec<String> {
                     krate.name
                 ));
             }
+        }
+    }
+    found
+}
+
+/// The repository of IMEdge, which `proto-snmp` and the patch of async-snmp come from
+/// (API-snmp-through-proto-snmp §2, §3).
+const IMEDGE: &str = "https://github.com/mbrigl/imedge";
+
+/// The SNMP libraries only `adapter-snmp` may name (API-snmp-through-proto-snmp §1).
+const SNMP_LIBRARIES: [&str; 2] = ["proto-snmp", "async-snmp"];
+
+/// The rev of a git source of IMEdge pinned to one full commit hash, if it is one.
+fn imedge_rev(source: &str) -> Option<&str> {
+    let rev = source
+        .strip_prefix("git+")?
+        .strip_prefix(IMEDGE)?
+        .strip_prefix("?rev=")?;
+    (rev.len() == 40 && rev.bytes().all(|b| b.is_ascii_hexdigit())).then_some(rev)
+}
+
+/// The git source and the rev of the patch of async-snmp in the root manifest, if it names one.
+fn patched_async_snmp(manifest: &str) -> Option<(String, String)> {
+    let mut in_patch = false;
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_patch = line == "[patch.crates-io]";
+        } else if in_patch && line.starts_with("async-snmp") {
+            let field = |key: &str| {
+                let start = line.find(&format!("{key} = \""))? + key.len() + 4;
+                let end = line[start..].find('"')? + start;
+                Some(line[start..end].to_owned())
+            };
+            return Some((field("git")?, field("rev")?));
+        }
+    }
+    None
+}
+
+/// Each violation of the dependency rules of API-snmp-through-proto-snmp:
+/// - a crate but `adapter-snmp` on an SNMP library (§1);
+/// - proto-snmp not pinned by rev in IMEdge (§2);
+/// - a patch of async-snmp at another source or rev (§3);
+/// - async-snmp other than a dev-dependency `=0.18.1` (§4).
+fn snmp_violations(crates: &[Krate], manifest: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut pinned = None;
+    for krate in crates {
+        for dep in krate
+            .deps
+            .iter()
+            .filter(|d| SNMP_LIBRARIES.contains(&d.name.as_str()))
+        {
+            let (from, to) = (krate.name.as_str(), dep.name.as_str());
+            if from != "adapter-snmp" {
+                found.push(format!("{from} depends on {to}"));
+            } else if to == "proto-snmp" {
+                match dep.source.as_deref().and_then(imedge_rev) {
+                    Some(rev) => pinned = Some(rev.to_owned()),
+                    None => found.push(format!(
+                        "adapter-snmp takes proto-snmp from {:?}, not from {IMEDGE} by a rev",
+                        dep.source
+                    )),
+                }
+            } else if dep.kind != DepKind::Dev || dep.req != "=0.18.1" {
+                found.push(format!(
+                    "adapter-snmp takes async-snmp as {:?} {}, not as a dev-dependency =0.18.1",
+                    dep.kind, dep.req
+                ));
+            }
+        }
+    }
+    if let Some(rev) = pinned {
+        match patched_async_snmp(manifest) {
+            Some((git, patched)) if git == IMEDGE && patched == rev => {}
+            Some((git, patched)) => found.push(format!(
+                "the patch of async-snmp names {git} at {patched}, not {IMEDGE} at {rev}"
+            )),
+            None => found.push("the root Cargo.toml does not patch async-snmp".to_owned()),
         }
     }
     found
@@ -265,6 +349,8 @@ fn workspace() -> Vec<Krate> {
                         Some("build") => DepKind::Build,
                         _ => DepKind::Normal,
                     },
+                    source: dep["source"].as_str().map(str::to_owned),
+                    req: dep["req"].as_str().unwrap_or_default().to_owned(),
                 })
                 .collect(),
         })
@@ -345,6 +431,7 @@ fn krate(name: &str, deps: &[(&str, DepKind)]) -> Krate {
                 name: (*n).into(),
                 features: Vec::new(),
                 kind: *k,
+                ..Dep::default()
             })
             .collect(),
     }
@@ -384,6 +471,7 @@ fn violations_with(name: &str, dep: &str, kind: DepKind) -> Vec<String> {
             name: dep.into(),
             features: Vec::new(),
             kind,
+            ..Dep::default()
         });
     let allow = ["prost".to_owned(), "bytes".to_owned()].into();
     dependency_violations(&crates, &allow)
@@ -504,6 +592,7 @@ fn a_core_crate_on_a_member_that_is_no_core_crate_fails() {
         name: "collector".into(),
         features: Vec::new(),
         kind: DepKind::Normal,
+        ..Dep::default()
     });
     assert_eq!(
         dependency_violations(&crates, &["prost".to_owned()].into()),
@@ -547,6 +636,7 @@ fn rusqlite_outside_adapter_sqlite_or_without_bundled_fails() {
             name: "rusqlite".into(),
             kind: DepKind::Normal,
             features: features.iter().map(|f| (*f).to_owned()).collect(),
+            ..Dep::default()
         });
         krate
     };
@@ -559,4 +649,131 @@ fn rusqlite_outside_adapter_sqlite_or_without_bundled_fails() {
         sqlite_violations(&[rusqlite("adapter-store", &["bundled"])]),
         ["adapter-store depends on rusqlite"]
     );
+}
+
+// Verifies: API-snmp-through-proto-snmp
+#[test]
+fn the_workspace_keeps_the_snmp_library_in_its_adapter() {
+    let manifest = std::fs::read_to_string(workspace_root().join("Cargo.toml")).unwrap();
+    assert_eq!(
+        snmp_violations(&workspace(), &manifest),
+        Vec::<String>::new()
+    );
+}
+
+const REV: &str = "8e01bff76fc28fafea54846c0938257d580d50f6";
+
+fn snmp_adapter(proto: Option<&str>, async_kind: DepKind, async_req: &str) -> Krate {
+    let mut adapter = krate("adapter-snmp", &[("core-model", DepKind::Normal)]);
+    adapter.deps.push(Dep {
+        name: "proto-snmp".into(),
+        source: proto.map(str::to_owned),
+        ..Dep::default()
+    });
+    adapter.deps.push(Dep {
+        name: "async-snmp".into(),
+        kind: async_kind,
+        req: async_req.into(),
+        source: Some("registry+https://github.com/rust-lang/crates.io-index".into()),
+        ..Dep::default()
+    });
+    adapter
+}
+
+fn patch(git: &str, rev: &str) -> String {
+    format!(
+        "[workspace]\n\n[patch.crates-io]\nasync-snmp = {{ git = \"{git}\", rev = \"{rev}\" }}\n"
+    )
+}
+
+fn imedge_source(rev: &str) -> String {
+    format!("git+{IMEDGE}?rev={rev}")
+}
+
+// Verifies: API-snmp-through-proto-snmp
+#[test]
+fn the_sound_snmp_adapter_passes() {
+    let adapter = snmp_adapter(Some(&imedge_source(REV)), DepKind::Dev, "=0.18.1");
+    assert_eq!(
+        snmp_violations(&[adapter], &patch(IMEDGE, REV)),
+        Vec::<String>::new()
+    );
+}
+
+// Verifies: API-snmp-through-proto-snmp
+#[test]
+fn another_crate_on_an_snmp_library_fails() {
+    let mut other = krate("adapter-x", &[("async-snmp", DepKind::Dev)]);
+    other.deps.push(Dep {
+        name: "proto-snmp".into(),
+        ..Dep::default()
+    });
+    assert_eq!(
+        snmp_violations(&[other], ""),
+        [
+            "adapter-x depends on async-snmp",
+            "adapter-x depends on proto-snmp"
+        ]
+    );
+}
+
+// Verifies: API-snmp-through-proto-snmp
+#[test]
+fn proto_snmp_not_pinned_by_rev_in_imedge_fails() {
+    for source in [
+        Some("git+https://github.com/mbrigl/imedge?branch=main".to_owned()),
+        Some(
+            "git+https://example.org/imedge?rev=8e01bff76fc28fafea54846c0938257d580d50f6"
+                .to_owned(),
+        ),
+        Some(imedge_source("8e01bff")),
+        None,
+    ] {
+        let adapter = snmp_adapter(source.as_deref(), DepKind::Dev, "=0.18.1");
+        let found = snmp_violations(&[adapter], &patch(IMEDGE, REV));
+        assert_eq!(found.len(), 1, "{source:?}: {found:?}");
+        assert!(found[0].contains("not from"), "{found:?}");
+    }
+}
+
+// Verifies: API-snmp-through-proto-snmp
+#[test]
+fn a_patch_of_async_snmp_at_another_source_or_rev_fails() {
+    let adapter = snmp_adapter(Some(&imedge_source(REV)), DepKind::Dev, "=0.18.1");
+    let other_rev = "0000000000000000000000000000000000000000";
+    assert_eq!(
+        snmp_violations(std::slice::from_ref(&adapter), &patch(IMEDGE, other_rev)),
+        [format!(
+            "the patch of async-snmp names {IMEDGE} at {other_rev}, not {IMEDGE} at {REV}"
+        )]
+    );
+    assert_eq!(
+        snmp_violations(
+            std::slice::from_ref(&adapter),
+            &patch("https://example.org/x", REV)
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        snmp_violations(&[adapter], "[workspace]\n"),
+        ["the root Cargo.toml does not patch async-snmp"]
+    );
+}
+
+// Verifies: API-snmp-through-proto-snmp
+#[test]
+fn async_snmp_but_as_a_dev_dependency_of_0_18_1_fails() {
+    for (kind, req) in [
+        (DepKind::Normal, "=0.18.1"),
+        (DepKind::Build, "=0.18.1"),
+        (DepKind::Dev, "^0.18.1"),
+    ] {
+        let adapter = snmp_adapter(Some(&imedge_source(REV)), kind, req);
+        assert_eq!(
+            snmp_violations(&[adapter], &patch(IMEDGE, REV)).len(),
+            1,
+            "{kind:?} {req}"
+        );
+    }
 }

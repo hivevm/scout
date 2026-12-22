@@ -2,3 +2,52 @@ Scout Discovery
 Copyright 2026 Markus Brigl
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+-------------------------------------------------------------------------------
+
+This product depends on the following third-party code, built from source
+(API-snmp-through-proto-snmp). Its authors do not endorse this product.
+
+proto-snmp
+  Origin:  https://github.com/mbrigl/imedge, crates/proto-snmp, at commit
+           8e01bff76fc28fafea54846c0938257d580d50f6
+  License: MIT
+
+  MIT License
+
+  Copyright (c) 2026 Maintainer
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+async-snmp 0.18.1, IMEdge's copy
+  Origin:  async-snmp 0.18.1 of https://github.com/lukeod/async-snmp, as
+           crates.io publishes it, in the copy under vendor/async-snmp of
+           https://github.com/mbrigl/imedge at commit
+           8e01bff76fc28fafea54846c0938257d580d50f6, which the root Cargo.toml
+           names as the patch of async-snmp
+  License: MIT OR Apache-2.0; the license texts stand beside the copy, in
+           vendor/async-snmp/LICENSE-MIT and vendor/async-snmp/LICENSE-APACHE
+  Copyright (c) 2025 The async-snmp Authors
+
+  The copy differs from the release in three changes, which
+  vendor/NOTICE.md of IMEdge names:
+  1. it accepts a whole block of DES and 3DES padding after the decrypted
+     scoped PDU, 8 octets instead of at most 7;
+  2. its notification receiver takes a UDP socket the caller bound;
+  3. it binds its client sockets without SO_REUSEADDR.
