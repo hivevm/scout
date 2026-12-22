@@ -485,3 +485,59 @@ fn a_starting_address_of_a_device_reported_with_an_excluded_address_gets_no_job(
     assert_eq!(run.step(), ["192.0.2.4"]);
     assert_eq!(run.jobs_naming("192.0.2.5"), 0);
 }
+
+// Verifies: G-2
+#[test]
+fn a_device_reported_under_two_address_lists_gets_one_job_whatever_their_order() {
+    for longer_first in [true, false] {
+        let mut run = Run::new(
+            scope(&["192.0.2.1-192.0.2.9"], &[], 2),
+            &["192.0.2.1-192.0.2.2"],
+        );
+        run.step();
+        if longer_first {
+            run.reports("192.0.2.1", &["192.0.2.7", "192.0.2.6"])
+                .reports("192.0.2.2", &["192.0.2.6"]);
+        } else {
+            run.reports("192.0.2.2", &["192.0.2.6"])
+                .reports("192.0.2.1", &["192.0.2.7", "192.0.2.6"]);
+        }
+        assert_eq!(run.step().len(), 1, "longer first: {longer_first}");
+        assert!(run.step().is_empty(), "longer first: {longer_first}");
+    }
+}
+
+// Verifies: G-2
+#[test]
+fn a_device_reported_under_two_address_lists_in_two_steps_gets_one_job() {
+    for longer_first in [true, false] {
+        let (first, second): (&[&str], &[&str]) = if longer_first {
+            (&["192.0.2.7", "192.0.2.6"], &["192.0.2.6"])
+        } else {
+            (&["192.0.2.6"], &["192.0.2.7", "192.0.2.6"])
+        };
+        let mut run = Run::new(
+            scope(&["192.0.2.1-192.0.2.9"], &[], 2),
+            &["192.0.2.1-192.0.2.2"],
+        );
+        run.step();
+        run.reports("192.0.2.1", first);
+        assert_eq!(run.step().len(), 1, "longer first: {longer_first}");
+        run.reports("192.0.2.2", second);
+        assert!(run.step().is_empty(), "longer first: {longer_first}");
+    }
+}
+
+// Verifies: G-1
+#[test]
+fn two_starting_addresses_of_one_reported_device_get_one_job() {
+    // The caller dispatches one job at a time, so .4 and .5 are still held back when .1 reports.
+    let mut run = Run::new(
+        scope(&["192.0.2.1-192.0.2.9"], &[], 2),
+        &["192.0.2.1", "192.0.2.4-192.0.2.5"],
+    );
+    run.step_dispatching(1);
+    run.reports("192.0.2.1", &["192.0.2.4", "192.0.2.5"]);
+    assert_eq!(run.step(), ["192.0.2.4"]);
+    assert!(run.step().is_empty());
+}
