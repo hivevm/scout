@@ -17,7 +17,7 @@
 //! interface is folded into the one link compatible with it that names the interface at the same
 //! port of its reporter, whoever reports that link; where none is at that port, into the one
 //! compatible link that names the interface. It keeps a port hint naming the port that did not
-//! resolve.
+//! resolve. A link whose reporter's own port resolves to no interface is folded with none.
 //!
 //! A port's description is the one the inventory lists for its interface, else the one its report
 //! gives. A description alone derives no link; a report that names no neighbour is dropped.
@@ -390,6 +390,16 @@ impl Building {
         self.ends.iter().all(|e| e.port.interface.is_some())
     }
 
+    /// Whether it may be folded: it joins two devices, and the port of each device that reports
+    /// it resolves to an interface.
+    fn may_fold(&self) -> bool {
+        self.between_two()
+            && self.ends.iter().all(|end| {
+                end.port.interface.is_some()
+                    || !self.reported_from.iter().any(|k| k.0 == end.device)
+            })
+    }
+
     /// The links folded into one: the ends of the first, each at the port that resolves where one
     /// of them does, the evidence and the reports of all, and a port hint for each port name that
     /// differs from the port it is folded into.
@@ -576,10 +586,11 @@ impl Built {
 
     /// The link a link with a port that does not resolve folds into: the one compatible link that
     /// resolves that port, at the same port of its reporter. Where no such link is at that port,
-    /// the one compatible link that resolves it. A link with every port resolved folds into none.
+    /// the one compatible link that resolves it. A link with every port resolved folds into none,
+    /// nor does one whose own report names a port that resolves to no interface.
     fn target(&self, index: usize) -> Option<usize> {
         let link = &self.links[index];
-        if !link.between_two() || link.resolved() {
+        if !link.may_fold() || link.resolved() {
             return None;
         }
         let [at, open] = if link.ends[0].port.interface.is_some() {

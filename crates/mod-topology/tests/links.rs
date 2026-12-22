@@ -436,6 +436,24 @@ fn t5_two_names_no_interface_matches_at_one_port_of_the_reporter_are_one_link() 
 
 // Verifies: G-8
 #[test]
+fn a_local_port_no_interface_matches_is_folded_into_no_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("99"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    let states: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(
+        states,
+        [
+            (known("a"), known("b"), State::OneSided),
+            (known("b"), known("a"), State::OneSided),
+        ]
+    );
+    assert!(topology.links.iter().all(|l| l.port_hints.is_empty()));
+}
+
+// Verifies: G-8
+#[test]
 fn t6_several_neighbours_behind_one_port_are_each_recorded_and_the_port_is_shared() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
