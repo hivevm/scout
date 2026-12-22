@@ -59,3 +59,25 @@ unattended —
 - a wrong identifier shows in the criteria's tests, which prove it right;
 - stop: past three failing attempts at one criterion, or a case the rules above do not decide,
   the session writes its state and the open case here and hands off.
+
+## State
+
+Stopped on 2026-12-22 before any code, by the instruction that started the session: the change to
+the derive input is architecture-relevant beyond ARC-ports-and-adapters and
+API-sqlite-transaction-per-batch. Derived results stop being output that could be derived anew
+from observations. They become state that a later derivation reads back, and every adapter and
+every domain module must carry it. The proposed ADR is
+`docs/adr/ARC-derivers-read-their-earlier-results.md`, in commit e67e2a0.
+
+Next session, once the maintainer has reviewed the ADR:
+
+- Paths checked against the tree: all six under *Touches* exist. The SQLite adapter keeps devices
+  in the table `devices` per `(module, derive_scope)`, with the body as a `StoredDevice`
+  (`crates/adapter-sqlite/src/lib.rs`). An alias needs a new field there and in
+  `core_model::Device`. The device filter has no field for an identifier yet.
+- The identifier today is `anchor` in `crates/mod-inventory/src/output.rs`, with `~n` for a
+  collision. The doc comment of `DeviceId` in `crates/core-model/src/device.rs` documents why it
+  is not stable. Both change with this ticket.
+- Open case the rules above do not decide: whether a query by an alias belongs in this ticket's
+  repository contract or in ticket 06's API. The criterion "a query by the other identifier finds
+  it" needs at least the repository's side.
