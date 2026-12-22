@@ -1,6 +1,6 @@
 # ARC-protobuf-schemas: Observations and jobs are Protobuf messages generated into core-model, and a stored payload keeps its bytes
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** schema/, crates/core-model/, the allowlist of the architecture test, every new observation kind and its version

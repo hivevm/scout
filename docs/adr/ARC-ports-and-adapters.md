@@ -1,6 +1,6 @@
 # ARC-ports-and-adapters: A pure core of crates that names no technology, with adapters at the edges and every dependency pointing inward
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** crates/, Cargo.toml, every new crate and every dependency a crate adds
