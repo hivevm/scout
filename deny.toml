@@ -30,6 +30,8 @@ allow = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# The crates of the workspace name each other by path alone; none is published.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

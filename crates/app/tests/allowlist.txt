@@ -1,0 +1,5 @@
+# Crates outside the workspace a core crate may have as a normal dependency
+# (ARC-ports-and-adapters §7, §8). One crate per line, its reason after the dash.
+# Each must be free of I/O, a clock, an async runtime, and randomness.
+prost - decodes and encodes the Protobuf types of core-model (ARC-protobuf-schemas §8)
+bytes - the buffer type of prost's runtime (ARC-protobuf-schemas §8)

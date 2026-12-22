@@ -1,0 +1,43 @@
+// The envelope every observation travels in (ARC-protobuf-schemas).
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.envelope.v1;
+
+// Where an observation comes from.
+message Source {
+  string collector = 1;
+  string adapter = 2;
+  string run = 3;
+}
+
+// One identifier of a subject, such as an address or a serial number.
+message Identifier {
+  string kind = 1;
+  string value = 2;
+}
+
+// The kind of an observation, such as `discovery.reachable` version 1.
+message Kind {
+  string name = 1;
+  uint32 version = 2;
+}
+
+// One observation. The payload stays the bytes its source sent.
+message Observation {
+  string id = 1;
+  Source source = 2;
+  // Milliseconds since the Unix epoch, as the source observed it.
+  int64 observed_at_ms = 3;
+  string scope = 4;
+  repeated Identifier subject = 5;
+  Kind kind = 6;
+  // Whether a list was read to its end; only a complete list may mark entries as gone.
+  bool complete = 7;
+  bytes payload = 8;
+}
+
+// The observations a source submits together.
+message Batch {
+  repeated Observation observations = 1;
+}

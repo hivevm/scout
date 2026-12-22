@@ -1,0 +1,22 @@
+[package]
+name = "app"
+description = "Wires the core, the domain modules, and the adapters"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+core-model.workspace = true
+core-app.workspace = true
+mod-inventory.workspace = true
+adapter-memory.workspace = true
+
+[dev-dependencies]
+prost.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

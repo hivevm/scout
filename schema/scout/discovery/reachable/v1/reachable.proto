@@ -1,0 +1,10 @@
+// discovery.reachable/1: an address answered (ARC-protobuf-schemas).
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.discovery.reachable.v1;
+
+message Reachable {
+  // The address that answered, in its textual form.
+  string address = 1;
+}
