@@ -813,3 +813,31 @@ fn undoing_a_merge_by_hand_restores_both_devices() {
         },
     );
 }
+
+// Verifies: G-5 G-13
+#[test]
+fn an_undone_claim_stays_two_devices_run_after_run() {
+    let mut probes = Vec::new();
+    for (run, at_ms) in [("r1", 1_000), ("r2", 2_000), ("r3", 3_000)] {
+        probes.push(Probe::new(run, at_ms, &[("address", A)]).reachable(A));
+        probes
+            .push(Probe::new(run, at_ms + 1, &[("address", A), ("engine-id", "e1")]).system(ZYXEL));
+    }
+    let undo = correction(
+        "undo",
+        9_000,
+        Action::Split,
+        &[Identifier::of("address", A)],
+        &[
+            Identifier::of("address", A),
+            Identifier::of("engine-id", "e1"),
+        ],
+    );
+    let devices = derive(probes, vec![undo]);
+    let mut ids: Vec<&str> = devices.iter().map(|d| d.id.0.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(
+        ids,
+        [format!("lab/address={A}"), "lab/engine-id=e1".to_owned()]
+    );
+}

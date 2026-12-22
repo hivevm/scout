@@ -3,7 +3,8 @@
 //! Sightings are taken in the order they were seen. A strong or a medium identifier joins a
 //! sighting to the device that holds it, unless a strong identifier contradicts or a split by hand
 //! forbids it. A sighting with weak identifiers alone is recognized as the device that holds its
-//! address now, if their object identifiers agree; it never joins two devices. A merge by hand
+//! address now, if their object identifiers agree, or else as the last device known by weak
+//! identifiers alone that was asked there; it never joins two devices. A merge by hand
 //! comes last and wins.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -254,22 +255,34 @@ impl<'a> Rules<'a> {
         a.is_empty() || b.is_empty() || a == b
     }
 
-    /// The device that holds one of the sighting's addresses now and may recognize it: it is
-    /// known by weak identifiers alone, or the sighting is.
-    fn holder_for(&self, sighting: usize) -> Option<usize> {
+    /// The device that may recognize a sighting by an address it was asked at, and that address.
+    /// It is the device that holds the address now, if it is known by weak identifiers alone or
+    /// the sighting is. Failing that, it is the last of the devices known by weak identifiers alone
+    /// that were asked there, such as one a split by hand keeps from the holder.
+    fn holder_for(&self, sighting: usize) -> Option<(usize, String)> {
         let s = &self.sightings[sighting];
         let ids = s.all_ids();
         let weak_sighting = !ids.iter().any(|(k, _)| strength(k) >= Strength::Medium);
-        s.asked
-            .iter()
-            .filter_map(|address| self.holders.get(address))
-            .map(|&g| self.find(g))
-            .find(|&g| {
-                let group = &self.groups[g];
-                (weak_sighting || !group.is_identified())
-                    && Self::objects_agree(&group.object_id, s.object_id())
-                    && !self.split_forbids(&self.held(g), &ids)
+        let may = |g: usize, holds: bool| {
+            let group = &self.groups[g];
+            ((holds && weak_sighting) || !group.is_identified())
+                && Self::objects_agree(&group.object_id, s.object_id())
+                && !self.split_forbids(&self.held(g), &ids)
+        };
+        let holder = s.asked.iter().find_map(|address| {
+            let g = self.find(*self.holders.get(address)?);
+            may(g, true).then(|| (g, address.clone()))
+        });
+        holder.or_else(|| {
+            s.asked.iter().find_map(|address| {
+                let id = crate::sighting::address_id(address);
+                (0..self.groups.len())
+                    .rev()
+                    .filter(|&g| self.groups[g].merged_into.is_none())
+                    .find(|&g| self.groups[g].ids.contains(&id) && may(g, false))
+                    .map(|g| (g, address.clone()))
             })
+        })
     }
 
     fn place(&mut self, sighting: usize) {
@@ -312,13 +325,8 @@ impl<'a> Rules<'a> {
                 }
             }
             first
-        } else if let Some(holder) = self.holder_for(sighting) {
-            let address = s.asked.iter().find(|a| {
-                self.holders
-                    .get(*a)
-                    .is_some_and(|&h| self.find(h) == holder)
-            });
-            let by = crate::sighting::address_id(address.map_or("", String::as_str));
+        } else if let Some((holder, address)) = self.holder_for(sighting) {
+            let by = crate::sighting::address_id(&address);
             self.join(holder, sighting, by);
             holder
         } else {
