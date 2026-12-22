@@ -64,17 +64,19 @@ CREATE INDEX devices_by_id ON devices (id);
 /// The steps from each schema version to the next, the first from version 1 to version 2. Each
 /// step carries the results over (ARC-derivers-read-their-earlier-results §6).
 ///
-/// - Version 2 adds `device_aliases`: each alias of a derived device, by which a device filter
-///   finds it. Version 1 knew no aliases, so the step adds no row.
+/// - Version 2 adds `device_aliases`, the one place the aliases of a derived device are kept: each
+///   alias by the device that holds it and its position among that device's aliases. A device
+///   filter finds a device by it. Version 1 knew no aliases, so the step adds no row.
 const MIGRATIONS: [&str; 1] = ["
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
     derive_scope TEXT NOT NULL,
+    id TEXT NOT NULL,
+    position INTEGER NOT NULL,
     alias TEXT NOT NULL,
-    id TEXT NOT NULL
+    PRIMARY KEY (module, derive_scope, id, position)
 );
 CREATE INDEX device_aliases_by_alias ON device_aliases (alias);
-CREATE INDEX device_aliases_by_scope ON device_aliases (module, derive_scope);
 "];
 
 /// Where the adapter takes the time from.
@@ -292,7 +294,8 @@ fn replace(
         .map_err(failed)?;
     let mut insert_alias = tx
         .prepare_cached(
-            "INSERT INTO device_aliases (module, derive_scope, alias, id) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO device_aliases (module, derive_scope, id, position, alias)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
         )
         .map_err(failed)?;
     for (position, device) in derived.devices.iter().enumerate() {
@@ -306,9 +309,15 @@ fn replace(
                 StoredDevice::from(device.clone()).encode_to_vec()
             ])
             .map_err(failed)?;
-        for alias in &device.aliases {
+        for (position, alias) in device.aliases.iter().enumerate() {
             insert_alias
-                .execute(params![target.module, target.scope, alias.0, device.id.0])
+                .execute(params![
+                    target.module,
+                    target.scope,
+                    device.id.0,
+                    i64::try_from(position).map_err(failed)?,
+                    alias.0
+                ])
                 .map_err(failed)?;
         }
     }
@@ -319,30 +328,66 @@ fn replace(
 fn derived(connection: &Connection, target: &DeriveScope) -> Result<Derived, StoreError> {
     let mut statement = connection
         .prepare_cached(
-            "SELECT id, scope, body FROM devices WHERE module = ?1 AND derive_scope = ?2
-             ORDER BY position",
+            "SELECT module, derive_scope, id, scope, body FROM devices
+             WHERE module = ?1 AND derive_scope = ?2 ORDER BY position",
         )
         .map_err(failed)?;
     let rows = statement
-        .query_map(params![target.module, target.scope], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get::<_, Vec<u8>>(2)?))
-        })
+        .query_map(params![target.module, target.scope], DeviceRow::read)
         .map_err(failed)?;
     let mut devices = Vec::new();
     for row in rows {
-        let (id, scope, body) = row.map_err(failed)?;
-        devices.push(device(id, scope, &body)?);
+        devices.push(row.map_err(failed)?.into_device(connection)?);
     }
     Ok(Derived { devices })
 }
 
-fn device(id: String, scope: String, body: &[u8]) -> Result<Device, StoreError> {
-    Ok(StoredDevice::decode(body)
-        .map_err(failed)?
-        .into_device(id, scope))
+/// A row of `devices`, as the columns `module, derive_scope, id, scope, body` select it.
+struct DeviceRow {
+    module: String,
+    derive_scope: String,
+    id: String,
+    scope: String,
+    body: Vec<u8>,
 }
 
-/// The fields of a [`Device`] besides its identifier and scope, the `body` of its row.
+impl DeviceRow {
+    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            module: row.get(0)?,
+            derive_scope: row.get(1)?,
+            id: row.get(2)?,
+            scope: row.get(3)?,
+            body: row.get(4)?,
+        })
+    }
+
+    /// The device of the row, with its aliases from `device_aliases`.
+    fn into_device(self, connection: &Connection) -> Result<Device, StoreError> {
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT alias FROM device_aliases WHERE module = ?1 AND derive_scope = ?2 AND id = ?3
+                 ORDER BY position",
+            )
+            .map_err(failed)?;
+        let aliases = statement
+            .query_map(params![self.module, self.derive_scope, self.id], |row| {
+                row.get(0).map(DeviceId)
+            })
+            .map_err(failed)?
+            .collect::<Result<Vec<DeviceId>, _>>()
+            .map_err(failed)?;
+        Ok(Device {
+            aliases,
+            ..StoredDevice::decode(self.body.as_slice())
+                .map_err(failed)?
+                .into_device(self.id, self.scope)
+        })
+    }
+}
+
+/// The fields of a [`Device`] besides its identifier, its scope, and its aliases, the `body` of its
+/// row. The aliases are kept in `device_aliases` alone.
 ///
 /// The conversion from a [`Device`] names each field of the model without `..`, so a field added
 /// to the model does not compile here until it is stored.
@@ -374,8 +419,6 @@ struct StoredDevice {
     merges: Vec<StoredMerge>,
     #[prost(message, repeated, tag = "13")]
     conflicts: Vec<StoredConflict>,
-    #[prost(string, repeated, tag = "14")]
-    aliases: Vec<String>,
 }
 
 /// An [`AddressSeen`] in a [`StoredDevice`].
@@ -419,7 +462,7 @@ impl From<Device> for StoredDevice {
     fn from(device: Device) -> Self {
         let Device {
             id: _,
-            aliases,
+            aliases: _,
             scope: _,
             identifiers,
             vendor,
@@ -449,7 +492,6 @@ impl From<Device> for StoredDevice {
             evidence,
             merges: merges.into_iter().map(Into::into).collect(),
             conflicts: conflicts.into_iter().map(Into::into).collect(),
-            aliases: aliases.into_iter().map(|alias| alias.0).collect(),
         }
     }
 }
@@ -504,10 +546,11 @@ impl From<Conflict> for StoredConflict {
 }
 
 impl StoredDevice {
+    /// The device of the body, without the aliases it does not hold.
     fn into_device(self, id: String, scope: String) -> Device {
         Device {
             id: DeviceId(id),
-            aliases: self.aliases.into_iter().map(DeviceId).collect(),
+            aliases: Vec::new(),
             scope,
             identifiers: self.identifiers,
             vendor: self.vendor,
@@ -606,21 +649,18 @@ impl Repository for SqliteRepository {
             .map_err(failed)?;
         let mut statement = connection
             .prepare_cached(&format!(
-                "SELECT id, scope, body FROM devices WHERE {MATCHES}
+                "SELECT module, derive_scope, id, scope, body FROM devices WHERE {MATCHES}
                      ORDER BY id, module, derive_scope, position LIMIT ?3 OFFSET ?4"
             ))
             .map_err(failed)?;
         let limit = i64::try_from(page.limit).unwrap_or(i64::MAX);
         let offset = i64::try_from(page.offset).unwrap_or(i64::MAX);
         let rows = statement
-            .query_map(params![filter.scope, id, limit, offset], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get::<_, Vec<u8>>(2)?))
-            })
+            .query_map(params![filter.scope, id, limit, offset], DeviceRow::read)
             .map_err(failed)?;
         let mut items = Vec::new();
         for row in rows {
-            let (id, scope, body) = row.map_err(failed)?;
-            items.push(device(id, scope, &body)?);
+            items.push(row.map_err(failed)?.into_device(&connection)?);
         }
         Ok(Paged {
             items,
