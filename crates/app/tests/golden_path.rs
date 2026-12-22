@@ -130,3 +130,22 @@ fn an_observation_without_a_subject_is_refused() {
         }
     );
 }
+
+#[test]
+fn a_kind_without_a_version_is_refused() {
+    let core = app::in_memory();
+    let mut observation = reachable("o1", "lab", "192.0.2.10");
+    observation.kind = Some(Kind::of("discovery.reachable", 0));
+    let error = core
+        .submit(Batch {
+            observations: vec![observation],
+        })
+        .unwrap_err();
+    assert_eq!(
+        error,
+        IntakeError::Invalid {
+            index: 0,
+            reason: "no kind"
+        }
+    );
+}

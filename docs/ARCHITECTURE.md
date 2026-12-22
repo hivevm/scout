@@ -57,9 +57,10 @@ The few paths worth following end to end, such as a request, a job, or a build, 
 lives between them. Only what a newcomer would otherwise reconstruct from code.
 
 An observation travels from a source through `ObservationIntake::submit` into the core. The core
-checks that each observation carries an identifier, a scope, and a kind, and has the repository
-append the batch. The repository stores an observation only when its payload or completeness
-differs from the last stored state of the same subject and kind in the same scope. For each scope
-that changed, the core reads that scope's observations and has each domain module derive; the
-results of one module for one scope replace its earlier ones. `Inquiry::devices` reads the
-derived devices from the repository. State lives in the repository alone.
+checks that each observation carries an identifier, a scope, a subject, and a kind with a
+version, and has the repository append the batch. The repository stores an observation only
+when its payload or completeness differs from the last stored state of the same subject and kind
+in the same scope. For each scope that changed, the core reads that scope's observations and has
+each domain module derive; the results of one module for one scope replace its earlier ones.
+`Inquiry::devices` reads the derived devices from the repository. State lives in the repository
+alone.

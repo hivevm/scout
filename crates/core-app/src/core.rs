@@ -55,7 +55,7 @@ fn validate(batch: &Batch) -> Result<(), IntakeError> {
         } else if observation
             .kind
             .as_ref()
-            .is_none_or(|kind| kind.name.is_empty())
+            .is_none_or(|kind| kind.name.is_empty() || kind.version == 0)
         {
             "no kind"
         } else {
