@@ -17,6 +17,7 @@ enum DepKind {
 struct Dep {
     name: String,
     kind: DepKind,
+    features: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -118,6 +119,25 @@ fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<
             found.push(format!(
                 "{from} wires an adapter to the core, which only app may"
             ));
+        }
+    }
+    found
+}
+
+/// Each crate but `adapter-sqlite` that depends on rusqlite, and rusqlite without SQLite bundled
+/// (API-sqlite-transaction-per-batch §1).
+fn sqlite_violations(crates: &[Krate]) -> Vec<String> {
+    let mut found = Vec::new();
+    for krate in crates {
+        for dep in krate.deps.iter().filter(|d| d.name == "rusqlite") {
+            if krate.name != "adapter-sqlite" {
+                found.push(format!("{} depends on rusqlite", krate.name));
+            } else if !dep.features.iter().any(|f| f == "bundled") {
+                found.push(format!(
+                    "{} depends on rusqlite without bundled",
+                    krate.name
+                ));
+            }
         }
     }
     found
@@ -234,6 +254,12 @@ fn workspace() -> Vec<Krate> {
                 .iter()
                 .map(|dep| Dep {
                     name: dep["name"].as_str().unwrap().to_owned(),
+                    features: dep["features"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|f| f.as_str().unwrap().to_owned())
+                        .collect(),
                     kind: match dep["kind"].as_str() {
                         Some("dev") => DepKind::Dev,
                         Some("build") => DepKind::Build,
@@ -273,7 +299,7 @@ fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-// Verifies: ARC-ports-and-adapters OPS-rust-toolchain
+// Verifies: ARC-ports-and-adapters OPS-rust-toolchain API-sqlite-transaction-per-batch
 #[test]
 fn the_workspace_keeps_the_dependency_rules() {
     let crates = workspace();
@@ -283,6 +309,7 @@ fn the_workspace_keeps_the_dependency_rules() {
     );
     let mut found = dependency_violations(&crates, &allowlist());
     found.extend(placement_violations(&crates, &workspace_root()));
+    found.extend(sqlite_violations(&crates));
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
@@ -316,6 +343,7 @@ fn krate(name: &str, deps: &[(&str, DepKind)]) -> Krate {
             .iter()
             .map(|(n, k)| Dep {
                 name: (*n).into(),
+                features: Vec::new(),
                 kind: *k,
             })
             .collect(),
@@ -354,6 +382,7 @@ fn violations_with(name: &str, dep: &str, kind: DepKind) -> Vec<String> {
         .deps
         .push(Dep {
             name: dep.into(),
+            features: Vec::new(),
             kind,
         });
     let allow = ["prost".to_owned(), "bytes".to_owned()].into();
@@ -473,6 +502,7 @@ fn a_core_crate_on_a_member_that_is_no_core_crate_fails() {
     crates.push(krate("collector", &[("tokio", DepKind::Normal)]));
     crates[1].deps.push(Dep {
         name: "collector".into(),
+        features: Vec::new(),
         kind: DepKind::Normal,
     });
     assert_eq!(
@@ -505,5 +535,28 @@ fn a_quote_in_a_char_literal_hides_no_async_code() {
     assert_eq!(
         async_violations("f.rs", source),
         ["f.rs:2: async in a core crate"]
+    );
+}
+
+// Verifies: API-sqlite-transaction-per-batch
+#[test]
+fn rusqlite_outside_adapter_sqlite_or_without_bundled_fails() {
+    let rusqlite = |name: &str, features: &[&str]| {
+        let mut krate = krate(name, &[("core-app", DepKind::Normal)]);
+        krate.deps.push(Dep {
+            name: "rusqlite".into(),
+            kind: DepKind::Normal,
+            features: features.iter().map(|f| (*f).to_owned()).collect(),
+        });
+        krate
+    };
+    assert!(sqlite_violations(&[rusqlite("adapter-sqlite", &["bundled"])]).is_empty());
+    assert_eq!(
+        sqlite_violations(&[rusqlite("adapter-sqlite", &[])]),
+        ["adapter-sqlite depends on rusqlite without bundled"]
+    );
+    assert_eq!(
+        sqlite_violations(&[rusqlite("adapter-store", &["bundled"])]),
+        ["adapter-store depends on rusqlite"]
     );
 }

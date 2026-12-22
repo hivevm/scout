@@ -6,10 +6,13 @@ mod derive;
 mod error;
 mod ports;
 
+#[cfg(feature = "contract")]
+pub mod contract;
+
 pub use crate::core::Core;
 pub use derive::{DeriveInput, DeriveScope, Derived, Deriver};
 pub use error::{IntakeError, QueryError, StoreError};
 pub use ports::{
-    Changes, DeviceFilter, Inquiry, ObservationIntake, ObservationQuery, Page, Paged, Receipt,
-    Repository,
+    Changes, Derivation, DeviceFilter, Inquiry, ObservationIntake, ObservationQuery, Page, Paged,
+    Receipt, Repository, StoredObservations,
 };

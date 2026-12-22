@@ -23,30 +23,21 @@ pub trait Inquiry {
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, QueryError>;
 }
 
-/// Outbound: where observations and derived results are kept.
-pub trait Repository: Send + Sync {
-    /// Stores each observation whose state differs from the last stored state of the same
-    /// subject and kind in the same scope, and names those stored.
+/// Outbound: where observations and derived results are kept. Its own observations are those
+/// stored and committed.
+pub trait Repository: StoredObservations + Send + Sync {
+    /// Stores a batch and the results derived from it as one unit of work
+    /// (API-sqlite-transaction-per-batch §4).
+    ///
+    /// The repository stores each observation whose state differs from the last stored state of
+    /// the same subject and kind in the same scope. It then calls `derive` once, with what it
+    /// stored and a view of the store that holds it, and replaces the results of each derive
+    /// scope that `derive` returns. It commits both together, or neither.
     ///
     /// # Errors
     ///
-    /// Fails when the store does.
-    fn append(&self, batch: &Batch) -> Result<Changes, StoreError>;
-
-    /// Returns every stored observation that matches the query, in the order stored: the history
-    /// of changes, not only the latest state of each subject. Payloads come back as they were sent.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the store does.
-    fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError>;
-
-    /// Replaces the results of one derive scope with the given ones.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the store does.
-    fn replace_derived(&self, scope: &DeriveScope, derived: Derived) -> Result<(), StoreError>;
+    /// Fails when the store or `derive` does. The repository is then as it was before the batch.
+    fn append(&self, batch: &Batch, derive: &Derivation<'_>) -> Result<Changes, StoreError>;
 
     /// Lists the derived devices that match the filter, ordered by their identifier.
     ///
@@ -55,6 +46,23 @@ pub trait Repository: Send + Sync {
     /// Fails when the store does.
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError>;
 }
+
+/// Where stored observations are read.
+pub trait StoredObservations {
+    /// Returns every stored observation that matches the query, in the order stored: the history
+    /// of changes, not only the latest state of each subject. Payloads come back as they were sent.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the store does.
+    fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError>;
+}
+
+/// The derivation inside a unit of work. From what a batch stored, and a view of the store that
+/// holds it, it returns the results of each derive scope to replace. It must not call the
+/// repository itself.
+pub type Derivation<'a> = dyn Fn(&Changes, &dyn StoredObservations) -> Result<Vec<(DeriveScope, Derived)>, StoreError>
+    + 'a;
 
 /// What an intake stored.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

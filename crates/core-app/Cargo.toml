@@ -10,6 +10,11 @@ publish.workspace = true
 
 [dependencies]
 core-model.workspace = true
+prost = { workspace = true, optional = true }
+
+[features]
+# The tests every adapter of the repository passes, for the adapters' dev-dependencies only.
+contract = ["dep:prost"]
 
 [lints]
 workspace = true

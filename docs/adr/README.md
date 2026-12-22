@@ -66,6 +66,7 @@ is the table a session reads.
 
 | ADR | Title | Applies to | Status |
 |-----|-------|------------|--------|
+| [API-sqlite-transaction-per-batch](API-sqlite-transaction-per-batch.md) | The repository is SQLite through rusqlite, bundled and synchronous, with one writer that commits each batch with its derived results in one transaction | crates/adapter-sqlite/, the Repository port of crates/core-app/, crates/adapter-memory/, the wiring of the repository in crates/app/, every crate that adds rusqlite | 🟢 accepted |
 | [ARC-ports-and-adapters](ARC-ports-and-adapters.md) | A pure core of crates that names no technology, with adapters at the edges and every dependency pointing inward | crates/, Cargo.toml, every new crate and every dependency a crate adds | 🟢 accepted |
 | [ARC-protobuf-schemas](ARC-protobuf-schemas.md) | Observations and jobs are Protobuf messages generated into core-model, and a stored payload keeps its bytes | schema/, crates/core-model/, the allowlist of the architecture test, every new observation kind and its version | 🟢 accepted |
 | [ARC-synchronous-core](ARC-synchronous-core.md) | The ports of the core are synchronous, and tokio runs only in the adapters and the app | crates/core-model/, crates/core-app/, crates/mod-*/, the async adapters, crates/app/, every port signature | 🟢 accepted |

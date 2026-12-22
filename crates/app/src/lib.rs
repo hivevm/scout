@@ -1,13 +1,88 @@
 //! Wires the core with its domain modules and adapters. The only crate that names both.
 
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use adapter_memory::MemoryRepository;
-use core_app::Core;
+use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository, SystemClock};
+use core_app::{Core, Deriver, StoreError};
 use mod_inventory::Inventory;
+
+/// Every domain module.
+fn derivers() -> Vec<Box<dyn Deriver>> {
+    vec![Box::new(Inventory)]
+}
 
 /// A core on a repository in memory, with every domain module.
 #[must_use]
 pub fn in_memory() -> Core {
-    Core::new(Arc::new(MemoryRepository::new()), vec![Box::new(Inventory)])
+    Core::new(Arc::new(MemoryRepository::new()), derivers())
+}
+
+/// The configuration of the application.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Config {
+    /// The SQLite database file, created where it does not exist.
+    pub database: PathBuf,
+    /// How long a change is kept before pruning removes it.
+    pub retention: Duration,
+}
+
+impl Config {
+    /// The configuration of a database file, with the default retention of 90 days.
+    #[must_use]
+    pub fn new(database: PathBuf) -> Self {
+        Self {
+            database,
+            retention: DEFAULT_RETENTION,
+        }
+    }
+}
+
+/// The application on a SQLite database file.
+pub struct App {
+    core: Core,
+    repository: Arc<SqliteRepository>,
+    retention: Duration,
+}
+
+impl App {
+    /// Opens the application on the database of the configuration, on the clock of the system.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database does not open.
+    pub fn open(config: &Config) -> Result<Self, StoreError> {
+        Self::open_with_clock(config, Arc::new(SystemClock))
+    }
+
+    /// Opens the application on the database of the configuration, on the given clock.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database does not open.
+    pub fn open_with_clock(config: &Config, clock: Arc<dyn Clock>) -> Result<Self, StoreError> {
+        let repository = Arc::new(SqliteRepository::open(&config.database, clock)?);
+        Ok(Self {
+            core: Core::new(repository.clone(), derivers()),
+            repository,
+            retention: config.retention,
+        })
+    }
+
+    /// The core, behind its inbound ports.
+    #[must_use]
+    pub fn core(&self) -> &Core {
+        &self.core
+    }
+
+    /// Removes the changes older than the configured retention, and returns how many.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the database does.
+    pub fn prune(&self) -> Result<usize, StoreError> {
+        self.repository.prune(self.retention)
+    }
 }

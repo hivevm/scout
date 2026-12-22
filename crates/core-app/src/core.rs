@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use core_model::{Batch, Device};
 
-use crate::derive::{DeriveInput, DeriveScope, Deriver};
-use crate::error::{IntakeError, QueryError};
+use crate::derive::{DeriveInput, DeriveScope, Derived, Deriver};
+use crate::error::{IntakeError, QueryError, StoreError};
 use crate::ports::{
-    DeviceFilter, Inquiry, ObservationIntake, ObservationQuery, Page, Paged, Receipt, Repository,
+    Changes, DeviceFilter, Inquiry, ObservationIntake, ObservationQuery, Page, Paged, Receipt,
+    Repository, StoredObservations,
 };
 
 /// The core behind the inbound ports: it stores observations and has the domain modules derive.
@@ -24,23 +25,31 @@ impl Core {
         }
     }
 
-    fn derive(&self, scope: &str) -> Result<(), IntakeError> {
-        let query = ObservationQuery {
-            scope: Some(scope.to_owned()),
-        };
-        let input = DeriveInput {
-            scope: scope.to_owned(),
-            observations: self.repository.observations(&query)?,
-        };
-        for deriver in &self.derivers {
-            let target = DeriveScope {
-                module: deriver.name().to_owned(),
-                scope: scope.to_owned(),
+    /// The results of every domain module for each scope that changed, read from the unit of
+    /// work that stored the changes.
+    fn derive(
+        &self,
+        changes: &Changes,
+        stored: &dyn StoredObservations,
+    ) -> Result<Vec<(DeriveScope, Derived)>, StoreError> {
+        let mut results = Vec::new();
+        for scope in &changes.scopes {
+            let query = ObservationQuery {
+                scope: Some(scope.clone()),
             };
-            self.repository
-                .replace_derived(&target, deriver.derive(&input))?;
+            let input = DeriveInput {
+                scope: scope.clone(),
+                observations: stored.observations(&query)?,
+            };
+            for deriver in &self.derivers {
+                let target = DeriveScope {
+                    module: deriver.name().to_owned(),
+                    scope: scope.clone(),
+                };
+                results.push((target, deriver.derive(&input)));
+            }
         }
-        Ok(())
+        Ok(results)
     }
 }
 
@@ -69,10 +78,9 @@ fn validate(batch: &Batch) -> Result<(), IntakeError> {
 impl ObservationIntake for Core {
     fn submit(&self, batch: Batch) -> Result<Receipt, IntakeError> {
         validate(&batch)?;
-        let changes = self.repository.append(&batch)?;
-        for scope in &changes.scopes {
-            self.derive(scope)?;
-        }
+        let changes = self
+            .repository
+            .append(&batch, &|changes, stored| self.derive(changes, stored))?;
         Ok(Receipt {
             stored: changes.stored,
         })
