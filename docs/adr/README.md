@@ -55,6 +55,7 @@ The category of an identifier says what its decision is about
 The project's own follow here, each in the same form with one line on what it holds:
 
 - **ARC** — the shape of the code: its parts and the direction of their dependencies.
+- **DEV** — how the work is done: the agents, the review, and what runs unattended.
 
 **Status legend:** 🟢 accepted · 🟡 proposed · 🔴 rejected · ⚪ superseded
 
@@ -66,6 +67,7 @@ is the table a session reads.
 | ADR | Title | Applies to | Status |
 |-----|-------|------------|--------|
 | [ARC-ports-and-adapters](ARC-ports-and-adapters.md) | A pure core of crates that names no technology, with adapters at the edges and every dependency pointing inward | crates/, Cargo.toml, every new crate and every dependency a crate adds | 🟡 proposed |
+| [DEV-agent-harness](DEV-agent-harness.md) | Claude Code works tickets in parallel under a cap of two, Opus implements and Fable reviews, and credential code is never worked unattended | every change made by a coding agent, the dispatch of tickets under docs/plan/, and every review | 🟡 proposed |
 | [OPS-rust-toolchain](OPS-rust-toolchain.md) | Rust 1.100 in one Cargo workspace, gated by clippy, rustfmt, the tests, and cargo-deny | Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, crates/, scripts/check-build.sh, .github/workflows/checks.yml, the README's Build, Test & Run section | 🟡 proposed |
 
 ### Superseded and rejected
