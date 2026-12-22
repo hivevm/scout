@@ -46,24 +46,24 @@ monolith, and chose a Rust test over the dependency graph to decide it.
 We will split the system into core crates on an allowlist of pure crates, adapter crates around
 them, and one crate that wires both.
 
-- The core crates must be `core-model`, `core-app`, and every crate named `mod-*`.
-- An adapter crate must be named `adapter-*`, and one adapter crate must carry one technology.
-- The wiring crate must be named `app`. Only `app` may depend on both a port's adapter and the
-  core crate that defines the port.
-- A core crate must not depend on an adapter crate or on `app`.
-- A core crate may depend on another core crate in this direction only: `mod-*` on `core-app` and
-  `core-model`, and `core-app` on `core-model`.
-- A `mod-*` crate must not depend on another `mod-*` crate.
-- A core crate may depend on a crate outside the workspace only if that crate stands on the
-  allowlist. The allowlist must hold only crates without I/O, without a clock, without an async
-  runtime, and without randomness.
-- An addition to the allowlist must name its reason beside the entry.
-- A domain module must derive its results from its input alone, without I/O, a clock, or
-  randomness.
-- A protocol name or a vendor name must not stand in an identifier of a core crate. Observation
-  kinds such as `topology.neighbor/1` may name the domain concept.
-- The architecture test must read the workspace's dependency graph and must fail on each
-  violation of the rules above that the graph shows.
+1. The core crates must be `core-model`, `core-app`, and every crate named `mod-*`.
+2. An adapter crate must be named `adapter-*`, and one adapter crate must carry one technology.
+3. The wiring crate must be named `app`. Only `app` may depend on both a port's adapter and the
+   core crate that defines the port.
+4. A core crate must not depend on an adapter crate or on `app`.
+5. A core crate may depend on another core crate in this direction only: `mod-*` on `core-app` and
+   `core-model`, and `core-app` on `core-model`.
+6. A `mod-*` crate must not depend on another `mod-*` crate.
+7. A core crate may depend on a crate outside the workspace only if that crate stands on the
+   allowlist. The allowlist must hold only crates without I/O, without a clock, without an async
+   runtime, and without randomness.
+8. An addition to the allowlist must name its reason beside the entry.
+9. A domain module must derive its results from its input alone, without I/O, a clock, or
+   randomness.
+10. A protocol name or a vendor name must not stand in an identifier of a core crate. Observation
+    kinds such as `topology.neighbor/1` may name the domain concept.
+11. The architecture test must read the workspace's dependency graph and must fail on each
+    violation of the rules above that the graph shows.
 
 **Out of scope:**
 

@@ -34,30 +34,31 @@ The quality goals that weigh on the harness:
 We will work tickets with Claude Code in parallel under a cap of two, Opus implementing and Fable
 reviewing, never unattended on credential code.
 
-- The maintainer, Markus Brigl, must decide every ADR and every change to the specification. The
-  code owners of `docs/adr/` and `docs/SPECIFICATION.md` must name exactly the maintainer.
-- A session that implements must run Claude Code with the model `claude-opus-5-5`.
-- A session that reviews must run Claude Code with the model `claude-fable-5-2`, in a fresh
-  context that did not write the change.
-- A session may run Claude Code with the model `claude-haiku-5-5` for three kinds of work:
-  - a search whose answer is a conclusion;
-  - a light review;
-  - a ticket that takes no decision.
-- The dispatching session must start each implementing session without a human by this command,
-  run in the ticket's worktree:
-  `claude -p --model claude-opus-5-5 --permission-mode auto "<prompt naming the ticket path>"`.
-- The dispatching session must start each reviewing session by the same command with the model
-  `claude-fable-5-2` and a prompt that invokes the `review` skill.
-- A session may continue an earlier session by `claude --resume <session-id>`.
-- Each parallel session must work in a git worktree of its own under `.scratch/`, in the one Dev
-  Container.
-- The open agent work must not exceed two tickets at once. A ticket counts as open from its claim
-  until its pull request is merged or closed.
-- The claims on tickets must be made in the local repository. No remote holds claims, because one
-  maintainer dispatches from one clone.
-- An agent must not work unattended on code that stores, encrypts, decrypts, assigns, or hands out
-  credentials, however small the ticket. Such a ticket must carry a *Mode* that stops for the
-  maintainer.
+1. The maintainer, Markus Brigl, must decide every ADR and every change to the specification. The
+   code owners of `docs/adr/` and `docs/SPECIFICATION.md` must name exactly the maintainer.
+2. A session that implements must run Claude Code with the model `claude-opus-5-5`, except as
+   clause 4 allows.
+3. A session that reviews must run Claude Code with the model `claude-fable-5-2`, except as
+   clause 4 allows. It must run in a fresh context that did not write the change.
+4. A session may run Claude Code with the model `claude-haiku-5-5` for three kinds of work:
+   - a search whose answer is a conclusion;
+   - a light review;
+   - a ticket that takes no decision.
+5. The dispatching session must start each implementing session without a human by this command,
+   run in the ticket's worktree:
+   `claude -p --model claude-opus-5-5 --permission-mode auto "<prompt naming the ticket path>"`.
+6. The dispatching session must start each reviewing session by the same command with the model
+   `claude-fable-5-2` and a prompt that invokes the `review` skill.
+7. A session may continue an earlier session by `claude --resume <session-id>`.
+8. Each parallel session must work in a git worktree of its own under `.scratch/`, in the one Dev
+   Container.
+9. The open agent work must not exceed two tickets at once. A ticket counts as open from its claim
+   until its pull request is merged or closed.
+10. The claims on tickets must be made in the local repository. No remote holds claims, because one
+    maintainer dispatches from one clone.
+11. An agent must not work unattended on code that stores, encrypts, decrypts, assigns, or hands out
+    credentials, however small the ticket. Such a ticket must carry a *Mode* that stops for the
+    maintainer.
 
 **Out of scope:**
 

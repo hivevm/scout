@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** every commit, .gitleaks.toml, scripts/check-secrets.sh, recorded device data under crates/, .devcontainer/devcontainer.json, .github/workflows/checks.yml
+- **Applies to:** every commit, .gitleaks.toml, scripts/check-secrets.sh, recorded device data under crates/, .devcontainer/devcontainer.json, .github/workflows/checks.yml, scripts/check-pins.sh
 
 ## Context
 
@@ -29,15 +29,19 @@ and gitleaks, a scanner under the MIT license.
 We will scan every push with gitleaks beside GitHub's push protection, and commit recorded device
 data only with its credentials removed.
 
-- The script `scripts/check-secrets.sh` must run gitleaks over the working tree and over the
-  commits a push adds. It must fail on every finding.
-- `scripts/check-all.sh` must invoke `scripts/check-secrets.sh` with a `run` line.
-- The configuration `.gitleaks.toml` must extend gitleaks' default rules with rules for the
-  credentials of this domain: SNMP communities, SNMPv3 keys, and passwords in device data.
-- The Dev Container and the CI job must install the same pinned version of gitleaks from its
-  release, verified by its published SHA-256 checksum.
-- Recorded device data must replace every credential with a placeholder before it is committed.
-- An allowlist entry of `.gitleaks.toml` must name its reason beside it.
+1. The script `scripts/check-secrets.sh` must run gitleaks over every commit of the history and
+   over the staged and unstaged changes of tracked files. It must fail on every finding and print
+   each with its file, line, and rule, its secret redacted.
+2. `scripts/check-all.sh` must invoke `scripts/check-secrets.sh` with a `run` line.
+3. The configuration `.gitleaks.toml` must extend gitleaks' default rules with rules for the
+   credentials of this domain: SNMP communities, SNMPv3 keys, and passwords. A rule must match a
+   quoted literal value in any file. A rule must match an unquoted value only in a file of data
+   or configuration. A field or a variable of the code is then no finding.
+4. The Dev Container and the CI job must install the same pinned version of gitleaks from its
+   release, verified by its published SHA-256 checksum.
+5. Recorded device data must replace every credential with the redaction marker `REDACTED` before
+   it is committed.
+6. An allowlist entry of `.gitleaks.toml` must name its reason beside it.
 
 **Out of scope:**
 
@@ -51,8 +55,8 @@ data only with its credentials removed.
 
 - The pinned version of gitleaks. A raise is a commit that changes the container and the CI job
   together, and it needs no ADR.
-- The placeholder recorded device data carries in place of a credential. The first recorded
-  device shows it, and `docs/CONVENTIONS.md` names it.
+- Which file extensions count as data or configuration for clause 3. The list lives in
+  `.gitleaks.toml`, and an addition needs no ADR.
 
 ## Alternatives considered
 
@@ -80,18 +84,24 @@ data only with its credentials removed.
   in CI.
 - Positive: the scan runs in the local runner, so an agent sees the finding before the hand-off.
 - Negative / trade-offs: domain rules raise false findings, for example a community named
-  `public` in a test. Each needs a placeholder or an allowlist entry with its reason.
+  `public` in a test. Each needs the redaction marker or an allowlist entry with its reason.
 - Negative / trade-offs: a scanner finds a secret only after it was written. Rotation stays the
   remedy, as [`AGENTS.md` §7](../../AGENTS.md#7-secrets) says.
-- Follow-ups: the placeholder for credentials in recorded device data, with the first recording.
+- Negative / trade-offs: the scan reads the whole history, so a secret once merged keeps the check
+  red until it is allowlisted by its fingerprint, with its reason, after the rotation.
+- Negative / trade-offs: [`AGENTS.md` §7](../../AGENTS.md#7-secrets) still says that no check
+  enforces the secrets rule. The base cannot be edited, so this ADR is where the check is named.
 - Follow-ups: the credential store of the system, with Q-1.
 
 ## Enforcement
 
-- The self-test `scripts/test-check-secrets.sh` plants a fake SNMP community and a fake provider
-  token in a scratch repository and expects `scripts/check-secrets.sh` to fail on each. It cites
-  this ADR with `Verifies: SEC-secret-scanning`.
-- `scripts/check-all.sh` runs the check on every push, and the CI job runs the same.
+- The self-test `scripts/test-check-secrets.sh` plants fake credentials in fixture repositories
+  and expects `scripts/check-secrets.sh` to fail on each, in a commit, staged, and unstaged. It
+  expects the check to pass on the redaction marker and on fields of the code that name a
+  credential. It cites this ADR with `Verifies: SEC-secret-scanning`.
+- `scripts/check-pins.sh` fails when the version or the checksum of gitleaks differs between the
+  Dev Container and the CI job. Its self-test cites this ADR.
+- `scripts/check-all.sh` runs the checks on every push, and the CI job runs the same.
 
 **Not mechanically decidable:** whether a credential in a format no rule knows was removed from
 recorded device data. Review decides it.

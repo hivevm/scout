@@ -29,10 +29,10 @@ CI. The maintainer chose the major version tag with Dependabot.
 We will reference every action of the workflows by its major version tag and let Dependabot raise
 it.
 
-- Every `uses:` line of a workflow must reference an action as `owner/action@vN`.
-- `.github/dependabot.yml` must keep its `github-actions` entry.
-- An action whose owner is neither `actions` nor `hivevm` must not join a workflow without an ADR
-  that decides its reference.
+1. Every `uses:` line of a workflow must reference an action as `owner/action@vN`.
+2. `.github/dependabot.yml` must keep its `github-actions` entry.
+3. An action whose owner is neither `actions` nor `hivevm` must not join a workflow without an ADR
+   that decides its reference.
 
 **Out of scope:**
 
@@ -72,8 +72,9 @@ None.
 ## Enforcement
 
 - The check `scripts/host/github/check-action-refs.sh` runs
-  `scripts/host/github/sensor-action-refs.sh --require major-tag` and cites this ADR with
-  `Verifies: SEC-action-references`. It fails on every `uses:` line outside the major tag form and
-  on a missing `github-actions` entry in `.github/dependabot.yml`.
+  `scripts/host/github/sensor-action-refs.sh --require major-tag`. It fails on every `uses:` line
+  outside the major tag form and on a missing `github-actions` entry in
+  `.github/dependabot.yml`. It also fails on an action whose owner is neither `actions` nor
+  `hivevm`. Its self-test cites this ADR with `Verifies: SEC-action-references`.
 - `scripts/check-all.sh` finds the check among the GitHub adapter's scripts and runs it on every
   push.

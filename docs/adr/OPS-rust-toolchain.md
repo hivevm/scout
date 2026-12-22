@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, crates/, scripts/check-build.sh, .github/workflows/checks.yml, the README's Build, Test & Run section
+- **Applies to:** Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, crates/, scripts/check-build.sh, .github/workflows/checks.yml, the README's Build, Test & Run section, scripts/check-pins.sh
 - **Role:** toolchain
 
 ## Context
@@ -39,24 +39,24 @@ version.
 We will build the system as one Cargo workspace on Rust 1.100, Edition 2024, gated before every
 push by rustfmt, clippy, the tests, and cargo-deny.
 
-- The file `rust-toolchain.toml` must pin the channel `1.100` with the components `rustfmt` and
-  `clippy`.
-- A raise of the pinned version must be a commit of its own.
-- Every crate must live under `crates/` and must be a member of the workspace.
-- The script `scripts/check-build.sh` must run these commands in this order:
-  1. `cargo fmt --all --check`
-  2. `cargo clippy --workspace --all-targets --locked -- -D warnings`
-  3. `cargo build --workspace --locked`
-  4. `cargo test --workspace --locked`
-  5. `cargo deny --locked check licenses advisories bans sources`
-- The workspace must enable the clippy lints `too_many_lines` and `cognitive_complexity` as
-  warnings, which `-D warnings` turns into failures.
-- `scripts/check-all.sh` must invoke `scripts/check-build.sh` with a `run` line.
-- The one job of `.github/workflows/checks.yml` must set up the toolchain and cargo-deny as steps
-  before it calls `scripts/check-all.sh`.
-- `deny.toml` must allow only licenses compatible with Apache-2.0.
-- `deny.toml` must deny every crate source other than crates.io, unless a git source is listed by
-  name.
+1. The file `rust-toolchain.toml` must pin the channel `1.100` with the components `rustfmt` and
+   `clippy`.
+2. A raise of the pinned version must be a commit of its own.
+3. Every crate must live under `crates/` and must be a member of the workspace.
+4. The script `scripts/check-build.sh` must run these commands in this order:
+   1. `cargo fmt --all --check`
+   2. `cargo clippy --workspace --all-targets --locked -- -D warnings`
+   3. `cargo build --workspace --locked`
+   4. `cargo test --workspace --locked`
+   5. `cargo deny --locked check licenses advisories bans sources`
+5. The workspace must enable the clippy lints `too_many_lines` and `cognitive_complexity` as
+   warnings, which `-D warnings` turns into failures.
+6. `scripts/check-all.sh` must invoke `scripts/check-build.sh` with a `run` line.
+7. The one job of `.github/workflows/checks.yml` must set up the toolchain and cargo-deny as steps
+   before it calls `scripts/check-all.sh`.
+8. `deny.toml` must allow only licenses compatible with Apache-2.0.
+9. `deny.toml` must deny every crate source other than crates.io, unless a git source is listed by
+   name.
 
 The README's **Build, Test & Run** section names the commands:
 
@@ -141,3 +141,9 @@ The README's **Build, Test & Run** section names the commands:
   test, and a license, advisory, ban, or source that `deny.toml` does not allow.
 - The rule `github/check-lists` of `scripts/host/github/check-github.sh` holds the one job, the
   local runner, and the required checks together.
+- `scripts/check-pins.sh` fails on two differences. The Rust version of `rust-toolchain.toml`
+  differs from the one the Rust Feature of the Dev Container names. The version of cargo-deny
+  differs between the Dev Container and the CI job. Its self-test cites this ADR.
+- `Cargo.toml` decides clauses 3 and 5 once the golden path brings it: every crate lives under
+  `crates/`, and the workspace enables the two clippy lints. Until then no crate exists. The
+  reviewer of the golden path holds both clauses.

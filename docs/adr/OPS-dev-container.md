@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** .devcontainer/, the toolchain steps of .github/workflows/checks.yml
+- **Applies to:** .devcontainer/, the toolchain steps of .github/workflows/checks.yml, scripts/check-pins.sh
 - **Extends:** NUC-container-hides-host-daemon §1
 
 ## Context
@@ -39,20 +39,20 @@ container access.
 We will keep the template's base image, add Rust by its Feature and cargo-deny by
 `cargo install --locked`, and give the work no access to a container engine.
 
-- The definition must reference the Rust Feature as `ghcr.io/devcontainers/features/rust:1`.
-- The Rust Feature must use the profile `minimal`.
-- `.devcontainer/devcontainer-lock.json` must lock the Rust Feature beside the other Features.
-- The Rust version must come from `rust-toolchain.toml` alone. The Feature must not name a version
-  of its own that differs from it.
-- The container must install cargo-deny once at its creation by
-  `cargo install --locked cargo-deny --version <pinned>`, with a version pinned in
-  `.devcontainer/devcontainer.json`.
-- The CI job must install cargo-deny by the same command and the same version, before it calls
-  `scripts/check-all.sh`.
-- The definition must not add a container engine, a Compose file, or a Feature that reaches an
-  engine.
-- A simulator of devices must run inside a test process or as a binary of the workspace, not as a
-  container.
+1. The definition must reference the Rust Feature as `ghcr.io/devcontainers/features/rust:1`.
+2. The Rust Feature must use the profile `minimal`.
+3. `.devcontainer/devcontainer-lock.json` must lock the Rust Feature beside the other Features.
+4. `rust-toolchain.toml` must decide the Rust version. The Rust Feature must name the same
+   version, since the Feature's option to install none skips rustup as well.
+5. The container must install cargo-deny once at its creation by
+   `cargo install --locked cargo-deny --version <pinned>`, with a version pinned in
+   `.devcontainer/devcontainer.json`.
+6. The CI job must install cargo-deny by the same command and the same version, before it calls
+   `scripts/check-all.sh`.
+7. The definition must not add a container engine, a Compose file, or a Feature that reaches an
+   engine.
+8. A simulator of devices must run inside a test process or as a binary of the workspace, not as a
+   container.
 
 **Out of scope:**
 
@@ -102,7 +102,7 @@ We will keep the template's base image, add Rust by its Feature and cargo-deny b
 ## Consequences
 
 - Positive: the container, a worktree, and CI build with the same Rust, because
-  `rust-toolchain.toml` alone names it.
+  `rust-toolchain.toml` decides it and a check holds the Feature to it.
 - Positive: no engine is in reach of an agent, so the harness's permission mode `auto` acts on the
   workspace alone.
 - Positive: Dependabot raises the Rust Feature as it raises the other Features.
@@ -120,6 +120,9 @@ We will keep the template's base image, add Rust by its Feature and cargo-deny b
 - `scripts/check-devcontainer.sh` holds the clauses of
   [NUC-container-hides-host-daemon](NUC-container-hides-host-daemon.md) for the new Feature: its
   major version tag, its entry in the lock, and no host socket.
+- `scripts/check-pins.sh` fails when the Feature's Rust version differs from
+  `rust-toolchain.toml`, and when the version of cargo-deny differs between the Dev Container and
+  the CI job. Its self-test cites this ADR with `Verifies: OPS-dev-container`.
 - The ADR flips to accepted once the container builds with the Feature and `scripts/check-all.sh`
   passes inside it, together with the check above.
 
