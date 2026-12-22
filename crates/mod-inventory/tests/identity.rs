@@ -1117,3 +1117,51 @@ fn undoing_a_merge_into_a_device_that_lost_its_address_restores_both_devices() {
         ]],
     );
 }
+
+// Verifies: G-13
+#[test]
+fn two_devices_no_split_tells_apart_are_not_joined_without_a_merge() {
+    // S at A and S at B, kept apart by hand; each loses its address to another device. A sighting
+    // whose subject names no address, against the subject contract, then holds what both hold.
+    let split = correction(
+        "split",
+        1_500,
+        Action::Split,
+        &[
+            Identifier::of("address", A),
+            Identifier::of("serial", "890:S"),
+        ],
+        &[
+            Identifier::of("address", B),
+            Identifier::of("serial", "890:S"),
+        ],
+    );
+    let observations = observations(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S"),
+            Probe::new("r2", 2_000, &[("address", B)])
+                .system(ZYXEL)
+                .chassis("S"),
+            Probe::new("r3", 3_000, &[("address", A), ("engine-id", "e8")]).system(OTHER_MODEL),
+            Probe::new("r3", 3_000, &[("address", B), ("engine-id", "e9")]).system(OTHER_MODEL),
+            Probe::new("r4", 4_000, &[("serial", "890:S")])
+                .system(ZYXEL)
+                .chassis("S"),
+        ],
+        vec![split],
+    );
+    let devices = derive_all(observations.clone());
+    assert_eq!(
+        which(&devices),
+        [
+            "lab/engine-id=e8 at [192.0.2.10]",
+            "lab/engine-id=e9 at [192.0.2.11]",
+            "lab/serial=890:S at []",
+            "lab/serial=890:S~2 at []",
+        ],
+        "{devices:#?}"
+    );
+    assert_every_merge_has_two_sides(&observations);
+}

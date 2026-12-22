@@ -272,12 +272,13 @@ impl<'a> Rules<'a> {
         }
     }
 
-    /// Moves group `from` into group `into`, and records the merge if there is one.
-    fn absorb(&mut self, into: usize, from: usize, merge: Option<Merge>) {
+    /// Moves group `from` into group `into`, and records the merge, so that two devices never
+    /// become one without a merge a split can undo.
+    fn absorb(&mut self, into: usize, from: usize, merge: Merge) {
         let taken = std::mem::take(&mut self.groups[from]);
         self.groups[from].merged_into = Some(into);
         let g = &mut self.groups[into];
-        g.merges.extend(merge);
+        g.merges.push(merge);
         g.sightings.extend(taken.sightings);
         g.sightings.sort_unstable();
         g.ids.extend(taken.ids);
@@ -381,8 +382,11 @@ impl<'a> Rules<'a> {
                 if contradicts(a, b) {
                     self.conflict(first, other, by);
                 } else if !self.split_forbids(&self.held(first), &self.held(other)) {
-                    let merge = self.merge_of(first, other, by);
-                    self.absorb(first, other, merge);
+                    // Two devices no split tells apart stay apart: the first holds the addresses
+                    // the sighting was asked at, so that needs a subject that names no address.
+                    if let Some(merge) = self.merge_of(first, other, by) {
+                        self.absorb(first, other, merge);
+                    }
                 }
             }
             first
@@ -425,7 +429,7 @@ impl<'a> Rules<'a> {
                 evidence: BTreeSet::from([correction.observation.clone()]),
                 by_hand: true,
             };
-            self.absorb(into, from, Some(merge));
+            self.absorb(into, from, merge);
         }
     }
 }
