@@ -18,6 +18,13 @@ fn observation(id: &str, kind: Kind, payload: Vec<u8>) -> Observation {
     }
 }
 
+fn reachable_payload(address: &str) -> Vec<u8> {
+    Reachable {
+        address: address.into(),
+    }
+    .encode_to_vec()
+}
+
 fn batch(observations: Vec<Observation>) -> Batch {
     Batch { observations }
 }
@@ -37,7 +44,7 @@ fn reachable_with_unknown_field() -> Vec<u8> {
 #[test]
 fn a_payload_of_an_unknown_kind_comes_back_unchanged() {
     let repository = MemoryRepository::new();
-    let payload = vec![0x08, 0x96, 0x01, 0xff];
+    let payload = vec![0x08, 0x96, 0x01, 0xff]; // bytes no schema describes
     let unknown = observation("o1", Kind::of("vendor.unknown", 1), payload.clone());
     let changes = repository.append(&batch(vec![unknown])).unwrap();
     assert_eq!(changes.stored, ["o1"]);
@@ -65,9 +72,21 @@ fn a_field_the_schema_lacks_comes_back_unchanged() {
 #[test]
 fn an_unchanged_state_is_not_stored_again() {
     let repository = MemoryRepository::new();
-    let first = observation("o1", Kind::of("discovery.reachable", 1), vec![1]);
-    let same = observation("o2", Kind::of("discovery.reachable", 1), vec![1]);
-    let changed = observation("o3", Kind::of("discovery.reachable", 1), vec![2]);
+    let first = observation(
+        "o1",
+        Kind::of("discovery.reachable", 1),
+        reachable_payload("192.0.2.10"),
+    );
+    let same = observation(
+        "o2",
+        Kind::of("discovery.reachable", 1),
+        reachable_payload("192.0.2.10"),
+    );
+    let changed = observation(
+        "o3",
+        Kind::of("discovery.reachable", 1),
+        reachable_payload("192.0.2.11"),
+    );
     assert_eq!(
         repository.append(&batch(vec![first])).unwrap().stored,
         ["o1"]
@@ -85,18 +104,29 @@ fn an_unchanged_state_is_not_stored_again() {
 }
 
 #[test]
-fn a_query_returns_only_its_scope_and_kind() {
+fn a_query_returns_only_its_scope() {
     let repository = MemoryRepository::new();
-    let mut other_scope = observation("o2", Kind::of("discovery.reachable", 1), vec![1]);
+    let mut other_scope = observation(
+        "o2",
+        Kind::of("discovery.reachable", 1),
+        reachable_payload("192.0.2.10"),
+    );
     other_scope.scope = "office".into();
-    let other_kind = observation("o3", Kind::of("vendor.unknown", 1), vec![1]);
-    let wanted = observation("o1", Kind::of("discovery.reachable", 1), vec![1]);
+    let other_kind = observation(
+        "o3",
+        Kind::of("vendor.unknown", 1),
+        reachable_payload("192.0.2.10"),
+    );
+    let wanted = observation(
+        "o1",
+        Kind::of("discovery.reachable", 1),
+        reachable_payload("192.0.2.10"),
+    );
     repository
         .append(&batch(vec![wanted, other_scope, other_kind]))
         .unwrap();
     let query = ObservationQuery {
         scope: Some("lab".into()),
-        kind: Some(Kind::of("discovery.reachable", 1)),
     };
     let ids: Vec<_> = repository
         .observations(&query)
@@ -104,7 +134,7 @@ fn a_query_returns_only_its_scope_and_kind() {
         .into_iter()
         .map(|o| o.id)
         .collect();
-    assert_eq!(ids, ["o1"]);
+    assert_eq!(ids, ["o1", "o3"]);
 }
 
 fn device(id: &str, scope: &str) -> Device {

@@ -30,5 +30,6 @@ none. Few entries that hold beat many that are skimmed; which go is
   reads the frontier once per wave.
 - **A test builds its payloads from the generated types** — it encodes a message of `core-model`,
   never writes the bytes by hand. Hand-written bytes stand only in the recorded files under
-  `schema/` and where a test needs a field the schema lacks. Bytes by hand drift from the schema
+  `schema/` and where a test needs bytes no schema describes: a field the schema lacks, an unknown
+  kind, or a payload that does not decode. Bytes by hand drift from the schema
   without a failing test, while the recorded files are the one place meant to pin the wire.

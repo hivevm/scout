@@ -1,6 +1,6 @@
 //! The types generated from the Protobuf files under `schema/`, one module per package.
 
-#![allow(clippy::all, clippy::pedantic, missing_docs)]
+#![allow(clippy::all)]
 
 /// The envelope of every observation.
 pub mod envelope {

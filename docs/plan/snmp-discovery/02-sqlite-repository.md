@@ -11,6 +11,11 @@ the SQLite crate and the write path before the code.
 The maintainer chose on 2026-12-22, for the ADR to record: rusqlite with SQLite bundled, called
 synchronously, as ARC-synchronous-core asks.
 
+The core stores a batch, then derives. If the derivation fails after the append, a resubmitted
+batch changes nothing and derives nothing, so the device stays missing. The SQLite adapter commits
+the append and the replaced results together, or the core redoes a failed derivation; a test shows
+which.
+
 ## Acceptance criteria
 
 - [ ] Given a stored batch, when the application restarts on the same database file, then the

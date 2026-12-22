@@ -27,7 +27,6 @@ impl Core {
     fn derive(&self, scope: &str) -> Result<(), IntakeError> {
         let query = ObservationQuery {
             scope: Some(scope.to_owned()),
-            kind: None,
         };
         let input = DeriveInput {
             scope: scope.to_owned(),
@@ -51,6 +50,8 @@ fn validate(batch: &Batch) -> Result<(), IntakeError> {
             "no identifier"
         } else if observation.scope.is_empty() {
             "no scope"
+        } else if observation.subject.is_empty() {
+            "no subject"
         } else if observation
             .kind
             .as_ref()

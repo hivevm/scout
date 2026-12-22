@@ -78,7 +78,6 @@ impl Repository for MemoryRepository {
             .observations
             .iter()
             .filter(|o| query.scope.as_ref().is_none_or(|scope| &o.scope == scope))
-            .filter(|o| query.kind.is_none() || o.kind == query.kind)
             .cloned()
             .collect())
     }

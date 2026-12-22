@@ -89,6 +89,11 @@ fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<
                     Role::Adapter | Role::Wiring => {
                         found.push(format!("core crate {from} depends on {to}"));
                     }
+                    Role::Other => {
+                        found.push(format!(
+                            "core crate {from} depends on {to}, which is not a core crate"
+                        ));
+                    }
                     Role::Module if role(from) == Role::Module => {
                         found.push(format!(
                             "domain module {from} depends on domain module {to}"
@@ -109,7 +114,7 @@ fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<
         }
         let names_adapter = krate.deps.iter().any(|d| role(&d.name) == Role::Adapter);
         let names_core_app = krate.deps.iter().any(|d| d.name == "core-app");
-        if from != "app" && role(from) != Role::Adapter && names_adapter && names_core_app {
+        if from != "app" && names_adapter && names_core_app {
             found.push(format!(
                 "{from} wires an adapter to the core, which only app may"
             ));
@@ -150,6 +155,11 @@ fn code_only(source: &str) -> String {
                     }
                     last = next;
                 }
+            }
+            ('\'', Some('"')) => {
+                // The char literal of a quote, which opens no string.
+                chars.next();
+                out.push_str("''");
             }
             ('"', _) => {
                 let mut escaped = false;
@@ -453,5 +463,47 @@ fn a_crate_outside_crates_fails() {
     assert_eq!(
         placement_violations(&crates, Path::new("/w")),
         ["crate core-model does not live under crates/"]
+    );
+}
+
+// Verifies: ARC-ports-and-adapters
+#[test]
+fn a_core_crate_on_a_member_that_is_no_core_crate_fails() {
+    let mut crates = sound();
+    crates.push(krate("collector", &[("tokio", DepKind::Normal)]));
+    crates[1].deps.push(Dep {
+        name: "collector".into(),
+        kind: DepKind::Normal,
+    });
+    assert_eq!(
+        dependency_violations(&crates, &["prost".to_owned()].into()),
+        ["core crate core-app depends on collector, which is not a core crate"]
+    );
+}
+
+// Verifies: ARC-ports-and-adapters
+#[test]
+fn an_adapter_that_wires_another_adapter_to_the_core_fails() {
+    let mut crates = sound();
+    crates.push(krate(
+        "adapter-y",
+        &[
+            ("core-app", DepKind::Normal),
+            ("adapter-x", DepKind::Normal),
+        ],
+    ));
+    assert_eq!(
+        dependency_violations(&crates, &["prost".to_owned()].into()),
+        ["adapter-y wires an adapter to the core, which only app may"]
+    );
+}
+
+// Verifies: ARC-synchronous-core
+#[test]
+fn a_quote_in_a_char_literal_hides_no_async_code() {
+    let source = "let q = '\"';\npub async fn f() {}\n";
+    assert_eq!(
+        async_violations("f.rs", source),
+        ["f.rs:2: async in a core crate"]
     );
 }

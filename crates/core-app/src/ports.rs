@@ -1,4 +1,4 @@
-use core_model::{Batch, Device, Kind, Observation};
+use core_model::{Batch, Device, Observation};
 
 use crate::derive::{DeriveScope, Derived};
 use crate::error::{IntakeError, QueryError, StoreError};
@@ -33,7 +33,8 @@ pub trait Repository: Send + Sync {
     /// Fails when the store does.
     fn append(&self, batch: &Batch) -> Result<Changes, StoreError>;
 
-    /// Returns the stored observations that match the query, payloads as they were sent.
+    /// Returns every stored observation that matches the query, in the order stored: the history
+    /// of changes, not only the latest state of each subject. Payloads come back as they were sent.
     ///
     /// # Errors
     ///
@@ -76,8 +77,6 @@ pub struct Changes {
 pub struct ObservationQuery {
     /// Only this scope, if set.
     pub scope: Option<String>,
-    /// Only this kind, if set.
-    pub kind: Option<Kind>,
 }
 
 /// Which devices to list.
