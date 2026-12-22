@@ -550,3 +550,40 @@ fn a_neighbour_is_the_device_its_strongest_identifier_names() {
     let topology = seen.derive(&[a(), b(), c()]);
     assert_eq!(topology.links[0].ends[1].device, known("b"));
 }
+
+// Verifies: G-5 G-8
+#[test]
+fn a_weaker_identifier_names_no_device_whose_stronger_one_differs() {
+    let mut named_c = c();
+    named_c
+        .identifiers
+        .push(Identifier::of(identifier::NAME, "c"));
+    let neighbour = Neighbor {
+        chassis_id: "chassis-x".into(),
+        name: "c".into(),
+        ..sees(named("ge1"), "x", named("ge1"))
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &neighbour);
+    let topology = seen.derive(&[a(), named_c]);
+    assert_eq!(
+        topology.links[0].ends[1].device,
+        EndDevice::Placeholder("chassis-id:chassis-x".into())
+    );
+}
+
+// Verifies: G-5 G-8
+#[test]
+fn a_weaker_identifier_names_a_device_that_holds_none_of_the_stronger_kind() {
+    let mut by_address = c();
+    by_address.identifiers = vec![Identifier::of(identifier::ADDRESS, "192.0.2.3")];
+    let neighbour = Neighbor {
+        chassis_id: "chassis-x".into(),
+        management_addresses: vec!["192.0.2.3".into()],
+        ..sees(named("ge1"), "x", named("ge1"))
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &neighbour);
+    let topology = seen.derive(&[a(), by_address]);
+    assert_eq!(topology.links[0].ends[1].device, known("c"));
+}

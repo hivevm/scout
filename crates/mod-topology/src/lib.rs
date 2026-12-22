@@ -170,18 +170,36 @@ impl<'a> Devices<'a> {
     }
 
     /// The one device the strongest of the identifiers names; an identifier several devices hold
-    /// names none.
+    /// names none. A weaker identifier names a device only where the device holds no identifier of
+    /// a stronger kind the identifiers name, other than the one they name.
     fn find(&self, ids: &[Identifier]) -> Option<usize> {
         let mut sorted: Vec<&Identifier> = ids.iter().collect();
         sorted.sort_by_key(|id| std::cmp::Reverse(identifier::strength(&id.kind)));
         sorted.iter().find_map(|id| {
-            match self
+            let found = match self
                 .by_identifier
                 .get(&(id.kind.as_str(), id.value.as_str()))
             {
-                Some(found) if found.len() == 1 => Some(found[0]),
-                _ => None,
-            }
+                Some(found) if found.len() == 1 => found[0],
+                _ => return None,
+            };
+            let strength = identifier::strength(&id.kind);
+            let contradicts = |kind: &str| {
+                let held: Vec<&Identifier> = self.devices[found]
+                    .identifiers
+                    .iter()
+                    .filter(|h| h.kind == kind)
+                    .collect();
+                !held.is_empty()
+                    && !held
+                        .iter()
+                        .any(|h| ids.iter().any(|i| i.kind == kind && i.value == h.value))
+            };
+            let contradicted = ids
+                .iter()
+                .filter(|stronger| identifier::strength(&stronger.kind) > strength)
+                .any(|stronger| contradicts(&stronger.kind));
+            (!contradicted).then_some(found)
         })
     }
 }
