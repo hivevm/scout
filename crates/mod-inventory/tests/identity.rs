@@ -1,0 +1,1199 @@
+//! The identity rules of the inventory, through its deriver, fed with generated observations: the
+//! cases I1–I7 and R1 of the spec, weak identifiers, and merges and splits by hand.
+
+use core_app::{DeriveInput, Deriver};
+use core_model::schema::inventory::component::v1::Component;
+use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::system::v1::System;
+use core_model::schema::net::address::v1::Address;
+use core_model::{Device, Identifier, Kind, Observation, Source};
+use mod_inventory::Inventory;
+use prost::Message;
+
+const ZYXEL: &str = "1.3.6.1.4.1.890.1.15";
+const OTHER_MODEL: &str = "1.3.6.1.4.1.890.1.16";
+const A: &str = "192.0.2.10";
+const B: &str = "192.0.2.11";
+
+/// The observations of one query: one subject, one run, one time.
+struct Probe {
+    run: String,
+    at_ms: i64,
+    subject: Vec<Identifier>,
+    observations: Vec<Observation>,
+}
+
+impl Probe {
+    fn new(run: &str, at_ms: i64, subject: &[(&str, &str)]) -> Self {
+        Self {
+            run: run.into(),
+            at_ms,
+            subject: subject.iter().map(|(k, v)| Identifier::of(k, v)).collect(),
+            observations: Vec::new(),
+        }
+    }
+
+    fn with(mut self, kind: (&str, u32), payload: Vec<u8>) -> Self {
+        let subject: Vec<String> = self.subject.iter().map(|i| i.value.clone()).collect();
+        self.observations.push(Observation {
+            id: format!(
+                "{}/{}/{}",
+                self.run,
+                subject.join("+"),
+                self.observations.len()
+            ),
+            source: Some(Source {
+                collector: "c1".into(),
+                adapter: "test".into(),
+                run: self.run.clone(),
+            }),
+            observed_at_ms: self.at_ms,
+            scope: "lab".into(),
+            subject: self.subject.clone(),
+            kind: Some(Kind::of(kind.0, kind.1)),
+            complete: true,
+            payload,
+        });
+        self
+    }
+
+    fn system(self, object_id: &str) -> Self {
+        self.system_with(System {
+            object_id: object_id.into(),
+            ..System::default()
+        })
+    }
+
+    fn system_with(self, system: System) -> Self {
+        self.with(("inventory.system", 1), system.encode_to_vec())
+    }
+
+    fn component(self, class: &str, name: &str, serial: &str) -> Self {
+        let component = Component {
+            name: name.into(),
+            class: class.into(),
+            model: format!("model of {name}"),
+            serial_number: serial.into(),
+            firmware: "4.80".into(),
+        };
+        self.with(("inventory.component", 1), component.encode_to_vec())
+    }
+
+    fn chassis(self, serial: &str) -> Self {
+        self.component("chassis", &format!("Unit {serial}"), serial)
+    }
+
+    fn address(self, address: &str) -> Self {
+        let address = Address {
+            address: address.into(),
+            interface_index: 1,
+            prefix_length: 24,
+        };
+        self.with(("net.address", 1), address.encode_to_vec())
+    }
+
+    fn interface(self, index: u32, mac: &str) -> Self {
+        let interface = Interface {
+            index,
+            name: format!("port{index}"),
+            r#type: 6,
+            mac: mac.into(),
+            speed_bps: 1_000_000_000,
+            admin_state: "up".into(),
+            oper_state: "up".into(),
+        };
+        self.with(("inventory.interface", 1), interface.encode_to_vec())
+    }
+
+    fn reachable(self, address: &str) -> Self {
+        let payload = core_model::schema::discovery::reachable::v1::Reachable {
+            address: address.into(),
+        };
+        self.with(("discovery.reachable", 1), payload.encode_to_vec())
+    }
+
+    /// The same probe in a later run, `r9`, 10 s later.
+    fn again(mut self) -> Self {
+        self.run = "r9".into();
+        self.at_ms += 10_000;
+        for observation in &mut self.observations {
+            observation.id = format!("r9/{}", observation.id);
+            observation.observed_at_ms += 10_000;
+            if let Some(source) = &mut observation.source {
+                source.run = "r9".into();
+            }
+        }
+        self
+    }
+}
+
+fn correction(
+    id: &str,
+    at_ms: i64,
+    action: Action,
+    first: &[Identifier],
+    second: &[Identifier],
+) -> Observation {
+    let mut subject = first.to_vec();
+    subject.extend_from_slice(second);
+    let mut payload = Correction {
+        first: first.to_vec(),
+        second: second.to_vec(),
+        ..Correction::default()
+    };
+    payload.set_action(action);
+    Observation {
+        id: id.into(),
+        source: Some(Source {
+            collector: String::new(),
+            adapter: "by-hand".into(),
+            run: String::new(),
+        }),
+        observed_at_ms: at_ms,
+        scope: "lab".into(),
+        subject,
+        kind: Some(Kind::of("inventory.correction", 1)),
+        complete: true,
+        payload: payload.encode_to_vec(),
+    }
+}
+
+fn observations(probes: Vec<Probe>, extra: Vec<Observation>) -> Vec<Observation> {
+    let mut observations: Vec<Observation> =
+        probes.into_iter().flat_map(|p| p.observations).collect();
+    observations.extend(extra);
+    observations
+}
+
+fn derive(probes: Vec<Probe>, extra: Vec<Observation>) -> Vec<Device> {
+    derive_all(observations(probes, extra))
+}
+
+fn derive_all(observations: Vec<Observation>) -> Vec<Device> {
+    Inventory
+        .derive(&DeriveInput {
+            scope: "lab".into(),
+            observations,
+        })
+        .devices
+}
+
+fn holding<'a>(devices: &'a [Device], serial: &str) -> &'a Device {
+    devices
+        .iter()
+        .find(|d| d.serial_numbers.iter().any(|s| s == serial))
+        .unwrap_or_else(|| panic!("no device holds {serial}: {devices:#?}"))
+}
+
+fn history(device: &Device) -> Vec<&str> {
+    device
+        .address_history
+        .iter()
+        .map(|a| a.address.as_str())
+        .collect()
+}
+
+/// Which devices there are: each by its ID and the addresses it holds, in order.
+fn which(devices: &[Device]) -> Vec<String> {
+    let mut which: Vec<String> = devices
+        .iter()
+        .map(|d| format!("{} at [{}]", d.id.0, d.addresses.join(" ")))
+        .collect();
+    which.sort();
+    which
+}
+
+/// A device with serial number S seen at A, then at B.
+fn moved() -> Vec<Probe> {
+    vec![
+        Probe::new("r1", 1_000, &[("address", A)])
+            .system(ZYXEL)
+            .chassis("S"),
+        Probe::new("r2", 2_000, &[("address", B)])
+            .system(ZYXEL)
+            .chassis("S"),
+    ]
+}
+
+// Verifies: G-5
+#[test]
+fn i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses() {
+    let devices = derive(moved(), vec![]);
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    let device = &devices[0];
+    assert_eq!(history(device), [A, B]);
+    assert_eq!(device.address_history[0].first_seen_ms, 1_000);
+    assert_eq!(device.address_history[1].last_seen_ms, 2_000);
+    assert_eq!(device.serial_numbers, ["S"]);
+    assert_eq!(device.id.0, "lab/serial=890:S");
+}
+
+// Verifies: G-5
+#[test]
+fn i2_another_serial_number_at_the_same_address_is_a_new_device_that_takes_the_address() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S1"),
+            Probe::new("r2", 2_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S2"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    let old = holding(&devices, "S1");
+    let new = holding(&devices, "S2");
+    assert!(old.addresses.is_empty(), "{old:#?}");
+    assert_eq!(history(old), [A]);
+    assert_eq!(new.addresses, [A]);
+    assert!(old.conflicts.is_empty() && new.conflicts.is_empty());
+}
+
+// Verifies: G-5
+#[test]
+fn a_later_answer_without_components_stays_with_the_device_at_its_address() {
+    // The repository does not store an unchanged component again, so a later run may bring the
+    // system answer alone.
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S1"),
+            Probe::new("r2", 2_000, &[("address", A)]).system(ZYXEL),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].addresses, [A]);
+}
+
+// Verifies: G-5 Q-3
+#[test]
+fn i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A), ("engine-id", "80001f88")])
+                .system(ZYXEL)
+                .chassis("S1"),
+            Probe::new("r1", 1_000, &[("address", B), ("engine-id", "80001f88")])
+                .system(ZYXEL)
+                .chassis("S2"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    let first = holding(&devices, "S1");
+    let second = holding(&devices, "S2");
+    let engine = Identifier::of("engine-id", "80001f88");
+    assert_eq!(first.conflicts.len(), 1, "{first:#?}");
+    assert_eq!(first.conflicts[0].identifier, engine);
+    assert_eq!(first.conflicts[0].other, second.id);
+    assert_eq!(second.conflicts.len(), 1, "{second:#?}");
+    assert_eq!(second.conflicts[0].identifier, engine);
+    assert_eq!(second.conflicts[0].other, first.id);
+    assert!(!first.conflicts[0].evidence.is_empty());
+    assert!(first.merges.is_empty() && second.merges.is_empty());
+}
+
+// Verifies: G-4 G-5
+#[test]
+fn i4_a_stack_of_three_units_is_one_device_with_three_serial_numbers() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S1")
+                .chassis("S2")
+                .chassis("S3")
+                .component("module", "SFP 1", "M1"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    let device = &devices[0];
+    assert_eq!(device.serial_numbers, ["S1", "S2", "S3"]);
+    assert_eq!(device.components.len(), 4);
+    assert_eq!(device.model, "model of Unit S1");
+    assert_eq!(device.firmware, ["4.80"]);
+}
+
+// Verifies: G-5
+#[test]
+fn i5_devices_sharing_a_virtual_router_mac_are_not_merged() {
+    for mac in [
+        "00:00:5e:00:01:07",
+        "00:00:5E:00:02:07",
+        "0000.0c07.ac01",
+        "00:00:0c:9f:f0:01",
+        "0005.73a0.0fff",
+    ] {
+        let devices = derive(
+            vec![
+                Probe::new("r1", 1_000, &[("address", A), ("mac", mac)]).system(ZYXEL),
+                Probe::new("r1", 1_000, &[("address", B), ("mac", mac)]).system(ZYXEL),
+            ],
+            vec![],
+        );
+        assert_eq!(devices.len(), 2, "{mac}: {devices:#?}");
+        assert!(devices.iter().all(|d| d.conflicts.is_empty()));
+    }
+}
+
+// Verifies: G-5
+#[test]
+fn a_shared_base_mac_merges() {
+    let mac = "00:13:49:00:00:01";
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A), ("mac", mac)]).system(ZYXEL),
+            Probe::new("r1", 1_000, &[("address", B), ("mac", mac)]).system(ZYXEL),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].addresses, [A, B]);
+}
+
+// Verifies: G-5 G-13
+#[test]
+fn i6_devices_split_by_hand_stay_split_when_a_new_run_reports_them_again() {
+    let split = correction(
+        "split",
+        3_000,
+        Action::Split,
+        &[Identifier::of("address", A)],
+        &[Identifier::of("address", B)],
+    );
+    let mut probes = moved();
+    probes.push(
+        Probe::new("r3", 4_000, &[("address", A)])
+            .system(ZYXEL)
+            .chassis("S"),
+    );
+    probes.push(
+        Probe::new("r3", 4_000, &[("address", B)])
+            .system(ZYXEL)
+            .chassis("S"),
+    );
+    let devices = derive(probes, vec![split]);
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    let mut held: Vec<&Vec<String>> = devices.iter().map(|d| &d.addresses).collect();
+    held.sort();
+    assert_eq!(held, [&vec![A.to_owned()], &vec![B.to_owned()]]);
+    assert!(devices.iter().all(|d| d.merges.is_empty()));
+}
+
+// Verifies: G-5
+#[test]
+fn i7_one_engine_id_at_two_addresses_is_one_device() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A), ("engine-id", "80001f88")]).system(ZYXEL),
+            Probe::new("r1", 1_000, &[("address", B), ("engine-id", "80001f88")]).system(ZYXEL),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].addresses, [A, B]);
+    assert_eq!(devices[0].id.0, "lab/engine-id=80001f88");
+}
+
+// Verifies: G-3 G-4 G-5
+#[test]
+fn r1_a_device_without_components_is_known_by_its_engine_id() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A), ("engine-id", "80001f88")])
+                .system_with(System {
+                    name: "gs1915".into(),
+                    description: "GS1915-26HPv2".into(),
+                    object_id: ZYXEL.into(),
+                    uptime_centiseconds: 12_345,
+                    services: 2,
+                })
+                .interface(1, "00:13:49:00:00:02")
+                .interface(2, "00:13:49:00:00:03")
+                .address(A),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    let device = &devices[0];
+    assert!(device.components.is_empty());
+    assert!(device.serial_numbers.is_empty());
+    assert!(device.conflicts.is_empty());
+    assert_eq!(device.id.0, "lab/engine-id=80001f88");
+    assert_eq!(device.vendor, "890");
+    assert_eq!(device.device_type, "switch");
+    assert_eq!(device.interfaces.len(), 2);
+    assert_eq!(
+        device.identifiers,
+        [
+            Identifier::of("address", A),
+            Identifier::of("engine-id", "80001f88"),
+            Identifier::of("name", "gs1915"),
+        ]
+    );
+}
+
+// Verifies: G-5
+#[test]
+fn a_weak_identifier_alone_merges_no_two_devices() {
+    // The same name at two addresses.
+    let named = |address| {
+        Probe::new("r1", 1_000, &[("address", address)]).system_with(System {
+            name: "core".into(),
+            object_id: ZYXEL.into(),
+            ..System::default()
+        })
+    };
+    assert_eq!(derive(vec![named(A), named(B)], vec![]).len(), 2);
+    // Two devices with their own engine IDs at the same address and with the same name.
+    let engine = |run, at_ms, id| {
+        Probe::new(run, at_ms, &[("address", A), ("engine-id", id)]).system_with(System {
+            name: "core".into(),
+            object_id: ZYXEL.into(),
+            ..System::default()
+        })
+    };
+    let devices = derive(
+        vec![engine("r1", 1_000, "e1"), engine("r2", 2_000, "e2")],
+        vec![],
+    );
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    // Another object identifier at the same address.
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)]).system(ZYXEL),
+            Probe::new("r2", 2_000, &[("address", A)]).system(OTHER_MODEL),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+}
+
+// Verifies: G-5
+#[test]
+fn a_device_with_only_an_address_is_recognized_by_address_scope_and_object_identifier() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)]).system(ZYXEL),
+            Probe::new("r2", 2_000, &[("address", A)]).system(ZYXEL),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].id.0, format!("lab/address={A}/object={ZYXEL}"));
+    assert!(devices[0].merges.is_empty());
+}
+
+// Verifies: G-5
+#[test]
+fn an_address_that_answered_becomes_the_device_queried_there() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)]).reachable(A),
+            Probe::new("r1", 1_001, &[("address", A), ("engine-id", "80001f88")]).system(ZYXEL),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].id.0, "lab/engine-id=80001f88");
+}
+
+// Verifies: Q-3 G-13
+#[test]
+fn every_merge_lists_its_evidence_and_undoing_it_restores_both_devices() {
+    let merged = derive(moved(), vec![]);
+    assert_eq!(merged.len(), 1);
+    let merge = &merged[0].merges[0];
+    assert_eq!(merge.by, Some(Identifier::of("serial", "890:S")));
+    assert!(!merge.by_hand);
+    let serial = Identifier::of("serial", "890:S");
+    assert_eq!(merge.held, [Identifier::of("address", A), serial.clone()]);
+    assert_eq!(merge.joined, [Identifier::of("address", B), serial]);
+    let evidence: Vec<&str> = merge.evidence.iter().map(String::as_str).collect();
+    assert_eq!(
+        evidence,
+        [
+            "r1/192.0.2.10/0",
+            "r1/192.0.2.10/1",
+            "r2/192.0.2.11/0",
+            "r2/192.0.2.11/1"
+        ]
+    );
+
+    let undo = correction("undo", 3_000, Action::Split, &merge.held, &merge.joined);
+    let restored = derive(moved(), vec![undo]);
+    assert_eq!(restored.len(), 2, "{restored:#?}");
+    let mut held: Vec<Vec<&str>> = restored.iter().map(history).collect();
+    held.sort();
+    assert_eq!(held, [[A], [B]]);
+    assert!(restored.iter().all(|d| d.serial_numbers == ["S"]));
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn a_merge_by_hand_wins_over_a_contradiction() {
+    let probes = || {
+        vec![
+            Probe::new("r1", 1_000, &[("address", A), ("engine-id", "e1")]).system(ZYXEL),
+            Probe::new("r1", 1_000, &[("address", B), ("engine-id", "e2")]).system(ZYXEL),
+        ]
+    };
+    assert_eq!(derive(probes(), vec![]).len(), 2);
+    let first = [Identifier::of("engine-id", "e1")];
+    let second = [Identifier::of("engine-id", "e2")];
+    let merge = correction("merge", 2_000, Action::Merge, &first, &second);
+    let devices = derive(probes(), vec![merge]);
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    let by_hand = devices[0].merges.iter().find(|m| m.by_hand).unwrap();
+    assert_eq!(by_hand.evidence, ["merge"]);
+    assert!(devices[0].evidence.contains(&"merge".to_owned()));
+
+    // A later split of the same subject replaces the merge.
+    let merge = correction("merge", 2_000, Action::Merge, &first, &second);
+    let split = correction("split", 3_000, Action::Split, &first, &second);
+    assert_eq!(derive(probes(), vec![merge, split]).len(), 2);
+}
+
+// Verifies: G-5
+#[test]
+fn a_module_moved_between_two_devices_does_not_merge_them() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S1")
+                .component("module", "SFP 1", "M1"),
+            Probe::new("r2", 2_000, &[("address", B)])
+                .system(ZYXEL)
+                .chassis("S2")
+                .component("module", "SFP 1", "M1"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+}
+
+// Verifies: G-5
+#[test]
+fn a_changed_component_alone_keeps_the_last_system_answer_of_its_subject() {
+    // The repository does not store an unchanged system answer again, so a later run may bring
+    // the changed chassis alone; its vendor still comes from the earlier answer.
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S1"),
+            Probe::new("r2", 2_000, &[("address", A)]).chassis("S2"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    assert_eq!(holding(&devices, "S2").addresses, [A]);
+    assert_eq!(holding(&devices, "S2").vendor, "890");
+}
+
+// Verifies: G-5
+#[test]
+fn an_address_a_device_lists_recognizes_no_device() {
+    // Two switches of one model, without engine IDs, each listing the same loopback address.
+    let listing = |address| {
+        Probe::new("r1", 1_000, &[("address", address)])
+            .system(ZYXEL)
+            .address(address)
+            .address("127.0.0.1")
+    };
+    let devices = derive(vec![listing(B), listing(A)], vec![]);
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    for device in &devices {
+        assert!(device.merges.is_empty(), "{device:#?}");
+        assert!(device.addresses.contains(&"127.0.0.1".to_owned()));
+        assert!(
+            !device
+                .identifiers
+                .contains(&Identifier::of("address", "127.0.0.1")),
+            "{device:#?}"
+        );
+    }
+    let mut ids: Vec<&str> = devices.iter().map(|d| d.id.0.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(
+        ids,
+        [
+            format!("lab/address={A}/object={ZYXEL}"),
+            format!("lab/address={B}/object={ZYXEL}")
+        ]
+    );
+
+    // With engine IDs, the listed address stays with both, run after run.
+    let engine = |run, at_ms, address, id| {
+        Probe::new(run, at_ms, &[("address", address), ("engine-id", id)])
+            .system(ZYXEL)
+            .address("127.0.0.1")
+    };
+    let devices = derive(
+        vec![
+            engine("r1", 1_000, A, "e1"),
+            engine("r1", 1_000, B, "e2"),
+            engine("r2", 2_000, B, "e2"),
+            engine("r2", 2_001, A, "e1"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    assert!(
+        devices
+            .iter()
+            .all(|d| d.addresses.contains(&"127.0.0.1".to_owned())),
+        "{devices:#?}"
+    );
+}
+
+// Verifies: G-5
+#[test]
+fn a_device_known_by_weak_identifiers_alone_is_named_by_the_address_asked() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", B)])
+                .system(ZYXEL)
+                .address(A),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].id.0, format!("lab/address={B}/object={ZYXEL}"));
+}
+
+// Verifies: G-13
+#[test]
+fn a_correction_by_hand_matches_the_addresses_a_device_holds() {
+    // S1 left A, S2 took A, S3 sits at B.
+    let probes = || {
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S1"),
+            Probe::new("r2", 2_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S2"),
+            Probe::new("r2", 2_000, &[("address", B)])
+                .system(ZYXEL)
+                .chassis("S3"),
+        ]
+    };
+    let merge = correction(
+        "merge",
+        3_000,
+        Action::Merge,
+        &[Identifier::of("address", A)],
+        &[Identifier::of("address", B)],
+    );
+    let devices = derive(probes(), vec![merge]);
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    assert_eq!(holding(&devices, "S1").serial_numbers, ["S1"]);
+    assert_eq!(holding(&devices, "S2").serial_numbers, ["S2", "S3"]);
+
+    // A split of A against B keeps apart what holds A and what holds B, not what once held A.
+    let mut probes = probes();
+    probes.push(
+        Probe::new("r3", 4_000, &[("address", B)])
+            .system(ZYXEL)
+            .chassis("S1"),
+    );
+    let split = correction(
+        "split",
+        3_000,
+        Action::Split,
+        &[Identifier::of("address", A)],
+        &[Identifier::of("address", B)],
+    );
+    let devices = derive(probes, vec![split]);
+    assert_eq!(devices.len(), 3, "{devices:#?}");
+    assert_eq!(history(holding(&devices, "S1")), [A, B]);
+}
+
+/// Derives the probes with the extra observations, then once more for each merge with a split by
+/// hand of its `held` against its `joined`, and asserts which devices each split leaves: `expected`
+/// holds one list per merge, in the order of the devices and their merges. A later run that brings
+/// every probe again, in the same order, leaves the same devices.
+fn assert_each_merge_undoes(
+    probes: fn() -> Vec<Probe>,
+    extra: fn() -> Vec<Observation>,
+    expected: &[&[&str]],
+) {
+    let merged = derive(probes(), extra());
+    let merges: Vec<&core_model::Merge> = merged.iter().flat_map(|d| &d.merges).collect();
+    assert_eq!(merges.len(), expected.len(), "{merged:#?}");
+    assert_every_merge_has_two_sides(&observations(probes(), extra()));
+    for (merge, expected) in merges.into_iter().zip(expected) {
+        let undo = || {
+            let mut undone = extra();
+            undone.push(correction(
+                "undo",
+                9_000,
+                Action::Split,
+                &merge.held,
+                &merge.joined,
+            ));
+            undone
+        };
+        let restored = derive(probes(), undo());
+        assert_eq!(
+            which(&restored),
+            *expected,
+            "{merge:#?} undone: {restored:#?}"
+        );
+        let mut again = probes();
+        again.extend(probes().into_iter().map(Probe::again));
+        let restored = derive(again, undo());
+        assert_eq!(
+            which(&restored),
+            *expected,
+            "{merge:#?} undone, then a later run: {restored:#?}"
+        );
+    }
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_a_merge_by_a_strong_identifier_restores_both_devices() {
+    assert_each_merge_undoes(
+        moved,
+        Vec::new,
+        &[&[
+            "lab/serial=890:S at [192.0.2.10]",
+            "lab/serial=890:S~2 at [192.0.2.11]",
+        ]],
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_the_claim_of_an_address_that_answered_restores_both_devices() {
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A)]).reachable(A),
+                Probe::new("r1", 1_001, &[("address", A), ("engine-id", "e1")]).system(ZYXEL),
+            ]
+        },
+        Vec::new,
+        &[&[
+            "lab/address=192.0.2.10 at []",
+            "lab/engine-id=e1 at [192.0.2.10]",
+        ]],
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_a_merge_into_a_device_with_more_identifiers_restores_both_devices() {
+    // Serial S at A, then S with a new engine ID at A: the first holds a subset of the second.
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A)])
+                    .system(ZYXEL)
+                    .chassis("S"),
+                Probe::new("r2", 2_000, &[("address", A), ("engine-id", "e1")])
+                    .system(ZYXEL)
+                    .chassis("S"),
+            ]
+        },
+        Vec::new,
+        &[&["lab/engine-id=e1 at [192.0.2.10]", "lab/serial=890:S at []"]],
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_the_recognition_of_a_weak_sighting_restores_both_devices() {
+    // The engine-ID device at A, then a probe of A that brings no stronger identifier.
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A), ("engine-id", "e1")]).system(ZYXEL),
+                Probe::new("r2", 2_000, &[("address", A)]).reachable(A),
+            ]
+        },
+        Vec::new,
+        &[&[
+            "lab/address=192.0.2.10 at [192.0.2.10]",
+            "lab/engine-id=e1 at []",
+        ]],
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices() {
+    // A device by its MAC at A and one by its serial at B; a sighting at C holds both.
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A), ("mac", "00:13:49:00:00:01")])
+                    .system(ZYXEL),
+                Probe::new("r1", 1_000, &[("address", B)])
+                    .system(ZYXEL)
+                    .chassis("S"),
+                Probe::new(
+                    "r2",
+                    2_000,
+                    &[("address", "192.0.2.12"), ("mac", "00:13:49:00:00:01")],
+                )
+                .system(ZYXEL)
+                .chassis("S"),
+            ]
+        },
+        Vec::new,
+        &[
+            &[
+                "lab/mac=00:13:49:00:00:01 at [192.0.2.10]",
+                "lab/serial=890:S at [192.0.2.11 192.0.2.12]",
+            ],
+            &[
+                "lab/serial=890:S at [192.0.2.10 192.0.2.12]",
+                "lab/serial=890:S~2 at [192.0.2.11]",
+            ],
+        ],
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_a_merge_by_hand_restores_both_devices() {
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A), ("engine-id", "e1")]).system(ZYXEL),
+                Probe::new("r1", 1_000, &[("address", B), ("engine-id", "e2")]).system(ZYXEL),
+            ]
+        },
+        || {
+            vec![correction(
+                "merge",
+                2_000,
+                Action::Merge,
+                &[Identifier::of("engine-id", "e1")],
+                &[Identifier::of("engine-id", "e2")],
+            )]
+        },
+        &[&[
+            "lab/engine-id=e1 at [192.0.2.10]",
+            "lab/engine-id=e2 at [192.0.2.11]",
+        ]],
+    );
+}
+
+// Verifies: G-5 G-13
+#[test]
+fn an_undone_claim_stays_two_devices_run_after_run() {
+    let mut probes = Vec::new();
+    for (run, at_ms) in [("r1", 1_000), ("r2", 2_000), ("r3", 3_000)] {
+        probes.push(Probe::new(run, at_ms, &[("address", A)]).reachable(A));
+        probes
+            .push(Probe::new(run, at_ms + 1, &[("address", A), ("engine-id", "e1")]).system(ZYXEL));
+    }
+    let undo = correction(
+        "undo",
+        9_000,
+        Action::Split,
+        &[Identifier::of("address", A)],
+        &[
+            Identifier::of("address", A),
+            Identifier::of("engine-id", "e1"),
+        ],
+    );
+    let devices = derive(probes, vec![undo]);
+    let mut ids: Vec<&str> = devices.iter().map(|d| d.id.0.as_str()).collect();
+    ids.sort_unstable();
+    assert_eq!(
+        ids,
+        [format!("lab/address={A}"), "lab/engine-id=e1".to_owned()]
+    );
+}
+
+/// Asserts that a split of each merge's `held` against its `joined` could tell the two apart: no
+/// side is empty, and the two differ. Each side of a merge by the rules is contained in what the
+/// device holds at the moment of the merge, the first time of the observations that gives the
+/// merge, so that a split by hand matches it. A merge by hand records the sides of its correction,
+/// and a split of the same sides replaces that correction.
+fn assert_every_merge_has_two_sides(observations: &[Observation]) {
+    let devices = derive_all(observations.to_vec());
+    let mut times: Vec<i64> = observations.iter().map(|o| o.observed_at_ms).collect();
+    times.sort_unstable();
+    times.dedup();
+    let same = |a: &core_model::Merge, b: &core_model::Merge| {
+        (&a.by, &a.held, &a.joined) == (&b.by, &b.held, &b.joined)
+    };
+    for merge in devices.iter().flat_map(|d| &d.merges) {
+        assert!(
+            !merge.held.is_empty() && !merge.joined.is_empty() && merge.held != merge.joined,
+            "{devices:#?}"
+        );
+        if merge.by_hand {
+            continue;
+        }
+        let device = times
+            .iter()
+            .find_map(|&at| {
+                let until: Vec<Observation> = observations
+                    .iter()
+                    .filter(|o| o.observed_at_ms <= at)
+                    .cloned()
+                    .collect();
+                derive_all(until)
+                    .into_iter()
+                    .find(|d| d.merges.iter().any(|m| same(m, merge)))
+            })
+            .unwrap_or_else(|| panic!("{merge:#?} is not in any earlier derivation"));
+        for side in [&merge.held, &merge.joined] {
+            assert!(
+                side.iter().all(|id| device.identifiers.contains(id)),
+                "{merge:#?}: a side is not held by {device:#?}"
+            );
+        }
+    }
+}
+
+// Verifies: G-5 G-13
+#[test]
+fn an_identified_sighting_claims_no_device_that_lost_its_address() {
+    // A switch without engine ID at A, a device of another model at A, then a switch of the first
+    // model with an engine ID at A: three devices.
+    let observations = observations(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)]).system(ZYXEL),
+            Probe::new("r2", 2_000, &[("address", A), ("engine-id", "e9")]).system(OTHER_MODEL),
+            Probe::new("r3", 3_000, &[("address", A), ("engine-id", "e5")]).system(ZYXEL),
+        ],
+        vec![],
+    );
+    let devices = derive_all(observations.clone());
+    assert_eq!(
+        which(&devices),
+        [
+            "lab/address=192.0.2.10/object=1.3.6.1.4.1.890.1.15 at []",
+            "lab/engine-id=e5 at [192.0.2.10]",
+            "lab/engine-id=e9 at []",
+        ],
+        "{devices:#?}"
+    );
+    assert_every_merge_has_two_sides(&observations);
+}
+
+// Verifies: G-5 G-13
+#[test]
+fn a_sighting_that_holds_what_the_device_holds_records_no_merge() {
+    // A new subject, the same identifiers: the virtual MAC recognizes nothing.
+    let observations = observations(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S"),
+            Probe::new("r2", 2_000, &[("address", A), ("mac", "00:00:5e:00:01:01")])
+                .system(ZYXEL)
+                .chassis("S"),
+        ],
+        vec![],
+    );
+    let devices = derive_all(observations.clone());
+    assert_eq!(which(&devices), ["lab/serial=890:S at [192.0.2.10]"]);
+    assert_every_merge_has_two_sides(&observations);
+}
+
+/// The split of the one merge the probes give, of its `held` against its `joined`.
+fn undo_of(probes: Vec<Probe>) -> Observation {
+    let merged = derive(probes, vec![]);
+    let [merge] = merged[0].merges.as_slice() else {
+        panic!("not one merge: {merged:#?}");
+    };
+    correction("undo", 9_000, Action::Split, &merge.held, &merge.joined)
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn an_undone_merge_into_a_device_with_more_identifiers_stays_undone_when_it_moves() {
+    // Serial S at A, then S with engine ID e1 at A, the merge undone.
+    let probes = || {
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S"),
+            Probe::new("r2", 2_000, &[("address", A), ("engine-id", "e1")])
+                .system(ZYXEL)
+                .chassis("S"),
+        ]
+    };
+    let undo = undo_of(probes());
+    let engine = |run, at_ms, address| {
+        Probe::new(run, at_ms, &[("address", address), ("engine-id", "e1")])
+            .system(ZYXEL)
+            .chassis("S")
+    };
+    // The second comes again at A.
+    let mut later = probes();
+    later.push(engine("r3", 3_000, A));
+    let devices = derive(later, vec![undo.clone()]);
+    assert_eq!(
+        which(&devices),
+        ["lab/engine-id=e1 at [192.0.2.10]", "lab/serial=890:S at []"],
+        "{devices:#?}"
+    );
+    // It moves to B, and the first comes back at A.
+    let mut later = probes();
+    later.push(engine("r3", 3_000, B));
+    later.push(
+        Probe::new("r4", 4_000, &[("address", A)])
+            .system(ZYXEL)
+            .chassis("S"),
+    );
+    let devices = derive(later, vec![undo]);
+    assert_eq!(
+        which(&devices),
+        [
+            "lab/engine-id=e1 at [192.0.2.11]",
+            "lab/serial=890:S at [192.0.2.10]"
+        ],
+        "{devices:#?}"
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn an_undone_merge_of_one_serial_at_two_addresses_stays_undone_at_those_addresses() {
+    // S at A, then S at B, the merge undone. Nothing but the address tells the two apart, so the
+    // undo lasts while each stays at its address.
+    let undo = undo_of(moved());
+    let mut later = moved();
+    later.push(
+        Probe::new("r3", 3_000, &[("address", B)])
+            .system(ZYXEL)
+            .chassis("S"),
+    );
+    later.push(
+        Probe::new("r3", 3_001, &[("address", A)])
+            .system(ZYXEL)
+            .chassis("S"),
+    );
+    let devices = derive(later, vec![undo]);
+    assert_eq!(
+        which(&devices),
+        [
+            "lab/serial=890:S at [192.0.2.10]",
+            "lab/serial=890:S~2 at [192.0.2.11]"
+        ],
+        "{devices:#?}"
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_a_merge_into_a_device_that_lost_its_address_restores_both_devices() {
+    // Serial S at A, a device of another model at A, then S at B: the first holds no address when
+    // S joins it, so its side names no address.
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A)])
+                    .system(ZYXEL)
+                    .chassis("S"),
+                Probe::new("r2", 2_000, &[("address", A), ("engine-id", "e9")]).system(OTHER_MODEL),
+                Probe::new("r3", 3_000, &[("address", B)])
+                    .system(ZYXEL)
+                    .chassis("S"),
+            ]
+        },
+        Vec::new,
+        &[&[
+            "lab/engine-id=e9 at [192.0.2.10]",
+            "lab/serial=890:S at []",
+            "lab/serial=890:S~2 at [192.0.2.11]",
+        ]],
+    );
+}
+
+// Verifies: G-13
+#[test]
+fn two_devices_no_split_tells_apart_are_not_joined_without_a_merge() {
+    // S at A and S at B, kept apart by hand; each loses its address to another device. A sighting
+    // whose subject names no address, against the subject contract, then holds what both hold.
+    let split = correction(
+        "split",
+        1_500,
+        Action::Split,
+        &[
+            Identifier::of("address", A),
+            Identifier::of("serial", "890:S"),
+        ],
+        &[
+            Identifier::of("address", B),
+            Identifier::of("serial", "890:S"),
+        ],
+    );
+    let observations = observations(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S"),
+            Probe::new("r2", 2_000, &[("address", B)])
+                .system(ZYXEL)
+                .chassis("S"),
+            Probe::new("r3", 3_000, &[("address", A), ("engine-id", "e8")]).system(OTHER_MODEL),
+            Probe::new("r3", 3_000, &[("address", B), ("engine-id", "e9")]).system(OTHER_MODEL),
+            Probe::new("r4", 4_000, &[("serial", "890:S")])
+                .system(ZYXEL)
+                .chassis("S"),
+        ],
+        vec![split],
+    );
+    let devices = derive_all(observations.clone());
+    assert_eq!(
+        which(&devices),
+        [
+            "lab/engine-id=e8 at [192.0.2.10]",
+            "lab/engine-id=e9 at [192.0.2.11]",
+            "lab/serial=890:S at []",
+            "lab/serial=890:S~2 at []",
+        ],
+        "{devices:#?}"
+    );
+    assert_every_merge_has_two_sides(&observations);
+}
+
+// Verifies: G-13
+#[test]
+fn a_device_that_holds_both_sides_of_a_split_counts_for_the_stronger_one() {
+    // Engine ID e1 at A, at B, then at C, and a split of {address A, address B} against
+    // {engine-id e1}. Once at A and B, the device holds both sides: it counts for the side of the
+    // engine ID, the stronger, not for that of the two addresses, the more. So the sighting at C,
+    // on the same side, joins it.
+    let engine = |run, at_ms, address| {
+        Probe::new(run, at_ms, &[("address", address), ("engine-id", "e1")]).system(ZYXEL)
+    };
+    let split = correction(
+        "split",
+        9_000,
+        Action::Split,
+        &[Identifier::of("address", A), Identifier::of("address", B)],
+        &[Identifier::of("engine-id", "e1")],
+    );
+    let devices = derive(
+        vec![
+            engine("r1", 1_000, A),
+            engine("r2", 2_000, B),
+            engine("r3", 3_000, "192.0.2.12"),
+        ],
+        vec![split],
+    );
+    assert_eq!(
+        which(&devices),
+        ["lab/engine-id=e1 at [192.0.2.10 192.0.2.11 192.0.2.12]"],
+        "{devices:#?}"
+    );
+}

@@ -1,0 +1,7 @@
+# inventory.component/1 as version 1 encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+0a 06 55 6e 69 74 20 31                 # name = "Unit 1"
+12 07 63 68 61 73 73 69 73              # class = "chassis"
+1a 06 47 53 31 39 31 35                 # model = "GS1915"
+22 02 53 31                             # serial_number = "S1"
+2a 04 34 2e 38 30                       # firmware = "4.80"

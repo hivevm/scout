@@ -1,0 +1,13 @@
+// net.address/1: an IP address a device holds, with its interface (ARC-protobuf-schemas).
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.net.address.v1;
+
+message Address {
+  // The address in its textual form.
+  string address = 1;
+  // The index of the interface it is bound to, 0 if unknown.
+  uint32 interface_index = 2;
+  uint32 prefix_length = 3;
+}

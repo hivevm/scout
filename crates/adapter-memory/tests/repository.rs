@@ -141,7 +141,7 @@ fn device(id: &str, scope: &str) -> Device {
     Device {
         id: DeviceId(id.into()),
         scope: scope.into(),
-        identifiers: Vec::new(),
+        ..Device::default()
     }
 }
 

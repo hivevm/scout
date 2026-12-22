@@ -55,6 +55,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   options such as OT probing.
   _Avoid:_ network area.
 - **Server** — the central program that stores observations, derives results, and offers the API.
+- **Sighting** — the observations of one subject in one run, read together as one look at a
+  device. The identity rules assign sightings, not single observations, to devices.
 - **Source** — what delivers observations: an adapter of a collector, a passive source, or a
   correction by hand. Every observation names its source.
 - **Stale** — the state of a link or entry that a later run did not confirm. A stale entry is kept,

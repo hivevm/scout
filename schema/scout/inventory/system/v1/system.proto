@@ -1,0 +1,19 @@
+// inventory.system/1: what a device answers about itself as a whole (ARC-protobuf-schemas).
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.inventory.system.v1;
+
+message System {
+  // The name the device gives itself.
+  string name = 1;
+  // Its description in its own words.
+  string description = 2;
+  // The object identifier of its kind, dotted, such as `1.3.6.1.4.1.890.1.15`; the number after
+  // `1.3.6.1.4.1` is the enterprise number of its vendor.
+  string object_id = 3;
+  // Hundredths of a second since its management restarted.
+  uint64 uptime_centiseconds = 4;
+  // The layers it serves, as a bit set: 2 forwards frames, 4 routes packets.
+  uint32 services = 5;
+}
