@@ -8,6 +8,7 @@ use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{AddressSeen, Conflict, Device, DeviceId, Identifier, Merge};
 
 use crate::identity::{self, Assigned, Group};
+use crate::names::{self, Earlier, Unnamed};
 use crate::sighting::{Id, Sighting, enterprise, is_chassis};
 
 /// The bit of the services of a system that routes packets.
@@ -35,8 +36,8 @@ fn rank(kind: &str) -> u8 {
     }
 }
 
-/// The identifier of a device: its scope and its best identifier, or, known by weak identifiers
-/// alone, the first address it was asked at and its object identifier.
+/// The identifier a new device gets: its scope and its best identifier, or, known by weak
+/// identifiers alone, the first address it was asked at and its object identifier.
 fn anchor(scope: &str, group: &Group, sightings: &[Sighting]) -> String {
     let best = group
         .ids
@@ -71,23 +72,43 @@ fn device_type(services: u32) -> &'static str {
     }
 }
 
-/// Builds the devices of one scope.
-pub(crate) fn devices(scope: &str, sightings: &[Sighting], assigned: &Assigned) -> Vec<Device> {
-    let mut ids: BTreeMap<usize, DeviceId> = BTreeMap::new();
-    let mut taken = BTreeSet::new();
-    for (g, group) in assigned.devices() {
-        let base = anchor(scope, group, sightings);
-        let mut id = base.clone();
-        let mut n = 1;
-        while !taken.insert(id.clone()) {
-            n += 1;
-            id = format!("{base}~{n}");
-        }
-        ids.insert(g, DeviceId(id));
-    }
-    assigned
-        .devices()
-        .map(|(g, group)| device(scope, g, group, sightings, assigned, &ids))
+/// The observations a group rests on: its sightings' and those of its merges.
+fn evidence(group: &Group) -> BTreeSet<String> {
+    let mut evidence: BTreeSet<String> = group.evidence.clone();
+    evidence.extend(group.merges.iter().flat_map(|m| m.evidence.iter().cloned()));
+    evidence
+}
+
+/// Builds the devices of one scope, each named as it was in the devices derived before
+/// ([`names`](crate::names)), in the order founded.
+pub(crate) fn devices(
+    scope: &str,
+    sightings: &[Sighting],
+    assigned: &Assigned,
+    earlier: &Earlier<'_>,
+) -> Vec<Device> {
+    let groups: Vec<(usize, &Group)> = assigned.devices().collect();
+    let unnamed: Vec<Unnamed> = groups
+        .iter()
+        .map(|(_, group)| Unnamed {
+            sightings: &group.sightings,
+            anchor: anchor(scope, group, sightings),
+        })
+        .collect();
+    let named = names::name(&unnamed, sightings, earlier);
+    let ids: BTreeMap<usize, DeviceId> = groups
+        .iter()
+        .zip(&named)
+        .map(|((g, _), n)| (*g, n.id.clone()))
+        .collect();
+    groups
+        .iter()
+        .zip(named)
+        .map(|(&(g, group), n)| Device {
+            aliases: n.aliases,
+            first_seen_ms: n.first_seen_ms,
+            ..device(scope, g, group, sightings, assigned, &ids)
+        })
         .collect()
 }
 
@@ -145,11 +166,10 @@ fn device(
     identifiers.extend(held.iter().map(|a| Identifier::of(identifier::ADDRESS, a)));
     identifiers.sort_by(|a, b| (&a.kind, &a.value).cmp(&(&b.kind, &b.value)));
 
-    let mut evidence: BTreeSet<String> = group.evidence.clone();
-    evidence.extend(group.merges.iter().flat_map(|m| m.evidence.iter().cloned()));
-
     Device {
         id: ids[&g].clone(),
+        aliases: Vec::new(),
+        first_seen_ms: 0,
         scope: scope.to_owned(),
         identifiers,
         vendor: enterprise(&group.object_id).unwrap_or_default().to_owned(),
@@ -173,7 +193,7 @@ fn device(
         components,
         addresses,
         address_history: history.into_values().collect(),
-        evidence: evidence.into_iter().collect(),
+        evidence: evidence(group).into_iter().collect(),
         merges: group.merges.iter().map(merge).collect(),
         conflicts: group
             .conflicts

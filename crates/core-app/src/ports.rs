@@ -1,4 +1,4 @@
-use core_model::{Batch, Device, Observation};
+use core_model::{Batch, Device, DeviceId, Observation};
 
 use crate::derive::{DeriveScope, Derived};
 use crate::error::{IntakeError, QueryError, StoreError};
@@ -23,9 +23,9 @@ pub trait Inquiry {
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, QueryError>;
 }
 
-/// Outbound: where observations and derived results are kept. Its own observations are those
-/// stored and committed.
-pub trait Repository: StoredObservations + Send + Sync {
+/// Outbound: where observations and derived results are kept. Its own observations and results are
+/// those stored and committed.
+pub trait Repository: Stored + Send + Sync {
     /// Stores a batch and the results derived from it as one unit of work
     /// (API-sqlite-transaction-per-batch §4).
     ///
@@ -39,7 +39,8 @@ pub trait Repository: StoredObservations + Send + Sync {
     /// Fails when the store or `derive` does. The repository is then as it was before the batch.
     fn append(&self, batch: &Batch, derive: &Derivation<'_>) -> Result<Changes, StoreError>;
 
-    /// Lists the derived devices that match the filter, ordered by their identifier.
+    /// Lists the derived devices that match the filter, ordered by their identifier. A filter by
+    /// identifier also finds the device that holds it as an alias.
     ///
     /// # Errors
     ///
@@ -47,8 +48,8 @@ pub trait Repository: StoredObservations + Send + Sync {
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError>;
 }
 
-/// Where stored observations are read.
-pub trait StoredObservations {
+/// Where stored observations and results are read.
+pub trait Stored {
     /// Returns every stored observation that matches the query, in the order stored: the history
     /// of changes, not only the latest state of each subject. Payloads come back as they were sent.
     ///
@@ -56,13 +57,21 @@ pub trait StoredObservations {
     ///
     /// Fails when the store does.
     fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError>;
+
+    /// Returns the results of a derive scope as they were last committed, empty where none were
+    /// (ARC-derivers-read-their-earlier-results §3).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the store does.
+    fn derived(&self, target: &DeriveScope) -> Result<Derived, StoreError>;
 }
 
 /// The derivation inside a unit of work. From what a batch stored, and a view of the store that
 /// holds it, it returns the results of each derive scope to replace. It must not call the
 /// repository itself.
-pub type Derivation<'a> = dyn Fn(&Changes, &dyn StoredObservations) -> Result<Vec<(DeriveScope, Derived)>, StoreError>
-    + 'a;
+pub type Derivation<'a> =
+    dyn Fn(&Changes, &dyn Stored) -> Result<Vec<(DeriveScope, Derived)>, StoreError> + 'a;
 
 /// What an intake stored.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -92,6 +101,8 @@ pub struct ObservationQuery {
 pub struct DeviceFilter {
     /// Only this scope, if set.
     pub scope: Option<String>,
+    /// Only the device of this identifier or alias, if set.
+    pub id: Option<DeviceId>,
 }
 
 /// One page of a list.

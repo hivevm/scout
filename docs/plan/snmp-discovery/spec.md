@@ -116,7 +116,20 @@ The first ticket lays the golden path and its test pattern, which every later ti
   strong one contradicts. Weak ones (IP address in a scope, name) never merge two devices alone.
   A device without other identifiers is recognized by the same IP address, scope, and
   sysObjectID. Virtual MAC addresses (VRRP, HSRP) do not count. A merge or a split by hand wins.
-  Every merge names its evidence and can be undone.
+  Every merge names its evidence and can be undone. A device gets its identifier when it is first
+  seen and keeps it (maintainer, 2026-12-22):
+  - A new device takes an identifier from the observations that founded it, without randomness;
+    one handed out before is told apart by a suffix.
+  - A device keeps its identifier when it gains a stronger identifier, a unit, or an address.
+  - A merge keeps the identifier of the device seen first, by the time each was first seen. The
+    other identifier becomes an alias, with the evidence it came with, and a query by it finds
+    the merged device.
+  - A split keeps the identifier on the side seen first. An alias goes back to the side whose
+    evidence it came with. A side without one gets a new identifier.
+  - A correction by hand names identifiers, or devices by their identifiers or aliases. A side
+    named by a device outlasts a move to another address.
+  - Which of two devices with the same fixed identifiers a sighting at a new address continues is
+    not decided here. The inventory gives it to the device founded first.
 - **Links.** A link has two ends, each a device and a port, its evidence, and a state: confirmed,
   one-sided, conflict, or stale. The local LLDP port is resolved through the local port table, not
   taken as an interface index; where that fails, the port name stays without an interface. A

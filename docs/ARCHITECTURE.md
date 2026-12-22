@@ -40,14 +40,22 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   inquiry. Outbound: the repository, which takes a batch and its derivation as one unit of work
   ([API-sqlite-transaction-per-batch](adr/API-sqlite-transaction-per-batch.md)). The `Core`
   takes a batch in, stores what changed, and has every domain module derive anew for each scope
-  that changed. Every port is synchronous
+  that changed, from its observations and the module's own earlier results there
+  ([ARC-derivers-read-their-earlier-results](adr/ARC-derivers-read-their-earlier-results.md)).
+  Every port is synchronous
   ([ARC-synchronous-core](adr/ARC-synchronous-core.md)). Its feature `contract` holds the tests
   every adapter of the repository passes, for the adapters' dev-dependencies alone.
 - **`mod-inventory`** — a domain module: derives devices from observations by their identifiers.
   It reads the observations of a scope into sightings, one per subject and run, in the order
   they were seen, and assigns them to devices by the identity rules of the spec: strong and
   medium identifiers merge unless a strong one contradicts, a weak one never merges two devices,
-  and a correction by hand wins. Each device names the merges and conflicts it rests on.
+  and a correction by hand wins. The sides of a correction name identifiers, or devices by the
+  identifiers the inventory gave them. Each device names the merges and conflicts it rests on. A
+  device keeps the identifier it got when it was first seen: it continues each identifier and
+  alias of the earlier devices whose evidence it shares. A device merged into it leaves its
+  identifier as an alias with the evidence it came with, which a split by hand hands back to that
+  side. Each device holds the time it was first seen, which decides which identifier a merge
+  keeps.
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
@@ -57,7 +65,8 @@ dependencies point inward only, which the architecture test in `crates/app/tests
 - **`adapter-memory`** — the repository in memory, for tests and the golden path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored
-  change with the time of its transaction and prunes changes older than the retention.
+  change with the time of its transaction and prunes changes older than the retention, never the
+  results. It migrates a database of an earlier schema version as it opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
   a SQLite file from a `Config` of the database and the retention.
@@ -79,10 +88,12 @@ checks that each observation carries an identifier, a scope, a subject, and a ki
 version, and hands the repository the batch with its derivation. In one unit of work, the
 repository stores an observation only when its payload or completeness differs from the last
 stored state of the same subject and kind in the same scope. Then, for each scope that changed,
-the core reads that scope's observations inside the unit and has each domain module derive, and
-the repository replaces the results of one module for one scope. The repository commits both or
-neither, so a failed derivation leaves the batch unstored. `Inquiry::devices` reads the derived
-devices from the repository. State lives in the repository alone: in SQLite, a database file
-whose schema version stands in `PRAGMA user_version`. `App::prune` deletes the changes older
-than the retention, keeping the latest state of each subject and kind; nothing calls it on a
-schedule yet.
+the core reads inside the unit that scope's observations and each module's results committed
+there before, has each domain module derive from both, and the repository replaces the results
+of one module for one scope. The repository commits both or neither, so a failed derivation
+leaves the batch unstored. `Inquiry::devices` reads the derived devices from the repository, also
+by an identifier or an alias. State lives in the repository alone: in SQLite, a database file
+whose schema version stands in `PRAGMA user_version`. The results are state as well, since a
+later derivation reads them back; they cannot be derived anew from the observations alone.
+`App::prune` deletes the changes older than the retention, keeping the latest state of each
+subject and kind; nothing calls it on a schedule yet.

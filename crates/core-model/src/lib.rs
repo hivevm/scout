@@ -10,7 +10,7 @@ pub mod schema;
 mod device;
 mod scope;
 
-pub use device::{AddressSeen, Conflict, Device, DeviceId, Merge};
+pub use device::{AddressSeen, Alias, Conflict, Device, DeviceId, Merge};
 pub use schema::envelope::v1::{Batch, Identifier, Kind, Observation, Source};
 pub use schema::job::v1::Job;
 pub use scope::{AddressRange, Scope};

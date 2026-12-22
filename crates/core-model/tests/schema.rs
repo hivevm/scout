@@ -221,6 +221,9 @@ fn recorded_correction_v1_still_decodes() {
     assert_eq!(correction.action(), Action::Split);
     assert_eq!(correction.first, [Identifier::of("address", "192.0.2.10")]);
     assert_eq!(correction.second, [Identifier::of("address", "192.0.2.11")]);
+    // Recorded before a side could name devices: it names none.
+    assert!(correction.first_devices.is_empty());
+    assert!(correction.second_devices.is_empty());
 }
 
 // Verifies: ARC-protobuf-schemas

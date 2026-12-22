@@ -12,12 +12,23 @@
 //! against the other keeps the two devices apart in later runs, also where they move: the strong
 //! and medium identifiers of each side, and the addresses it holds now only where it has none or
 //! where both sides would be the same.
+//!
+//! A correction by hand may also name devices by the identifiers the inventory gave them. A
+//! sighting holds the identifiers and aliases of the earlier devices it continues, and a device
+//! those of its sightings, so such a side outlasts a move to another address.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use core_model::kinds::identifier::{self, Strength, strength};
 
-use crate::sighting::{Correction, Id, Sighting};
+use crate::sighting::{Correction, Id, Side, Sighting};
+
+/// What a device or a sighting holds, as a correction by hand matches it: its identifiers, and
+/// the identifiers and aliases of the earlier devices it continues.
+struct Holds {
+    ids: BTreeSet<Id>,
+    devices: BTreeSet<String>,
+}
 
 /// The strong kinds of identifier, each of which contradicts when two sides hold disjoint values.
 const STRONG: [&str; 2] = [identifier::ENGINE_ID, identifier::SERIAL];
@@ -44,6 +55,8 @@ pub(crate) struct Group {
     /// The shared identifier, the other group, and the evidence of both sides.
     pub conflicts: Vec<(Id, usize, BTreeSet<String>)>,
     pub evidence: BTreeSet<String>,
+    /// The identifiers and aliases of the earlier devices its sightings continue.
+    pub devices: BTreeSet<String>,
     merged_into: Option<usize>,
 }
 
@@ -90,17 +103,19 @@ fn shared(a: &BTreeSet<Id>, b: &BTreeSet<Id>) -> Option<Id> {
         .cloned()
 }
 
-/// The side of a split by hand a set of identifiers is on: `Some(false)` for `first`, `Some(true)`
-/// for `second`. A set is on a side when it holds every identifier of it. One that holds both is
-/// on the side of the stronger identifiers, then of more identifiers, and on neither if both are
-/// as strong and as many.
-fn side(ids: &BTreeSet<Id>, split: &Correction) -> Option<bool> {
-    let holds = |side: &BTreeSet<Id>| !side.is_empty() && side.is_subset(ids);
-    let weight = |side: &BTreeSet<Id>| {
-        let strongest = side.iter().map(|(kind, _)| strength(kind)).max();
-        (strongest, side.len())
+/// The side of a split by hand a device or a sighting is on: `Some(false)` for `first`,
+/// `Some(true)` for `second`. It is on a side when it holds every identifier and every device of
+/// it. One that holds both is on the side that names devices, then of the stronger identifiers,
+/// then of more identifiers, and on neither if both are alike.
+fn side(holds: &Holds, split: &Correction) -> Option<bool> {
+    let on = |side: &Side| {
+        !side.is_empty() && side.ids.is_subset(&holds.ids) && side.devices.is_subset(&holds.devices)
     };
-    match (holds(&split.first), holds(&split.second)) {
+    let weight = |side: &Side| {
+        let strongest = side.ids.iter().map(|(kind, _)| strength(kind)).max();
+        (!side.devices.is_empty(), strongest, side.ids.len())
+    };
+    match (on(&split.first), on(&split.second)) {
         (true, false) => Some(false),
         (false, true) => Some(true),
         (true, true) => match weight(&split.first).cmp(&weight(&split.second)) {
@@ -154,8 +169,9 @@ fn sides(held: &BTreeSet<Id>, joined: &BTreeSet<Id>) -> Option<(Vec<Id>, Vec<Id>
         .then(|| (first.into_iter().collect(), second.into_iter().collect()))
 }
 
-fn touches(ids: &BTreeSet<Id>, side: &BTreeSet<Id>) -> bool {
-    !ids.is_disjoint(side)
+/// Whether a device holds an identifier or a device of a side.
+fn touches(holds: &Holds, side: &Side) -> bool {
+    !holds.ids.is_disjoint(&side.ids) || !holds.devices.is_disjoint(&side.devices)
 }
 
 impl<'a> Rules<'a> {
@@ -183,9 +199,26 @@ impl<'a> Rules<'a> {
             .collect()
     }
 
-    /// Whether a split by hand forbids one device to hold both sets of identifiers: one is on its
-    /// first side and the other on its second.
-    fn split_forbids(&self, a: &BTreeSet<Id>, b: &BTreeSet<Id>) -> bool {
+    /// What a group holds now, as a correction by hand matches it.
+    fn holds(&self, group: usize) -> Holds {
+        Holds {
+            ids: self.held(group),
+            devices: self.groups[group].devices.clone(),
+        }
+    }
+
+    /// What a sighting holds, as a correction by hand matches it.
+    fn holds_of(&self, sighting: usize) -> Holds {
+        let s = &self.sightings[sighting];
+        Holds {
+            ids: s.all_ids(),
+            devices: s.devices.clone(),
+        }
+    }
+
+    /// Whether a split by hand forbids one device to hold both: one is on its first side and the
+    /// other on its second.
+    fn split_forbids(&self, a: &Holds, b: &Holds) -> bool {
         self.splits
             .iter()
             .any(|split| match (side(a, split), side(b, split)) {
@@ -229,6 +262,7 @@ impl<'a> Rules<'a> {
             subjects: BTreeSet::from([s.subject.clone()]),
             object_id: s.object_id().to_owned(),
             evidence: s.observations.iter().cloned().collect(),
+            devices: s.devices.clone(),
             ..Group::default()
         });
         let group = self.groups.len() - 1;
@@ -259,6 +293,7 @@ impl<'a> Rules<'a> {
         g.ids.extend(ids);
         g.subjects.insert(s.subject.clone());
         g.evidence.extend(s.observations.iter().cloned());
+        g.devices.extend(s.devices.iter().cloned());
         if !s.object_id().is_empty() {
             g.object_id = s.object_id().to_owned();
         }
@@ -286,6 +321,7 @@ impl<'a> Rules<'a> {
         g.merges.extend(taken.merges);
         g.conflicts.extend(taken.conflicts);
         g.evidence.extend(taken.evidence);
+        g.devices.extend(taken.devices);
         if g.object_id.is_empty() {
             g.object_id = taken.object_id;
         }
@@ -324,7 +360,7 @@ impl<'a> Rules<'a> {
         let may = |g: usize| {
             let group = &self.groups[g];
             Self::objects_agree(&group.object_id, s.object_id())
-                && !self.split_forbids(&self.held(g), &ids)
+                && !self.split_forbids(&self.holds(g), &self.holds_of(sighting))
         };
         let holder = s.asked.iter().find_map(|address| {
             let g = self.find(*self.holders.get(address)?);
@@ -361,7 +397,7 @@ impl<'a> Rules<'a> {
             };
             if contradicts(&self.groups[g].ids, &ids) {
                 contradicting.push((g, by));
-            } else if !self.split_forbids(&self.held(g), &ids) {
+            } else if !self.split_forbids(&self.holds(g), &self.holds_of(sighting)) {
                 candidates.push(g);
             }
         }
@@ -381,7 +417,7 @@ impl<'a> Rules<'a> {
                 let (a, b) = (&self.groups[first].ids, &self.groups[other].ids);
                 if contradicts(a, b) {
                     self.conflict(first, other, by);
-                } else if !self.split_forbids(&self.held(first), &self.held(other)) {
+                } else if !self.split_forbids(&self.holds(first), &self.holds(other)) {
                     // Two devices no split tells apart stay apart: the first holds the addresses
                     // the sighting was asked at, so that needs a subject that names no address.
                     if let Some(merge) = self.merge_of(first, other, by) {
@@ -407,10 +443,10 @@ impl<'a> Rules<'a> {
 
     /// Applies a merge by hand: every device holding an identifier of either side becomes one.
     fn merge_by_hand(&mut self, correction: &Correction) {
-        let holding = |side: &BTreeSet<Id>| -> BTreeSet<usize> {
+        let holding = |side: &Side| -> BTreeSet<usize> {
             (0..self.groups.len())
                 .filter(|&g| self.groups[g].merged_into.is_none())
-                .filter(|&g| touches(&self.held(g), side))
+                .filter(|&g| touches(&self.holds(g), side))
                 .collect()
         };
         let first = holding(&correction.first);
@@ -424,8 +460,8 @@ impl<'a> Rules<'a> {
         for from in all {
             let merge = Merge {
                 by: None,
-                held: correction.first.iter().cloned().collect(),
-                joined: correction.second.iter().cloned().collect(),
+                held: correction.first.ids.iter().cloned().collect(),
+                joined: correction.second.ids.iter().cloned().collect(),
                 evidence: BTreeSet::from([correction.observation.clone()]),
                 by_hand: true,
             };

@@ -2,18 +2,14 @@ use crate::Identifier;
 use crate::schema::inventory::component::v1::Component;
 use crate::schema::inventory::interface::v1::Interface;
 
-/// The identifier of a derived device: its scope and its best identifier, an engine ID first, then
-/// a serial number, a chassis ID, and a MAC address; or, known by weak identifiers alone, the first
-/// address it was asked at and its object identifier.
+/// The identifier of a derived device. A device gets it when it is first seen and keeps it
+/// (ARC-derivers-read-their-earlier-results): when it gains a stronger identifier, when a stack
+/// gains a unit, and when another device is merged into it, whose identifier becomes an alias.
 ///
-/// It is not stable. It changes when the best identifier of the device changes:
-/// - a device known by an address gains a stronger identifier;
-/// - a device without an engine ID gains one, or gains a smaller identifier of its best kind, as a
-///   stack does with a unit of a smaller serial number;
-/// - a merge or a split, by the rules or by hand, joins or parts the identifiers.
-///
-/// Two devices with the same best identifier, kept apart by a contradiction or a split, are told
-/// apart by `~2`, `~3`, and so on, in the order they were first seen.
+/// The inventory derives a new one from the observations that found the device: its scope and its
+/// best identifier, an engine ID first, then a serial number, a chassis ID, and a MAC address; or,
+/// known by weak identifiers alone, the first address it was asked at and its object identifier.
+/// One already handed out is told apart by `~2`, `~3`, and so on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DeviceId(pub String);
 
@@ -22,6 +18,13 @@ pub struct DeviceId(pub String);
 pub struct Device {
     /// Its identifier.
     pub id: DeviceId,
+    /// The identifiers of the devices merged into it, by which it is found as well.
+    pub aliases: Vec<Alias>,
+    /// When it was first seen, in milliseconds since the Unix epoch: the earliest of the sightings
+    /// it rests on and of the times first seen of the devices whose identifiers it holds. It
+    /// outlasts the pruning of the observations it was founded on; 0 where a store of an earlier
+    /// version did not keep it.
+    pub first_seen_ms: i64,
     /// The scope it was observed in.
     pub scope: String,
     /// What it is recognized by: its strong and medium identifiers, its name, and the addresses it
@@ -53,6 +56,18 @@ pub struct Device {
     pub merges: Vec<Merge>,
     /// The devices it shares an identifier with but was not merged with.
     pub conflicts: Vec<Conflict>,
+}
+
+/// The identifier of a device merged into another, by which the other is found as well. It keeps
+/// the evidence it came with, so that a split by hand hands it back to that side.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Alias {
+    /// The identifier.
+    pub id: DeviceId,
+    /// When the device merged was first seen, in milliseconds since the Unix epoch.
+    pub first_seen_ms: i64,
+    /// The observations of the side it came with, as the merged device holds them now.
+    pub evidence: Vec<String>,
 }
 
 /// An address a device was seen at, and when.

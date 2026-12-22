@@ -10,6 +10,9 @@ List each synonym under _Avoid:_ as one to three words, without prose around the
 inside a longer term of this glossary, such as "shape" in **Node shape**, is no synonym there.
 
 - **Adapter** — the part that translates between one technology and the core.
+- **Alias** — the identifier the inventory gave a device that was later merged into another. A
+  query by it finds the merged device. A split by hand hands it back to the side whose evidence
+  it came with.
 - **Collector** — the program near a network segment that queries devices and delivers
   observations, and nothing more.
   _Avoid:_ poller.

@@ -6,7 +6,7 @@ use crate::derive::{DeriveInput, DeriveScope, Derived, Deriver};
 use crate::error::{IntakeError, QueryError, StoreError};
 use crate::ports::{
     Changes, DeviceFilter, Inquiry, ObservationIntake, ObservationQuery, Page, Paged, Receipt,
-    Repository, StoredObservations,
+    Repository, Stored,
 };
 
 /// The core behind the inbound ports: it stores observations and has the domain modules derive.
@@ -25,27 +25,30 @@ impl Core {
         }
     }
 
-    /// The results of every domain module for each scope that changed, read from the unit of
-    /// work that stored the changes.
+    /// The results of every domain module for each scope that changed, derived from the
+    /// observations and the module's own earlier results there, both read from the unit of work
+    /// that stored the changes (ARC-derivers-read-their-earlier-results §1, §2).
     fn derive(
         &self,
         changes: &Changes,
-        stored: &dyn StoredObservations,
+        stored: &dyn Stored,
     ) -> Result<Vec<(DeriveScope, Derived)>, StoreError> {
         let mut results = Vec::new();
         for scope in &changes.scopes {
             let query = ObservationQuery {
                 scope: Some(scope.clone()),
             };
-            let input = DeriveInput {
+            let mut input = DeriveInput {
                 scope: scope.clone(),
                 observations: stored.observations(&query)?,
+                earlier: Derived::default(),
             };
             for deriver in &self.derivers {
                 let target = DeriveScope {
                     module: deriver.name().to_owned(),
                     scope: scope.clone(),
                 };
+                input.earlier = stored.derived(&target)?;
                 results.push((target, deriver.derive(&input)));
             }
         }
