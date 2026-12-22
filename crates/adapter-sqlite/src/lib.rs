@@ -134,10 +134,20 @@ impl SqliteRepository {
             .map_err(failed)
     }
 
+    /// The connection, also after a derivation panicked under the lock: its transaction rolled
+    /// back as it dropped, so a unit of work that unwinds leaves the database as it was. Should
+    /// that rollback have failed, it is done here, before the connection serves again.
     fn lock(&self) -> Result<MutexGuard<'_, Connection>, StoreError> {
-        self.connection
-            .lock()
-            .map_err(|_| StoreError("a writer panicked".into()))
+        let poisoned = match self.connection.lock() {
+            Ok(connection) => return Ok(connection),
+            Err(poisoned) => poisoned,
+        };
+        let connection = poisoned.into_inner();
+        if !connection.is_autocommit() {
+            connection.execute_batch("ROLLBACK").map_err(failed)?;
+        }
+        self.connection.clear_poison();
+        Ok(connection)
     }
 }
 

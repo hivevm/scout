@@ -1,7 +1,7 @@
 //! A repository that keeps everything in memory and loses it on exit.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use core_app::{
     Changes, Derivation, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Paged,
@@ -32,10 +32,10 @@ impl MemoryRepository {
         Self::default()
     }
 
-    fn lock(&self) -> Result<MutexGuard<'_, State>, StoreError> {
-        self.state
-            .lock()
-            .map_err(|_| StoreError("a writer panicked".into()))
+    /// The state, also after a derivation panicked under the lock: `append` replaces the state
+    /// only as its last step, so a unit of work that unwinds leaves it as it was.
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -66,13 +66,13 @@ impl StoredObservations for State {
 
 impl StoredObservations for MemoryRepository {
     fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError> {
-        self.lock()?.observations(query)
+        self.lock().observations(query)
     }
 }
 
 impl Repository for MemoryRepository {
     fn append(&self, batch: &Batch, derive: &Derivation<'_>) -> Result<Changes, StoreError> {
-        let mut committed = self.lock()?;
+        let mut committed = self.lock();
         // The unit of work runs on a copy, which replaces the state only once all of it succeeded
         // (API-sqlite-transaction-per-batch §5).
         let mut state = committed.clone();
@@ -97,7 +97,7 @@ impl Repository for MemoryRepository {
     }
 
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError> {
-        let state = self.lock()?;
+        let state = self.lock();
         let mut devices: Vec<_> = state
             .derived
             .values()

@@ -6,6 +6,8 @@
 //! Each case panics where the adapter breaks the port. The feature `contract` compiles this
 //! module, and only the adapters' dev-dependencies enable it.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
@@ -34,6 +36,7 @@ macro_rules! repository_contract {
             a_device_comes_back_with_every_field,
             the_derivation_reads_the_batch_it_derives_from,
             a_failed_derivation_leaves_the_repository_as_it_was,
+            a_panicking_derivation_leaves_the_repository_usable,
         );
     };
     (@cases $fresh:expr; $($case:ident),* $(,)?) => {
@@ -397,6 +400,40 @@ pub fn a_failed_derivation_leaves_the_repository_as_it_was(repository: &dyn Repo
     };
     let error = repository.append(&again, &fail).unwrap_err();
     assert_eq!(error, StoreError("the derivation failed".into()));
+    assert_eq!(all(repository), before);
+    assert_eq!(device_ids(repository), ["a"]);
+
+    let replaced = |_: &Changes, _: &dyn StoredObservations| -> Results {
+        Ok(vec![(
+            inventory("lab"),
+            Derived {
+                devices: vec![device("b", "lab")],
+            },
+        )])
+    };
+    let changes = repository.append(&again, &replaced).unwrap();
+    assert_eq!(changes.stored, ["o2"]);
+    assert_eq!(device_ids(repository), ["b"]);
+}
+
+// Verifies: API-sqlite-transaction-per-batch
+/// A derivation that panics after the append leaves the repository as it was and usable: one bad
+/// batch does not fail every later call, and the same batch submitted again is stored and derived.
+pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repository) {
+    let first = vec![(
+        inventory("lab"),
+        Derived {
+            devices: vec![device("a", "lab")],
+        },
+    )];
+    derive_into(repository, "o1", first);
+    let before = all(repository);
+    let again = batch(vec![reachable("o2", "192.0.2.11")]);
+    let panics = |_: &Changes, _: &dyn StoredObservations| -> Results {
+        panic!("the derivation panicked, as this contract case wants")
+    };
+    let unwound = catch_unwind(AssertUnwindSafe(|| repository.append(&again, &panics)));
+    assert!(unwound.is_err(), "the panic reaches the caller");
     assert_eq!(all(repository), before);
     assert_eq!(device_ids(repository), ["a"]);
 
