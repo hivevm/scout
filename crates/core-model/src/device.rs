@@ -8,8 +8,8 @@ use crate::schema::inventory::interface::v1::Interface;
 ///
 /// It is not stable. It changes when the best identifier of the device changes:
 /// - a device known by an address gains a stronger identifier;
-/// - a device without an engine ID gains one, or gains a smaller identifier of its best kind, such
-///   as a stack a unit with a smaller serial number;
+/// - a device without an engine ID gains one, or gains a smaller identifier of its best kind, as a
+///   stack does with a unit of a smaller serial number;
 /// - a merge or a split, by the rules or by hand, joins or parts the identifiers.
 ///
 /// Two devices with the same best identifier, kept apart by a contradiction or a split, are told
