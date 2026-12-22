@@ -1,6 +1,6 @@
 # OPS-rust-toolchain: Rust 1.100 in one Cargo workspace, gated by clippy, rustfmt, the tests, and cargo-deny
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, crates/, scripts/check-build.sh, .github/workflows/checks.yml, the README's Build, Test & Run section, scripts/host/github/check-pins.sh

@@ -1,6 +1,6 @@
 # OPS-dev-container: The Dev Container stays on the template's base image, gains Rust by its Feature and cargo-deny by cargo install, and reaches no container engine
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** .devcontainer/, the toolchain steps of .github/workflows/checks.yml, scripts/host/github/check-pins.sh
