@@ -79,6 +79,12 @@ scripts/*.sh          # run by hand, steps 7 and 8 of the integration branches: 
 .githooks/            # git hooks, the pinned shims of nuc: nothing lands on main locally; checks
                       # before a commit, a merge, and a push; their blob list nuc.blobs
 nuc.toml              # the minimum nuc the hooks need and the hook/ rules they run
+Cargo.toml            # the Cargo workspace: its members, shared dependencies, and lints
+Cargo.lock            # the resolved versions of every crate, used with --locked
+crates/               # the crates: core-model, core-app, mod-*, adapter-*, app
+                      # (ARC-ports-and-adapters); the architecture test in app/tests/
+schema/               # the Protobuf schemas of observations and jobs, and their recorded bytes
+                      # (ARC-protobuf-schemas)
 rust-toolchain.toml   # the pinned Rust version and its components (OPS-rust-toolchain)
 deny.toml             # cargo-deny: the allowed licenses, advisories, bans, and sources
 .gitleaks.toml        # gitleaks: the default rules and those for device credentials
