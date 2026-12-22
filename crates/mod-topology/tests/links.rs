@@ -329,6 +329,111 @@ fn t5_a_neighbour_port_no_interface_matches_names_no_link_of_two_it_could_be() {
     assert!(topology.links.iter().all(|l| l.state == State::OneSided));
 }
 
+/// The same neighbour, reported by CDP.
+fn by_cdp(neighbor: Neighbor) -> Neighbor {
+    Neighbor {
+        protocol: "cdp".into(),
+        ..neighbor
+    }
+}
+
+fn hint(device: &str, name: &str) -> PortHint {
+    PortHint {
+        device: DeviceId(device.into()),
+        name: name.into(),
+    }
+}
+
+// Verifies: G-8 Q-3
+#[test]
+fn t3_two_protocols_of_which_one_names_no_interface_give_one_confirmed_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report(
+            "r1",
+            "192.0.2.1",
+            &by_cdp(sees(named("ge1"), "b", named("GigabitEthernet2"))),
+        )
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .report(
+            "r1",
+            "192.0.2.2",
+            &by_cdp(sees(named("ge2"), "a", named("GigabitEthernet1"))),
+        );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence, ["o0", "o1", "o2", "o3"]);
+    assert_eq!(
+        link.port_hints,
+        [hint("b", "GigabitEthernet2"), hint("a", "GigabitEthernet1")]
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn t3_one_device_naming_the_neighbours_port_by_two_protocols_gives_one_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report(
+            "r1",
+            "192.0.2.1",
+            &by_cdp(sees(named("ge1"), "b", named("GigabitEthernet2"))),
+        );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::OneSided);
+    assert_eq!(link.evidence, ["o0", "o1"]);
+    assert_eq!(link.port_hints, [hint("b", "GigabitEthernet2")]);
+}
+
+// Verifies: G-8
+#[test]
+fn t3_a_second_protocol_naming_no_interface_joins_a_confirmed_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report(
+            "r1",
+            "192.0.2.1",
+            &by_cdp(sees(named("ge1"), "b", named("GigabitEthernet2"))),
+        )
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence, ["o0", "o1", "o2"]);
+    assert_eq!(link.port_hints, [hint("b", "GigabitEthernet2")]);
+}
+
+// Verifies: G-8
+#[test]
+fn t5_two_names_no_interface_matches_at_one_port_of_the_reporter_are_one_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("Gi2")))
+        .report(
+            "r1",
+            "192.0.2.1",
+            &by_cdp(sees(named("ge1"), "b", named("GigabitEthernet2"))),
+        )
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence, ["o0", "o1", "o2"]);
+    assert_eq!(
+        link.port_hints,
+        [hint("b", "Gi2"), hint("b", "GigabitEthernet2")]
+    );
+}
+
 // Verifies: G-8
 #[test]
 fn t6_several_neighbours_behind_one_port_are_each_recorded_and_the_port_is_shared() {

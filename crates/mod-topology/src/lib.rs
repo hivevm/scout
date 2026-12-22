@@ -13,9 +13,11 @@
 //! - stale, where a device at one end is silent in its latest run: it has a failure there and no
 //!   other observation. The link is kept.
 //!
-//! Only a port that resolves to an interface contradicts. Where one side names a port of the other
-//! that resolves to no interface, and the other side's report names the interface, the two reports
-//! are one confirmed link, which keeps a port hint naming the port that did not resolve.
+//! Only a port that resolves to an interface contradicts. A link at a port that resolves to no
+//! interface is folded into the one link compatible with it that names the interface at the same
+//! port of its reporter, whoever reports that link; where none is at that port, into the one
+//! compatible link that names the interface. It keeps a port hint naming the port that did not
+//! resolve.
 //!
 //! A port's description is the one the inventory lists for its interface, else the one its report
 //! gives. A description alone derives no link; a report that names no neighbour is dropped.
@@ -98,13 +100,13 @@ pub struct Link {
     pub state: State,
     /// The observations it rests on.
     pub evidence: Vec<String>,
-    /// The port names its reports gave that resolve to no interface, where the report from the
-    /// other side names the interface.
+    /// The port names its reports gave that resolve to no interface, where another of its reports
+    /// names the interface.
     pub port_hints: Vec<PortHint>,
 }
 
 /// A port hint: a port name that one device's report gives the other device's end of a link, which
-/// resolves to no interface of that device, while that device's own report names the interface.
+/// resolves to no interface of that device, while another report of the link names the interface.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PortHint {
     /// The device.
@@ -365,13 +367,6 @@ impl Building {
             .map(|e| &e.port)
     }
 
-    /// The one device that reports it, if one alone does.
-    fn reporter(&self) -> Option<&EndDevice> {
-        let mut from = self.reported_from.iter().map(|k| &k.0);
-        let first = from.next()?;
-        from.all(|d| d == first).then_some(first)
-    }
-
     /// Whether it joins two distinct devices.
     fn between_two(&self) -> bool {
         self.ends[0].device != self.ends[1].device
@@ -388,6 +383,66 @@ impl Building {
                         || end.port.interface.is_none()
                 })
             })
+    }
+
+    /// Whether each of its ports resolves to an interface.
+    fn resolved(&self) -> bool {
+        self.ends.iter().all(|e| e.port.interface.is_some())
+    }
+
+    /// The links folded into one: the ends of the first, each at the port that resolves where one
+    /// of them does, the evidence and the reports of all, and a port hint for each port name that
+    /// differs from the port it is folded into.
+    fn united(mut members: Vec<Self>) -> Self {
+        if members.len() == 1 {
+            return members.remove(0);
+        }
+        let mut ends = members[0].ends.clone();
+        for end in &mut ends {
+            if let Some(port) = members
+                .iter()
+                .filter_map(|m| m.port_at(&end.device))
+                .find(|p| p.interface.is_some())
+            {
+                end.port = port.clone();
+            }
+        }
+        let keys = ends.each_ref().map(|e| (e.device.clone(), e.port.key()));
+        let mut united = Self {
+            ends,
+            keys,
+            evidence: Vec::new(),
+            reported_from: BTreeSet::new(),
+            port_hints: Vec::new(),
+        };
+        for member in members {
+            for end in &member.ends {
+                let differs = united
+                    .port_at(&end.device)
+                    .is_some_and(|port| port.key() != end.port.key());
+                if let (EndDevice::Known(device), true) = (&end.device, differs) {
+                    let hint = PortHint {
+                        device: device.clone(),
+                        name: end.port.name.clone(),
+                    };
+                    if !united.port_hints.contains(&hint) {
+                        united.port_hints.push(hint);
+                    }
+                }
+            }
+            for (device, _) in member.reported_from {
+                if let Some(key) = united.keys.iter().find(|k| k.0 == device) {
+                    united.reported_from.insert(key.clone());
+                }
+            }
+            for evidence in member.evidence {
+                if !united.evidence.contains(&evidence) {
+                    united.evidence.push(evidence);
+                }
+            }
+        }
+        united.evidence.sort();
+        united
     }
 }
 
@@ -519,79 +574,66 @@ impl Built {
         building.reported_from.insert(local_key);
     }
 
-    /// Joins each two links that one device and the other report alone, where they are
-    /// compatible and the port of each device resolves in one of them at least, and where neither
-    /// is compatible so with a third. The joined link takes the place of the one reported first,
-    /// its ports where they resolve, and a port hint for each port name that does not.
-    fn join(&mut self) {
-        let joinable = |l: &Building, m: &Building| {
-            matches!((l.reporter(), m.reporter()), (Some(x), Some(y)) if x != y)
-                && l.compatible(m)
-                && l.ends.iter().all(|end| {
-                    m.port_at(&end.device).is_some_and(|theirs| {
-                        theirs.key() == end.port.key()
-                            || theirs.interface.is_some()
-                            || end.port.interface.is_some()
-                    })
-                })
+    /// The link a link with a port that does not resolve folds into: the one compatible link that
+    /// resolves that port, at the same port of its reporter. Where no such link is at that port,
+    /// the one compatible link that resolves it. A link with every port resolved folds into none.
+    fn target(&self, index: usize) -> Option<usize> {
+        let link = &self.links[index];
+        if !link.between_two() || link.resolved() {
+            return None;
+        }
+        let [at, open] = if link.ends[0].port.interface.is_some() {
+            [&link.ends[0], &link.ends[1]]
+        } else {
+            [&link.ends[1], &link.ends[0]]
         };
-        let partners: Vec<Vec<usize>> = (0..self.links.len())
-            .map(|i| {
-                (0..self.links.len())
-                    .filter(|&j| j != i && joinable(&self.links[i], &self.links[j]))
-                    .collect()
+        let resolving: Vec<usize> = (0..self.links.len())
+            .filter(|&j| {
+                let other = &self.links[j];
+                j != index
+                    && other.compatible(link)
+                    && other
+                        .port_at(&open.device)
+                        .is_some_and(|p| p.interface.is_some())
             })
             .collect();
-        let mut joined = HashSet::new();
-        for (i, found) in partners.iter().enumerate() {
-            let &[j] = found.as_slice() else { continue };
-            if i > j || partners[j] != [i] {
-                continue;
-            }
-            let other = &mut self.links[j];
-            let their_ends = other.ends.clone();
-            let evidence = std::mem::take(&mut other.evidence);
-            let port_hints = std::mem::take(&mut other.port_hints);
-            let link = &mut self.links[i];
-            for end in &mut link.ends {
-                let Some(theirs) = their_ends
-                    .iter()
-                    .find(|e| e.device == end.device)
-                    .map(|e| &e.port)
-                else {
-                    continue;
-                };
-                if theirs.key() == end.port.key() {
-                    continue;
-                }
-                let (resolved, unresolved) = if end.port.interface.is_some() {
-                    (end.port.clone(), theirs.clone())
-                } else {
-                    (theirs.clone(), end.port.clone())
-                };
-                if let EndDevice::Known(device) = &end.device {
-                    link.port_hints.push(PortHint {
-                        device: device.clone(),
-                        name: unresolved.name,
-                    });
-                }
-                end.port = resolved;
-            }
-            link.keys = link
-                .ends
-                .each_ref()
-                .map(|e| (e.device.clone(), e.port.key()));
-            link.reported_from = link.keys.iter().cloned().collect();
-            link.evidence.extend(evidence);
-            link.evidence.sort();
-            link.port_hints.extend(port_hints);
-            joined.insert(j);
+        let at_port: Vec<usize> = resolving
+            .iter()
+            .copied()
+            .filter(|&j| {
+                self.links[j]
+                    .port_at(&at.device)
+                    .is_some_and(|p| p.key() == at.port.key())
+            })
+            .collect();
+        match (at_port.as_slice(), resolving.as_slice()) {
+            ([j], _) | ([], [j]) => Some(*j),
+            _ => None,
         }
-        let mut index = 0;
-        self.links.retain(|_| {
-            index += 1;
-            !joined.contains(&(index - 1))
-        });
+    }
+
+    /// Folds each link into its target where the target has every port resolved, or has the link
+    /// as its target in turn. The links folded together are one, in the place of the one reported
+    /// first, with the ports that resolve, the evidence of all, and a port hint for each port name
+    /// that does not resolve.
+    fn fold(&mut self) {
+        let targets: Vec<Option<usize>> = (0..self.links.len()).map(|i| self.target(i)).collect();
+        let resolved: Vec<bool> = self.links.iter().map(Building::resolved).collect();
+        let mut groups: Vec<Vec<Building>> = Vec::new();
+        let mut by_root: HashMap<usize, usize> = HashMap::new();
+        for (index, link) in std::mem::take(&mut self.links).into_iter().enumerate() {
+            let root = match targets[index] {
+                Some(j) if resolved[j] => j,
+                Some(j) if targets[j] == Some(index) => index.min(j),
+                _ => index,
+            };
+            let group = *by_root.entry(root).or_insert_with(|| {
+                groups.push(Vec::new());
+                groups.len() - 1
+            });
+            groups[group].push(link);
+        }
+        self.links = groups.into_iter().map(Building::united).collect();
     }
 
     fn confirmed(&self, index: usize) -> bool {
@@ -648,7 +690,7 @@ impl Built {
     }
 
     fn finish(mut self, silent: &HashSet<DeviceId>) -> Topology {
-        self.join();
+        self.fold();
         let conflicts = self.conflicts();
         let states: Vec<State> = (0..self.links.len())
             .map(|index| {
