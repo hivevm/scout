@@ -10,7 +10,8 @@
 //! - one-sided, where one end reports it and the other does not contradict it;
 //! - conflict, where the other end is a device that reports something else at that port, or
 //!   reports the reporting device at another port;
-//! - stale, where a device at one end failed to answer after it last answered; the link is kept.
+//! - stale, where a device at one end is silent in its latest run: it has a failure there and no
+//!   other observation. The link is kept.
 //!
 //! A port's description is the one the inventory lists for its interface, else the one its report
 //! gives. A description alone derives no link; a report that names no neighbour is dropped.
@@ -80,7 +81,7 @@ pub enum State {
     OneSided,
     /// The other end reports something else at its port, or the reporting device at another.
     Conflict,
-    /// A device at one end did not answer since; the link is kept.
+    /// A device at one end is silent in its latest run; the link is kept.
     Stale,
 }
 
@@ -277,24 +278,35 @@ fn current<'a>(reports: Vec<Report<'a>>) -> Vec<Report<'a>> {
     in_force
 }
 
-/// The devices whose latest observation is a failure.
+/// The devices silent in their latest run. A device is silent in a run where it has a failure and
+/// no other observation; a failure of one step in a run in which it answered does not count.
 fn silent(observations: &[Observation], devices: &Devices<'_>) -> HashSet<usize> {
-    let mut answered: HashMap<usize, i64> = HashMap::new();
-    let mut failed: HashMap<usize, i64> = HashMap::new();
+    /// A device's observations in one run: when the last was made, and whether any answered.
+    struct InRun {
+        at: i64,
+        answered: bool,
+    }
+    let mut runs: HashMap<(usize, &str), InRun> = HashMap::new();
     for observation in observations {
         let Some(device) = devices.find(&observation.subject) else {
             continue;
         };
-        let latest = if is_kind(observation, kinds::FAILURE) {
-            failed.entry(device).or_insert(i64::MIN)
-        } else {
-            answered.entry(device).or_insert(i64::MIN)
-        };
-        *latest = (*latest).max(observation.observed_at_ms);
+        let in_run = runs.entry((device, run(observation))).or_insert(InRun {
+            at: i64::MIN,
+            answered: false,
+        });
+        in_run.at = in_run.at.max(observation.observed_at_ms);
+        in_run.answered |= !is_kind(observation, kinds::FAILURE);
     }
-    failed
+    let mut latest: HashMap<usize, InRun> = HashMap::new();
+    for ((device, _), in_run) in runs {
+        if latest.get(&device).is_none_or(|l| in_run.at > l.at) {
+            latest.insert(device, in_run);
+        }
+    }
+    latest
         .into_iter()
-        .filter(|(device, at)| answered.get(device).is_none_or(|answered| at > answered))
+        .filter(|(_, in_run)| !in_run.answered)
         .map(|(device, _)| device)
         .collect()
 }
