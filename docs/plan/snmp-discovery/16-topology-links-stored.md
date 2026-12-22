@@ -24,7 +24,7 @@ the batch. It needs:
   `adapter-sqlite`, with the shared repository tests;
 - `crates/app/` handing the topology to the core with the inventory.
 
-The topology rests on two facts of the repository, both of which this ticket keeps true:
+The topology rests on three facts of the repository, all of which this ticket keeps true:
 
 - **The list of neighbours must not mix LLDP and CDP.** Ticket 14 makes the repository compare a
   complete list whole with the last complete list of its scope, subject, kind, and run.
@@ -36,14 +36,18 @@ The topology rests on two facts of the repository, both of which this ticket kee
   dropped. A device that fails, answers, and fails again with the same step and reason then has
   its second `collect.failure` dropped, so it does not count as silent and its links are not
   stale.
+- **An unchanged answer after a failure must count.** A device that answers, fails, and answers
+  again with the same facts has every observation of its last run dropped. Its latest stored run
+  is then the failed one, and its links stay stale though it answers.
 
 ## Acceptance criteria
 
 - [ ] Given two devices that report each other in a batch, when the batch is stored, then the
       repository lists one confirmed link between them, with both reports as its evidence.
-- [ ] Given a link stored, when a later batch holds a complete neighbour list of one end without
-      the other, then the link is no longer listed; given an incomplete list instead, then it is
-      still listed.
+- [ ] Given a one-sided link stored, when a later batch holds a complete neighbour list of its
+      reporting device that names another neighbour and not this one, then the link is no longer
+      listed; given an incomplete list instead, then it is still listed. Given a confirmed link
+      and such a list of one end, then the link is listed as one-sided.
 - [ ] Given a device whose complete LLDP list and complete CDP list each name a neighbour in one
       run, when the next run's complete LLDP list names another neighbour and its CDP list is
       unchanged, then the link reported by CDP is still listed.
@@ -51,6 +55,8 @@ The topology rests on two facts of the repository, both of which this ticket kee
       complete, then the links to N2 and N3 are listed and the link to N1 is not.
 - [ ] Given a device that fails, answers, and fails again with the same step and reason, then its
       links are listed as stale.
+- [ ] Given a device that answers, fails, and answers again with unchanged facts, then its links
+      are no longer listed as stale.
 - [ ] Given a neighbour no device matches, then the link ends at a placeholder; when a later batch
       makes it a device, then the stored link ends at that device and the placeholder is gone.
 - [ ] Given the same batches stored in `adapter-memory` and in `adapter-sqlite`, then both list the
