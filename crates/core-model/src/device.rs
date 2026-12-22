@@ -2,7 +2,18 @@ use crate::Identifier;
 use crate::schema::inventory::component::v1::Component;
 use crate::schema::inventory::interface::v1::Interface;
 
-/// The identifier of a derived device, stable for the same identifiers in the same scope.
+/// The identifier of a derived device: its scope and its best identifier, an engine ID first, then
+/// a serial number, a chassis ID, and a MAC address; or, known by weak identifiers alone, the first
+/// address it was asked at and its object identifier.
+///
+/// It is not stable. It changes when the best identifier of the device changes:
+/// - a device known by an address gains a stronger identifier;
+/// - a device without an engine ID gains one, or gains a smaller identifier of its best kind, such
+///   as a stack a unit with a smaller serial number;
+/// - a merge or a split, by the rules or by hand, joins or parts the identifiers.
+///
+/// Two devices with the same best identifier, kept apart by a contradiction or a split, are told
+/// apart by `~2`, `~3`, and so on, in the order they were first seen.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DeviceId(pub String);
 
