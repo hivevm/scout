@@ -4,8 +4,9 @@
 //! sighting to the device that holds it, unless a strong identifier contradicts or a split by hand
 //! forbids it. A sighting with weak identifiers alone is recognized as the device that holds its
 //! address now, if their object identifiers agree, or else as the last device known by weak
-//! identifiers alone that was asked there; it never joins two devices. A merge by hand
-//! comes last and wins.
+//! identifiers alone that was asked there; it never joins two devices. A sighting with a stronger
+//! identifier claims only a device known by weak identifiers alone that holds its address now. A
+//! merge by hand comes last and wins.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -101,6 +102,18 @@ fn side(ids: &BTreeSet<Id>, split: &Correction) -> Option<bool> {
     }
 }
 
+/// The two sides a merge records, so that a split of one against the other undoes it; `None` if
+/// one is empty or both are the same, since no split tells such sides apart. Then the joining side
+/// holds nothing the device does not, and it is the device.
+fn sides(held: &BTreeSet<Id>, joined: &BTreeSet<Id>) -> Option<(Vec<Id>, Vec<Id>)> {
+    (!held.is_empty() && !joined.is_empty() && held != joined).then(|| {
+        (
+            held.iter().cloned().collect(),
+            joined.iter().cloned().collect(),
+        )
+    })
+}
+
 fn touches(ids: &BTreeSet<Id>, side: &BTreeSet<Id>) -> bool {
     !ids.is_disjoint(side)
 }
@@ -188,13 +201,14 @@ impl<'a> Rules<'a> {
         let s = &self.sightings[sighting];
         let ids = s.all_ids();
         let g = &self.groups[group];
-        if !g.subjects.contains(&s.subject) {
+        let sides = sides(&self.held(group), &ids);
+        if let Some((held, joined)) = sides.filter(|_| !g.subjects.contains(&s.subject)) {
             let mut evidence = self.evidence_of(group, &by);
             evidence.extend(self.sighting_evidence(sighting));
             let merge = Merge {
                 by: Some(by),
-                held: self.held(group).into_iter().collect(),
-                joined: ids.iter().cloned().collect(),
+                held,
+                joined,
                 evidence,
                 by_hand: false,
             };
@@ -218,12 +232,12 @@ impl<'a> Rules<'a> {
         }
     }
 
-    /// Moves group `from` into group `into`.
-    fn absorb(&mut self, into: usize, from: usize, merge: Merge) {
+    /// Moves group `from` into group `into`, and records the merge if there is one.
+    fn absorb(&mut self, into: usize, from: usize, merge: Option<Merge>) {
         let taken = std::mem::take(&mut self.groups[from]);
         self.groups[from].merged_into = Some(into);
         let g = &mut self.groups[into];
-        g.merges.push(merge);
+        g.merges.extend(merge);
         g.sightings.extend(taken.sightings);
         g.sightings.sort_unstable();
         g.ids.extend(taken.ids);
@@ -236,19 +250,19 @@ impl<'a> Rules<'a> {
         }
     }
 
-    fn merge_of(&self, into: usize, from: usize, by: Option<Id>) -> Merge {
-        let mut evidence = BTreeSet::new();
-        if let Some(id) = &by {
-            evidence.extend(self.evidence_of(into, id));
-            evidence.extend(self.evidence_of(from, id));
-        }
-        Merge {
-            by,
-            held: self.held(into).into_iter().collect(),
-            joined: self.held(from).into_iter().collect(),
+    /// The merge of group `from` into group `into` by an identifier both share, if a split can
+    /// undo it.
+    fn merge_of(&self, into: usize, from: usize, by: Id) -> Option<Merge> {
+        let (held, joined) = sides(&self.held(into), &self.held(from))?;
+        let mut evidence = self.evidence_of(into, &by);
+        evidence.extend(self.evidence_of(from, &by));
+        Some(Merge {
+            by: Some(by),
+            held,
+            joined,
             evidence,
             by_hand: false,
-        }
+        })
     }
 
     fn objects_agree(a: &str, b: &str) -> bool {
@@ -257,31 +271,36 @@ impl<'a> Rules<'a> {
 
     /// The device that may recognize a sighting by an address it was asked at, and that address.
     /// It is the device that holds the address now, if it is known by weak identifiers alone or
-    /// the sighting is. Failing that, it is the last of the devices known by weak identifiers alone
-    /// that were asked there, such as one a split by hand keeps from the holder.
+    /// the sighting is. Failing that, a sighting with weak identifiers alone is recognized by the
+    /// last of the devices known by weak identifiers alone that were asked there, such as one a
+    /// split by hand keeps from the holder.
     fn holder_for(&self, sighting: usize) -> Option<(usize, String)> {
         let s = &self.sightings[sighting];
         let ids = s.all_ids();
         let weak_sighting = !ids.iter().any(|(k, _)| strength(k) >= Strength::Medium);
-        let may = |g: usize, holds: bool| {
+        let may = |g: usize| {
             let group = &self.groups[g];
-            ((holds && weak_sighting) || !group.is_identified())
-                && Self::objects_agree(&group.object_id, s.object_id())
+            Self::objects_agree(&group.object_id, s.object_id())
                 && !self.split_forbids(&self.held(g), &ids)
         };
         let holder = s.asked.iter().find_map(|address| {
             let g = self.find(*self.holders.get(address)?);
-            may(g, true).then(|| (g, address.clone()))
+            let weak = weak_sighting || !self.groups[g].is_identified();
+            (weak && may(g)).then(|| (g, address.clone()))
         });
-        holder.or_else(|| {
-            s.asked.iter().find_map(|address| {
-                let id = crate::sighting::address_id(address);
-                (0..self.groups.len())
-                    .rev()
-                    .filter(|&g| self.groups[g].merged_into.is_none())
-                    .find(|&g| self.groups[g].ids.contains(&id) && may(g, false))
-                    .map(|g| (g, address.clone()))
-            })
+        if holder.is_some() || !weak_sighting {
+            return holder;
+        }
+        s.asked.iter().find_map(|address| {
+            let id = crate::sighting::address_id(address);
+            (0..self.groups.len())
+                .rev()
+                .filter(|&g| self.groups[g].merged_into.is_none())
+                .find(|&g| {
+                    let group = &self.groups[g];
+                    group.ids.contains(&id) && !group.is_identified() && may(g)
+                })
+                .map(|g| (g, address.clone()))
         })
     }
 
@@ -320,7 +339,7 @@ impl<'a> Rules<'a> {
                 if contradicts(a, b) {
                     self.conflict(first, other, by);
                 } else if !self.split_forbids(&self.held(first), &self.held(other)) {
-                    let merge = self.merge_of(first, other, Some(by));
+                    let merge = self.merge_of(first, other, by);
                     self.absorb(first, other, merge);
                 }
             }
@@ -357,12 +376,14 @@ impl<'a> Rules<'a> {
         let mut all = all.into_iter();
         let Some(into) = all.next() else { return };
         for from in all {
-            let mut merge = self.merge_of(into, from, None);
-            merge.held = correction.first.iter().cloned().collect();
-            merge.joined = correction.second.iter().cloned().collect();
-            merge.by_hand = true;
-            merge.evidence = BTreeSet::from([correction.observation.clone()]);
-            self.absorb(into, from, merge);
+            let merge = Merge {
+                by: None,
+                held: correction.first.iter().cloned().collect(),
+                joined: correction.second.iter().cloned().collect(),
+                evidence: BTreeSet::from([correction.observation.clone()]),
+                by_hand: true,
+            };
+            self.absorb(into, from, Some(merge));
         }
     }
 }

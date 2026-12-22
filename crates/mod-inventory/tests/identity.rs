@@ -706,11 +706,8 @@ fn assert_each_merge_undoes(
     let merged = derive(probes(), extra());
     let merges: Vec<&core_model::Merge> = merged.iter().flat_map(|d| &d.merges).collect();
     assert_eq!(merges.len(), expected.len(), "{merged:#?}");
+    assert_every_merge_has_two_sides(&merged);
     for (merge, expected) in merges.into_iter().zip(expected) {
-        assert!(
-            !merge.held.is_empty() && !merge.joined.is_empty(),
-            "{merge:#?}"
-        );
         let mut undone = extra();
         undone.push(correction(
             "undo",
@@ -885,4 +882,59 @@ fn an_undone_claim_stays_two_devices_run_after_run() {
         ids,
         [format!("lab/address={A}"), "lab/engine-id=e1".to_owned()]
     );
+}
+
+/// Asserts that a split of each merge's `held` against its `joined` could tell the two apart: no
+/// side is empty, and the two differ.
+fn assert_every_merge_has_two_sides(devices: &[Device]) {
+    for merge in devices.iter().flat_map(|d| &d.merges) {
+        assert!(
+            !merge.held.is_empty() && !merge.joined.is_empty() && merge.held != merge.joined,
+            "{devices:#?}"
+        );
+    }
+}
+
+// Verifies: G-5 G-13
+#[test]
+fn an_identified_sighting_claims_no_device_that_lost_its_address() {
+    // A switch without engine ID at A, a device of another model at A, then a switch of the first
+    // model with an engine ID at A: three devices.
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)]).system(ZYXEL),
+            Probe::new("r2", 2_000, &[("address", A), ("engine-id", "e9")]).system(OTHER_MODEL),
+            Probe::new("r3", 3_000, &[("address", A), ("engine-id", "e5")]).system(ZYXEL),
+        ],
+        vec![],
+    );
+    assert_eq!(
+        which(&devices),
+        [
+            "lab/address=192.0.2.10/object=1.3.6.1.4.1.890.1.15 at []",
+            "lab/engine-id=e5 at [192.0.2.10]",
+            "lab/engine-id=e9 at []",
+        ],
+        "{devices:#?}"
+    );
+    assert_every_merge_has_two_sides(&devices);
+}
+
+// Verifies: G-5 G-13
+#[test]
+fn a_sighting_that_holds_what_the_device_holds_records_no_merge() {
+    // A new subject, the same identifiers: the virtual MAC recognizes nothing.
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S"),
+            Probe::new("r2", 2_000, &[("address", A), ("mac", "00:00:5e:00:01:01")])
+                .system(ZYXEL)
+                .chassis("S"),
+        ],
+        vec![],
+    );
+    assert_eq!(which(&devices), ["lab/serial=890:S at [192.0.2.10]"]);
+    assert_every_merge_has_two_sides(&devices);
 }
