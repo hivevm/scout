@@ -105,7 +105,8 @@ wireless, telephony, and virtualization) become goals when their feature spec is
 15. **G-15** — When asked whether a source may reach a destination on a service, the system shall
     answer allowed, denied, or unknown, with the path; it shall answer unknown whenever a device on
     the path or its rules are missing.
-16. **G-16** — The system shall offer every datum and every action through an API.
+16. **G-16** — The system shall offer every datum but a credential (Q-1) and every action through
+    an API.
 17. **G-17** — When a list was read incompletely or a device did not answer, the system shall
     remove nothing; it shall mark links and entries as stale instead.
 
