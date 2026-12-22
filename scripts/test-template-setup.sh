@@ -355,6 +355,7 @@ commit_copy() {
 # runs, and of the self-tests, which this run tests on the same core, only those without inputs:
 # the runner's own self-test stays out, as does each whose inputs the copy keeps. The copy's
 # boundary check fails on a core script that reads the adapter's directory.
+# An accepted ADR of the project that only the adapter's tests cite is proposed again in the copy.
 # It runs only while the adapter is there to remove: once a project has removed it, its own check
 # runner is this proof.
 # It copies the tree and runs the copy's own check runner, the costliest case of this test, so it
@@ -366,6 +367,17 @@ another_host() {
   commit_copy "$d" template
   rm -rf "${d:?}/.github" "${d:?}/scripts/host/github"
   rmdir "$d/scripts/host" 2>/dev/null
+  # An accepted ADR whose only tests are the adapter's is open again on another host.
+  local adr id
+  for adr in "$d"/docs/adr/*.md; do
+    id="$(basename "$adr" .md)"
+    [[ -f "$adr" && "$id" != NUC-* ]] || continue
+    grep -q '^- \*\*Status:\*\* 🟢 accepted$' "$adr" || continue
+    grep -rqw --exclude-dir=docs --exclude-dir=.git "Verifies:.*$id" "$d" && continue
+    grep -q "^\*\*Not mechanically decidable:\*\*" "$adr" && continue
+    edit "$d" "docs/adr/$id.md" 's/^- \*\*Status:\*\* 🟢 accepted$/- **Status:** 🟡 proposed/'
+    edit "$d" docs/adr/README.md "/^| \[$id\]/s/🟢 accepted |\$/🟡 proposed |/"
+  done
   awk '/^(\.github\/|\.github\/workflows\/|scripts\/host\/github\/) / { skip = 1; next }
        skip && /^ +#/ { next }
        { skip = 0; print }
