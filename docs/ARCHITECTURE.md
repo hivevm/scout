@@ -28,11 +28,39 @@ The parts the system is made of, each with one responsibility, named in the voca
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
 
-TODO — fill in once there is more than one part.
+The crates follow [ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md); the arrows of their
+dependencies point inward only, which the architecture test in `crates/app/tests/` holds.
+
+- **`core-model`** — the envelope of an observation, the observation kinds the core knows, and
+  the devices derived from them. Its types are generated from the Protobuf files under `schema/`
+  ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a payload stays the bytes its source
+  sent.
+- **`core-app`** — the ports and the flows behind them. Inbound: the observation intake and the
+  inquiry. Outbound: the repository. The `Core` takes a batch in, stores what changed, and has
+  every domain module derive anew for each scope that changed. Every port is synchronous
+  ([ARC-synchronous-core](adr/ARC-synchronous-core.md)).
+- **`mod-inventory`** — a domain module: derives devices from observations by their identifiers.
+  So far an address that answered is a device recognized by that address alone.
+- **`adapter-memory`** — the repository in memory, for tests and the golden path.
+- **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
+  both a port's adapter and the core.
+- **The golden path** — a source submits a batch with a `discovery.reachable/1` observation
+  through the observation intake, the core stores it through the repository, `mod-inventory`
+  derives a device, and the inquiry lists it. It is `crates/app/tests/golden_path.rs`, the
+  pattern a new slice copies: a test at the inbound port, wired by `app`. A new adapter of the
+  repository passes `crates/adapter-memory/tests/repository.rs`; a new domain module is tested
+  through its deriver from generated observations, as `mod-inventory` is.
 
 ## How it runs
 
 The few paths worth following end to end, such as a request, a job, or a build, and where state
 lives between them. Only what a newcomer would otherwise reconstruct from code.
 
-TODO — fill in once there is more than one part to connect.
+An observation travels from a source through `ObservationIntake::submit` into the core. The core
+checks that each observation carries an identifier, a scope, a subject, and a kind with a
+version, and has the repository append the batch. The repository stores an observation only
+when its payload or completeness differs from the last stored state of the same subject and kind
+in the same scope. For each scope that changed, the core reads that scope's observations and has
+each domain module derive; the results of one module for one scope replace its earlier ones.
+`Inquiry::devices` reads the derived devices from the repository. State lives in the repository
+alone.

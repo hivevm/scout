@@ -8,6 +8,10 @@ An administrator writes, assigns to a scope, and deletes credentials through the
 returns one. A job receives only the credentials of its target's scope. An ADR records the cipher
 and the key file before the code.
 
+The maintainer chose on 2026-12-22, for the ADR to record: XChaCha20-Poly1305 of RustCrypto, a
+random nonce per secret, and a key of 32 bytes in a file of mode 0600 that a command on the server
+creates. Key rotation is later work.
+
 ## Acceptance criteria
 
 - [ ] Given a stored credential, when the database file is read directly, then the secret does not

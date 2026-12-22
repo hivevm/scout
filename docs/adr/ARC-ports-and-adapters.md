@@ -1,6 +1,6 @@
 # ARC-ports-and-adapters: A pure core of crates that names no technology, with adapters at the edges and every dependency pointing inward
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** crates/, Cargo.toml, every new crate and every dependency a crate adds
@@ -54,9 +54,10 @@ them, and one crate that wires both.
 5. A core crate may depend on another core crate in this direction only: `mod-*` on `core-app` and
    `core-model`, and `core-app` on `core-model`.
 6. A `mod-*` crate must not depend on another `mod-*` crate.
-7. A core crate may depend on a crate outside the workspace only if that crate stands on the
-   allowlist. The allowlist must hold only crates without I/O, without a clock, without an async
-   runtime, and without randomness.
+7. A core crate may have a normal dependency on a crate outside the workspace only if that crate
+   stands on the allowlist. The allowlist must hold only crates without I/O, without a clock,
+   without an async runtime, and without randomness. Build and dev dependencies never run in the
+   core, so the allowlist does not bind them.
 8. An addition to the allowlist must name its reason beside the entry.
 9. A domain module must derive its results from its input alone, without I/O, a clock, or
    randomness.

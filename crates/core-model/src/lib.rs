@@ -1,0 +1,41 @@
+//! The model the core shares: the envelope of an observation, the kinds the core knows, and the
+//! devices derived from observations.
+//!
+//! The envelope and the payloads are generated from `schema/` (ARC-protobuf-schemas). A payload
+//! stays the bytes its source sent; only a domain module decodes it, to derive.
+
+pub mod kinds;
+pub mod schema;
+
+mod device;
+
+pub use device::{Device, DeviceId};
+pub use schema::envelope::v1::{Batch, Identifier, Kind, Observation, Source};
+
+impl Kind {
+    /// The kind of the given name and version.
+    #[must_use]
+    pub fn of(name: &str, version: u32) -> Self {
+        Self {
+            name: name.to_owned(),
+            version,
+        }
+    }
+}
+
+impl std::fmt::Display for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}/{}", self.name, self.version)
+    }
+}
+
+impl Identifier {
+    /// An identifier of the given kind and value.
+    #[must_use]
+    pub fn of(kind: &str, value: &str) -> Self {
+        Self {
+            kind: kind.to_owned(),
+            value: value.to_owned(),
+        }
+    }
+}

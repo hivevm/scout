@@ -1,0 +1,13 @@
+# A batch of one observation as version 1 of the envelope encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+0a 5e                                   # observations, 94 bytes
+0a 02 6f 31                             #   id = "o1"
+12 0c 0a 02 63 31 12 02 61 31 1a 02 72 31  # source = c1, a1, r1
+18 80 80 94 ad b4 33                    #   observed_at_ms = 1766400000000
+22 03 6c 61 62                          #   scope = "lab"
+2a 15 0a 07 61 64 64 72 65 73 73        #   subject: kind = "address"
+12 0a 31 39 32 2e 30 2e 32 2e 31 30     #            value = "192.0.2.10"
+32 17 0a 13 64 69 73 63 6f 76 65 72 79 2e 72 65 61 63 68 61 62 6c 65  # kind = discovery.reachable
+10 01                                   #   version 1
+38 01                                   #   complete = true
+42 0c 0a 0a 31 39 32 2e 30 2e 32 2e 31 30  # payload = reachable 192.0.2.10

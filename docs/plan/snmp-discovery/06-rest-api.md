@@ -8,6 +8,14 @@ bearer token bound to one role: read lists, operate also defines scopes and corr
 administer also manages tokens. An ADR records the HTTP framework and the token scheme before the
 code. Starting a run comes with the run ticket.
 
+The maintainer chose on 2026-12-22, for the ADR to record:
+
+- axum on tokio;
+- tokens of 256 random bits, shown once, stored only as their SHA-256 hash, one role each; the
+  first administrator token comes from a command on the server;
+- TLS with rustls built in. Without a certificate, the server listens on the loopback address
+  only, so that no token crosses the network in clear text.
+
 ## Acceptance criteria
 
 - [ ] Given stored devices and links, when a reader lists them with a filter and a page, then the
