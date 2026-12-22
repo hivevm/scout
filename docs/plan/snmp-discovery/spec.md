@@ -131,12 +131,11 @@ The first ticket lays the golden path and its test pattern, which every later ti
   service; written and deleted through the API, never read; assigned per scope; handed to a job
   only for a target of their scope.
 - **API.** REST, with bearer tokens bound to one of the roles read, operate, and administer.
-- **SNMP.** The SNMP crate being split out of the Rust port of IMEdge is the library of record and
-  replaces the interim one once published. Until then, the adapter uses async-snmp with the DES and
-  3DES padding change IMEdge carries, taken over with its origin; no code of IMEdge is copied. Get,
-  GetNext, and GetBulk; v2c and v3. The library stays inside the SNMP adapter: no other crate names
-  it, and the adapter's tests assert observations, not library calls, so the switch touches the
-  adapter alone.
+- **SNMP.** The adapter uses `proto-snmp`, the SNMP crate split out of the Rust port of IMEdge,
+  as a git dependency pinned to a commit, with the async-snmp patch it needs named in the
+  workspace; no code of IMEdge is copied. Get, GetNext, and GetBulk; v2c and v3. The library stays
+  inside the SNMP adapter: no other crate names it, and the adapter's tests assert observations,
+  not library calls.
 - **Rate.** The collector keeps a configurable rate per collector and per target.
 
 ## Testing decisions
@@ -145,7 +144,7 @@ The first ticket lays the golden path and its test pattern, which every later ti
   without a network or a database: the cases D1–D4, I1–I7, and T1–T9 of the concept, and R1–R5
   of the recorded Zyxel GS1915-26HPv2.
 - **Adapters** are tested at their port: the SQLite adapter against a temporary database, the SNMP
-  adapter against the SNMP agent of async-snmp in the test process, the REST adapter through HTTP
+  adapter against an SNMP agent in the test process, the REST adapter through HTTP
   requests against the wired application.
 - **End to end**, a run over a scope of simulated agents in the test process, queried through the
   API, is the test of the whole path.
@@ -160,7 +159,6 @@ The first ticket lays the golden path and its test pattern, which every later ti
 - Host inventory, firewall rules and reachability, passive sources, monitoring, snapshots.
 - A knowledge base of device definitions beyond what the standard MIBs answer.
 - A user interface and exports.
-- The switch to the SNMP crate of IMEdge, once it is published.
 
 ## ADR impact
 
@@ -174,6 +172,5 @@ New ADRs before or within the tickets that first need them:
 - the SQLite crate and the write path — the storage ticket;
 - the HTTP framework and the token scheme — the API ticket;
 - the cipher and the key file of the credential store — the credential ticket;
-- the interim SNMP library with the vendored change, naming the SNMP crate of IMEdge as its
-  successor — the first SNMP ticket;
+- the SNMP library, `proto-snmp` of IMEdge by git — the first SNMP ticket;
 - fuzzing as a scheduled workflow, which supersedes OPS-rust-toolchain — the fuzzing ticket.
