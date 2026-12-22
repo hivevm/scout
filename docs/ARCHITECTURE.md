@@ -67,8 +67,9 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   replaces its earlier one of that protocol; an incomplete list only adds. Each end is a device or
   a placeholder, with its port resolved to an interface by the type of its identifier. A link is
   confirmed, one-sided, in conflict, or stale, and names its evidence; only a port that resolves
-  to an interface contradicts, and a port name that does not resolve is kept as a port hint. It
-  also yields the ports reported, the shared ones marked, and a hint at each loop. It is not a
+  to an interface contradicts, and a port name that does not resolve is kept as a port hint. Two
+  reports that name each other's port only by names that do not resolve confirm no link. It also
+  yields the ports reported, the shared ones marked, and a hint at each loop. It is not a
   `Deriver` and is not yet wired: a deriver reads no devices and yields no links.
 - **`adapter-memory`** — the repository in memory, for tests and the golden path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite

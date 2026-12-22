@@ -16,8 +16,10 @@
 //! Only a port that resolves to an interface contradicts. A link at a port that resolves to no
 //! interface is folded into the one link compatible with it that names the interface at the same
 //! port of its reporter, whoever reports that link; where none is at that port, into the one
-//! compatible link that names the interface. It keeps a port hint naming the port that did not
-//! resolve. A link whose reporter's own port resolves to no interface is folded with none.
+//! compatible link that names the interface. Two links that name each other's far port only by
+//! names that resolve to no interface fold into none, and neither is confirmed. A folded link
+//! keeps a port hint naming the port that did not resolve. A link whose reporter's own port
+//! resolves to no interface is folded with none.
 //!
 //! A port's description is the one the inventory lists for its interface, else the one its report
 //! gives. A description alone derives no link; a report that names no neighbour is dropped.
@@ -611,10 +613,11 @@ impl Built {
         }
     }
 
-    /// Folds each link into its target where the target has every port resolved, or has the link
-    /// as its target in turn. The links folded together are one, in the place of the one reported
-    /// first, with the ports that resolve, the evidence of all, and a port hint for each port name
-    /// that does not resolve.
+    /// Folds each link into its target where the target has every port resolved. Two links that are
+    /// each other's target fold into none: each names the other end's port by a name that resolves
+    /// to no interface, so neither confirms the other (N6). The links folded together are one, in
+    /// the place of the one reported first, with the ports that resolve, the evidence of all, and a
+    /// port hint for each port name that does not resolve.
     fn fold(&mut self) {
         let targets: Vec<Option<usize>> = (0..self.links.len()).map(|i| self.target(i)).collect();
         let resolved: Vec<bool> = self.links.iter().map(Building::resolved).collect();
@@ -623,7 +626,6 @@ impl Built {
         for (index, link) in std::mem::take(&mut self.links).into_iter().enumerate() {
             let root = match targets[index] {
                 Some(j) if resolved[j] => j,
-                Some(j) if targets[j] == Some(index) => index.min(j),
                 _ => index,
             };
             let group = *by_root.entry(root).or_insert_with(|| {

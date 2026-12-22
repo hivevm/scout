@@ -292,7 +292,7 @@ fn t5_a_neighbour_port_no_interface_matches_does_not_contradict() {
 
 // Verifies: G-8
 #[test]
-fn t5_ports_no_interface_matches_on_both_sides_contradict_nothing() {
+fn t5_ports_no_interface_matches_on_both_sides_confirm_no_link() {
     let mut seen = Observations::default();
     seen.report(
         "r1",
@@ -305,11 +305,19 @@ fn t5_ports_no_interface_matches_on_both_sides_contradict_nothing() {
         &sees(named("ge2"), "a", named("GigabitEthernet1")),
     );
     let topology = seen.derive(&[a(), b()]);
-    assert_eq!(topology.links.len(), 1);
-    let link = &topology.links[0];
-    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
-    assert_eq!(link.state, State::Confirmed);
-    assert_eq!(link.port_hints.len(), 2);
+    assert_eq!(topology.links.len(), 2, "{:#?}", topology.links);
+    assert!(topology.links.iter().all(|l| l.state == State::OneSided));
+    assert!(topology.links.iter().all(|l| l.port_hints.is_empty()));
+    let mut names: Vec<[&str; 2]> = topology
+        .links
+        .iter()
+        .map(|l| [l.ends[0].port.name.as_str(), l.ends[1].port.name.as_str()])
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [["ge1", "GigabitEthernet2"], ["ge2", "GigabitEthernet1"]]
+    );
 }
 
 // Verifies: G-8
