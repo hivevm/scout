@@ -122,6 +122,14 @@ from the threats below.
   credential only for the scopes the credential is assigned to. Measured by tests that no API
   response and no log line holds a stored secret, and that a job outside a credential's scope
   never receives it.
+- **Q-7** — Authenticated access: the server accepts observations only from enrolled collectors
+  over mutual TLS. It serves an API request only with a valid token whose role allows the action.
+  The roles are read, operate, and administer. Measured by tests that refuse an unenrolled
+  collector, a request without a token, and a request whose role does not allow the action.
+- **Q-8** — Robustness against hostile input: every parser of data from a device or a passive
+  source rejects malformed input without a crash, without a hang, and within bounded memory.
+  Measured by fuzz tests of each parser that run without a crash for a set time, in CI or in a
+  scheduled job.
 - **Q-2** — Non-intrusiveness: discovery must never disturb the network it observes. The system
   only reads and never writes a device's configuration. It never contacts an excluded address. It
   keeps to a configurable rate per collector and per target. Measured by tests that no adapter
@@ -208,9 +216,38 @@ The assets, the actors who threaten them, and the trust boundaries between the p
 the system must never do, regardless of what a task asks. A prohibition not written here does not
 exist for an agent. One a test can decide is restated as a `Q-n`, so that it is verified.
 
-- **Assets:** …
-- **Actors and trust boundaries:** …
-- The system shall never …
+- **Assets:**
+  - the device credentials: SNMP communities and v3 keys, SSH keys and passwords, API tokens, and
+    WinRM accounts;
+  - the collected picture of the network, its inventory, topology, and rules, which together map
+    the paths of an attack;
+  - the reachability answers, on which a security team acts;
+  - the enrolment keys and certificates of the collectors;
+  - observed traffic metadata, which can be personal data.
+- **Actors:**
+  - an attacker who has reached a network segment;
+  - a hostile or compromised device that sends crafted SNMP, LLDP, or CDP answers;
+  - a compromised collector;
+  - an API user who acts beyond their role;
+  - a compromised dependency.
+- **Trust boundaries:**
+  - device to collector: every answer of a device is untrusted input;
+  - collector to server: only enrolled collectors, over mutual TLS;
+  - API client to server: a token, bound to the role read, operate, or administer;
+  - Zeek and flow sources to server: untrusted input;
+  - server to secret store: credentials are handed out per job and per scope.
+- The system shall never:
+  - write a device's configuration (Q-2);
+  - contact an excluded address (Q-2);
+  - return a credential through the API or write one to a log (Q-1);
+  - send a credential to a target outside the scope the credential is assigned to, so that a rogue
+    device cannot harvest credentials (Q-1);
+  - answer "allowed" when a device or a rule on the path is missing (Q-3);
+  - accept observations from a collector that is not enrolled, or serve an API request without a
+    valid token and role (Q-7);
+  - crash, hang, or exhaust memory on a malformed or hostile answer of a device or a passive
+    source (Q-8);
+  - present observed data from a passive source as confirmed.
 
 ## Assumptions
 
