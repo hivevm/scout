@@ -8,6 +8,8 @@
 //!
 //! [`prune`]: SqliteRepository::prune
 
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::fmt::Display;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -340,11 +342,47 @@ fn derived(connection: &Connection, target: &DeriveScope) -> Result<Derived, Sto
     let rows = statement
         .query_map(params![target.module, target.scope], DeviceRow::read)
         .map_err(failed)?;
+    let mut aliases = aliases(connection, &target.module, &target.scope)?;
     let mut devices = Vec::new();
     for row in rows {
-        devices.push(row.map_err(failed)?.into_device(connection)?);
+        devices.push(row.map_err(failed)?.into_device(&mut aliases)?);
     }
     Ok(Derived { devices })
+}
+
+/// The aliases of the devices of one derive scope, read in one query, by the identifier of the
+/// device that holds them, each device's in their position.
+fn aliases(
+    connection: &Connection,
+    module: &str,
+    derive_scope: &str,
+) -> Result<BTreeMap<String, Vec<Alias>>, StoreError> {
+    let mut statement = connection
+        .prepare_cached(
+            "SELECT id, alias, body FROM device_aliases WHERE module = ?1 AND derive_scope = ?2
+             ORDER BY id, position",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![module, derive_scope], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Vec<u8>>(2)?,
+            ))
+        })
+        .map_err(failed)?;
+    let mut by_device: BTreeMap<String, Vec<Alias>> = BTreeMap::new();
+    for row in rows {
+        let (id, alias, body) = row.map_err(failed)?;
+        let stored = StoredAlias::decode(body.as_slice()).map_err(failed)?;
+        by_device.entry(id).or_default().push(Alias {
+            id: DeviceId(alias),
+            first_seen_ms: stored.first_seen_ms,
+            evidence: stored.evidence,
+        });
+    }
+    Ok(by_device)
 }
 
 /// A row of `devices`, as the columns `module, derive_scope, id, scope, body` select it.
@@ -367,29 +405,10 @@ impl DeviceRow {
         })
     }
 
-    /// The device of the row, with its aliases from `device_aliases`.
-    fn into_device(self, connection: &Connection) -> Result<Device, StoreError> {
-        let mut statement = connection
-            .prepare_cached(
-                "SELECT alias, body FROM device_aliases WHERE module = ?1 AND derive_scope = ?2 AND id = ?3
-                 ORDER BY position",
-            )
-            .map_err(failed)?;
-        let aliases = statement
-            .query_map(params![self.module, self.derive_scope, self.id], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
-            })
-            .map_err(failed)?
-            .map(|row| {
-                let (alias, body) = row.map_err(failed)?;
-                let stored = StoredAlias::decode(body.as_slice()).map_err(failed)?;
-                Ok(Alias {
-                    id: DeviceId(alias),
-                    first_seen_ms: stored.first_seen_ms,
-                    evidence: stored.evidence,
-                })
-            })
-            .collect::<Result<Vec<Alias>, StoreError>>()?;
+    /// The device of the row, with its aliases taken from those of its derive scope. A device that
+    /// holds no alias has no entry there.
+    fn into_device(self, aliases: &mut BTreeMap<String, Vec<Alias>>) -> Result<Device, StoreError> {
+        let aliases = aliases.remove(&self.id).unwrap_or_default();
         Ok(Device {
             aliases,
             ..StoredDevice::decode(self.body.as_slice())
@@ -699,9 +718,23 @@ impl Repository for SqliteRepository {
         let rows = statement
             .query_map(params![filter.scope, id, limit, offset], DeviceRow::read)
             .map_err(failed)?;
+        let rows = rows
+            .collect::<rusqlite::Result<Vec<DeviceRow>>>()
+            .map_err(failed)?;
+        // The aliases of each derive scope on the page, read once.
+        let mut by_scope: BTreeMap<(String, String), BTreeMap<String, Vec<Alias>>> =
+            BTreeMap::new();
         let mut items = Vec::new();
         for row in rows {
-            items.push(row.map_err(failed)?.into_device(&connection)?);
+            let key = (row.module.clone(), row.derive_scope.clone());
+            let aliases = match by_scope.entry(key) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => {
+                    let aliases = aliases(&connection, &row.module, &row.derive_scope)?;
+                    entry.insert(aliases)
+                }
+            };
+            items.push(row.into_device(aliases)?);
         }
         Ok(Paged {
             items,
