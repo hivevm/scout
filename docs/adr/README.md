@@ -63,7 +63,9 @@ None yet.
 The decisions in force: accepted, and proposed ones that bind the work implementing them. This
 is the table a session reads.
 
-None yet.
+| ADR | Title | Applies to | Status |
+|-----|-------|------------|--------|
+| [OPS-rust-toolchain](OPS-rust-toolchain.md) | Rust 1.100 in one Cargo workspace, gated by clippy, rustfmt, the tests, and cargo-deny | Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, crates/, scripts/check-build.sh, .github/workflows/checks.yml, the README's Build, Test & Run section | 🟡 proposed |
 
 ### Superseded and rejected
 
