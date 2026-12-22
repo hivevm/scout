@@ -79,17 +79,13 @@ pub(crate) fn name(groups: &[Unnamed], earlier: &[Device]) -> Vec<Named> {
         }
     }
 
-    let mut taken: BTreeSet<DeviceId> = earlier
-        .iter()
-        .flat_map(|d| std::iter::once(&d.id).chain(&d.aliases))
-        .cloned()
-        .collect();
+    // A group that claims none and continues a device that holds its anchor as an alias takes it
+    // back, as after the undo of a merge.
     for &g in &order {
         if ids[g].is_some() {
             continue;
         }
-        let base = &groups[g].anchor;
-        let back = DeviceId(base.clone());
+        let back = DeviceId(groups[g].anchor.clone());
         if continues[g]
             .iter()
             .any(|&i| earlier[i].aliases.contains(&back))
@@ -97,24 +93,40 @@ pub(crate) fn name(groups: &[Unnamed], earlier: &[Device]) -> Vec<Named> {
         {
             aliases[*holder].remove(&back);
             ids[g] = Some(back);
-            continue;
         }
-        let mut id = back;
-        let mut n = 1;
-        while taken.contains(&id) {
-            n += 1;
-            id = DeviceId(format!("{base}~{n}"));
-        }
-        taken.insert(id.clone());
-        ids[g] = Some(id);
     }
 
+    // Each group still without one gets a new identifier here, so that every group has one.
+    let mut taken: BTreeSet<DeviceId> = earlier
+        .iter()
+        .flat_map(|d| std::iter::once(&d.id).chain(&d.aliases))
+        .cloned()
+        .collect();
     order
         .into_iter()
-        .map(|g| Named {
-            group: g,
-            id: ids[g].clone().unwrap_or_default(),
-            aliases: std::mem::take(&mut aliases[g]).into_iter().collect(),
+        .map(|g| {
+            let id = match ids[g].take() {
+                Some(id) => id,
+                None => fresh(&groups[g].anchor, &mut taken),
+            };
+            Named {
+                group: g,
+                id,
+                aliases: std::mem::take(&mut aliases[g]).into_iter().collect(),
+            }
         })
         .collect()
+}
+
+/// A new identifier from an anchor: the anchor, or, where handed out before, the anchor with `~2`,
+/// `~3`, and so on.
+fn fresh(anchor: &str, taken: &mut BTreeSet<DeviceId>) -> DeviceId {
+    let mut id = DeviceId(anchor.to_owned());
+    let mut n = 1;
+    while taken.contains(&id) {
+        n += 1;
+        id = DeviceId(format!("{anchor}~{n}"));
+    }
+    taken.insert(id.clone());
+    id
 }
