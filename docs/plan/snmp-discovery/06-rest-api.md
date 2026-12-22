@@ -1,0 +1,47 @@
+# Ticket: REST API with role-bound tokens for devices, links, scopes, and corrections
+
+## What to build
+
+The inquiry port gets its REST adapter. An operator lists devices and links with filters and
+pages, defines scopes, and sets a link, a merge, or a split by hand. Every request carries a
+bearer token bound to one role: read lists, operate also defines scopes and corrects,
+administer also manages tokens. An ADR records the HTTP framework and the token scheme before the
+code. Starting a run comes with the run ticket.
+
+## Acceptance criteria
+
+- [ ] Given stored devices and links, when a reader lists them with a filter and a page, then the
+      response holds the matching page and the link states and evidence.
+- [ ] Given a request without a token, or with an unknown or revoked token, then it is refused
+      with 401.
+- [ ] Given a reader's token, when it defines a scope or corrects a link, then it is refused with
+      403.
+- [ ] Given an operator's token, when it sets a link by hand, then the link is listed as set by
+      hand and survives a later derivation.
+- [ ] Given an administrator's token, when it creates a token of a role, then the secret of the
+      token is shown once and stored only as a hash.
+- [ ] No response and no log line holds a token's secret after its creation.
+
+## Read first
+
+- Touches: `crates/adapter-rest/`, `crates/core-app/`, `crates/app/`, `Cargo.toml`, `deny.toml`,
+  `docs/adr/`
+- Glossary: Device, Link, Scope, Evidence.
+- The golden path in `docs/ARCHITECTURE.md`; the spec's sections *API* and *Ports*.
+- Seam: HTTP requests against the wired application with the SQLite repository.
+
+## Blocked by
+
+- docs/plan/snmp-discovery/02-sqlite-repository.md
+- docs/plan/snmp-discovery/04-topology-neighbours.md
+
+## Mode
+
+unattended —
+- a test decides each criterion;
+- the scope is one adapter and its wiring, and a wrong result costs one revert;
+- it touches no credential code (the credential endpoints are their own ticket) and fits under
+  the cap of two;
+- a wrong answer shows in the HTTP tests; the role matrix of the criteria proves it right;
+- stop: the ADR is written and waits for the maintainer before the code; past three failing
+  attempts at one criterion, the session writes its state here and hands off.
