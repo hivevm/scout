@@ -4,6 +4,7 @@
 
 use core_model::kinds::{self, identifier, port_id};
 use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port as Reported};
 use core_model::{Device, DeviceId, Identifier, Kind, Observation, Source};
@@ -123,6 +124,16 @@ impl Observations {
             false,
             neighbor.encode_to_vec(),
         );
+        self
+    }
+
+    /// A device at an address answers the reachability probe.
+    fn reachable(&mut self, run: &str, address: &str) -> &mut Self {
+        let payload = Reachable {
+            address: address.into(),
+        }
+        .encode_to_vec();
+        self.add(run, address, kinds::REACHABLE, false, payload);
         self
     }
 
@@ -579,6 +590,18 @@ fn t8_a_device_that_answered_in_the_run_of_its_failure_is_not_silent() {
         .failure("r1", "192.0.2.2");
     let topology = seen.derive(&[a(), b()]);
     assert_eq!(topology.links[0].state, State::Confirmed);
+}
+
+// Verifies: G-8
+#[test]
+fn t8_a_device_that_is_reachable_but_answers_no_query_is_silent() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .reachable("r2", "192.0.2.2")
+        .failure("r2", "192.0.2.2");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Stale);
 }
 
 // Verifies: G-8
