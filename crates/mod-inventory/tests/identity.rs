@@ -369,7 +369,7 @@ fn i7_one_engine_id_at_two_addresses_is_one_device() {
     assert_eq!(devices[0].id.0, "lab/engine-id=80001f88");
 }
 
-// Verifies: G-3 G-4
+// Verifies: G-3 G-4 G-5
 #[test]
 fn r1_a_device_without_components_is_known_by_its_engine_id() {
     let devices = derive(
