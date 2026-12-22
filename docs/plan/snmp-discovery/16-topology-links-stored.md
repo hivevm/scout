@@ -42,6 +42,15 @@ The topology rests on three facts of the repository, all of which this ticket ke
   again with the same facts has every observation of its last run dropped. Its latest stored run
   is then the failed one, and its links stay stale though it answers.
 
+A device whose last neighbour of one protocol is gone must lose that link. Its neighbour table is
+read to its end with no rows; ticket 14 gives that a form as a complete, empty list, and ticket
+09 sends it. `mod-topology` reads it as a complete list of that device and protocol that names no
+neighbour, so it replaces the earlier list of that protocol and leaves the other protocol's.
+
+The form in which the links are stored, the types of the topology in `core-model`, the
+repository port, and the SQLite schema, is decided by an ADR before the code, as tickets 06 and
+15 did.
+
 ## Acceptance criteria
 
 - [ ] Given two devices that report each other in a batch, when the batch is stored, then the
@@ -55,6 +64,9 @@ The topology rests on three facts of the repository, all of which this ticket ke
       unchanged, then the link reported by CDP is still listed.
 - [ ] Given a device that reports `[N1, N2]` in one run and `[N2, N3]` in the next, both
       complete, then the links to N2 and N3 are listed and the link to N1 is not.
+- [ ] Given a device with a stored link from its LLDP list and one from its CDP list, when a later
+      run reads its LLDP neighbour table to its end with no rows, then the complete, empty list
+      is recorded, the link from LLDP is no longer listed, and the link from CDP is still listed.
 - [ ] Given a device that fails, answers, and fails again with the same step and reason, then its
       links are listed as stale.
 - [ ] Given a device that answers, fails, and answers again with unchanged facts, then its links
@@ -91,7 +103,9 @@ unattended —
   repository's results; a wrong result costs one revert;
 - it touches no credential code and fits under the cap of two;
 - a wrong link shows in the criteria's tests, run against both adapters;
-- stop: past three failing attempts at one criterion; or where keeping LLDP and CDP apart needs
+- stop: the ADR on the form of the stored links (the types of the topology in `core-model`, the
+  repository port, the SQLite schema) is written and waits for the maintainer before the code;
+  past three failing attempts at one criterion; or where keeping LLDP and CDP apart needs
   the repository to read a payload, or a change of the observation's key or of the
   `topology.neighbor/1` schema, beyond an added field; or where the earlier results of
   ARC-derivers-read-their-earlier-results cannot carry the devices to the topology. The session

@@ -5,7 +5,9 @@
 The SNMP adapter also reads the LLDP neighbour table with its local port table, and the CDP cache,
 and delivers `topology.neighbor/1` observations: local port, neighbour identifiers (chassis ID,
 port ID and its subtype, system name, management addresses), neighbour port description, and the
-protocol. A table read to its end is a complete list.
+protocol. A table read to its end is a complete list. A table read to its end with no rows is a
+complete, empty list, and the adapter sends it in the form ticket 14 gives it, so that it
+replaces the device's earlier list of that protocol.
 
 ## Acceptance criteria
 
@@ -18,8 +20,10 @@ protocol. A table read to its end is a complete list.
       names the local port as the local port table names it.
 - [ ] Given a neighbour port ID that is a MAC address with a description, then the observation
       carries both.
+- [ ] Given an agent whose LLDP neighbour table is read to its end with no rows, then a complete,
+      empty list of LLDP arrives, in the form of ticket 14.
 - [ ] Given an agent without LLDP or CDP tables, then no failure is recorded and the lists are
-      complete and empty.
+      complete and empty, in the form of ticket 14.
 
 ## Read first
 
@@ -32,6 +36,7 @@ protocol. A table read to its end is a complete list.
 ## Blocked by
 
 - docs/plan/snmp-discovery/08-snmp-inventory.md
+- docs/plan/snmp-discovery/14-complete-component-lists.md
 
 ## Mode
 
