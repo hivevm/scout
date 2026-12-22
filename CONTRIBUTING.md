@@ -79,6 +79,10 @@ scripts/*.sh          # run by hand, steps 7 and 8 of the integration branches: 
 .githooks/            # git hooks, the pinned shims of nuc: nothing lands on main locally; checks
                       # before a commit, a merge, and a push; their blob list nuc.blobs
 nuc.toml              # the minimum nuc the hooks need and the hook/ rules they run
+rust-toolchain.toml   # the pinned Rust version and its components (OPS-rust-toolchain)
+deny.toml             # cargo-deny: the allowed licenses, advisories, bans, and sources
+.gitleaks.toml        # gitleaks: the default rules and those for device credentials
+                      # (SEC-secret-scanning)
 .github/workflows/    # checks.yml: one job that calls scripts/check-all.sh with the PR's range
 .github/              # Dependabot, issue & pull request templates, code owners
 .devcontainer/        # Dev Container definition (base image + Features)

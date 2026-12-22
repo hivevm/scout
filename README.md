@@ -21,9 +21,21 @@ agents**, driven by a written **specification**
 
 ## Overview
 
-Describe what this project does, who it is for, and its main goals. The full problem statement and
-goals live in [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md), the vocabulary in
-[`docs/GLOSSARY.md`](docs/GLOSSARY.md).
+Scout Discovery is for security teams. It replaces scattered discovery, inventory, and topology
+tools with one memory-safe solution that tells them what they have and what may talk to what:
+
+- **Discovery:** it searches the allowed address ranges of a scope, follows neighbours, and
+  identifies vendor, model, and type.
+- **Inventory:** it records network devices and hosts, and tracks endpoints as they move.
+- **Topology:** it derives links from LLDP, CDP, FDP, EDP, MAC and ARP tables, VLANs, STP, OSPF,
+  and BGP, each with its evidence.
+- **Allowed communication:** it reads firewall rules, NAT, and ACLs, and answers whether a source
+  may reach a destination: allowed, denied, or unknown, never "allowed" on missing data.
+
+Collectors near the network segments query the devices and deliver observations to one server,
+which offers everything through an API. Written in Rust, released under Apache-2.0. The full
+problem statement and goals live in [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md), the
+vocabulary in [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 
 ## Prerequisites
 
@@ -60,18 +72,23 @@ goals live in [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md), the vocabulary i
      build/test/lint/run commands; both humans and agents rely on it, and the rule file names
      it. -->
 
-- **Build:** TODO <!-- e.g. `make build` -->
-- **Test:** TODO <!-- e.g. `make test` -->
-- **Lint:** TODO <!-- e.g. `make lint` -->
-- **Run:** TODO <!-- e.g. `make run` -->
+The toolchain is Rust in one Cargo workspace, pinned by `rust-toolchain.toml`
+([OPS-rust-toolchain](docs/adr/OPS-rust-toolchain.md)). The Dev Container installs it with
+cargo-deny and gitleaks ([OPS-dev-container](docs/adr/OPS-dev-container.md)).
+[`scripts/check-build.sh`](scripts/check-build.sh) runs all of the steps below that
+`scripts/check-all.sh`, the git hooks, and CI hold a change to.
+
+- **Build:** `cargo build --workspace --locked`
+- **Test:** `cargo test --workspace --locked`
+- **Lint:** `scripts/check-build.sh`, which runs rustfmt, clippy with warnings as errors, and
+  cargo-deny with the build and the tests
+- **Run:** none yet — the `app` crate, which wires the server and the collector, comes with the
+  first feature
 
 ## Usage
 
-<!-- Once there is something to use, show how to use the built software: the primary commands or
-     API, a minimal example, and the expected output. Keep build/test/run mechanics in the section
-     above; this section is about using the result, not producing it. -->
-
-TODO — show a minimal example of using the project.
+Nothing to use yet: the first feature, SNMP discovery with the network-device inventory and the
+links from LLDP and CDP behind an API, is being planned under `docs/plan/`.
 
 ## Template
 

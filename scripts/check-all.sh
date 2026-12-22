@@ -365,6 +365,11 @@ run "Hooks pin self-test" scripts/test-check-hooks.sh
 run "Hooks pin" scripts/check-hooks.sh
 run "Shell lint self-test" scripts/test-check-shell.sh
 run "Shell lint" scripts/check-shell.sh
+# The project's own: the secret scan (SEC-secret-scanning) and the Rust workspace's build, tests,
+# and lints (OPS-rust-toolchain).
+run "Secret scan self-test" scripts/test-check-secrets.sh
+run "Secret scan" scripts/check-secrets.sh
+run "Build, tests, and lints" scripts/check-build.sh
 # The adapter of each host (NUC-host-is-an-adapter §3): every self-test, check, and sensor of a
 # subdirectory of scripts/host/, found by its name, but a sensor whose header says it runs on
 # instruction. Deleting a host's subdirectory deletes its checks.

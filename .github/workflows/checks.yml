@@ -64,7 +64,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       # Submodules are checked out because the link check resolves relative targets against the
       # working tree: a documentation link into a submodule would otherwise break in CI while
@@ -83,6 +83,35 @@ jobs:
         with:
           args: --version
       # A project's toolchain is set up here, as steps before the runner.
+      # The Rust toolchain rust-toolchain.toml pins, cargo-deny at the version the Dev Container
+      # builds (OPS-rust-toolchain, OPS-dev-container), and gitleaks at the version and checksum
+      # the Dev Container installs (SEC-secret-scanning). The cache holds Cargo's registry, the
+      # built cargo-deny, and the target directory, keyed by what decides their content.
+      - name: Cache Cargo and the build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/bin/cargo-deny
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: cargo-${{ runner.os }}-deny-0.22.3-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-deny-0.22.3-
+      - name: Install the Rust toolchain that rust-toolchain.toml pins
+        run: rustup toolchain install
+      - name: Install cargo-deny
+        run: command -v cargo-deny || cargo install --locked cargo-deny --version 0.22.3
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"
+          f=gitleaks_8.30.1_linux_x64.tar.gz
+          curl -sSfL -o "$d/$f" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$f"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $d/$f" | sha256sum -c -
+          tar -xzf "$d/$f" -C "$d" gitleaks
+          sudo install -m 0755 "$d/gitleaks" /usr/local/bin/gitleaks
       # The checkout of a pull request is the merge of its head into the target, which the
       # sensors read as their head; the review binding sensor and the fixups check read the
       # pull request's own head.

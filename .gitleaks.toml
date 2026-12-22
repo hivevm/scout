@@ -1,0 +1,36 @@
+# gitleaks configuration of Scout Discovery (SEC-secret-scanning).
+#
+# gitleaks' default rules find the tokens of large providers. The rules below add the credentials
+# of this domain, as they appear in recorded device data, configuration, and tests: SNMP
+# communities, SNMPv3 keys and passphrases, and device passwords. Recorded device data carries the
+# placeholder REDACTED in place of a credential, which the allowlist below lets pass; any other
+# allowlist entry names its reason beside it.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "snmp-community"
+description = "An SNMP community string assigned to a community key"
+regex = '''(?i)\b(?:snmp[_-]?)?community(?:[_-]?string)?\b\s*[:=]\s*["']?([^\s"',;]{3,})'''
+secretGroup = 1
+keywords = ["community"]
+
+[[rules]]
+id = "snmpv3-key"
+description = "An SNMPv3 authentication or privacy key or passphrase"
+regex = '''(?i)\b(?:auth|priv)[_-]?(?:key|pass(?:word|phrase)?)\b\s*[:=]\s*["']?([^\s"',;]{3,})'''
+secretGroup = 1
+keywords = ["auth", "priv"]
+
+[[rules]]
+id = "device-password"
+description = "A password assigned to a password key"
+regex = '''(?i)\b(?:ssh[_-]?|winrm[_-]?|device[_-]?|enable[_-]?)?password\b\s*[:=]\s*["']?([^\s"',;]{3,})'''
+secretGroup = 1
+keywords = ["password"]
+
+[allowlist]
+description = "The placeholder recorded device data carries in place of a credential"
+regexTarget = "match"
+regexes = ['''REDACTED''']
