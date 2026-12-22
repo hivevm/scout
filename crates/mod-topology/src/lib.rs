@@ -53,11 +53,11 @@ pub struct Topology {
     pub loops: Vec<Loop>,
 }
 
-/// What one end of a link is.
+/// The device at one end of a link: a device of the inventory, or a placeholder.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Node {
+pub enum EndDevice {
     /// A device of the inventory.
-    Device(DeviceId),
+    Known(DeviceId),
     /// A placeholder, by its identifier.
     Placeholder(String),
 }
@@ -66,7 +66,7 @@ pub enum Node {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct End {
     /// The device or placeholder.
-    pub node: Node,
+    pub device: EndDevice,
     /// Its port.
     pub port: PortRef,
 }
@@ -296,7 +296,7 @@ fn neighbour_ids(neighbor: &Neighbor) -> Vec<Identifier> {
     ids
 }
 
-type EndKey = (Node, PortKey);
+type EndKey = (EndDevice, PortKey);
 
 /// A link as its reports build it.
 struct Building {
@@ -310,7 +310,7 @@ struct Building {
 /// A port as its reports build it.
 struct PortBuilding {
     port: Port,
-    neighbours: BTreeSet<Node>,
+    neighbours: BTreeSet<EndDevice>,
 }
 
 #[derive(Default)]
@@ -322,7 +322,7 @@ struct Built {
     ports: Vec<PortBuilding>,
     by_port: HashMap<EndKey, usize>,
     /// The devices that report any neighbour.
-    reporting: HashSet<Node>,
+    reporting: HashSet<EndDevice>,
 }
 
 impl Built {
@@ -330,7 +330,7 @@ impl Built {
         let reporter = &devices.devices[report.reporter];
         let local_port = report.neighbor.local_port.clone().unwrap_or_default();
         let local = End {
-            node: Node::Device(reporter.id.clone()),
+            device: EndDevice::Known(reporter.id.clone()),
             port: resolve(&local_port, &reporter.interfaces),
         };
         let ids = neighbour_ids(&report.neighbor);
@@ -343,17 +343,17 @@ impl Built {
             Some(found) => {
                 let device = &devices.devices[found];
                 End {
-                    node: Node::Device(device.id.clone()),
+                    device: EndDevice::Known(device.id.clone()),
                     port: resolve(&remote_port, &device.interfaces),
                 }
             }
             None => End {
-                node: Node::Placeholder(self.placeholder(ids)),
+                device: EndDevice::Placeholder(self.placeholder(ids)),
                 port: resolve(&remote_port, &[]),
             },
         };
-        self.reporting.insert(local.node.clone());
-        self.port(&local, &local_port.description, Some(&remote.node));
+        self.reporting.insert(local.device.clone());
+        self.port(&local, &local_port.description, Some(&remote.device));
         self.link(local, remote, &report.observation.id);
     }
 
@@ -383,11 +383,11 @@ impl Built {
         id
     }
 
-    fn port(&mut self, local: &End, description: &str, neighbour: Option<&Node>) {
-        let Node::Device(device) = &local.node else {
+    fn port(&mut self, local: &End, description: &str, neighbour: Option<&EndDevice>) {
+        let EndDevice::Known(device) = &local.device else {
             return;
         };
-        let key = (local.node.clone(), local.port.key());
+        let key = (local.device.clone(), local.port.key());
         let index = *self.by_port.entry(key).or_insert_with(|| {
             self.ports.push(PortBuilding {
                 port: Port {
@@ -408,8 +408,8 @@ impl Built {
     }
 
     fn link(&mut self, local: End, remote: End, observation: &str) {
-        let local_key = (local.node.clone(), local.port.key());
-        let remote_key = (remote.node.clone(), remote.port.key());
+        let local_key = (local.device.clone(), local.port.key());
+        let remote_key = (remote.device.clone(), remote.port.key());
         let mut ends = [local_key.clone(), remote_key.clone()];
         ends.sort();
         let index = *self.by_ends.entry(ends).or_insert_with(|| {
@@ -438,7 +438,7 @@ impl Built {
     /// reporting another link at its port, or by reporting the first end's device at another port.
     fn conflicts(&self) -> HashSet<usize> {
         let mut by_from: HashMap<&EndKey, Vec<usize>> = HashMap::new();
-        let mut by_pair: HashMap<(&Node, &Node), Vec<usize>> = HashMap::new();
+        let mut by_pair: HashMap<(&EndDevice, &EndDevice), Vec<usize>> = HashMap::new();
         for (index, link) in self.links.iter().enumerate() {
             for from in &link.reported_from {
                 by_from.entry(from).or_default().push(index);
@@ -495,14 +495,14 @@ impl Built {
         let stale = |link: &Building| {
             link.ends
                 .iter()
-                .any(|e| matches!(&e.node, Node::Device(id) if silent.contains(id)))
+                .any(|e| matches!(&e.device, EndDevice::Known(id) if silent.contains(id)))
         };
         let mut loops = Vec::new();
         let mut links = Vec::new();
         for (link, state) in self.links.into_iter().zip(states) {
             let state = if stale(&link) { State::Stale } else { state };
-            if let (Node::Device(device), true) =
-                (&link.ends[0].node, link.keys[0].0 == link.keys[1].0)
+            if let (EndDevice::Known(device), true) =
+                (&link.ends[0].device, link.keys[0].0 == link.keys[1].0)
             {
                 loops.push(Loop {
                     device: device.clone(),

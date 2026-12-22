@@ -7,7 +7,7 @@ use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port as Reported};
 use core_model::{Device, DeviceId, Identifier, Kind, Observation, Source};
-use mod_topology::{End, Link, Node, PortRef, State, Topology, TopologyInput, links};
+use mod_topology::{End, EndDevice, Link, PortRef, State, Topology, TopologyInput, links};
 use prost::Message;
 
 /// A device of the inventory at an address, with a chassis ID and interfaces of index and name.
@@ -143,9 +143,9 @@ impl Observations {
     }
 }
 
-fn end(node: &str, interface: u32, name: &str) -> End {
+fn end(owner: &str, interface: u32, name: &str) -> End {
     End {
-        node: Node::Device(DeviceId(node.into())),
+        device: EndDevice::Known(DeviceId(owner.into())),
         port: PortRef {
             interface: Some(interface),
             name: name.into(),
@@ -153,17 +153,17 @@ fn end(node: &str, interface: u32, name: &str) -> End {
     }
 }
 
-/// The two nodes of a link and its state, ends in the order of the link.
-fn summary(link: &Link) -> (Node, Node, State) {
+/// The two end devices of a link and its state, ends in the order of the link.
+fn summary(link: &Link) -> (EndDevice, EndDevice, State) {
     (
-        link.ends[0].node.clone(),
-        link.ends[1].node.clone(),
+        link.ends[0].device.clone(),
+        link.ends[1].device.clone(),
         link.state,
     )
 }
 
-fn node(name: &str) -> Node {
-    Node::Device(DeviceId(name.into()))
+fn known(name: &str) -> EndDevice {
+    EndDevice::Known(DeviceId(name.into()))
 }
 
 // Verifies: G-8 Q-3
@@ -220,8 +220,8 @@ fn t4_a_neighbour_no_device_matches_is_a_placeholder_until_one_does() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")));
     let before = seen.derive(&[a()]);
-    let placeholder = Node::Placeholder(format!("chassis-id:{}", chassis("b")));
-    assert_eq!(before.links[0].ends[1].node, placeholder);
+    let placeholder = EndDevice::Placeholder(format!("chassis-id:{}", chassis("b")));
+    assert_eq!(before.links[0].ends[1].device, placeholder);
     assert_eq!(before.links[0].ends[1].port.interface, None);
     assert_eq!(before.links[0].ends[1].port.name, "ge2");
     assert_eq!(before.placeholders.len(), 1);
@@ -246,8 +246,8 @@ fn t5_contradicting_neighbours_on_one_port_are_a_conflict() {
     assert_eq!(
         states,
         [
-            (node("a"), node("b"), State::Conflict),
-            (node("b"), node("c"), State::Conflict),
+            (known("a"), known("b"), State::Conflict),
+            (known("b"), known("c"), State::Conflict),
         ]
     );
 }
@@ -275,8 +275,8 @@ fn t6_several_neighbours_behind_one_port_are_each_recorded_and_the_port_is_share
     assert_eq!(
         states,
         [
-            (node("a"), node("b"), State::Confirmed),
-            (node("a"), node("c"), State::OneSided),
+            (known("a"), known("b"), State::Confirmed),
+            (known("a"), known("c"), State::OneSided),
         ]
     );
     let shared: Vec<_> = topology
@@ -295,12 +295,12 @@ fn t7_a_neighbour_table_read_incompletely_removes_no_link() {
         .report("r1", "192.0.2.1", &sees(named("ge2"), "c", named("ge1")))
         .partial("r2", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")));
     let topology = seen.derive(&[a(), b(), c()]);
-    let nodes: Vec<_> = topology
+    let devices: Vec<_> = topology
         .links
         .iter()
-        .map(|l| l.ends[1].node.clone())
+        .map(|l| l.ends[1].device.clone())
         .collect();
-    assert_eq!(nodes, [node("b"), node("c")]);
+    assert_eq!(devices, [known("b"), known("c")]);
     assert_eq!(topology.links[0].evidence, ["o0", "o2"]);
 }
 
@@ -313,7 +313,7 @@ fn t7_a_complete_table_replaces_the_one_before() {
         .report("r2", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")));
     let topology = seen.derive(&[a(), b(), c()]);
     assert_eq!(topology.links.len(), 1);
-    assert_eq!(topology.links[0].ends[1].node, node("b"));
+    assert_eq!(topology.links[0].ends[1].device, known("b"));
     assert_eq!(topology.links[0].evidence, ["o2"]);
 }
 
@@ -330,8 +330,8 @@ fn t8_the_links_of_a_device_that_does_not_answer_are_stale_not_deleted() {
     assert_eq!(
         states,
         [
-            (node("a"), node("b"), State::Stale),
-            (node("a"), node("c"), State::OneSided),
+            (known("a"), known("b"), State::Stale),
+            (known("a"), known("c"), State::OneSided),
         ]
     );
 }
@@ -451,8 +451,8 @@ fn r4_a_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided_link() {
     assert_eq!(topology.links.len(), 1);
     assert_eq!(topology.links[0].state, State::OneSided);
     assert_eq!(
-        topology.links[0].ends[1].node,
-        Node::Placeholder("chassis-id:00:00:5e:00:53:af".into())
+        topology.links[0].ends[1].device,
+        EndDevice::Placeholder("chassis-id:00:00:5e:00:53:af".into())
     );
     assert_eq!(
         topology.placeholders[0].identifiers,
@@ -507,5 +507,5 @@ fn a_neighbour_is_the_device_its_strongest_identifier_names() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.1", &neighbour);
     let topology = seen.derive(&[a(), b(), c()]);
-    assert_eq!(topology.links[0].ends[1].node, node("b"));
+    assert_eq!(topology.links[0].ends[1].device, known("b"));
 }
