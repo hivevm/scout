@@ -130,9 +130,12 @@ The first ticket lays the golden path and its test pattern, which every later ti
   service; written and deleted through the API, never read; assigned per scope; handed to a job
   only for a target of their scope.
 - **API.** REST, with bearer tokens bound to one of the roles read, operate, and administer.
-- **SNMP.** The adapter uses async-snmp with the DES and 3DES padding change IMEdge carries, taken
-  over with its origin; no code of IMEdge is copied. Get, GetNext, and GetBulk; v2c and v3. The
-  shared neutral SNMP crate is later work.
+- **SNMP.** The SNMP crate being split out of the Rust port of IMEdge is the library of record and
+  replaces the interim one once published. Until then, the adapter uses async-snmp with the DES and
+  3DES padding change IMEdge carries, taken over with its origin; no code of IMEdge is copied. Get,
+  GetNext, and GetBulk; v2c and v3. The library stays inside the SNMP adapter: no other crate names
+  it, and the adapter's tests assert observations, not library calls, so the switch touches the
+  adapter alone.
 - **Rate.** The collector keeps a configurable rate per collector and per target.
 
 ## Testing decisions
@@ -156,6 +159,7 @@ The first ticket lays the golden path and its test pattern, which every later ti
 - Host inventory, firewall rules and reachability, passive sources, monitoring, snapshots.
 - A knowledge base of device definitions beyond what the standard MIBs answer.
 - A user interface and exports.
+- The switch to the SNMP crate of IMEdge, once it is published.
 
 ## ADR impact
 
@@ -169,5 +173,6 @@ New ADRs before or within the tickets that first need them:
 - the SQLite crate and the write path — the storage ticket;
 - the HTTP framework and the token scheme — the API ticket;
 - the cipher and the key file of the credential store — the credential ticket;
-- the SNMP library with the vendored change — the first SNMP ticket;
+- the interim SNMP library with the vendored change, naming the SNMP crate of IMEdge as its
+  successor — the first SNMP ticket;
 - fuzzing as a scheduled workflow, which supersedes OPS-rust-toolchain — the fuzzing ticket.

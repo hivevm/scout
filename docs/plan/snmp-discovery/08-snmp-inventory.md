@@ -7,8 +7,9 @@ job, it queries the target by SNMP v2c or v3 with the credentials of its scope a
 `discovery.reachable/1`, `inventory.system/1`, `inventory.component/1`, `inventory.interface/1`,
 `net.address/1`, and `collect.failure/1` observations. A table read to its end is a complete list.
 The collector keeps a configurable rate per collector and per target and only reads. An ADR
-records the SNMP library and the vendored DES and 3DES padding change, with its origin, before
-the code.
+records the interim SNMP library and the vendored DES and 3DES padding change, with its origin,
+before the code. It names the SNMP crate being split out of the Rust port of IMEdge as the
+library that replaces it, so the library stays inside this adapter.
 
 ## Acceptance criteria
 
@@ -24,6 +25,8 @@ the code.
 - [ ] Given a rate of N requests per second per target, when a job runs, then the agent sees no
       more than N per second.
 - [ ] Given any job, then the adapter sends no Set request.
+- [ ] Given the workspace, then no crate but the SNMP adapter depends on the SNMP library, and the
+      adapter's tests assert observations, not calls of the library.
 
 ## Read first
 
