@@ -52,7 +52,8 @@ pub struct NotQueried {
 pub enum Reason {
     /// It announced no address.
     NoAddress,
-    /// An address it announced lies in an exclusion.
+    /// An address it announced, or that a report of the run names together with one of them, lies
+    /// in an exclusion.
     Excluded,
     /// No address it announced lies in an allowed range.
     OutsideRanges,
@@ -65,9 +66,12 @@ pub enum Reason {
 ///
 /// The jobs are each address of the starting ranges that lies in an allowed range and in no
 /// exclusion, then each neighbour reported by a target of the run whose management address lies in
-/// an allowed range, within the hop limit. A neighbour with any address in an exclusion gets no
-/// job. No job names an address that a job of the run already names, so each target is queried
-/// once per run, whatever the run's targets report or fail with.
+/// an allowed range, within the hop limit. No job names an address that a job of the run already
+/// names, so each target is queried once per run, whatever the run's targets report or fail with.
+///
+/// A device with any address in an exclusion gets no job, by what all the reports of the run so
+/// far say of its addresses together, whatever their order. Two reports that share an address name
+/// one device. A job that went out before such a report arrived is not taken back.
 ///
 /// A neighbour's hop is the fewest neighbour steps from a starting address over the reports of the
 /// run, whichever report came first.
@@ -82,23 +86,23 @@ pub fn targets(input: &RunInput<'_>) -> Targets {
         .iter()
         .filter_map(|job| job.target.parse().ok())
         .collect();
-    // Only a target the run has dispatched a job for can have reported.
-    let targeted = taken.clone();
+    let reports = reports(input, &taken);
+    let kept_out = kept_out(input.scope, &reports);
+    let hops = hops(&dispatched, &reports);
     let mut found = Targets::default();
     for range in input.start {
         for address in range.addresses() {
-            if allows(input.scope, address) && taken.insert(address) {
+            if allows(input.scope, address) && !kept_out.contains(&address) && taken.insert(address)
+            {
                 found.jobs.push(job(input, address, 0));
             }
         }
     }
-    let reports = reports(input, &targeted);
-    let hops = hops(&dispatched, &reports);
     for report in &reports {
         if report.addresses.iter().any(|a| taken.contains(a)) {
             continue;
         }
-        match follow(input.scope, report, &hops) {
+        match follow(input.scope, report, &kept_out, &hops) {
             Ok((address, hop)) => {
                 taken.insert(address);
                 found.jobs.push(job(input, address, hop));
@@ -189,6 +193,30 @@ fn hops(dispatched: &[&Job], reports: &[Report]) -> HashMap<IpAddr, u32> {
     }
 }
 
+/// Every address the reports name of a device with an address in an exclusion: each excluded
+/// address they name, and each address reported together with one already kept out, over any
+/// number of reports.
+fn kept_out(scope: &Scope, reports: &[Report]) -> HashSet<IpAddr> {
+    let mut kept_out: HashSet<IpAddr> = reports
+        .iter()
+        .flat_map(|r| r.addresses.iter().copied())
+        .filter(|&a| excluded(scope, a))
+        .collect();
+    loop {
+        let mut changed = false;
+        for report in reports {
+            if report.addresses.iter().any(|a| kept_out.contains(a)) {
+                for &address in &report.addresses {
+                    changed |= kept_out.insert(address);
+                }
+            }
+        }
+        if !changed {
+            return kept_out;
+        }
+    }
+}
+
 /// Sets the hop of the address if it is less than the one known, and says whether it was.
 fn lower(hops: &mut HashMap<IpAddr, u32>, address: IpAddr, hop: u32) -> bool {
     let lowered = hops.get(&address).is_none_or(|&known| hop < known);
@@ -202,12 +230,13 @@ fn lower(hops: &mut HashMap<IpAddr, u32>, address: IpAddr, hop: u32) -> bool {
 fn follow(
     scope: &Scope,
     report: &Report,
+    kept_out: &HashSet<IpAddr>,
     hops: &HashMap<IpAddr, u32>,
 ) -> Result<(IpAddr, u32), Reason> {
     if report.addresses.is_empty() {
         return Err(Reason::NoAddress);
     }
-    if report.addresses.iter().any(|&a| excluded(scope, a)) {
+    if report.addresses.iter().any(|a| kept_out.contains(a)) {
         return Err(Reason::Excluded);
     }
     let address = *report

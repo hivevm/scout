@@ -1,6 +1,8 @@
 //! The targets of a run, through the deriver of discovery, fed with a scope and generated
 //! observations: the cases D1–D4 of the spec, the hop limit, and exclusions that overlap a range.
 
+use std::collections::HashSet;
+
 use core_model::kinds;
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::topology::neighbor::v1::Neighbor;
@@ -412,4 +414,63 @@ fn a_reporter_beyond_the_hop_limit_is_no_target_and_its_report_is_not_followed()
     assert!(run.step().is_empty());
     assert_eq!(run.reason_for("192.0.2.3"), Some(Reason::BeyondHopLimit));
     assert_eq!(run.reason_for("192.0.2.4"), None);
+}
+
+// Verifies: G-1 Q-2
+#[test]
+fn a_neighbour_excluded_by_one_report_gets_no_job_by_another_whatever_their_order() {
+    for excluding_first in [true, false] {
+        let mut run = Run::new(
+            scope(&["192.0.2.1-192.0.2.9"], &["192.0.2.8"], 2),
+            &["192.0.2.1-192.0.2.2"],
+        );
+        run.step();
+        if excluding_first {
+            run.reports("192.0.2.1", &["192.0.2.7", "192.0.2.8"])
+                .reports("192.0.2.2", &["192.0.2.7"]);
+        } else {
+            run.reports("192.0.2.2", &["192.0.2.7"])
+                .reports("192.0.2.1", &["192.0.2.7", "192.0.2.8"]);
+        }
+        assert!(run.step().is_empty(), "excluding first: {excluding_first}");
+        assert_eq!(run.jobs_naming("192.0.2.7"), 0);
+        assert_eq!(
+            run.not_queried
+                .iter()
+                .filter(|n| n.reason == Reason::Excluded)
+                .map(|n| n.reported_by.as_str())
+                .collect::<HashSet<_>>(),
+            HashSet::from(["192.0.2.1", "192.0.2.2"]),
+            "excluding first: {excluding_first}"
+        );
+    }
+}
+
+// Verifies: G-1 Q-2
+#[test]
+fn an_exclusion_carries_over_every_report_that_shares_an_address() {
+    // .6 and .7 are one device by the second report, and .7 and .8 by the third.
+    let mut run = Run::new(
+        scope(&["192.0.2.1-192.0.2.9"], &["192.0.2.8"], 2),
+        &["192.0.2.1-192.0.2.3"],
+    );
+    run.step();
+    run.reports("192.0.2.1", &["192.0.2.6"])
+        .reports("192.0.2.2", &["192.0.2.6", "192.0.2.7"])
+        .reports("192.0.2.3", &["192.0.2.7", "192.0.2.8"]);
+    assert!(run.step().is_empty());
+    assert_eq!(run.reason_for("192.0.2.6"), Some(Reason::Excluded));
+}
+
+// Verifies: G-1 Q-2
+#[test]
+fn a_starting_address_of_a_device_reported_with_an_excluded_address_gets_no_job() {
+    let mut run = Run::new(
+        scope(&["192.0.2.1-192.0.2.9"], &["192.0.2.8"], 2),
+        &["192.0.2.1"],
+    );
+    run.step();
+    run.reports("192.0.2.1", &["192.0.2.5", "192.0.2.8"]);
+    run.start.push(range("192.0.2.4-192.0.2.5"));
+    assert_eq!(run.step(), ["192.0.2.4"]);
 }
