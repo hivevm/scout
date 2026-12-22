@@ -2,6 +2,7 @@
 //! cases I1–I7 and R1 of the spec, weak identifiers, and merges and splits by hand.
 
 use core_app::{DeriveInput, Deriver};
+use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
@@ -1196,4 +1197,26 @@ fn a_device_that_holds_both_sides_of_a_split_counts_for_the_stronger_one() {
         ["lab/engine-id=e1 at [192.0.2.10 192.0.2.11 192.0.2.12]"],
         "{devices:#?}"
     );
+}
+
+// Verifies: G-17 Q-3
+#[test]
+fn d3_a_failure_for_wrong_credentials_keeps_the_device() {
+    let failure = Failure {
+        target: A.into(),
+        step: "system".into(),
+        reason: "credentials refused".into(),
+    };
+    let first = Probe::new("r1", 1_000, &[("address", A)])
+        .system(ZYXEL)
+        .chassis("S");
+    let failed = Probe::new("r2", 2_000, &[("address", A)])
+        .with(("collect.failure", 1), failure.encode_to_vec());
+    let devices = derive(vec![first, failed], vec![]);
+    assert_eq!(
+        which(&devices),
+        ["lab/serial=890:S at [192.0.2.10]"],
+        "{devices:#?}"
+    );
+    assert_eq!(devices[0].serial_numbers, ["S"]);
 }

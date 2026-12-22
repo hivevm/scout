@@ -1,0 +1,6 @@
+# job/1 as version 1 encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+0a 02 72 31                                 # run = "r1"
+12 03 6c 61 62                              # scope = "lab"
+1a 0a 31 39 32 2e 30 2e 32 2e 32 30         # target = "192.0.2.20"
+20 01                                       # hop = 1

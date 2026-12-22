@@ -1,0 +1,17 @@
+// job/1: the order to one collector to query one target in a run (ARC-protobuf-schemas).
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.job.v1;
+
+message Job {
+  // The run the job belongs to.
+  string run = 1;
+  // The scope of the run.
+  string scope = 2;
+  // The address to query, in its textual form.
+  string target = 3;
+  // How many neighbour steps lie between the target and the starting addresses of the run;
+  // 0 for a starting address.
+  uint32 hop = 4;
+}

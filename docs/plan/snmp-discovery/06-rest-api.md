@@ -18,6 +18,10 @@ The maintainer chose on 2026-12-22, for the ADR to record:
 
 ## Acceptance criteria
 
+- [ ] Given a scope with an allowed range, or a run with a start range, of more than 65,536
+      addresses, when an operator defines the scope or starts the run, then it is refused with the
+      size and the limit; the maintainer set the limit on 2026-12-22, a /16 of IPv4 or a /112 of
+      IPv6.
 - [ ] Given stored devices and links, when a reader lists them with a filter and a page, then the
       response holds the matching page and the link states and evidence.
 - [ ] Given a request without a token, or with an unknown or revoked token, then it is refused

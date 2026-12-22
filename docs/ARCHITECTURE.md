@@ -31,8 +31,9 @@ golden path and the test pattern an agent copies from are named here.
 The crates follow [ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md); the arrows of their
 dependencies point inward only, which the architecture test in `crates/app/tests/` holds.
 
-- **`core-model`** — the envelope of an observation, the observation kinds the core knows, and
-  the devices derived from them. Its types are generated from the Protobuf files under `schema/`
+- **`core-model`** — the envelope of an observation, the observation kinds the core knows, the
+  devices derived from them, the scopes discovery is bound to, and the jobs of a run. Its types
+  are generated from the Protobuf files under `schema/`
   ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a payload stays the bytes its source
   sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake and the
@@ -47,6 +48,12 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   they were seen, and assigns them to devices by the identity rules of the spec: strong and
   medium identifiers merge unless a strong one contradicts, a weak one never merges two devices,
   and a correction by hand wins. Each device names the merges and conflicts it rests on.
+- **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
+  the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
+  dispatched: each starting address in an allowed range, then each neighbour a target reported in
+  the allowed ranges, within the hop limit. Reports that share an address name one device; it
+  gets one job per run, and none while any of its addresses lies in an exclusion. It names each
+  neighbour it does not follow, with the reason. It is not yet wired into a run.
 - **`adapter-memory`** — the repository in memory, for tests and the golden path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored

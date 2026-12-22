@@ -1,5 +1,5 @@
-//! The model the core shares: the envelope of an observation, the kinds the core knows, and the
-//! devices derived from observations.
+//! The model the core shares: the envelope of an observation, the kinds the core knows, the
+//! devices derived from observations, the scopes discovery is bound to, and the jobs of a run.
 //!
 //! The envelope and the payloads are generated from `schema/` (ARC-protobuf-schemas). A payload
 //! stays the bytes its source sent; only a domain module decodes it, to derive.
@@ -8,9 +8,12 @@ pub mod kinds;
 pub mod schema;
 
 mod device;
+mod scope;
 
 pub use device::{AddressSeen, Conflict, Device, DeviceId, Merge};
 pub use schema::envelope::v1::{Batch, Identifier, Kind, Observation, Source};
+pub use schema::job::v1::Job;
+pub use scope::{AddressRange, Scope};
 
 impl Kind {
     /// The kind of the given name and version.

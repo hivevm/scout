@@ -1,0 +1,4 @@
+# topology.neighbor/1 as version 1 encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+0a 0a 31 39 32 2e 30 2e 32 2e 32 30         # management_addresses[0] = "192.0.2.20"
+0a 0c 31 39 38 2e 35 31 2e 31 30 30 2e 31   # management_addresses[1] = "198.51.100.1"

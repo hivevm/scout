@@ -66,3 +66,33 @@ pub mod net {
         }
     }
 }
+
+/// The payloads of the observation kinds of the topology.
+pub mod topology {
+    /// `topology.neighbor`: one neighbour a device reports.
+    pub mod neighbor {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(env!("OUT_DIR"), "/scout.topology.neighbor.v1.rs"));
+        }
+    }
+}
+
+/// The payloads of the observation kinds of collection.
+pub mod collect {
+    /// `collect.failure`: a query of a target that failed.
+    pub mod failure {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(env!("OUT_DIR"), "/scout.collect.failure.v1.rs"));
+        }
+    }
+}
+
+/// The job: the order to one collector to query one target in a run.
+pub mod job {
+    /// Version 1.
+    pub mod v1 {
+        include!(concat!(env!("OUT_DIR"), "/scout.job.v1.rs"));
+    }
+}

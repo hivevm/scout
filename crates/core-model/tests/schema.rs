@@ -3,13 +3,15 @@
 
 use std::path::{Path, PathBuf};
 
+use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
-use core_model::{Batch, Identifier, Kind, Observation, Source};
+use core_model::schema::topology::neighbor::v1::Neighbor;
+use core_model::{Batch, Identifier, Job, Kind, Observation, Source};
 use prost::Message;
 
 fn schema_root() -> PathBuf {
@@ -219,4 +221,43 @@ fn recorded_correction_v1_still_decodes() {
     assert_eq!(correction.action(), Action::Split);
     assert_eq!(correction.first, [Identifier::of("address", "192.0.2.10")]);
     assert_eq!(correction.second, [Identifier::of("address", "192.0.2.11")]);
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn recorded_topology_neighbor_v1_still_decodes() {
+    let neighbor = Neighbor::decode(recorded("scout.topology.neighbor.v1").as_slice()).unwrap();
+    assert_eq!(
+        neighbor.management_addresses,
+        ["192.0.2.20", "198.51.100.1"]
+    );
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn recorded_collect_failure_v1_still_decodes() {
+    let failure = Failure::decode(recorded("scout.collect.failure.v1").as_slice()).unwrap();
+    assert_eq!(
+        failure,
+        Failure {
+            target: "192.0.2.10".into(),
+            step: "system".into(),
+            reason: "credentials refused".into(),
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn recorded_job_v1_still_decodes() {
+    let job = Job::decode(recorded("scout.job.v1").as_slice()).unwrap();
+    assert_eq!(
+        job,
+        Job {
+            run: "r1".into(),
+            scope: "lab".into(),
+            target: "192.0.2.20".into(),
+            hop: 1,
+        }
+    );
 }
