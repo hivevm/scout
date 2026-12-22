@@ -344,6 +344,7 @@ fn a_report_of_another_run_or_of_no_target_of_the_run_makes_no_job() {
     assert!(run.not_queried.is_empty());
 }
 
+// Verifies: G-1
 #[test]
 fn a_job_names_its_run_and_scope() {
     let mut run = Run::new(scope(&["192.0.2.1"], &[], 0), &["192.0.2.1"]);
