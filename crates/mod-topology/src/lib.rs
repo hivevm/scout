@@ -113,11 +113,11 @@ pub struct Port {
     pub port: PortRef,
     /// The description the device gives it.
     pub description: String,
-    /// Whether more than one neighbour was reported at it.
+    /// Whether it is a shared port: more than one neighbour was reported at it.
     pub shared: bool,
 }
 
-/// A hint at a loop: a device that reports itself as its neighbour.
+/// A loop hint: a device that reports itself as its neighbour.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Loop {
     /// The device.
