@@ -8,20 +8,55 @@
 
 ## Problem
 
-What is painful or missing today, for whom, and what evidence says it is worth solving now: the
-discovery everything below rests on.
+Security teams need to know what is in their network, how it is connected, and which
+communication it allows. Discovery and inventory matter more every year, because what is not
+known cannot be protected. Today that knowledge is spread over several tools:
+
+- **NeDi** discovers network devices and derives the topology from neighbour protocols and MAC
+  tables.
+- **GLPI Agent** inventories hosts: hardware, software, and operating system.
+- **IMEdge** (PHP) polls devices by SNMP for monitoring.
+
+Each keeps its own data and its own notion of a device, so the team correlates them by hand.
+None of them answers the question a security team asks first: *may host A reach host B on this
+service, and through which path?* Firewall rules, ACLs, and VLAN separation are read, if at all,
+by people. Passive sources such as Zeek see traffic the active tools miss, but nothing sets what
+is observed against what is allowed.
+
+The tools themselves are part of the risk. They run with credentials for every device in the
+network, yet they are written in languages without memory safety, and each is one more system to
+patch and operate. Building on them is not an option either: NeDi and GLPI Agent are
+GPL-licensed, which rules out an Apache-2.0 product that others may use commercially.
+
+Worth solving now because discovery and inventory are becoming a baseline of security work, and
+one solution on a memory-safe language replaces several tools with one that a security team can
+trust with its credentials. The networks in view hold a few thousand devices today; the solution
+must scale beyond that without a redesign.
 
 ## Mission
 
-The core purpose of this project, in one sentence.
+Replace scattered discovery, inventory, and topology tools with one memory-safe solution that
+tells security teams what they have and what may talk to what.
 
 ## Vision
 
-The desired future state, in a paragraph or two.
+A security team asks one system what is in the network, how it is connected, which communication
+the rules allow, and which communication actually happens, and gets an answer that names its
+evidence. Where the system lacks a rule or a device on the path, it says "unknown", never
+"allowed". It grows from network devices to hosts, firewalls, passive sources, and monitoring
+without rebuilding its core.
 
 ## Strategy
 
-The high-level approach to get there.
+1. A core of plain domain logic, with no protocol or vendor names in it. Every source is an
+   adapter that delivers observations, and topology and reachability are derived from them.
+2. Build in slices: first SNMP discovery, the network-device inventory, and links from LLDP and
+   CDP behind an API. Then the MAC-table topology, firewall rules and reachability, host
+   inventory, Zeek, and monitoring.
+3. Take over the knowledge of the old tools, not their code: rules are written from standards,
+   MIBs, and our own recorded devices, and checked against NeDi in the same network.
+4. Reuse our own permissively licensed crates (IMEdge, opamp-fleet), and test an existing engine
+   such as Batfish before building reachability ourselves.
 
 ## Goals / Success Criteria
 
