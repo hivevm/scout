@@ -67,8 +67,47 @@ that test exists the criterion is pending work, and the traceability check lists
 Only a normalization renumbers them
 ([NUC-decisions-cite-tests §1](adr/NUC-decisions-cite-tests.md)).
 
-1. **G-1** — …
-2. **G-2** — …
+The goals below are the core. The later themes of the vision (passive sources, flows, the
+comparison of observed with allowed communication, monitoring, snapshots, and extensions such as
+wireless, telephony, and virtualization) become goals when their feature spec is planned.
+
+1. **G-1** — When a run starts for a scope, the system shall query every address in its allowed
+   ranges and never an address in an exclusion.
+2. **G-2** — When a device reports a neighbour whose management address lies in an allowed range,
+   the system shall query that neighbour in the same run, once, within the configured hop limit;
+   a neighbour outside the ranges shall be recorded but not queried.
+3. **G-3** — When a device answers, the system shall determine its vendor, model, and device type.
+4. **G-4** — When a network device is queried, the system shall record its modules, serial
+   numbers, firmware, and interfaces.
+5. **G-5** — When observations carry the same strong identifier, the system shall attribute them
+   to one device; weak identifiers alone shall never merge two devices, and every merge shall name
+   its evidence and be reversible.
+6. **G-6** — When a host is inventoried, by an agent or remotely over SSH or WinRM, the system
+   shall record its hardware, software, and operating system, on Linux, Windows, macOS, BSD, AIX,
+   and Solaris.
+7. **G-7** — When an endpoint appears at another switch port, VLAN, or address, the system shall
+   record the move with its time.
+8. **G-8** — When devices report neighbours by LLDP, CDP, FDP, or EDP, the system shall form one
+   link per pair of ends, confirmed if both sides report it and one-sided otherwise, with every
+   report as evidence.
+9. **G-9** — When the MAC tables of the switches are read, the system shall derive the links that
+   no neighbour protocol reports.
+10. **G-10** — When ARP or IPv6 neighbour tables are read, the system shall link each MAC address
+    to its IP addresses.
+11. **G-11** — When a device is queried, the system shall record its VLANs, trunks, aggregates,
+    and STP states.
+12. **G-12** — When a router is queried, the system shall record its OSPF and BGP neighbours.
+13. **G-13** — When a human sets a link, a merge, or a split by hand, the system shall keep it over
+    every later discovery.
+14. **G-14** — When a firewall, router, host, hypervisor, or cluster is read, the system shall
+    record its rules: firewall rules, NAT, ACLs and their bindings, host firewalls, virtual network
+    rules, and NetworkPolicies.
+15. **G-15** — When asked whether a source may reach a destination on a service, the system shall
+    answer allowed, denied, or unknown, with the path; it shall answer unknown whenever a device on
+    the path or its rules are missing.
+16. **G-16** — The system shall offer every datum and every action through an API.
+17. **G-17** — When a list was read incompletely or a device did not answer, the system shall
+    remove nothing; it shall mark links and entries as stale instead.
 
 ## Quality Goals
 
@@ -77,9 +116,31 @@ against them. Each has a measure concrete enough to settle a disagreement and st
 `Q-n`, cited like a goal. Security goals, what the system must never do, belong here, derived
 from the threats below.
 
-- **Q-1** — <Quality, e.g. Performance>: why it matters, and how it is measured (e.g. "p95 response
-  under 200 ms at 100 requests per second").
-- **Q-2** — <Quality, e.g. Security, Availability, Portability, Accessibility>: …
+- **Q-1** — Credential security: security teams hand the system credentials for every device,
+  so a leak hurts more than any missing feature. The system stores credentials encrypted at rest.
+  It never returns a credential through the API and never writes one to a log. It uses a
+  credential only for the scopes the credential is assigned to. Measured by tests that no API
+  response and no log line holds a stored secret, and that a job outside a credential's scope
+  never receives it.
+- **Q-2** — Non-intrusiveness: discovery must never disturb the network it observes. The system
+  only reads and never writes a device's configuration. It never contacts an excluded address. It
+  keeps to a configurable rate per collector and per target. Measured by tests that no adapter
+  issues a write operation, that no packet reaches an excluded address, and that a simulated run
+  holds the configured rate.
+- **Q-3** — Trustworthy results: a security team acts on what the system says, so the system must
+  never overstate. Every derived link, merge, and reachability answer names its evidence. Missing
+  data yields "unknown", never "allowed". A failed query is no proof that a device is gone.
+  Measured by tests that every derived record of the test corpus carries evidence and that a
+  reachability question with a missing hop answers "unknown".
+- **Q-4** — Evolvability: new sources, protocols, and vendors join as adapters. The core and the
+  domain modules depend on no adapter. No protocol or vendor name appears in the core. A new
+  scanner for existing observation kinds changes no part of the core. Measured by a dependency
+  check in every build.
+- **Q-5** — Scalability: the networks in view hold a few thousand devices, and 50,000 is the
+  design target. A full run over 50,000 simulated devices completes within 4 hours, about 3.5
+  devices per second. Measured by a load test.
+- **Q-6** — Offline testability: all domain logic is tested from recorded or generated
+  observations. Measured by the domain test suite passing with networking disabled.
 
 ## Non-Goals
 
