@@ -25,6 +25,10 @@ crate of IMEdge is published on crates.io.
 - [ ] Given wrong credentials, then a `collect.failure/1` names the target, the step, and the
       reason, and no secret.
 - [ ] Given a table cut off by a timeout, then its observation is marked incomplete.
+- [ ] Given a stack whose third unit was replaced since the last job, when the component table is
+      read to its end, then its components arrive as one complete list that replaces the
+      earlier one, so the replaced unit is no longer listed; a list cut off replaces nothing
+      (G-17).
 - [ ] Given a rate of N requests per second per target, when a job runs, then the agent sees no
       more than N per second.
 - [ ] Given any job, then the adapter sends no Set request.
