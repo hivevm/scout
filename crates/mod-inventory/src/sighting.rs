@@ -89,7 +89,9 @@ pub(crate) fn enterprise(object_id: &str) -> Option<&str> {
 }
 
 /// Whether a MAC address is the virtual address of a router group, which several devices share:
-/// VRRP for IPv4 and IPv6 (RFC 5798 §7.3) and HSRP version 1 (RFC 2281 §6.1).
+/// VRRP for IPv4 and IPv6 (RFC 5798 §7.3), HSRP version 1 (RFC 2281 §6.1), and HSRP version 2,
+/// `0000.0c9f.f000`–`ffff` for IPv4 and `0005.73a0.0000`–`0fff` for IPv6 (Cisco, *Configuring HSRP*
+/// and *HSRP for IPv6*).
 pub(crate) fn is_virtual_router_mac(value: &str) -> bool {
     let digits: String = value
         .chars()
@@ -97,9 +99,15 @@ pub(crate) fn is_virtual_router_mac(value: &str) -> bool {
         .map(|c| c.to_ascii_lowercase())
         .collect();
     digits.len() == 12
-        && ["00005e0001", "00005e0002", "00000c07ac"]
-            .iter()
-            .any(|prefix| digits.starts_with(prefix))
+        && [
+            "00005e0001",
+            "00005e0002",
+            "00000c07ac",
+            "00000c9ff",
+            "000573a00",
+        ]
+        .iter()
+        .any(|prefix| digits.starts_with(prefix))
 }
 
 fn is_kind(observation: &Observation, kind: (&str, u32)) -> bool {

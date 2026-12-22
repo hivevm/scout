@@ -291,7 +291,13 @@ fn i4_a_stack_of_three_units_is_one_device_with_three_serial_numbers() {
 // Verifies: G-5
 #[test]
 fn i5_devices_sharing_a_virtual_router_mac_are_not_merged() {
-    for mac in ["00:00:5e:00:01:07", "00:00:5E:00:02:07", "0000.0c07.ac01"] {
+    for mac in [
+        "00:00:5e:00:01:07",
+        "00:00:5E:00:02:07",
+        "0000.0c07.ac01",
+        "00:00:0c:9f:f0:01",
+        "0005.73a0.0fff",
+    ] {
         let devices = derive(
             vec![
                 Probe::new("r1", 1_000, &[("address", A), ("mac", mac)]).system(ZYXEL),
