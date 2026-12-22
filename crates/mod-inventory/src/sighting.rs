@@ -1,0 +1,278 @@
+//! Sightings: the observations of one subject in one run, read into what they say about a device.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use core_model::kinds::{self, identifier};
+use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::component::v1::Component;
+use core_model::schema::inventory::correction::v1::{Correction as Payload, correction::Action};
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::system::v1::System;
+use core_model::schema::net::address::v1::Address;
+use core_model::{Identifier, Observation};
+use prost::Message;
+
+/// An identifier as a kind and a value, ordered.
+pub(crate) type Id = (String, String);
+
+/// The component class whose serial numbers recognize a device.
+const CHASSIS: &str = "chassis";
+
+/// The prefix of an object identifier under which the enterprise number follows.
+const ENTERPRISES: &str = "1.3.6.1.4.1.";
+
+/// What the observations of one subject in one run say about a device.
+#[derive(Debug, Default)]
+pub(crate) struct Sighting {
+    pub subject: Vec<Id>,
+    pub run: String,
+    pub first_ms: i64,
+    pub last_ms: i64,
+    pub observations: Vec<String>,
+    /// The latest system answer of this subject up to this sighting.
+    pub system: Option<System>,
+    pub components: Vec<Component>,
+    pub interfaces: Vec<Interface>,
+    /// What recognizes the device, except its addresses.
+    pub identifiers: BTreeSet<Id>,
+    pub addresses: BTreeSet<String>,
+}
+
+impl Sighting {
+    /// The object identifier of the device, empty if unknown.
+    pub fn object_id(&self) -> &str {
+        self.system.as_ref().map_or("", |s| s.object_id.as_str())
+    }
+
+    /// Its identifiers and its addresses together.
+    pub fn all_ids(&self) -> BTreeSet<Id> {
+        let mut all = self.identifiers.clone();
+        all.extend(self.addresses.iter().map(|a| address_id(a)));
+        all
+    }
+}
+
+/// A merge or a split set by hand.
+#[derive(Debug)]
+pub(crate) struct Correction {
+    pub observation: String,
+    pub split: bool,
+    pub first: BTreeSet<Id>,
+    pub second: BTreeSet<Id>,
+}
+
+/// The sightings in the order they were seen, and the corrections in force.
+pub(crate) struct Read {
+    pub sightings: Vec<Sighting>,
+    pub corrections: Vec<Correction>,
+}
+
+pub(crate) fn address_id(address: &str) -> Id {
+    (identifier::ADDRESS.to_owned(), address.to_owned())
+}
+
+fn id_of(identifier: &Identifier) -> Id {
+    (identifier.kind.clone(), identifier.value.clone())
+}
+
+/// The enterprise number of a vendor, from an object identifier under `1.3.6.1.4.1`.
+pub(crate) fn enterprise(object_id: &str) -> Option<&str> {
+    let rest = object_id
+        .trim_start_matches('.')
+        .strip_prefix(ENTERPRISES)?;
+    let number = rest.split('.').next()?;
+    (!number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())).then_some(number)
+}
+
+/// Whether a MAC address is the virtual address of a router group, which several devices share:
+/// VRRP for IPv4 and IPv6 (RFC 5798 §7.3) and HSRP version 1 (RFC 2281 §6.1).
+pub(crate) fn is_virtual_router_mac(value: &str) -> bool {
+    let digits: String = value
+        .chars()
+        .filter(char::is_ascii_hexdigit)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    digits.len() == 12
+        && ["00005e0001", "00005e0002", "00000c07ac"]
+            .iter()
+            .any(|prefix| digits.starts_with(prefix))
+}
+
+fn is_kind(observation: &Observation, kind: (&str, u32)) -> bool {
+    observation
+        .kind
+        .as_ref()
+        .is_some_and(|k| (k.name.as_str(), k.version) == kind)
+}
+
+/// One observation's payload, if it is of a kind the inventory reads and decodes.
+enum Fact {
+    Reachable(Reachable),
+    System(System),
+    Component(Component),
+    Interface(Interface),
+    Address(Address),
+    Correction(Payload),
+}
+
+fn fact(observation: &Observation) -> Option<Fact> {
+    let bytes = observation.payload.as_slice();
+    let fact = if is_kind(observation, kinds::REACHABLE) {
+        Fact::Reachable(Reachable::decode(bytes).ok()?)
+    } else if is_kind(observation, kinds::SYSTEM) {
+        Fact::System(System::decode(bytes).ok()?)
+    } else if is_kind(observation, kinds::COMPONENT) {
+        Fact::Component(Component::decode(bytes).ok()?)
+    } else if is_kind(observation, kinds::INTERFACE) {
+        Fact::Interface(Interface::decode(bytes).ok()?)
+    } else if is_kind(observation, kinds::NET_ADDRESS) {
+        Fact::Address(Address::decode(bytes).ok()?)
+    } else if is_kind(observation, kinds::CORRECTION) {
+        Fact::Correction(Payload::decode(bytes).ok()?)
+    } else {
+        return None;
+    };
+    Some(fact)
+}
+
+/// Reads the observations of one scope into sightings and corrections.
+pub(crate) fn read(observations: &[Observation]) -> Read {
+    let mut sightings: BTreeMap<(Vec<Id>, String), Sighting> = BTreeMap::new();
+    let mut systems: BTreeMap<(Vec<Id>, String), (i64, System)> = BTreeMap::new();
+    let mut corrections: BTreeMap<Vec<Id>, (i64, String, Correction)> = BTreeMap::new();
+    for observation in observations {
+        let Some(fact) = fact(observation) else {
+            continue;
+        };
+        let mut subject: Vec<Id> = observation.subject.iter().map(id_of).collect();
+        subject.sort();
+        subject.dedup();
+        if let Fact::Correction(payload) = fact {
+            let split = match payload.action() {
+                Action::Merge => false,
+                Action::Split => true,
+                Action::Unspecified => continue,
+            };
+            let correction = Correction {
+                observation: observation.id.clone(),
+                split,
+                first: payload.first.iter().map(id_of).collect(),
+                second: payload.second.iter().map(id_of).collect(),
+            };
+            let at = (observation.observed_at_ms, observation.id.clone());
+            let later = corrections
+                .get(&subject)
+                .is_none_or(|(ms, id, _)| (*ms, id.clone()) <= at);
+            if later {
+                corrections.insert(subject, (at.0, at.1, correction));
+            }
+            continue;
+        }
+        let run = observation
+            .source
+            .as_ref()
+            .map(|s| s.run.clone())
+            .unwrap_or_default();
+        let key = (subject.clone(), run.clone());
+        let sighting = sightings.entry(key.clone()).or_insert_with(|| Sighting {
+            subject,
+            run,
+            first_ms: observation.observed_at_ms,
+            last_ms: observation.observed_at_ms,
+            ..Sighting::default()
+        });
+        sighting.first_ms = sighting.first_ms.min(observation.observed_at_ms);
+        sighting.last_ms = sighting.last_ms.max(observation.observed_at_ms);
+        sighting.observations.push(observation.id.clone());
+        match fact {
+            Fact::Reachable(reachable) if !reachable.address.is_empty() => {
+                sighting.addresses.insert(reachable.address);
+            }
+            Fact::Address(address) if !address.address.is_empty() => {
+                sighting.addresses.insert(address.address);
+            }
+            Fact::System(system) => {
+                let latest = systems
+                    .get(&key)
+                    .is_none_or(|(ms, _)| *ms <= observation.observed_at_ms);
+                if latest {
+                    systems.insert(key, (observation.observed_at_ms, system));
+                }
+            }
+            Fact::Component(component) => sighting.components.push(component),
+            Fact::Interface(interface) => sighting.interfaces.push(interface),
+            _ => {}
+        }
+    }
+    for (key, (_, system)) in systems {
+        if let Some(sighting) = sightings.get_mut(&key) {
+            sighting.system = Some(system);
+        }
+    }
+    let mut sightings: Vec<Sighting> = sightings.into_values().collect();
+    sightings
+        .sort_by(|a, b| (a.first_ms, &a.run, &a.subject).cmp(&(b.first_ms, &b.run, &b.subject)));
+    carry_systems_forward(&mut sightings);
+    for sighting in &mut sightings {
+        recognize(sighting);
+    }
+    Read {
+        sightings,
+        corrections: corrections.into_values().map(|(_, _, c)| c).collect(),
+    }
+}
+
+/// A sighting without a system answer keeps the last one of its subject: the repository does not
+/// store an answer again that did not change.
+fn carry_systems_forward(sightings: &mut [Sighting]) {
+    let mut last: BTreeMap<Vec<Id>, System> = BTreeMap::new();
+    for sighting in sightings {
+        match &sighting.system {
+            Some(system) => {
+                last.insert(sighting.subject.clone(), system.clone());
+            }
+            None => sighting.system = last.get(&sighting.subject).cloned(),
+        }
+    }
+}
+
+/// Fills in what recognizes the device of a sighting.
+fn recognize(sighting: &mut Sighting) {
+    for (kind, value) in &sighting.subject {
+        if value.is_empty() {
+            continue;
+        }
+        match kind.as_str() {
+            identifier::ADDRESS => {
+                sighting.addresses.insert(value.clone());
+            }
+            identifier::MAC | identifier::CHASSIS_ID if is_virtual_router_mac(value) => {}
+            _ => {
+                sighting.identifiers.insert((kind.clone(), value.clone()));
+            }
+        }
+    }
+    let Some(system) = &sighting.system else {
+        return;
+    };
+    if !system.name.is_empty() {
+        sighting
+            .identifiers
+            .insert((identifier::NAME.to_owned(), system.name.clone()));
+    }
+    if let Some(vendor) = enterprise(&system.object_id) {
+        for component in &sighting.components {
+            if component.class == CHASSIS && !component.serial_number.is_empty() {
+                sighting.identifiers.insert((
+                    identifier::SERIAL.to_owned(),
+                    format!("{vendor}:{}", component.serial_number),
+                ));
+            }
+        }
+    }
+}
+
+/// Whether a component is a chassis, one unit of the device.
+pub(crate) fn is_chassis(component: &Component) -> bool {
+    component.class == CHASSIS
+}

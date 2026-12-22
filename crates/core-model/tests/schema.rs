@@ -4,6 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::component::v1::Component;
+use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::system::v1::System;
+use core_model::schema::net::address::v1::Address;
 use core_model::{Batch, Identifier, Kind, Observation, Source};
 use prost::Message;
 
@@ -140,4 +145,78 @@ fn a_kind_reads_as_name_and_version() {
         Kind::of("topology.neighbor", 1).to_string(),
         "topology.neighbor/1"
     );
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn recorded_system_v1_still_decodes() {
+    let system = System::decode(recorded("scout.inventory.system.v1").as_slice()).unwrap();
+    assert_eq!(
+        system,
+        System {
+            name: "sw1".into(),
+            description: "Switch".into(),
+            object_id: "1.3.6.1.4.1.890.1.15".into(),
+            uptime_centiseconds: 12_345,
+            services: 6,
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn recorded_component_v1_still_decodes() {
+    let component = Component::decode(recorded("scout.inventory.component.v1").as_slice()).unwrap();
+    assert_eq!(
+        component,
+        Component {
+            name: "Unit 1".into(),
+            class: "chassis".into(),
+            model: "GS1915".into(),
+            serial_number: "S1".into(),
+            firmware: "4.80".into(),
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn recorded_interface_v1_still_decodes() {
+    let interface = Interface::decode(recorded("scout.inventory.interface.v1").as_slice()).unwrap();
+    assert_eq!(
+        interface,
+        Interface {
+            index: 1,
+            name: "port1".into(),
+            r#type: 6,
+            mac: "00:11:22:33:44:55".into(),
+            speed_bps: 1_000_000_000,
+            admin_state: "up".into(),
+            oper_state: "down".into(),
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn recorded_net_address_v1_still_decodes() {
+    let address = Address::decode(recorded("scout.net.address.v1").as_slice()).unwrap();
+    assert_eq!(
+        address,
+        Address {
+            address: "192.0.2.10".into(),
+            interface_index: 1,
+            prefix_length: 24,
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn recorded_correction_v1_still_decodes() {
+    let correction =
+        Correction::decode(recorded("scout.inventory.correction.v1").as_slice()).unwrap();
+    assert_eq!(correction.action(), Action::Split);
+    assert_eq!(correction.first, [Identifier::of("address", "192.0.2.10")]);
+    assert_eq!(correction.second, [Identifier::of("address", "192.0.2.11")]);
 }

@@ -1,0 +1,5 @@
+# net.address/1 as version 1 encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+0a 0a 31 39 32 2e 30 2e 32 2e 31 30     # address = "192.0.2.10"
+10 01                                   # interface_index = 1
+18 18                                   # prefix_length = 24

@@ -31,7 +31,10 @@ set by hand is an observation of its own and wins.
 
 ## Read first
 
-- Touches: `crates/mod-inventory/`, `crates/core-model/`, `crates/app/`
+- Touches: `crates/mod-inventory/`, `crates/core-model/`, `schema/` (the new kinds and their
+  recorded bytes), the `Device` literal of `crates/adapter-memory/tests/`, and
+  `docs/ARCHITECTURE.md`. `crates/app/src/` already wires the deriver and stays unchanged;
+  ticket 02 changes `crates/app/` in parallel.
 - Glossary: Device, Identifier, Subject, Evidence, Observation kind.
 - The golden path in `docs/ARCHITECTURE.md`; the spec's sections *Device identity* and
   *Observation kinds*.

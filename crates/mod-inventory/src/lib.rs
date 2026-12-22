@@ -1,15 +1,13 @@
 //! The inventory: derives devices from observations by their identifiers.
 //!
-//! So far it knows one rule: an address that answered in a scope is a device, recognized by
-//! that address alone, a weak identifier.
+//! It reads the observations of a scope into sightings, one per subject and run, assigns them to
+//! devices by the identity rules of [`identity`], and builds each device from its sightings.
 
-use std::collections::BTreeMap;
+mod identity;
+mod output;
+mod sighting;
 
 use core_app::{DeriveInput, Derived, Deriver};
-use core_model::kinds::{self, identifier};
-use core_model::schema::discovery::reachable::v1::Reachable;
-use core_model::{Device, DeviceId, Identifier, Observation};
-use prost::Message;
 
 /// The inventory module.
 #[derive(Debug, Default, Clone, Copy)]
@@ -21,35 +19,20 @@ impl Deriver for Inventory {
     }
 
     fn derive(&self, input: &DeriveInput) -> Derived {
-        let mut devices = BTreeMap::new();
-        for address in input.observations.iter().filter_map(reachable_address) {
-            let id = DeviceId(format!("{}/{}={address}", input.scope, identifier::ADDRESS));
-            devices.entry(id.clone()).or_insert_with(|| Device {
-                id,
-                scope: input.scope.clone(),
-                identifiers: vec![Identifier::of(identifier::ADDRESS, &address)],
-            });
-        }
+        let read = sighting::read(&input.observations);
+        let assigned = identity::assign(&read.sightings, &read.corrections);
         Derived {
-            devices: devices.into_values().collect(),
+            devices: output::devices(&input.scope, &read.sightings, &assigned),
         }
     }
-}
-
-/// The address of a `discovery.reachable/1` observation, if it is one and its payload decodes.
-fn reachable_address(observation: &Observation) -> Option<String> {
-    let kind = observation.kind.as_ref()?;
-    if (kind.name.as_str(), kind.version) != kinds::REACHABLE {
-        return None;
-    }
-    let reachable = Reachable::decode(observation.payload.as_slice()).ok()?;
-    (!reachable.address.is_empty()).then_some(reachable.address)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core_model::Kind;
+    use core_model::schema::discovery::reachable::v1::Reachable;
+    use core_model::{Identifier, Kind, Observation};
+    use prost::Message;
 
     fn observation(kind: Kind, payload: Vec<u8>) -> Observation {
         Observation {

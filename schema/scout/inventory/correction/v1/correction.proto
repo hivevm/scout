@@ -1,0 +1,21 @@
+// inventory.correction/1: a merge or a split of devices set by hand (ARC-protobuf-schemas).
+// It wins over what the identifiers decide. The latest correction of the same subject counts.
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.inventory.correction.v1;
+
+import "scout/envelope/v1/envelope.proto";
+
+message Correction {
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    // The devices recognized by `first` and by `second` are one device.
+    ACTION_MERGE = 1;
+    // No device may hold an identifier of `first` together with one of `second`.
+    ACTION_SPLIT = 2;
+  }
+  Action action = 1;
+  repeated scout.envelope.v1.Identifier first = 2;
+  repeated scout.envelope.v1.Identifier second = 3;
+}

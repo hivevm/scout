@@ -9,7 +9,7 @@ pub mod schema;
 
 mod device;
 
-pub use device::{Device, DeviceId};
+pub use device::{AddressSeen, Conflict, Device, DeviceId, Merge};
 pub use schema::envelope::v1::{Batch, Identifier, Kind, Observation, Source};
 
 impl Kind {

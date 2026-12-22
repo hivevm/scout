@@ -1,0 +1,16 @@
+// inventory.component/1: one physical part of a device (ARC-protobuf-schemas).
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.inventory.component.v1;
+
+message Component {
+  // The module's name, such as `Unit 1` or `Slot 2`.
+  string name = 1;
+  // Its class, such as `chassis`, `module`, `port`, or `power-supply`. Each unit of a stack is a
+  // `chassis`.
+  string class = 2;
+  string model = 3;
+  string serial_number = 4;
+  string firmware = 5;
+}

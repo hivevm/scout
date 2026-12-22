@@ -40,7 +40,10 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   every domain module derive anew for each scope that changed. Every port is synchronous
   ([ARC-synchronous-core](adr/ARC-synchronous-core.md)).
 - **`mod-inventory`** — a domain module: derives devices from observations by their identifiers.
-  So far an address that answered is a device recognized by that address alone.
+  It reads the observations of a scope into sightings, one per subject and run, in the order
+  they were seen, and assigns them to devices by the identity rules of the spec: strong and
+  medium identifiers merge unless a strong one contradicts, a weak one never merges two devices,
+  and a correction by hand wins. Each device names the merges and conflicts it rests on.
 - **`adapter-memory`** — the repository in memory, for tests and the golden path.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core.

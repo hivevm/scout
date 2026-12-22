@@ -1,0 +1,20 @@
+// inventory.interface/1: one interface of a device (ARC-protobuf-schemas).
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.inventory.interface.v1;
+
+message Interface {
+  // Its index on the device.
+  uint32 index = 1;
+  string name = 2;
+  // Its type as the IANA registry of interface types numbers it, such as 6 for Ethernet.
+  uint32 type = 3;
+  // Its MAC address, six lowercase hexadecimal pairs separated by colons.
+  string mac = 4;
+  // Bits per second.
+  uint64 speed_bps = 5;
+  // The administrative and the operational state, such as `up`, `down`, or `testing`.
+  string admin_state = 6;
+  string oper_state = 7;
+}

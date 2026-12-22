@@ -20,3 +20,49 @@ pub mod discovery {
         }
     }
 }
+
+/// The payloads of the observation kinds of the inventory.
+pub mod inventory {
+    /// `inventory.system`: what a device answers about itself as a whole.
+    pub mod system {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(env!("OUT_DIR"), "/scout.inventory.system.v1.rs"));
+        }
+    }
+    /// `inventory.component`: one physical part of a device.
+    pub mod component {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(env!("OUT_DIR"), "/scout.inventory.component.v1.rs"));
+        }
+    }
+    /// `inventory.interface`: one interface of a device.
+    pub mod interface {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(env!("OUT_DIR"), "/scout.inventory.interface.v1.rs"));
+        }
+    }
+    /// `inventory.correction`: a merge or a split of devices set by hand.
+    pub mod correction {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(
+                env!("OUT_DIR"),
+                "/scout.inventory.correction.v1.rs"
+            ));
+        }
+    }
+}
+
+/// The payloads of the observation kinds of the network layer.
+pub mod net {
+    /// `net.address`: an IP address a device holds, with its interface.
+    pub mod address {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(env!("OUT_DIR"), "/scout.net.address.v1.rs"));
+        }
+    }
+}

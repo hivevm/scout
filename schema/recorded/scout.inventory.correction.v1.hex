@@ -1,0 +1,7 @@
+# inventory.correction/1 as version 1 encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+08 02                                   # action = ACTION_SPLIT
+12 15 0a 07 61 64 64 72 65 73 73        # first: kind = "address"
+12 0a 31 39 32 2e 30 2e 32 2e 31 30     #        value = "192.0.2.10"
+1a 15 0a 07 61 64 64 72 65 73 73        # second: kind = "address"
+12 0a 31 39 32 2e 30 2e 32 2e 31 31     #         value = "192.0.2.11"

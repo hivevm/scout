@@ -1,11 +1,63 @@
 //! The observation kinds the core knows by name. A kind not listed here is stored unchanged and
 //! derives nothing.
+//!
+//! The subject of an observation about a device names it by every identifier its source knew when
+//! it asked: the address it asked, and the engine ID once the device gave one. The observations of
+//! one query share that subject and the run of their source.
 
 /// An address answered.
 pub const REACHABLE: (&str, u32) = ("discovery.reachable", 1);
+
+/// What a device answers about itself as a whole: name, description, object identifier, uptime.
+pub const SYSTEM: (&str, u32) = ("inventory.system", 1);
+
+/// One physical part of a device: module, class, model, serial number, firmware.
+pub const COMPONENT: (&str, u32) = ("inventory.component", 1);
+
+/// One interface of a device: index, name, type, MAC, speed, and its states.
+pub const INTERFACE: (&str, u32) = ("inventory.interface", 1);
+
+/// An IP address a device holds, with its interface.
+pub const NET_ADDRESS: (&str, u32) = ("net.address", 1);
+
+/// A merge or a split of devices set by hand.
+pub const CORRECTION: (&str, u32) = ("inventory.correction", 1);
 
 /// The kinds of identifier the core names.
 pub mod identifier {
     /// An address in its textual form, a weak identifier.
     pub const ADDRESS: &str = "address";
+    /// The name a device gives itself, a weak identifier.
+    pub const NAME: &str = "name";
+    /// The engine ID of a device's management agent, in hexadecimal, a strong identifier.
+    pub const ENGINE_ID: &str = "engine-id";
+    /// A vendor's enterprise number and a serial number of a chassis, as `<enterprise>:<serial>`,
+    /// a strong identifier.
+    pub const SERIAL: &str = "serial";
+    /// The chassis ID a device announces to its neighbours, a medium identifier.
+    pub const CHASSIS_ID: &str = "chassis-id";
+    /// The base MAC address of a device, six lowercase hexadecimal pairs separated by colons, a
+    /// medium identifier.
+    pub const MAC: &str = "mac";
+
+    /// How much an identifier says about which device it names.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Strength {
+        /// It never merges two devices alone.
+        Weak,
+        /// It merges unless a strong identifier contradicts.
+        Medium,
+        /// It merges unless another strong identifier contradicts.
+        Strong,
+    }
+
+    /// The strength of an identifier of the given kind; an unknown kind is weak.
+    #[must_use]
+    pub fn strength(kind: &str) -> Strength {
+        match kind {
+            ENGINE_ID | SERIAL => Strength::Strong,
+            CHASSIS_ID | MAC => Strength::Medium,
+            _ => Strength::Weak,
+        }
+    }
 }

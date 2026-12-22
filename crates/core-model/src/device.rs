@@ -1,16 +1,83 @@
 use crate::Identifier;
+use crate::schema::inventory::component::v1::Component;
+use crate::schema::inventory::interface::v1::Interface;
 
 /// The identifier of a derived device, stable for the same identifiers in the same scope.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DeviceId(pub String);
 
 /// A device as the domain modules derive it from observations.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Device {
     /// Its identifier.
     pub id: DeviceId,
     /// The scope it was observed in.
     pub scope: String,
-    /// What it is recognized by.
+    /// What it is recognized by: its strong and medium identifiers, its name, and the addresses it
+    /// holds.
     pub identifiers: Vec<Identifier>,
+    /// The enterprise number of its vendor, from its object identifier; empty if unknown.
+    pub vendor: String,
+    /// Its model, as its first chassis names it; empty if unknown.
+    pub model: String,
+    /// What it does, from the layers it serves: `router`, `switch`, or empty if unknown.
+    pub device_type: String,
+    /// The serial numbers of its chassis, one per unit of a stack.
+    pub serial_numbers: Vec<String>,
+    /// The firmware its components report.
+    pub firmware: Vec<String>,
+    /// Its physical parts.
+    pub components: Vec<Component>,
+    /// Its interfaces, by index.
+    pub interfaces: Vec<Interface>,
+    /// The addresses it holds now. An address seen later at another device is no longer its own.
+    pub addresses: Vec<String>,
+    /// Every address it was seen at.
+    pub address_history: Vec<AddressSeen>,
+    /// The observations it rests on.
+    pub evidence: Vec<String>,
+    /// How it came to be one device out of several sightings.
+    pub merges: Vec<Merge>,
+    /// The devices it shares an identifier with but was not merged with.
+    pub conflicts: Vec<Conflict>,
+}
+
+/// An address a device was seen at, and when.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AddressSeen {
+    /// The address.
+    pub address: String,
+    /// When it was first seen there, in milliseconds since the Unix epoch.
+    pub first_seen_ms: i64,
+    /// When it was last seen there.
+    pub last_seen_ms: i64,
+}
+
+/// One merge: what the device held before, what joined it, and the identifier that decided it.
+///
+/// A split by hand of `held` against `joined` undoes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Merge {
+    /// The identifier both sides shared; empty for a merge by hand.
+    pub by: Option<Identifier>,
+    /// The identifiers the device held that the joining side did not.
+    pub held: Vec<Identifier>,
+    /// The identifiers the joining side brought that the device did not hold.
+    pub joined: Vec<Identifier>,
+    /// The observations the merge rests on.
+    pub evidence: Vec<String>,
+    /// Whether a correction by hand set it.
+    pub by_hand: bool,
+}
+
+/// Two devices that share an identifier but that another strong identifier, or a split by hand,
+/// keeps apart.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Conflict {
+    /// The identifier they share.
+    pub identifier: Identifier,
+    /// The other device.
+    pub other: DeviceId,
+    /// The observations on both sides.
+    pub evidence: Vec<String>,
 }
