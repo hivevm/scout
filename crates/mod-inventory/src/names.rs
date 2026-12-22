@@ -3,16 +3,18 @@
 //!
 //! A group of sightings continues each earlier device whose evidence it shares; the evidence
 //! outlives pruning, which keeps the latest state of each subject. The groups claim the
-//! identifiers of the devices they continue in the order those were first seen, which is the order
-//! of the earlier results: each group the first one that no group before it claimed. An earlier
-//! device that a group continues but none claimed was merged into it; its identifier and its
-//! aliases become aliases of the first group that continues it. A group that claims none, new or
-//! split off, gets a new identifier from what founded it. Where that is an alias of a device it
+//! identifiers of the devices they continue in the order those were first seen, by the time each
+//! earlier device holds, not by the order of the earlier results: each group the first one that no
+//! group before it claimed, and of groups that continue the same device the one seen first. An
+//! earlier device that a group continues but none claimed was merged into it; its identifier and
+//! its aliases become aliases of the first group that continues it. A group that claims none, new
+//! or split off, gets a new identifier from what founded it. Where that is an alias of a device it
 //! continues, as after the undo of a merge, it takes the alias back; otherwise one handed out
 //! before is told apart by `~2`, `~3`, and so on.
 //!
-//! The devices come in the order of the earlier devices they continue, and new ones after them in
-//! the order founded, so that the order of the results stays the order first seen.
+//! A device was first seen at the earliest of its sightings and of the times of the earlier
+//! devices whose identifier it claims or holds as an alias. A device split off claims none, so it
+//! does not take the time of the device it was split from.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +26,8 @@ pub(crate) struct Unnamed {
     pub evidence: BTreeSet<String>,
     /// The identifier a new device of it gets, before it is told apart.
     pub anchor: String,
+    /// When its earliest sighting was seen, in milliseconds since the Unix epoch.
+    pub first_ms: i64,
 }
 
 /// The name of one group.
@@ -33,11 +37,19 @@ pub(crate) struct Named {
     pub group: usize,
     pub id: DeviceId,
     pub aliases: Vec<DeviceId>,
+    /// When its device was first seen.
+    pub first_seen_ms: i64,
 }
 
 /// Names the groups, given in the order founded, from the devices derived before; returns them in
-/// the order of the results.
+/// the order they claimed, new devices last.
 pub(crate) fn name(groups: &[Unnamed], earlier: &[Device]) -> Vec<Named> {
+    // The earlier devices by the time first seen. A device of a store that kept no time holds 0
+    // and comes first: it was derived before any device that has one.
+    let mut by_time: Vec<usize> = (0..earlier.len()).collect();
+    by_time.sort_by_key(|&i| (earlier[i].first_seen_ms, i));
+    let earlier: Vec<&Device> = by_time.iter().map(|&i| &earlier[i]).collect();
+
     let mut resting_on: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     for (i, device) in earlier.iter().enumerate() {
         for observation in &device.evidence {
@@ -57,16 +69,21 @@ pub(crate) fn name(groups: &[Unnamed], earlier: &[Device]) -> Vec<Named> {
         })
         .collect();
     let mut order: Vec<usize> = (0..groups.len()).collect();
-    order.sort_by_key(|&g| (continues[g].first().copied().unwrap_or(usize::MAX), g));
+    order.sort_by_key(|&g| {
+        let first = continues[g].first().copied().unwrap_or(usize::MAX);
+        (first, groups[g].first_ms, g)
+    });
 
     let mut claimed = vec![false; earlier.len()];
     let mut ids: Vec<Option<DeviceId>> = vec![None; groups.len()];
     let mut aliases: Vec<BTreeSet<DeviceId>> = vec![BTreeSet::new(); groups.len()];
+    let mut first_seen: Vec<i64> = groups.iter().map(|group| group.first_ms).collect();
     for &g in &order {
         if let Some(&i) = continues[g].iter().find(|&&i| !claimed[i]) {
             claimed[i] = true;
             ids[g] = Some(earlier[i].id.clone());
             aliases[g].extend(earlier[i].aliases.iter().cloned());
+            first_seen[g] = earliest(first_seen[g], earlier[i]);
         }
     }
     for &g in &order {
@@ -75,6 +92,7 @@ pub(crate) fn name(groups: &[Unnamed], earlier: &[Device]) -> Vec<Named> {
                 claimed[i] = true;
                 aliases[g].insert(earlier[i].id.clone());
                 aliases[g].extend(earlier[i].aliases.iter().cloned());
+                first_seen[g] = earliest(first_seen[g], earlier[i]);
             }
         }
     }
@@ -113,6 +131,7 @@ pub(crate) fn name(groups: &[Unnamed], earlier: &[Device]) -> Vec<Named> {
                 group: g,
                 id,
                 aliases: std::mem::take(&mut aliases[g]).into_iter().collect(),
+                first_seen_ms: first_seen[g],
             }
         })
         .collect()
@@ -129,4 +148,13 @@ fn fresh(anchor: &str, taken: &mut BTreeSet<DeviceId>) -> DeviceId {
     }
     taken.insert(id.clone());
     id
+}
+
+/// The earlier of a time and the time an earlier device was first seen, where its store kept one.
+fn earliest(ms: i64, device: &Device) -> i64 {
+    if device.first_seen_ms == 0 {
+        ms
+    } else {
+        ms.min(device.first_seen_ms)
+    }
 }

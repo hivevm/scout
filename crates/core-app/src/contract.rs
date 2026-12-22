@@ -107,6 +107,7 @@ pub fn device(id: &str, scope: &str) -> Device {
             DeviceId(format!("{id}-was")),
             DeviceId(format!("{id}-before")),
         ],
+        first_seen_ms: 1_000,
         scope: scope.into(),
         identifiers: vec![address.clone(), serial.clone()],
         vendor: "9".into(),

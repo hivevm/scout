@@ -419,6 +419,8 @@ struct StoredDevice {
     merges: Vec<StoredMerge>,
     #[prost(message, repeated, tag = "13")]
     conflicts: Vec<StoredConflict>,
+    #[prost(int64, tag = "14")]
+    first_seen_ms: i64,
 }
 
 /// An [`AddressSeen`] in a [`StoredDevice`].
@@ -463,6 +465,7 @@ impl From<Device> for StoredDevice {
         let Device {
             id: _,
             aliases: _,
+            first_seen_ms,
             scope: _,
             identifiers,
             vendor,
@@ -492,6 +495,7 @@ impl From<Device> for StoredDevice {
             evidence,
             merges: merges.into_iter().map(Into::into).collect(),
             conflicts: conflicts.into_iter().map(Into::into).collect(),
+            first_seen_ms,
         }
     }
 }
@@ -551,6 +555,7 @@ impl StoredDevice {
         Device {
             id: DeviceId(id),
             aliases: Vec::new(),
+            first_seen_ms: self.first_seen_ms,
             scope,
             identifiers: self.identifiers,
             vendor: self.vendor,

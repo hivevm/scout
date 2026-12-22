@@ -20,6 +20,11 @@ pub struct Device {
     pub id: DeviceId,
     /// The identifiers of the devices merged into it, by which it is found as well.
     pub aliases: Vec<DeviceId>,
+    /// When it was first seen, in milliseconds since the Unix epoch: the earliest of the sightings
+    /// it rests on and of the times first seen of the devices whose identifiers it holds. It
+    /// outlasts the pruning of the observations it was founded on; 0 where a store of an earlier
+    /// version did not keep it.
+    pub first_seen_ms: i64,
     /// The scope it was observed in.
     pub scope: String,
     /// What it is recognized by: its strong and medium identifiers, its name, and the addresses it

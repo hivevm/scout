@@ -93,6 +93,8 @@ pub(crate) fn devices(
         .map(|(_, group)| Unnamed {
             evidence: evidence(group),
             anchor: anchor(scope, group, sightings),
+            // A group holds a sighting at least, its earliest first: they are in the order seen.
+            first_ms: sightings[group.sightings[0]].first_ms,
         })
         .collect();
     let named = names::name(&unnamed, earlier);
@@ -106,6 +108,7 @@ pub(crate) fn devices(
             let (g, group) = groups[n.group];
             Device {
                 aliases: n.aliases,
+                first_seen_ms: n.first_seen_ms,
                 ..device(scope, g, group, sightings, assigned, &ids)
             }
         })
@@ -169,6 +172,7 @@ fn device(
     Device {
         id: ids[&g].clone(),
         aliases: Vec::new(),
+        first_seen_ms: 0,
         scope: scope.to_owned(),
         identifiers,
         vendor: enterprise(&group.object_id).unwrap_or_default().to_owned(),

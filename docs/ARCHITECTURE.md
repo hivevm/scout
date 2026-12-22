@@ -51,7 +51,8 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   medium identifiers merge unless a strong one contradicts, a weak one never merges two devices,
   and a correction by hand wins. Each device names the merges and conflicts it rests on. A device
   keeps the identifier it got when it was first seen: it continues each earlier device whose
-  evidence it shares, and a device merged into it leaves its identifier as an alias.
+  evidence it shares, and a device merged into it leaves its identifier as an alias. Each device
+  holds the time it was first seen, which decides which identifier a merge keeps.
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in

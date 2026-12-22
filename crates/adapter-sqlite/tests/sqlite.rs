@@ -206,9 +206,10 @@ fn a_recorded_device_body_of_schema_version_1_still_decodes() {
     let devices = repository
         .devices(&DeviceFilter::default(), Page::default())
         .unwrap();
-    // Schema version 1 knew no aliases.
+    // Schema version 1 knew no aliases and no time first seen.
     let device = Device {
         aliases: Vec::new(),
+        first_seen_ms: 0,
         ..core_app::contract::device("d1", "lab")
     };
     assert_eq!(devices.items, [device]);
@@ -309,6 +310,7 @@ fn a_database_of_schema_version_1_opens_with_its_results() {
     drop(connection);
     let device = Device {
         aliases: Vec::new(),
+        first_seen_ms: 0,
         ..core_app::contract::device("d1", "lab")
     };
 

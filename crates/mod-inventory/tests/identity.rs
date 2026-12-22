@@ -1462,3 +1462,96 @@ fn the_same_observations_derived_twice_from_no_results_give_the_same_identifiers
     unique.dedup();
     assert_eq!(unique.len(), last.len(), "{last:#?}");
 }
+
+/// A device by its MAC at 1,000 ms, one of serial number X at 1,500, one of S at 2,000; the first
+/// and the last merge and are split by hand. The split-off device of S was seen after X.
+fn split_after_x() -> Vec<Vec<Observation>> {
+    let mut batches = vec![
+        probe(Probe::new("r1", 1_000, &[("address", A), ("mac", BASE_MAC)]).system(ZYXEL)),
+        probe(
+            Probe::new("r1", 1_500, &[("address", "192.0.2.13")])
+                .system(ZYXEL)
+                .chassis("X"),
+        ),
+    ];
+    batches.extend(bridged().into_iter().skip(1));
+    batches.push(vec![correction(
+        "undo",
+        4_000,
+        Action::Split,
+        &[Identifier::of("mac", BASE_MAC)],
+        &[Identifier::of("serial", "890:S")],
+    )]);
+    batches
+}
+
+const SPLIT_AFTER_X: [&str; 3] = [
+    "lab/mac=00:13:49:00:00:01 aka [] at [192.0.2.10]",
+    "lab/serial=890:S aka [] at [192.0.2.11 192.0.2.12]",
+    "lab/serial=890:X aka [] at [192.0.2.13]",
+];
+
+// Verifies: ARC-derivers-read-their-earlier-results G-5 Q-3
+#[test]
+fn a_merge_after_a_split_keeps_the_identifier_of_the_device_seen_first() {
+    let mut batches = split_after_x();
+    // Then one sighting holds both S and X.
+    batches.push(probe(
+        Probe::new("r5", 5_000, &[("address", "192.0.2.14")])
+            .system(ZYXEL)
+            .chassis("S")
+            .chassis("X"),
+    ));
+    let after = derive_batches(batches);
+    assert_eq!(named(&after[4]), SPLIT_AFTER_X, "{:#?}", after[4]);
+    assert_eq!(
+        named(&after[5]),
+        [
+            "lab/mac=00:13:49:00:00:01 aka [] at [192.0.2.10]",
+            "lab/serial=890:X aka [lab/serial=890:S] at [192.0.2.11 192.0.2.12 192.0.2.13 192.0.2.14]",
+        ],
+        "{:#?}",
+        after[5]
+    );
+    let merged = &after[5][1];
+    assert_eq!(merged.first_seen_ms, 1_500);
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results G-13 Q-3
+#[test]
+fn a_merge_by_hand_after_a_split_keeps_the_identifier_of_the_device_seen_first() {
+    let mut batches = split_after_x();
+    batches.push(vec![correction(
+        "join",
+        5_000,
+        Action::Merge,
+        &[Identifier::of("serial", "890:S")],
+        &[Identifier::of("serial", "890:X")],
+    )]);
+    let after = derive_batches(batches);
+    assert_eq!(named(&after[4]), SPLIT_AFTER_X, "{:#?}", after[4]);
+    assert_eq!(
+        named(&after[5]),
+        [
+            "lab/mac=00:13:49:00:00:01 aka [] at [192.0.2.10]",
+            "lab/serial=890:X aka [lab/serial=890:S] at [192.0.2.11 192.0.2.12 192.0.2.13]",
+        ],
+        "{:#?}",
+        after[5]
+    );
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results Q-3
+#[test]
+fn a_device_split_off_is_first_seen_at_its_own_earliest_sighting() {
+    let after = derive_batches(split_after_x());
+    let first_seen = |id: &str| {
+        after[4]
+            .iter()
+            .find(|d| d.id.0 == id)
+            .map(|d| d.first_seen_ms)
+    };
+    assert_eq!(first_seen("lab/mac=00:13:49:00:00:01"), Some(1_000));
+    assert_eq!(first_seen("lab/serial=890:S"), Some(2_000));
+    assert_eq!(first_seen("lab/serial=890:X"), Some(1_500));
+}
