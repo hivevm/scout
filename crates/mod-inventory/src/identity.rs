@@ -36,7 +36,7 @@ pub(crate) struct Merge {
 #[derive(Debug, Default)]
 pub(crate) struct Group {
     pub sightings: Vec<usize>,
-    /// Its identifiers and every address it was seen at.
+    /// Its identifiers and every address it was asked at.
     pub ids: BTreeSet<Id>,
     pub subjects: BTreeSet<Vec<Id>>,
     pub object_id: String,
