@@ -1,4 +1,4 @@
-# Glossary — <Project Name>
+# Glossary — Scout Discovery
 
 > The **vocabulary** of this project: the terms everyone, humans and agents alike, uses in code,
 > comments, documentation, and ADRs. What an entry holds, and who adds it when, is
@@ -9,5 +9,56 @@ One term per concept, only terms specific to this domain.
 List each synonym under _Avoid:_ as one to three words, without prose around them. A synonym
 inside a longer term of this glossary, such as "shape" in **Node shape**, is no synonym there.
 
-- **<Term>** — what it is, in one or two sentences.
-  _Avoid:_ <the synonyms not used here>.
+- **Adapter** — the part that translates between one technology and the core.
+- **Collector** — the program near a network segment that queries devices and delivers
+  observations, and nothing more.
+  _Avoid:_ poller.
+- **Complete list** — an observation of a table read in full. Only a complete list may mark
+  entries as gone.
+- **Core** — the domain logic, which names no protocol, vendor, or product.
+- **Credential** — a secret by which a collector reads a device.
+- **Device** — one physical or virtual unit that the system recognizes by its identifiers. A stack
+  of several units is one device.
+  _Avoid:_ node.
+- **Domain module** — a replaceable part of the core that derives results from observations, such
+  as the topology.
+- **Endpoint** — a device seen at a switch port, without access of its own.
+- **Enrolment** — admitting a collector to the server with a certificate of its own.
+- **Evidence** — the observations a derived result rests on.
+- **Hop limit** — how many neighbour steps a run follows from its starting addresses.
+- **Host** — a device that runs an operating system with software, such as a server or a
+  workstation.
+- **Identifier** — one way to recognize a device, rated strong (vendor with serial number, SNMP
+  engine ID), medium (LLDP chassis ID, base MAC), or weak (IP address in a scope, name).
+  _Avoid:_ fingerprint.
+- **Job** — the order to one collector to query one target in a run.
+- **Link** — a connection between two ends, each a device and a port, with its evidence and its
+  state: confirmed, one-sided, conflict, or stale.
+  _Avoid:_ edge, cable.
+- **Network device** — a device that forwards or filters traffic, such as a switch, a router, a
+  firewall, or a wireless controller, as opposed to a host or an endpoint.
+- **Observation** — one fact a source reports about a subject at a time: its source, time, scope,
+  subject, kind, completeness, and payload.
+- **Observation kind** — the named, versioned type of an observation, such as
+  `topology.neighbor/1`.
+- **Passive source** — a source that observes traffic without querying, such as Zeek or a flow
+  export.
+- **Placeholder** — a device known only from a neighbour's report. It becomes a queried device
+  once the system reaches it.
+- **Reachability** — the answer whether a source may reach a destination on a service: allowed,
+  denied, or unknown, with the path.
+- **Rule** — one entry that allows or denies communication: a firewall rule, NAT, an ACL, a host
+  firewall rule, a virtual network rule, or a Kubernetes NetworkPolicy.
+- **Run** — one pass of discovery over a scope.
+  _Avoid:_ sweep.
+- **Scope** — a named part of the network: its allowed ranges, exclusions, credentials, and
+  options such as OT probing.
+  _Avoid:_ network area.
+- **Server** — the central program that stores observations, derives results, and offers the API.
+- **Source** — what delivers observations: an adapter of a collector, a passive source, or a
+  correction by hand. Every observation names its source.
+- **Stale** — the state of a link or entry that a later run did not confirm. A stale entry is kept,
+  not deleted.
+- **Subject** — the identifiers by which an observation names the device it is about.
+- **Target** — an address a job queries. Only an address in the allowed ranges of a scope and
+  outside its exclusions becomes a target.

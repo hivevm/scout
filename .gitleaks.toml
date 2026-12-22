@@ -1,0 +1,68 @@
+# gitleaks configuration of Scout Discovery (SEC-secret-scanning).
+#
+# gitleaks' default rules find the tokens of large providers. The rules below add the credentials
+# of this domain: SNMP communities, SNMPv3 keys and passphrases, and passwords. Each kind has two
+# rules. The first matches a quoted literal value in any file. The second matches an unquoted value
+# only in a file of data or configuration, so that a field or a variable of the code, such as
+# 'pub community: String', is no finding. A key may stand in quotes, as in JSON.
+#
+# Recorded device data carries the redaction marker REDACTED in place of a credential, which the
+# allowlist lets pass. Any other allowlist entry names its reason beside it.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "snmp-community-quoted"
+description = "An SNMP community as a quoted literal"
+regex = '''(?i)\b(?:snmp[_-]?)?community(?:[_-]?string)?["']?\s*[:=]\s*["']([^"'\s]{3,})["']'''
+secretGroup = 1
+keywords = ["community"]
+
+[[rules]]
+id = "snmp-community-data"
+description = "An SNMP community as an unquoted value in data or configuration"
+regex = '''(?i)\b(?:snmp[_-]?)?community(?:[_-]?string)?\s*[:=]\s*([^\s"',;]{3,})'''
+path = '''(?i)\.(?:ya?ml|toml|json|txt|walk|snmprec|conf|cfg|ini|properties)$'''
+secretGroup = 1
+keywords = ["community"]
+
+[[rules]]
+id = "snmpv3-key-quoted"
+description = "An SNMPv3 authentication or privacy key or passphrase as a quoted literal"
+regex = '''(?i)\b(?:auth|priv)[_-]?(?:key|pass(?:word|phrase)?)["']?\s*[:=]\s*["']([^"'\s]{3,})["']'''
+secretGroup = 1
+keywords = ["auth", "priv"]
+
+[[rules]]
+id = "snmpv3-key-data"
+description = "An SNMPv3 key or passphrase as an unquoted value in data or configuration"
+regex = '''(?i)\b(?:auth|priv)[_-]?(?:key|pass(?:word|phrase)?)\s*[:=]\s*([^\s"',;]{3,})'''
+path = '''(?i)\.(?:ya?ml|toml|json|txt|walk|snmprec|conf|cfg|ini|properties)$'''
+secretGroup = 1
+keywords = ["auth", "priv"]
+
+[[rules]]
+id = "password-quoted"
+description = "A password as a quoted literal"
+regex = '''(?i)\b(?:ssh[_-]?|winrm[_-]?|device[_-]?|enable[_-]?)?password["']?\s*[:=]\s*["']([^"'\s]{3,})["']'''
+secretGroup = 1
+keywords = ["password"]
+
+[[rules]]
+id = "password-data"
+description = "A password as an unquoted value in data or configuration"
+regex = '''(?i)\b(?:ssh[_-]?|winrm[_-]?|device[_-]?|enable[_-]?)?password\s*[:=]\s*([^\s"',;]{3,})'''
+path = '''(?i)\.(?:ya?ml|toml|json|txt|walk|snmprec|conf|cfg|ini|properties)$'''
+secretGroup = 1
+keywords = ["password"]
+
+[[allowlists]]
+description = "The redaction marker recorded device data carries in place of a credential"
+regexTarget = "secret"
+regexes = ['''^REDACTED$''']
+
+[[allowlists]]
+description = "A GitHub Actions expression such as ${{ secrets.X }}, which names a secret and holds none"
+regexTarget = "secret"
+regexes = ['''^\$\{\{.*\}\}$''']

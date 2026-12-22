@@ -27,7 +27,9 @@ spaces.
 Instances of abusive, harassing, or otherwise unacceptable behavior may be reported privately to the
 project maintainers, who are obligated to respect the privacy and security of the reporter.
 
-- Reporting contact: <!-- TODO: add a contact address (email or private channel) -->
+- Reporting contact: the maintainer, [@mbrigl](https://github.com/mbrigl), through the
+  [private vulnerability reporting](https://github.com/hivevm/scout/security/advisories/new) of
+  this repository, with the report marked as a conduct report.
 
 Maintainers will review and investigate every report and respond following the *Addressing and
 Repairing Harm* guidelines of the Contributor Covenant 3.0.

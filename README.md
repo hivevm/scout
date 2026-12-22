@@ -1,15 +1,14 @@
-# NUC — an Agentic, Specification-Oriented Starter Template
+# Scout Discovery
 
-[![Checks](https://github.com/hivevm/nuc/actions/workflows/checks.yml/badge.svg)](https://github.com/hivevm/nuc/actions/workflows/checks.yml)
-[![Release](https://img.shields.io/github/v/release/hivevm/nuc)](https://github.com/hivevm/nuc/releases/latest)
-[![License](https://img.shields.io/github/license/hivevm/nuc)](LICENSE)
+[![Checks](https://github.com/hivevm/scout/actions/workflows/checks.yml/badge.svg)](https://github.com/hivevm/scout/actions/workflows/checks.yml)
+[![Release](https://img.shields.io/github/v/release/hivevm/scout)](https://github.com/hivevm/scout/releases/latest)
+[![License](https://img.shields.io/github/license/hivevm/scout)](LICENSE)
 
-**NUC** is named after the small *nucleus colony* a full hive grows from in beekeeping. It is a
-starting point for building software **with coding agents** inside a ready-to-use Dev Container.
-The work is driven by a written **specification**
+**Scout Discovery** finds the devices of a network, records their inventory and the links
+between them, and works out which communication the network allows. It is built **with coding
+agents**, driven by a written **specification**
 ([`docs/SPECIFICATION.md`](docs/SPECIFICATION.md)) and **Architecture Decision Records**
-([`docs/adr/`](docs/adr/)), so intent and the reasoning behind every structural choice stay
-explicit and reviewable.
+([`docs/adr/`](docs/adr/)).
 
 > For agent instructions, see [`AGENTS.md`](AGENTS.md), the single source of truth for all coding
 > agents.
@@ -20,45 +19,23 @@ explicit and reviewable.
 > `setup-project` skill to be walked through them, one question at a time. Once you are through
 > them, `scripts/test-template-setup.sh --close` removes that file and this note.
 
-## Why NUC
-
-NUC is a paved road for agentic coding: a repository template, not a tool to install, for how
-humans and agents decide, review, and enforce. It ships no toolchain. A project starts from it
-with what a codebase built by several humans and agents over years needs on day one:
-
-- **One rule file for every agent.** [`AGENTS.md`](AGENTS.md) and the Agent Skills under
-  [`.agents/skills/`](.agents/skills/) are read by Claude Code, Codex, Gemini CLI, Cursor, and
-  others alike. No vendor's CLI or IDE is required.
-- **Intent and decisions on record.** The specification is the constitution. Every structural
-  choice is an ADR that a human accepts, and a normalization keeps the record readable as it
-  grows.
-- **Rules with teeth.** Git hooks and CI refuse what breaks the record: an accepted ADR no test
-  cites, a broken link, a placeholder left behind, a commit or push on `main`.
-- **Proportionate.** A small project takes a short path through the setup. A complex one grows
-  to tickets worked by agents in parallel, each in a worktree of its own.
-
-How it compares with other spec-driven approaches, as of December 2026:
-
-| | NUC | [Spec Kit](https://github.com/github/spec-kit) | [Kiro](https://kiro.dev) | [OpenSpec](https://github.com/Fission-AI/OpenSpec) | [BMAD Method](https://github.com/bmad-code-org/BMAD-METHOD) |
-|---|---|---|---|---|---|
-| Form | repository template | CLI and templates | IDE and CLI | CLI | skills and agent personas |
-| Agents | any that reads `AGENTS.md` | many, by slash commands | its own | several | several |
-| Unit of work | specification, ADRs, tickets | spec, plan, tasks per feature | requirements, design, tasks per feature | change proposal with spec deltas | PRD, architecture, ticket tree of epics and stories |
-| Decisions kept as | ADRs with a lifecycle | constitution and plans | design documents | specs, updated by each change | architecture documents and ADRs |
-| Enforced by | git hooks and CI checks | the agent's commands | agent hooks | a validate command | the agent's workflow and advisory audit scripts |
-
-Where another fits better: OpenSpec is lighter for small changes to existing code. Spec Kit and
-Kiro generate the spec, plan, and tasks of a feature by command, and Kiro can turn requirements
-into property-based tests in its IDE. NUC asks for more setup in exchange for checks that hold
-for every agent and every human. Its core needs only git and bash, and its hooks hand their work
-to `nuc` where it is installed; what GitHub reads and the scripts that call it are an adapter,
-which a project on another host removes.
-
 ## Overview
 
-Describe what this project does, who it is for, and its main goals. The full problem statement and
-goals live in [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md), the vocabulary in
-[`docs/GLOSSARY.md`](docs/GLOSSARY.md).
+Scout Discovery is for security teams. It replaces scattered discovery, inventory, and topology
+tools with one memory-safe solution that tells them what they have and what may talk to what:
+
+- **Discovery:** it searches the allowed address ranges of a scope, follows neighbours, and
+  identifies vendor, model, and type.
+- **Inventory:** it records network devices and hosts, and tracks endpoints as they move.
+- **Topology:** it derives links from LLDP, CDP, FDP, EDP, MAC and ARP tables, VLANs, STP, OSPF,
+  and BGP, each with its evidence.
+- **Allowed communication:** it reads firewall rules, NAT, and ACLs, and answers whether a source
+  may reach a destination: allowed, denied, or unknown, never "allowed" on missing data.
+
+Collectors near the network segments query the devices and deliver observations to one server,
+which offers everything through an API. Written in Rust, released under Apache-2.0. The full
+problem statement and goals live in [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md), the
+vocabulary in [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 
 ## Prerequisites
 
@@ -91,22 +68,23 @@ goals live in [`docs/SPECIFICATION.md`](docs/SPECIFICATION.md), the vocabulary i
 
 ## Build, Test & Run
 
-<!-- Fill in once the toolchain is chosen. This section is the single source for
-     build/test/lint/run commands; both humans and agents rely on it, and the rule file names
-     it. -->
+The toolchain is Rust in one Cargo workspace, pinned by `rust-toolchain.toml`
+([OPS-rust-toolchain](docs/adr/OPS-rust-toolchain.md)). The Dev Container installs it with
+cargo-deny and gitleaks ([OPS-dev-container](docs/adr/OPS-dev-container.md)).
+[`scripts/check-build.sh`](scripts/check-build.sh) runs all of the steps below that
+`scripts/check-all.sh`, the git hooks, and CI hold a change to.
 
-- **Build:** TODO <!-- e.g. `make build` -->
-- **Test:** TODO <!-- e.g. `make test` -->
-- **Lint:** TODO <!-- e.g. `make lint` -->
-- **Run:** TODO <!-- e.g. `make run` -->
+- **Build:** `cargo build --workspace --locked`
+- **Test:** `cargo test --workspace --locked`
+- **Lint:** `scripts/check-build.sh`, which runs rustfmt, clippy with warnings as errors, and
+  cargo-deny with the build and the tests
+- **Run:** none yet — the `app` crate, which wires the server and the collector, comes with the
+  first feature
 
 ## Usage
 
-<!-- Once there is something to use, show how to use the built software: the primary commands or
-     API, a minimal example, and the expected output. Keep build/test/run mechanics in the section
-     above; this section is about using the result, not producing it. -->
-
-TODO — show a minimal example of using the project.
+Nothing to use yet: the first feature, SNMP discovery with the network-device inventory and the
+links from LLDP and CDP behind an API, is being planned under `docs/plan/`.
 
 ## Template
 
@@ -124,4 +102,5 @@ for the community standards we expect of everyone taking part. Security issues: 
 
 ## License
 
-Released under the MIT License. See [`LICENSE`](LICENSE).
+Released under the Apache License, Version 2.0. See [`LICENSE`](LICENSE) and
+[`NOTICE`](NOTICE).

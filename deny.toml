@@ -1,0 +1,38 @@
+# cargo-deny configuration of Scout Discovery (OPS-rust-toolchain).
+#
+# The project is released under Apache-2.0, so a dependency must carry a license compatible with
+# it (Constraints of docs/SPECIFICATION.md). Every crate comes from crates.io; a git source joins
+# only by name under [sources], with its reason beside it.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+confidence-threshold = 0.93
+unused-allowed-license = "allow"
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "MIT",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "CC0-1.0",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

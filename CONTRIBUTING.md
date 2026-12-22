@@ -47,7 +47,8 @@ AGENTS.md             # single source of truth for coding agents
 CONTRIBUTING.md       # how to work on the project: this file, pointing at the rules
 SECURITY.md           # how to report a vulnerability, and what the configuration guarantees
 CODE_OF_CONDUCT.md    # the standards everyone taking part is held to
-LICENSE               # the license the project is released under
+LICENSE               # the license the project is released under, Apache-2.0
+NOTICE                # the copyright holder and the attributions Apache-2.0 carries along
 docs/SPECIFICATION.md # the specification: problem, goals, success criteria
 docs/GLOSSARY.md      # the vocabulary everyone uses, kept current inline
 docs/CONVENTIONS.md   # how this project writes what no check decides, kept current inline
@@ -78,6 +79,10 @@ scripts/*.sh          # run by hand, steps 7 and 8 of the integration branches: 
 .githooks/            # git hooks, the pinned shims of nuc: nothing lands on main locally; checks
                       # before a commit, a merge, and a push; their blob list nuc.blobs
 nuc.toml              # the minimum nuc the hooks need and the hook/ rules they run
+rust-toolchain.toml   # the pinned Rust version and its components (OPS-rust-toolchain)
+deny.toml             # cargo-deny: the allowed licenses, advisories, bans, and sources
+.gitleaks.toml        # gitleaks: the default rules and those for device credentials
+                      # (SEC-secret-scanning)
 .github/workflows/    # checks.yml: one job that calls scripts/check-all.sh with the PR's range
 .github/              # Dependabot, issue & pull request templates, code owners
 .devcontainer/        # Dev Container definition (base image + Features)

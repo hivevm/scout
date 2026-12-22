@@ -54,7 +54,8 @@ The category of an identifier says what its decision is about
 
 The project's own follow here, each in the same form with one line on what it holds:
 
-None yet.
+- **ARC** — the shape of the code: its parts and the direction of their dependencies.
+- **DEV** — how the work is done: the agents, the review, and what runs unattended.
 
 **Status legend:** 🟢 accepted · 🟡 proposed · 🔴 rejected · ⚪ superseded
 
@@ -63,7 +64,14 @@ None yet.
 The decisions in force: accepted, and proposed ones that bind the work implementing them. This
 is the table a session reads.
 
-None yet.
+| ADR | Title | Applies to | Status |
+|-----|-------|------------|--------|
+| [ARC-ports-and-adapters](ARC-ports-and-adapters.md) | A pure core of crates that names no technology, with adapters at the edges and every dependency pointing inward | crates/, Cargo.toml, every new crate and every dependency a crate adds | 🟡 proposed |
+| [DEV-agent-harness](DEV-agent-harness.md) | Claude Code works tickets in parallel under a cap of two, Opus implements and Fable reviews, and credential code is never worked unattended | every change made by a coding agent, the dispatch of tickets under docs/plan/, and every review | 🟡 proposed |
+| [OPS-dev-container](OPS-dev-container.md) | The Dev Container stays on the template's base image, gains Rust by its Feature and cargo-deny by cargo install, and reaches no container engine | .devcontainer/, the toolchain steps of .github/workflows/checks.yml, scripts/host/github/check-pins.sh | 🟡 proposed |
+| [OPS-rust-toolchain](OPS-rust-toolchain.md) | Rust 1.100 in one Cargo workspace, gated by clippy, rustfmt, the tests, and cargo-deny | Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, crates/, scripts/check-build.sh, .github/workflows/checks.yml, the README's Build, Test & Run section, scripts/host/github/check-pins.sh | 🟡 proposed |
+| [SEC-action-references](SEC-action-references.md) | The workflows reference the actions of GitHub and of hivevm by their major version tag, raised by Dependabot | .github/workflows/, .github/dependabot.yml, scripts/host/github/check-action-refs.sh | 🟡 proposed |
+| [SEC-secret-scanning](SEC-secret-scanning.md) | gitleaks scans every push beside GitHub's push protection, and recorded device data is committed without its credentials | every commit, .gitleaks.toml, scripts/check-secrets.sh, recorded device data under crates/, .devcontainer/devcontainer.json, .github/workflows/checks.yml, scripts/host/github/check-pins.sh | 🟡 proposed |
 
 ### Superseded and rejected
 

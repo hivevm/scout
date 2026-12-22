@@ -1,4 +1,4 @@
-# Architecture — <Project Name>
+# Architecture — Scout Discovery
 
 > The system **as it stands today**: the parts it is built from, what each is responsible for, and
 > how they fit together. It holds no rule and no decision. It names the ADR behind each structural
@@ -27,9 +27,6 @@ TODO — fill in once the system has a boundary worth drawing.
 The parts the system is made of, each with one responsibility, named in the vocabulary of
 [`GLOSSARY.md`](GLOSSARY.md). One level deep, deeper only where the size of a part earns it. The
 golden path and the test pattern an agent copies from are named here.
-
-- **<Part>** — what it is responsible for, what it deliberately does not do, and the ADR that
-  put it there.
 
 TODO — fill in once there is more than one part.
 

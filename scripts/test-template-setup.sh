@@ -557,6 +557,10 @@ if [[ -n "$(open_toolchain "$d")" ]]; then pass; else fail "--open takes a job o
 steps="$(open_toolchain "$ROOT"; open_golden_path "$ROOT")"
 if [[ "$open" == *"$steps"* ]]; then pass; else fail "--open does not list what steps 6 and 7 read here:$steps"; fi
 d="$(copy steps-6-7)"
+# The template's workflow, written here: the tree this self-test runs in may have set its
+# toolchain up already.
+# shellcheck disable=SC2059 # the job is the format, its escapes the line breaks
+printf "$one_job" > "$d/.github/workflows/checks.yml"
 if [[ -n "$(open_toolchain "$d")" ]]; then pass; else fail "--open does not list step 6 on the template's workflow"; fi
 awk '/^      - name: Run the checks, the sensors, and the self-tests$/ { print "      - uses: actions/setup-something@v1" } { print }' \
   "$d/.github/workflows/checks.yml" > "$d/checks.tmp" && mv "$d/checks.tmp" "$d/.github/workflows/checks.yml"
@@ -564,7 +568,10 @@ if [[ -z "$(open_toolchain "$d")" ]]; then pass; else fail "--open lists step 6 
 d="$(copy steps-6-none)"
 for field in Build Test Lint Run; do edit "$d" README.md "s/^- \*\*$field:\*\* TODO.*/- **$field:** none/"; done
 if [[ -z "$(open_toolchain "$d")" ]]; then pass; else fail "--open lists step 6 where the README runs nothing"; fi
-edit "$d" docs/ARCHITECTURE.md 's/^- \*\*<Part>\*\*.*/- **Greeter** — the golden path: one request answered end to end./'
+# The entry is written under the heading, whatever entries the tree this self-test runs in has.
+edit "$d" docs/ARCHITECTURE.md '/^## Building blocks$/a\
+\
+- **Greeter** — the golden path: one request answered end to end.'
 if [[ -z "$(open_golden_path "$d")" ]]; then pass; else fail "--open lists step 7 beside a golden path named under Building blocks"; fi
 # Steps 6 and 7 again, where what the listing reads is longer than a pipe holds and the entry
 # that closes the step comes first: a grep that exits at that entry before the rest is written

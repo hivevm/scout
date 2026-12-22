@@ -1,4 +1,4 @@
-# Conventions — <Project Name>
+# Conventions — Scout Discovery
 
 > How this project writes code and tests **where no check decides it**: the judgement calls. What
 > a module may know, what a test asserts and never does, the shape of an error, how a thing is
@@ -28,4 +28,3 @@ none. Few entries that hold beat many that are skimmed; which go is
   instruction, to read its report apart from the runner's, as the plain-rules sensor is (#104), or
   to read it in a loop where a run of the runner costs many times the sensor's, as the dispatcher
   reads the frontier once per wave.
-- **<Convention>** — what is done, and why.

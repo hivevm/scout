@@ -304,7 +304,12 @@ A project on another host deletes both directories, with every path in them:
 - `scripts/host/github/sensor-action-refs.sh`, which reads how the workflows reference actions,
   with its self-test `scripts/host/github/test-sensor-action-refs.sh`;
 - `scripts/host/github/sensor-repo-settings.sh`, which reads the repository settings through
-  `gh`, with its self-test `scripts/host/github/test-sensor-repo-settings.sh`.
+  `gh`, with its self-test `scripts/host/github/test-sensor-repo-settings.sh`;
+- `scripts/host/github/check-action-refs.sh`, this project's check of its decided action
+  references, with its self-test `scripts/host/github/test-check-action-refs.sh`;
+- `scripts/host/github/check-pins.sh`, this project's check that the Dev Container and the CI
+  job install the same tool versions, with its self-test
+  `scripts/host/github/test-check-pins.sh`.
 
 Then it sets up what its host needs in their place:
 
