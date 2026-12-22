@@ -254,7 +254,11 @@ pub fn an_unchanged_state_is_not_stored_again(repository: &dyn Repository) {
 pub fn a_query_returns_only_its_scope(repository: &dyn Repository) {
     let mut other_scope = reachable("o2", "192.0.2.10");
     other_scope.scope = "office".into();
-    let other_kind = observation("o3", Kind::of("vendor.unknown", 1), vec![0x01]);
+    let other_kind = observation(
+        "o3",
+        Kind::of("vendor.unknown", 1),
+        reachable("o3", "192.0.2.10").payload,
+    );
     let wanted = reachable("o1", "192.0.2.10");
     repository
         .append(&batch(vec![wanted, other_scope, other_kind]), &nothing)
