@@ -146,7 +146,22 @@ from the threats below.
 
 What this project explicitly does not try to do.
 
-- …
+- **Vulnerability detection:** the system detects no vulnerabilities, imports no Nessus results,
+  and tracks no vendor end of support.
+- **Cloud inventory:** the system does not inventory cloud services. The rules of virtual networks
+  still count as rules (G-14).
+- **Kubernetes objects:** the system does not inventory Kubernetes objects. NetworkPolicies still
+  count as rules (G-14).
+- **Compliance:** the system offers no compliance rules and no compliance reports.
+- **Integrations:** the system does not connect to directory services, endpoint protection, or a
+  CMDB.
+- **Software distribution:** the system distributes no software and sends no Wake-on-LAN; neither
+  is discovery.
+- **Replacing Zeek:** Zeek stays and is connected as a source.
+- **Configuration changes:** the system never changes a device's configuration, not even to
+  enable SNMP or LLDP (Q-2).
+- **Active OT probing by default:** the system does not actively probe OT and IoT protocols such
+  as Modbus unless an operator enables it for a scope.
 
 ## Constraints
 
@@ -154,7 +169,38 @@ What the solution has to live with regardless of the better choice: platforms, s
 systems to interoperate with, limits of time, budget, and team. A constraint not written here is
 rediscovered as a rejected alternative in an ADR.
 
-- …
+- **Language:** the system is written in a memory-safe language.
+- **Platform:** the server and the collectors run on Linux. Host inventory, by agent or remotely,
+  covers the host platforms below.
+- **License:** the project is released under Apache-2.0. Its dependencies must be compatible with
+  Apache-2.0 and are checked before they are added.
+- **Clean room:**
+  - Nobody copies or translates code or files from GPL sources (NeDi, GLPI Agent) or from sources
+    without a license.
+  - For those sources, a concept in our own words comes first: purpose, inputs, rules, edge cases,
+    and test cases, without code excerpts, foreign function names, or foreign structure.
+  - Whoever implements from that concept, a person or an agent session, does not have the foreign
+    source in front of them.
+  - Code under MIT (IMEdge) may be taken over, with its copyright notice and license text.
+  - NeDi and Netdisco serve only to compare results.
+- **Provenance:**
+  - Device data and OIDs come from vendor documentation, from MIBs within their terms of use, and
+    from our own devices.
+  - Test data is recorded by us.
+  - Every rule and every data source names its origin.
+- **Standards:** SNMP v2c and v3, LLDP, CDP, FDP, EDP, STP, OSPF, BGP, the standard MIBs, and IPv6
+  Neighbor Discovery.
+- **Host platforms:** Linux, Windows, macOS, BSD, AIX, and Solaris; not HP-UX, whose standard
+  support ended in 2025. Linux and Windows come first.
+- **Systems to work with:**
+  - Zeek's JSON logs, as a passive source.
+  - The Rust port of IMEdge, which is to share the SNMP library.
+  - opamp-fleet, for enrolment, PKI, and agent updates.
+  - Batfish, to be evaluated for reachability.
+  - No connection to Icinga.
+- **Data protection:** traffic metadata can be personal data. Its handling is settled before a
+  passive source is connected.
+- **Team and time:** one maintainer, who works with coding agents. No deadline.
 
 ## Threats & Forbidden Actions
 
