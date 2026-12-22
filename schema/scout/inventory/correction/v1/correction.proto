@@ -1,6 +1,11 @@
 // inventory.correction/1: a merge or a split of devices set by hand (ARC-protobuf-schemas).
 // It wins over what the identifiers decide. The latest correction of the same subject counts.
 // Within this version, fields are only added; a removed field reserves its number and name.
+//
+// The subject of a correction holds the identifiers of both sides and each device a side names,
+// as an identifier of kind `device` whose value is the name given. A correction that names
+// devices only so carries the devices it names. The latest correction of a subject replaces the
+// earlier ones of that subject only: a split undoes a merge only under the same subject.
 syntax = "proto3";
 
 package scout.inventory.correction.v1;

@@ -5,8 +5,10 @@
 The inquiry port gets its REST adapter. An operator lists devices and links with filters and
 pages, defines scopes, and sets a link, a merge, or a split by hand. Every request carries a
 bearer token bound to one role: read lists, operate also defines scopes and corrects,
-administer also manages tokens. An ADR records the HTTP framework and the token scheme before the
-code. Starting a run comes with the run ticket.
+administer also manages tokens. The API forms the subject of each correction it writes as
+`inventory.correction/1` states, from the identifiers and the devices of both sides, so that a
+split of the same sides undoes a merge. An ADR records the HTTP framework and the token scheme
+before the code. Starting a run comes with the run ticket.
 
 The maintainer chose on 2026-12-22, for the ADR to record:
 

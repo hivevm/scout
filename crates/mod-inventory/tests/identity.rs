@@ -1794,13 +1794,18 @@ fn an_alias_inherited_through_two_merges_goes_back_with_its_side() {
     );
 }
 
-/// A split by hand of the devices of the first identifiers against those of the second.
+/// A split by hand of the devices of the first identifiers against those of the second, under
+/// the subject `inventory.correction/1` gives a correction that names devices only.
 fn split_devices(id: &str, at_ms: i64, first: &[&str], second: &[&str]) -> Observation {
     let mut observation = correction(id, at_ms, Action::Split, &[], &[]);
     let mut payload = Correction::decode(observation.payload.as_slice()).unwrap();
     payload.first_devices = first.iter().map(|d| (*d).to_owned()).collect();
     payload.second_devices = second.iter().map(|d| (*d).to_owned()).collect();
-    observation.subject = vec![Identifier::of("device", id)];
+    observation.subject = first
+        .iter()
+        .chain(second)
+        .map(|d| Identifier::of("device", d))
+        .collect();
     observation.payload = payload.encode_to_vec();
     observation
 }
