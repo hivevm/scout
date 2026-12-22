@@ -167,3 +167,44 @@ fn pruning_at_a_retention_of_30_days_removes_older_changes() {
 
     assert_eq!(ids(&repository), ["o2", "o3", "o4"]);
 }
+
+/// The bytes of a recorded file: hexadecimal digits, with `#` starting a comment.
+fn recorded(name: &str) -> Vec<u8> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/recorded")
+        .join(name);
+    let text = std::fs::read_to_string(&path).unwrap();
+    let digits: String = text
+        .lines()
+        .map(|line| line.split('#').next().unwrap_or(""))
+        .flat_map(str::split_whitespace)
+        .collect();
+    (0..digits.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&digits[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+// Verifies: API-sqlite-transaction-per-batch
+/// A device body as schema version 1 stored it still decodes to every field of the device, so a
+/// changed tag of `StoredDevice` fails here before it breaks a database.
+#[test]
+fn a_recorded_device_body_of_schema_version_1_still_decodes() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    drop(open(&path, TestClock::new()));
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute(
+            "INSERT INTO devices (module, derive_scope, position, id, scope, body)
+             VALUES ('inventory', 'lab', 0, 'd1', 'lab', ?1)",
+            [recorded("stored-device.v1.hex")],
+        )
+        .unwrap();
+    drop(connection);
+    let repository = open(&path, TestClock::new());
+    let devices = repository
+        .devices(&DeviceFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(devices.items, [core_app::contract::device("d1", "lab")]);
+}
