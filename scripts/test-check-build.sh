@@ -9,7 +9,7 @@
 #   - without a Cargo.toml the check passes and runs nothing;
 #   - with one it runs the five steps of OPS-rust-toolchain in their order;
 #   - a failing step fails the check, and no later step runs;
-#   - without cargo it skips with a notice outside CI and fails in CI;
+#   - without cargo or cargo-deny it skips with a notice outside CI and fails in CI;
 #   - an argument it does not read exits 2.
 #
 # Verifies: OPS-rust-toolchain
@@ -31,6 +31,7 @@ cat > "$stub/cargo" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$CARGO_LOG"
 [[ -n "${CARGO_FAIL:-}" && "$*" == "$CARGO_FAIL"* ]] && exit 101
+[[ -n "${CARGO_NO_DENY:-}" && "$*" == "deny --version" ]] && exit 101
 exit 0
 EOF
 chmod +x "$stub/cargo"
@@ -87,6 +88,14 @@ check "without cargo the check skips with a notice outside CI" \
   test "$rc" -eq 0 -a -n "$(grep -F 'build skipped' <<< "$out")"
 PATH="$bare" CI=true bash "$CHECK" --root "$d" > /dev/null 2>&1; rc=$?
 check "without cargo the check fails in CI" test "$rc" -eq 1
+
+d="$(dir nodeny workspace)"
+: > "$d.log"
+out="$(CARGO_LOG="$d.log" CARGO_NO_DENY=1 PATH="$stub:$bare" CI=false bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "without cargo-deny the check skips with a notice outside CI" \
+  test "$rc" -eq 0 -a -n "$(grep -F 'cargo-deny is not installed' <<< "$out")"
+CARGO_LOG="$d.log" CARGO_NO_DENY=1 PATH="$stub:$bare" CI=true bash "$CHECK" --root "$d" > /dev/null 2>&1; rc=$?
+check "without cargo-deny the check fails in CI" test "$rc" -eq 1
 
 bash "$CHECK" --verbose > /dev/null 2>&1; rc=$?
 check "an argument the check does not read exits 2" test "$rc" -eq 2

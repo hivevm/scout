@@ -12,7 +12,7 @@
 # Inputs: scripts/host/github/check-pins.sh scripts/lib/ rust-toolchain.toml .devcontainer/devcontainer.json .github/workflows/checks.yml
 #
 # Usage:
-#     scripts/test-check-pins.sh
+#     scripts/host/github/test-check-pins.sh
 # Exit code 0 when every case passes, 1 otherwise.
 
 set -uo pipefail

@@ -24,7 +24,6 @@ usage="scripts/host/github/check-action-refs.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 
-
 rc=0
 bash "$(dirname "${BASH_SOURCE[0]}")/sensor-action-refs.sh" --root "$ROOT" --require major-tag || rc=$?
 

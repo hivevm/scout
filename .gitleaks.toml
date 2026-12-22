@@ -61,3 +61,8 @@ keywords = ["password"]
 description = "The redaction marker recorded device data carries in place of a credential"
 regexTarget = "secret"
 regexes = ['''^REDACTED$''']
+
+[[allowlists]]
+description = "A GitHub Actions expression such as ${{ secrets.X }}, which names a secret and holds none"
+regexTarget = "secret"
+regexes = ['''^\$\{\{.*\}\}$''']
