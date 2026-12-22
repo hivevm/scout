@@ -635,3 +635,51 @@ fn a_device_known_by_weak_identifiers_alone_is_named_by_the_address_asked() {
     assert_eq!(devices.len(), 1, "{devices:#?}");
     assert_eq!(devices[0].id.0, format!("lab/address={B}/object={ZYXEL}"));
 }
+
+// Verifies: G-13
+#[test]
+fn a_correction_by_hand_matches_the_addresses_a_device_holds() {
+    // S1 left A, S2 took A, S3 sits at B.
+    let probes = || {
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S1"),
+            Probe::new("r2", 2_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S2"),
+            Probe::new("r2", 2_000, &[("address", B)])
+                .system(ZYXEL)
+                .chassis("S3"),
+        ]
+    };
+    let merge = correction(
+        "merge",
+        3_000,
+        Action::Merge,
+        &[Identifier::of("address", A)],
+        &[Identifier::of("address", B)],
+    );
+    let devices = derive(probes(), vec![merge]);
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    assert_eq!(holding(&devices, "S1").serial_numbers, ["S1"]);
+    assert_eq!(holding(&devices, "S2").serial_numbers, ["S2", "S3"]);
+
+    // A split of A against B keeps apart what holds A and what holds B, not what once held A.
+    let mut probes = probes();
+    probes.push(
+        Probe::new("r3", 4_000, &[("address", B)])
+            .system(ZYXEL)
+            .chassis("S1"),
+    );
+    let split = correction(
+        "split",
+        3_000,
+        Action::Split,
+        &[Identifier::of("address", A)],
+        &[Identifier::of("address", B)],
+    );
+    let devices = derive(probes, vec![split]);
+    assert_eq!(devices.len(), 3, "{devices:#?}");
+    assert_eq!(history(holding(&devices, "S1")), [A, B]);
+}

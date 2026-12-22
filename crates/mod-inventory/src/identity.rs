@@ -95,6 +95,23 @@ impl<'a> Rules<'a> {
         group
     }
 
+    /// The identifiers a group holds now: its identifiers, and of the addresses it was asked at,
+    /// those no other group was asked at later. A correction by hand matches these.
+    fn held(&self, group: usize) -> BTreeSet<Id> {
+        self.groups[group]
+            .ids
+            .iter()
+            .filter(|(kind, value)| {
+                kind != identifier::ADDRESS
+                    || self
+                        .holders
+                        .get(value)
+                        .is_some_and(|&h| self.find(h) == group)
+            })
+            .cloned()
+            .collect()
+    }
+
     /// Whether a split by hand forbids one device to hold both sets of identifiers.
     fn split_forbids(&self, a: &BTreeSet<Id>, b: &BTreeSet<Id>) -> bool {
         self.splits.iter().any(|split| {
@@ -140,7 +157,9 @@ impl<'a> Rules<'a> {
             evidence: s.observations.iter().cloned().collect(),
             ..Group::default()
         });
-        self.groups.len() - 1
+        let group = self.groups.len() - 1;
+        self.take_addresses(group, sighting);
+        group
     }
 
     /// Adds a sighting to a group, and records a merge if its subject is new to the group.
@@ -167,6 +186,14 @@ impl<'a> Rules<'a> {
         g.evidence.extend(s.observations.iter().cloned());
         if !s.object_id().is_empty() {
             g.object_id = s.object_id().to_owned();
+        }
+        self.take_addresses(group, sighting);
+    }
+
+    /// The group takes the addresses the sighting was asked at: it was seen there last.
+    fn take_addresses(&mut self, group: usize, sighting: usize) {
+        for address in &self.sightings[sighting].asked {
+            self.holders.insert(address.clone(), group);
         }
     }
 
@@ -222,7 +249,7 @@ impl<'a> Rules<'a> {
                 let group = &self.groups[g];
                 (weak_sighting || !group.is_identified())
                     && Self::objects_agree(&group.object_id, s.object_id())
-                    && !self.split_forbids(&group.ids, &ids)
+                    && !self.split_forbids(&self.held(g), &ids)
             })
     }
 
@@ -240,7 +267,7 @@ impl<'a> Rules<'a> {
             };
             if contradicts(&self.groups[g].ids, &ids) {
                 contradicting.push((g, by));
-            } else if !self.split_forbids(&self.groups[g].ids, &ids) {
+            } else if !self.split_forbids(&self.held(g), &ids) {
                 candidates.push(g);
             }
         }
@@ -260,7 +287,7 @@ impl<'a> Rules<'a> {
                 let (a, b) = (&self.groups[first].ids, &self.groups[other].ids);
                 if contradicts(a, b) {
                     self.conflict(first, other, by);
-                } else if !self.split_forbids(a, b) {
+                } else if !self.split_forbids(&self.held(first), &self.held(other)) {
                     let merge = self.merge_of(first, other, Some(by));
                     self.absorb(first, other, merge);
                 }
@@ -284,9 +311,6 @@ impl<'a> Rules<'a> {
                 self.conflict(target, g, by);
             }
         }
-        for address in &self.sightings[sighting].asked {
-            self.holders.insert(address.clone(), target);
-        }
     }
 
     /// Applies a merge by hand: every device holding an identifier of either side becomes one.
@@ -294,7 +318,7 @@ impl<'a> Rules<'a> {
         let holding = |side: &BTreeSet<Id>| -> BTreeSet<usize> {
             (0..self.groups.len())
                 .filter(|&g| self.groups[g].merged_into.is_none())
-                .filter(|&g| touches(&self.groups[g].ids, side))
+                .filter(|&g| touches(&self.held(g), side))
                 .collect()
         };
         let first = holding(&correction.first);
