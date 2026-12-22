@@ -464,16 +464,16 @@ struct Built {
 
 impl Built {
     fn add(&mut self, report: &Report<'_>, devices: &Devices<'_>) {
+        let ids = neighbour_ids(&report.neighbor);
+        if ids.is_empty() {
+            return;
+        }
         let reporter = &devices.devices[report.reporter];
         let local_port = report.neighbor.local_port.clone().unwrap_or_default();
         let local = End {
             device: EndDevice::Known(reporter.id.clone()),
             port: resolve(&local_port, &reporter.interfaces),
         };
-        let ids = neighbour_ids(&report.neighbor);
-        if ids.is_empty() {
-            return;
-        }
         let remote_port = report.neighbor.port.clone().unwrap_or_default();
         let remote = match devices.find(&ids) {
             Some(found) => {
