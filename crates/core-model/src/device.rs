@@ -76,8 +76,7 @@ pub struct Merge {
     pub by_hand: bool,
 }
 
-/// Two devices that share an identifier but that another strong identifier, or a split by hand,
-/// keeps apart.
+/// Two devices that share an identifier but that another strong identifier keeps apart.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Conflict {
     /// The identifier they share.
