@@ -37,8 +37,9 @@ crate of IMEdge is published on crates.io.
 
 ## Read first
 
-- Touches: `crates/adapter-snmp/`, `crates/collector/`, `vendor/`, `Cargo.toml`, `deny.toml`,
-  `NOTICE`, `docs/adr/`
+- Touches: `crates/adapter-snmp/` (new), `crates/collector/` (new), `crates/core-app/` (the
+  scan dispatch port, which main does not have yet), `crates/app/tests/architecture.rs`,
+  `vendor/` (new), `Cargo.toml`, `Cargo.lock`, `deny.toml`, `NOTICE`, `docs/adr/`
 - Glossary: Collector, Job, Target, Credential, Complete list.
 - Specification Q-2; the spec's sections *SNMP* and *Rate*; the clean-room and provenance rules
   of the specification's Constraints.
@@ -62,3 +63,45 @@ unattended —
 - a wrong reading shows in the agent tests, which prove it right;
 - stop: the ADR is written and waits for the maintainer before the code; past three failing
   attempts at one criterion, the session writes its state here and hands off.
+
+## State (2026-12-22)
+
+Stopped at the *Mode*'s stop: the ADR
+[API-async-snmp-until-imedge-crate](../../adr/API-async-snmp-until-imedge-crate.md) is proposed
+and waits for the maintainer. No code is written. The next session starts at step 2 of the
+`work-tickets` skill once the ADR is accepted, or revises the ADR if the maintainer asks.
+
+What the research found, with its sources in the ADR:
+
+- **async-snmp 0.20.0 came out on 2026-12-22.** It accepts a whole block of padding after DES by
+  default, but still refuses it after 3DES (`accepts_nonstandard_padding` returns `false` for
+  `Des3`). 0.19.1 keeps the limit of 0.18.1. The maintainer's choice of 0.18 with the copy
+  predates this. The ADR keeps the confirmed choice and names 0.20.0 as the strongest
+  alternative, for the maintainer to weigh at acceptance.
+- **The change to take over** is the padding change alone: the limit of `decode_scoped_pdu` for
+  DES and 3DES from seven to eight octets, its comments, and its unit tests. IMEdge's copy of
+  0.18.1 carries two more changes, a caller-bound socket for notifications and client sockets
+  without `SO_REUSEADDR`. Neither is taken over.
+- **The build:** `[patch.crates-io]` to `vendor/async-snmp`, with `exclude = ["vendor"]`.
+  Without the exclusion, cargo refuses to read the copy on its own. A trial workspace with this
+  project's `deny.toml`, unchanged, passes `cargo deny check licenses advisories bans sources`.
+  `Cargo.lock` lists the copy without a source.
+- **The in-process agent of async-snmp 0.18.1 never pads a whole block.** So the criterion on v3
+  with DES passes without the change. The test that shows the change needs a responder of its
+  own that pads as pysnmp does. The ADR's *Enforcement* names it.
+- **The IMEdge SNMP crate does not exist yet.** IMEdge's tree holds an SNMP adapter on its own
+  patched async-snmp 0.18.1 and no crate split out of it.
+
+Open for the maintainer:
+
+- 0.18.1 with the copy, or 0.20.0, with or without a copy for 3DES.
+- The copyright holder for `NOTICE`. IMEdge's `LICENSE` names "Maintainer", a placeholder.
+- Clause 1 of the ADR routes every SNMP agent of other crates through `adapter-snmp`. That binds
+  the simulator of the load test and the end-to-end tests, which would otherwise depend on
+  async-snmp's agent directly.
+- Main has neither the scan dispatch port nor the secrets port. This ticket must add the scan
+  dispatch port to `crates/core-app/`. The credential store's ticket brings the secrets port's
+  first adapter. Whether this ticket defines the secrets port, or takes credentials in the job
+  until then, is open.
+  [DEV-agent-harness §11](../../adr/DEV-agent-harness.md) forbids unattended work on code that
+  hands out credentials.
