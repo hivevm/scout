@@ -82,6 +82,8 @@ pub fn targets(input: &RunInput<'_>) -> Targets {
         .iter()
         .filter_map(|job| job.target.parse().ok())
         .collect();
+    // Only a target the run has dispatched a job for can have reported.
+    let targeted = taken.clone();
     let mut found = Targets::default();
     for range in input.start {
         for address in range.addresses() {
@@ -90,9 +92,9 @@ pub fn targets(input: &RunInput<'_>) -> Targets {
             }
         }
     }
-    let reports = reports(input);
+    let reports = reports(input, &targeted);
     let hops = hops(&dispatched, &reports);
-    for report in reports.iter().filter(|r| hops.contains_key(&r.reporter)) {
+    for report in &reports {
         if report.addresses.iter().any(|a| taken.contains(a)) {
             continue;
         }
@@ -125,8 +127,9 @@ struct Report {
     addresses: Vec<IpAddr>,
 }
 
-/// The neighbours the targets of the run reported, in the order of the observations.
-fn reports(input: &RunInput<'_>) -> Vec<Report> {
+/// The neighbours the targets of the run reported, in the order of the observations. A report
+/// whose reporter is no target of the run is left out, whoever else named the reporter.
+fn reports(input: &RunInput<'_>, targeted: &HashSet<IpAddr>) -> Vec<Report> {
     let (name, version) = kinds::NEIGHBOR;
     input
         .observations
@@ -144,7 +147,8 @@ fn reports(input: &RunInput<'_>) -> Vec<Report> {
                 .find(|i| i.kind == identifier::ADDRESS)?
                 .value
                 .parse()
-                .ok()?;
+                .ok()
+                .filter(|reporter| targeted.contains(reporter))?;
             let neighbor = Neighbor::decode(o.payload.as_slice()).ok()?;
             let addresses = neighbor
                 .management_addresses
@@ -161,7 +165,8 @@ fn reports(input: &RunInput<'_>) -> Vec<Report> {
 }
 
 /// The fewest neighbour steps from a starting address to each address dispatched or reported:
-/// the hop of its job, or one more than the hop of a target that reported it, whichever is less.
+/// the hop of its job, or one more than the hop of a target of the run that reported it, whichever
+/// is less. Only a target of the run passes a hop on.
 fn hops(dispatched: &[&Job], reports: &[Report]) -> HashMap<IpAddr, u32> {
     let mut hops: HashMap<IpAddr, u32> = HashMap::new();
     for job in dispatched {

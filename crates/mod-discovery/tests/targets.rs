@@ -372,3 +372,44 @@ fn a_job_of_another_run_does_not_keep_its_target_from_this_run() {
     });
     assert_eq!(run.step(), ["192.0.2.1", "192.0.2.2"]);
 }
+
+// Verifies: G-2
+#[test]
+fn a_reporter_outside_the_ranges_is_no_target_and_its_report_makes_no_job() {
+    let mut run = Run::new(scope(&["192.0.2.1-192.0.2.9"], &[], 2), &["192.0.2.1"]);
+    run.step();
+    run.reports("192.0.2.1", &["198.51.100.1"])
+        .reports("198.51.100.1", &["192.0.2.5"]);
+    assert!(run.step().is_empty());
+    assert_eq!(run.jobs_naming("192.0.2.5"), 0);
+    assert_eq!(run.reason_for("192.0.2.5"), None);
+}
+
+// Verifies: G-1 Q-2
+#[test]
+fn an_excluded_reporter_is_no_target_and_its_report_makes_no_job() {
+    let mut run = Run::new(
+        scope(&["192.0.2.1-192.0.2.9"], &["192.0.2.8"], 2),
+        &["192.0.2.1"],
+    );
+    run.step();
+    run.reports("192.0.2.1", &["192.0.2.8"])
+        .reports("192.0.2.8", &["192.0.2.5"]);
+    assert!(run.step().is_empty());
+    assert_eq!(run.jobs_naming("192.0.2.5"), 0);
+    assert_eq!(run.reason_for("192.0.2.5"), None);
+}
+
+// Verifies: G-2
+#[test]
+fn a_reporter_beyond_the_hop_limit_is_no_target_and_its_report_is_not_followed() {
+    let mut run = Run::new(scope(&["192.0.2.1-192.0.2.9"], &[], 1), &["192.0.2.1"]);
+    run.step();
+    run.reports("192.0.2.1", &["192.0.2.2"]);
+    run.step();
+    run.reports("192.0.2.2", &["192.0.2.3"])
+        .reports("192.0.2.3", &["192.0.2.4"]);
+    assert!(run.step().is_empty());
+    assert_eq!(run.reason_for("192.0.2.3"), Some(Reason::BeyondHopLimit));
+    assert_eq!(run.reason_for("192.0.2.4"), None);
+}
