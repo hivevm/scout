@@ -29,27 +29,6 @@ impl AddressRange {
         (first.is_ipv4() == last.is_ipv4() && first <= last).then_some(Self { first, last })
     }
 
-    /// The range of one address.
-    #[must_use]
-    pub fn single(address: IpAddr) -> Self {
-        Self {
-            first: address,
-            last: address,
-        }
-    }
-
-    /// Its first address.
-    #[must_use]
-    pub fn first(&self) -> IpAddr {
-        self.first
-    }
-
-    /// Its last address.
-    #[must_use]
-    pub fn last(&self) -> IpAddr {
-        self.last
-    }
-
     /// Whether it holds the address.
     #[must_use]
     pub fn contains(&self, address: IpAddr) -> bool {

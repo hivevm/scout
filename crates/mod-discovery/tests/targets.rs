@@ -1,6 +1,7 @@
 //! The targets of a run, through the deriver of discovery, fed with a scope and generated
 //! observations: the cases D1–D4 of the spec, the hop limit, and exclusions that overlap a range.
 
+use core_model::kinds;
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::{AddressRange, Identifier, Job, Kind, Observation, Scope, Source};
@@ -87,7 +88,7 @@ impl Run {
         self.observations.push(observation(
             run,
             reporter,
-            ("topology.neighbor", 1),
+            kinds::NEIGHBOR,
             payload.encode_to_vec(),
         ));
         self
@@ -102,7 +103,7 @@ impl Run {
         self.observations.push(observation(
             RUN,
             target,
-            ("collect.failure", 1),
+            kinds::FAILURE,
             payload.encode_to_vec(),
         ));
         self
