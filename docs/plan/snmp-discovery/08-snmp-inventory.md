@@ -11,6 +11,9 @@ records the interim SNMP library and the vendored DES and 3DES padding change, w
 before the code. It names the SNMP crate being split out of the Rust port of IMEdge as the
 library that replaces it, so the library stays inside this adapter.
 
+The maintainer confirmed on 2026-12-22: async-snmp 0.18 with the vendored change until the SNMP
+crate of IMEdge is published on crates.io.
+
 ## Acceptance criteria
 
 - [ ] Given an SNMP agent in the test process answering v2c, when a job queries it, then the

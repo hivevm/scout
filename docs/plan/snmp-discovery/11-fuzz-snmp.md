@@ -8,6 +8,10 @@ fuzz target for each decoding path the adapter owns, run by a scheduled workflow
 toolchain ADR leaves fuzzing out of scope, so a superseding ADR comes first through
 `propose-adr`.
 
+The maintainer chose on 2026-12-22, for the ADR to record: cargo-fuzz with libFuzzer on a nightly
+toolchain, weekly, in a workflow of its own. libfuzzer-sys is partly under NCSA, which
+`deny.toml` admits for the fuzz crate alone. A crash input becomes a regular test.
+
 ## Acceptance criteria
 
 - [ ] Given the fuzz targets, when the scheduled workflow runs for its set time, then it reports

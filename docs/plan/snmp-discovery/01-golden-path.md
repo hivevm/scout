@@ -33,7 +33,7 @@ Before the code, two ADRs through `propose-adr`, handed to the maintainer:
 ## Read first
 
 - Touches: `Cargo.toml`, `Cargo.lock`, `crates/core-model/`, `crates/core-app/`,
-  `crates/adapter-memory/`, `crates/architecture-test/`, `docs/ARCHITECTURE.md`,
+  `crates/adapter-memory/`, `crates/app/`, `schema/`, `docs/ARCHITECTURE.md`,
   `docs/CONVENTIONS.md`, `docs/adr/`
 - Glossary: Observation, Observation kind, Subject, Identifier, Device, Scope, Source, Adapter,
   Core.

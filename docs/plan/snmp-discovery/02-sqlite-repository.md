@@ -8,6 +8,9 @@ the same subject and kind is not stored again. Changes older than the retention,
 default and adjustable, are pruned. Derived results are replaced per derive scope. An ADR records
 the SQLite crate and the write path before the code.
 
+The maintainer chose on 2026-12-22, for the ADR to record: rusqlite with SQLite bundled, called
+synchronously, as ARC-synchronous-core asks.
+
 ## Acceptance criteria
 
 - [ ] Given a stored batch, when the application restarts on the same database file, then the
