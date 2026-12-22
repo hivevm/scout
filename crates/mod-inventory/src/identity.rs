@@ -10,8 +10,8 @@
 //!
 //! A merge records as its sides what does not move with an address, so that a split of one
 //! against the other keeps the two devices apart in later runs, also where they move: the strong
-//! and medium identifiers of each side, and its addresses only where it has none or where both
-//! sides would be the same.
+//! and medium identifiers of each side, and the addresses it holds now only where it has none or
+//! where both sides would be the same.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -120,33 +120,27 @@ fn fixed(ids: &BTreeSet<Id>) -> BTreeSet<Id> {
         .collect()
 }
 
-/// The addresses of one side of a merge: those it holds now, or else all it was asked at.
-fn addresses((now, ever): Holding) -> BTreeSet<Id> {
-    let of = |ids: &BTreeSet<Id>| -> BTreeSet<Id> {
-        ids.iter()
-            .filter(|(kind, _)| kind == identifier::ADDRESS)
-            .cloned()
-            .collect()
-    };
-    let held = of(now);
-    if held.is_empty() { of(ever) } else { held }
+/// The addresses of a set of identifiers.
+fn addresses(ids: &BTreeSet<Id>) -> BTreeSet<Id> {
+    ids.iter()
+        .filter(|(kind, _)| kind == identifier::ADDRESS)
+        .cloned()
+        .collect()
 }
 
-/// What one side of a merge holds now, and all it was seen with.
-type Holding<'a> = (&'a BTreeSet<Id>, &'a BTreeSet<Id>);
-
-/// The two sides a merge records, so that a split of one against the other undoes it, also when
-/// the devices move. Each side is what does not move: its strong and medium identifiers, or its
-/// addresses if it has none. Where both are the same, their addresses tell them apart, and the
-/// undo lasts while each device stays at its address.
+/// The two sides a merge records, of what each side holds now, so that a split of one against
+/// the other undoes it, also when the devices move. Each side is what does not move: its strong
+/// and medium identifiers, or the addresses it holds now if it has none. Where both are the same,
+/// the addresses they hold now tell them apart, and the undo lasts while each device stays at its
+/// address. Each side is thus contained in what its device holds, which a split by hand matches.
 ///
 /// `None` if a side is empty or both are the same, since no split tells such sides apart: then
 /// the joining side holds nothing the device does not, and it is the device.
-fn sides(held: Holding, joined: Holding) -> Option<(Vec<Id>, Vec<Id>)> {
-    let side = |holding: Holding| {
-        let fixed = fixed(holding.0);
+fn sides(held: &BTreeSet<Id>, joined: &BTreeSet<Id>) -> Option<(Vec<Id>, Vec<Id>)> {
+    let side = |holds: &BTreeSet<Id>| {
+        let fixed = fixed(holds);
         if fixed.is_empty() {
-            addresses(holding)
+            addresses(holds)
         } else {
             fixed
         }
@@ -247,7 +241,7 @@ impl<'a> Rules<'a> {
         let s = &self.sightings[sighting];
         let ids = s.all_ids();
         let g = &self.groups[group];
-        let sides = sides((&self.held(group), &g.ids), (&ids, &ids));
+        let sides = sides(&self.held(group), &ids);
         if let Some((held, joined)) = sides.filter(|_| !g.subjects.contains(&s.subject)) {
             let mut evidence = self.evidence_of(group, &by);
             evidence.extend(self.sighting_evidence(sighting));
@@ -299,10 +293,7 @@ impl<'a> Rules<'a> {
     /// The merge of group `from` into group `into` by an identifier both share, if a split can
     /// undo it.
     fn merge_of(&self, into: usize, from: usize, by: Id) -> Option<Merge> {
-        let (held, joined) = sides(
-            (&self.held(into), &self.groups[into].ids),
-            (&self.held(from), &self.groups[from].ids),
-        )?;
+        let (held, joined) = sides(&self.held(into), &self.held(from))?;
         let mut evidence = self.evidence_of(into, &by);
         evidence.extend(self.evidence_of(from, &by));
         Some(Merge {

@@ -159,10 +159,18 @@ fn correction(
     }
 }
 
-fn derive(probes: Vec<Probe>, extra: Vec<Observation>) -> Vec<Device> {
+fn observations(probes: Vec<Probe>, extra: Vec<Observation>) -> Vec<Observation> {
     let mut observations: Vec<Observation> =
         probes.into_iter().flat_map(|p| p.observations).collect();
     observations.extend(extra);
+    observations
+}
+
+fn derive(probes: Vec<Probe>, extra: Vec<Observation>) -> Vec<Device> {
+    derive_all(observations(probes, extra))
+}
+
+fn derive_all(observations: Vec<Observation>) -> Vec<Device> {
     Inventory
         .derive(&DeriveInput {
             scope: "lab".into(),
@@ -721,7 +729,7 @@ fn assert_each_merge_undoes(
     let merged = derive(probes(), extra());
     let merges: Vec<&core_model::Merge> = merged.iter().flat_map(|d| &d.merges).collect();
     assert_eq!(merges.len(), expected.len(), "{merged:#?}");
-    assert_every_merge_has_two_sides(&merged);
+    assert_every_merge_has_two_sides(&observations(probes(), extra()));
     for (merge, expected) in merges.into_iter().zip(expected) {
         let undo = || {
             let mut undone = extra();
@@ -911,13 +919,45 @@ fn an_undone_claim_stays_two_devices_run_after_run() {
 }
 
 /// Asserts that a split of each merge's `held` against its `joined` could tell the two apart: no
-/// side is empty, and the two differ.
-fn assert_every_merge_has_two_sides(devices: &[Device]) {
+/// side is empty, and the two differ. Each side of a merge by the rules is contained in what the
+/// device holds at the moment of the merge, the first time of the observations that gives the
+/// merge, so that a split by hand matches it. A merge by hand records the sides of its correction,
+/// and a split of the same sides replaces that correction.
+fn assert_every_merge_has_two_sides(observations: &[Observation]) {
+    let devices = derive_all(observations.to_vec());
+    let mut times: Vec<i64> = observations.iter().map(|o| o.observed_at_ms).collect();
+    times.sort_unstable();
+    times.dedup();
+    let same = |a: &core_model::Merge, b: &core_model::Merge| {
+        (&a.by, &a.held, &a.joined) == (&b.by, &b.held, &b.joined)
+    };
     for merge in devices.iter().flat_map(|d| &d.merges) {
         assert!(
             !merge.held.is_empty() && !merge.joined.is_empty() && merge.held != merge.joined,
             "{devices:#?}"
         );
+        if merge.by_hand {
+            continue;
+        }
+        let device = times
+            .iter()
+            .find_map(|&at| {
+                let until: Vec<Observation> = observations
+                    .iter()
+                    .filter(|o| o.observed_at_ms <= at)
+                    .cloned()
+                    .collect();
+                derive_all(until)
+                    .into_iter()
+                    .find(|d| d.merges.iter().any(|m| same(m, merge)))
+            })
+            .unwrap_or_else(|| panic!("{merge:#?} is not in any earlier derivation"));
+        for side in [&merge.held, &merge.joined] {
+            assert!(
+                side.iter().all(|id| device.identifiers.contains(id)),
+                "{merge:#?}: a side is not held by {device:#?}"
+            );
+        }
     }
 }
 
@@ -926,7 +966,7 @@ fn assert_every_merge_has_two_sides(devices: &[Device]) {
 fn an_identified_sighting_claims_no_device_that_lost_its_address() {
     // A switch without engine ID at A, a device of another model at A, then a switch of the first
     // model with an engine ID at A: three devices.
-    let devices = derive(
+    let observations = observations(
         vec![
             Probe::new("r1", 1_000, &[("address", A)]).system(ZYXEL),
             Probe::new("r2", 2_000, &[("address", A), ("engine-id", "e9")]).system(OTHER_MODEL),
@@ -934,6 +974,7 @@ fn an_identified_sighting_claims_no_device_that_lost_its_address() {
         ],
         vec![],
     );
+    let devices = derive_all(observations.clone());
     assert_eq!(
         which(&devices),
         [
@@ -943,14 +984,14 @@ fn an_identified_sighting_claims_no_device_that_lost_its_address() {
         ],
         "{devices:#?}"
     );
-    assert_every_merge_has_two_sides(&devices);
+    assert_every_merge_has_two_sides(&observations);
 }
 
 // Verifies: G-5 G-13
 #[test]
 fn a_sighting_that_holds_what_the_device_holds_records_no_merge() {
     // A new subject, the same identifiers: the virtual MAC recognizes nothing.
-    let devices = derive(
+    let observations = observations(
         vec![
             Probe::new("r1", 1_000, &[("address", A)])
                 .system(ZYXEL)
@@ -961,8 +1002,9 @@ fn a_sighting_that_holds_what_the_device_holds_records_no_merge() {
         ],
         vec![],
     );
+    let devices = derive_all(observations.clone());
     assert_eq!(which(&devices), ["lab/serial=890:S at [192.0.2.10]"]);
-    assert_every_merge_has_two_sides(&devices);
+    assert_every_merge_has_two_sides(&observations);
 }
 
 /// The split of the one merge the probes give, of its `held` against its `joined`.
@@ -1047,5 +1089,31 @@ fn an_undone_merge_of_one_serial_at_two_addresses_stays_undone_at_those_addresse
             "lab/serial=890:S~2 at [192.0.2.11]"
         ],
         "{devices:#?}"
+    );
+}
+
+// Verifies: G-13 Q-3
+#[test]
+fn undoing_a_merge_into_a_device_that_lost_its_address_restores_both_devices() {
+    // Serial S at A, a device of another model at A, then S at B: the first holds no address when
+    // S joins it, so its side names no address.
+    assert_each_merge_undoes(
+        || {
+            vec![
+                Probe::new("r1", 1_000, &[("address", A)])
+                    .system(ZYXEL)
+                    .chassis("S"),
+                Probe::new("r2", 2_000, &[("address", A), ("engine-id", "e9")]).system(OTHER_MODEL),
+                Probe::new("r3", 3_000, &[("address", B)])
+                    .system(ZYXEL)
+                    .chassis("S"),
+            ]
+        },
+        Vec::new,
+        &[&[
+            "lab/engine-id=e9 at [192.0.2.10]",
+            "lab/serial=890:S at []",
+            "lab/serial=890:S~2 at [192.0.2.11]",
+        ]],
     );
 }
