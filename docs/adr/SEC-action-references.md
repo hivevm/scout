@@ -1,4 +1,4 @@
-# SEC-action-references: The workflows reference first-party actions by their major version tag, raised by Dependabot
+# SEC-action-references: The workflows reference the actions of GitHub and of hivevm by their major version tag, raised by Dependabot
 
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-22
@@ -7,17 +7,19 @@
 
 ## Context
 
-The workflows the template ships run first-party actions such as `actions/checkout`, referenced
-by their major version tag, and `.github/dependabot.yml` raises a new major by a pull request.
-[OPS-rust-toolchain](OPS-rust-toolchain.md) and [OPS-dev-container](OPS-dev-container.md) add
-toolchain steps to the one CI job, and the maintainer chose `actions/cache` for its cache, a
-first-party action too. No third-party action is planned.
+The workflows the template ships run actions of two owners, referenced by their major version
+tag: GitHub's own, such as `actions/checkout`, and `hivevm/nuc-tools`, which installs `nuc` and
+comes from the organization that owns this repository. `.github/dependabot.yml` raises a new
+major by a pull request. [OPS-rust-toolchain](OPS-rust-toolchain.md) and
+[OPS-dev-container](OPS-dev-container.md) add toolchain steps to the one CI job, and the
+maintainer chose `actions/cache` for its cache, an action of GitHub's too. No action of another
+owner is planned.
 
 The [catalogue entry](../../.agents/skills/propose-adr/concepts/action-references.md) offers the
 major version tag for first-party actions and few maintainers, and the full commit SHA for
 third-party actions, a release pipeline, or a token with write access. A tag is mutable: whoever
 controls the action's repository can repoint it. For `actions/*`, that is GitHub, which runs the
-workflow anyway.
+workflow anyway. For `hivevm/*`, that is the organization that owns this repository.
 
 The CI job holds no secret of the system. Q-1 protects the device credentials, which never reach
 CI. The maintainer chose the major version tag with Dependabot.
@@ -29,7 +31,8 @@ it.
 
 - Every `uses:` line of a workflow must reference an action as `owner/action@vN`.
 - `.github/dependabot.yml` must keep its `github-actions` entry.
-- A third-party action must not join a workflow without an ADR that decides its reference.
+- An action whose owner is neither `actions` nor `hivevm` must not join a workflow without an ADR
+  that decides its reference.
 
 **Out of scope:**
 
@@ -63,7 +66,8 @@ None.
 - Positive: one form across the workflows, held by a check.
 - Negative / trade-offs: a repointed tag of `actions/*` runs before anyone sees a diff. The
   project accepts that for GitHub's own actions.
-- Follow-ups: a third-party action, should one become necessary, comes with an ADR of its own.
+- Follow-ups: an action of another owner, should one become necessary, comes with an ADR of its
+  own.
 
 ## Enforcement
 
