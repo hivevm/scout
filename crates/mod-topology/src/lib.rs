@@ -298,34 +298,22 @@ fn current<'a>(reports: Vec<Report<'a>>) -> Vec<Report<'a>> {
 }
 
 /// The devices silent in their latest run. A device is silent in a run where it has a failure and
-/// no other observation; a failure of one step in a run in which it answered does not count.
+/// no other observation; a failure of one step in a run in which it answered does not count. A
+/// device's latest run is the run of its observation last in the order stored.
 fn silent(observations: &[Observation], devices: &Devices<'_>) -> HashSet<usize> {
-    /// A device's observations in one run: when the last was made, and whether any answered.
-    struct InRun {
-        at: i64,
-        answered: bool,
-    }
-    let mut runs: HashMap<(usize, &str), InRun> = HashMap::new();
+    let mut answered: HashMap<(usize, &str), bool> = HashMap::new();
+    let mut latest: HashMap<usize, &str> = HashMap::new();
     for observation in observations {
         let Some(device) = devices.find(&observation.subject) else {
             continue;
         };
-        let in_run = runs.entry((device, run(observation))).or_insert(InRun {
-            at: i64::MIN,
-            answered: false,
-        });
-        in_run.at = in_run.at.max(observation.observed_at_ms);
-        in_run.answered |= !is_kind(observation, kinds::FAILURE);
-    }
-    let mut latest: HashMap<usize, InRun> = HashMap::new();
-    for ((device, _), in_run) in runs {
-        if latest.get(&device).is_none_or(|l| in_run.at > l.at) {
-            latest.insert(device, in_run);
-        }
+        *answered.entry((device, run(observation))).or_default() |=
+            !is_kind(observation, kinds::FAILURE);
+        latest.insert(device, run(observation));
     }
     latest
         .into_iter()
-        .filter(|(_, in_run)| !in_run.answered)
+        .filter(|&(device, run)| answered.get(&(device, run)) != Some(&true))
         .map(|(device, _)| device)
         .collect()
 }

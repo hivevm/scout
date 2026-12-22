@@ -575,6 +575,20 @@ fn t8_a_device_that_answered_in_the_run_of_its_failure_is_not_silent() {
 
 // Verifies: G-8
 #[test]
+fn t8_of_two_runs_ending_at_one_time_the_one_stored_last_is_the_latest() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .failure("r2", "192.0.2.2");
+    seen.0[2].observed_at_ms = seen.0[1].observed_at_ms;
+    for _ in 0..200 {
+        let topology = seen.derive(&[a(), b()]);
+        assert_eq!(topology.links[0].state, State::Stale);
+    }
+}
+
+// Verifies: G-8
+#[test]
 fn t9_a_device_that_reports_itself_as_its_neighbour_records_a_loop_hint() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.1", &sees(named("ge1"), "a", named("ge3")));
