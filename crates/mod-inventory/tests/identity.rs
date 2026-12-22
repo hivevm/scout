@@ -1885,3 +1885,21 @@ fn a_merge_by_hand_names_devices_by_their_identifiers() {
         after[2]
     );
 }
+
+// Verifies: G-8
+#[test]
+fn an_interface_keeps_the_description_the_device_lists() {
+    let described = Interface {
+        index: 22,
+        name: "swp21".into(),
+        description: "Kamera Hof".into(),
+        ..Interface::default()
+    };
+    let probe = Probe::new("r1", 1_000, &[("address", A)])
+        .system(ZYXEL)
+        .chassis("S")
+        .with(("inventory.interface", 1), described.encode_to_vec());
+    let devices = derive(vec![probe], vec![]);
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].interfaces, [described]);
+}
