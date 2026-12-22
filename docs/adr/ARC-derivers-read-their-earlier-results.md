@@ -39,8 +39,9 @@ derivation depends on. That is a persistence strategy, and it constrains every a
 repository and every domain module. A reader who sees a deriver read its own output would
 otherwise take it for a mistake.
 
-The maintainer was not asked the questions of the interrogation in this session. They stand under
-*Follow-ups* and in the hand-off.
+The maintainer answered the questions of the interrogation on 2026-12-22: a domain module gets
+its whole earlier results, and nothing derives all scopes anew after a change of a module's
+rules.
 
 ## Decision
 
@@ -134,9 +135,6 @@ scope, and keep those results as state.
   transaction, which the load test measures against Q-5.
 - Negative / trade-offs: the derive input, the view of the store, both adapters, and the contract
   tests change together.
-- Follow-ups: the questions of the interrogation that this session could not ask the maintainer:
-  whether a fresh derivation of all scopes after a change of rules is ever wanted, and whether the
-  earlier results should be a part a module names rather than the whole result.
 - Follow-ups: the query of a device by an alias in the REST API.
 
 ## Enforcement
@@ -145,8 +143,8 @@ scope, and keep those results as state.
   `Verifies: ARC-derivers-read-their-earlier-results`:
   - a derivation reads the results the same module last committed for the same derive scope
     (clauses 1 to 3);
-  - a failed unit of work leaves the earlier results as they were (clause 3);
-  - pruning leaves the results (clause 6).
+  - a failed unit of work leaves the earlier results as they were (clause 3).
+- A test of `adapter-sqlite` cites this ADR: pruning leaves the results (clause 6).
 - The tests of `mod-inventory` that derive from generated observations and earlier results cite
   this ADR:
   - a device keeps its identifier after its founding observations are gone (clause 4);
