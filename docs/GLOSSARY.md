@@ -37,7 +37,6 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   _Avoid:_ edge, cable.
 - **Observation** — one fact a source reports about a subject at a time: its source, time, scope,
   subject, kind, completeness, and payload.
-  _Avoid:_ finding.
 - **Observation kind** — the named, versioned type of an observation, such as
   `topology.neighbor/1`.
 - **Passive source** — a source that observes traffic without querying, such as Zeek or a flow
