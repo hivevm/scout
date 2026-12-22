@@ -1704,7 +1704,10 @@ fn an_alias_inherited_through_two_merges_goes_back_with_its_side() {
             6_000,
             Action::Split,
             &[Identifier::of("engine-id", "e1")],
-            &[Identifier::of("serial", "890:S"), Identifier::of("address", B)],
+            &[
+                Identifier::of("serial", "890:S"),
+                Identifier::of("address", B),
+            ],
         )],
     ]);
     assert_eq!(
@@ -1736,5 +1739,91 @@ fn an_alias_inherited_through_two_merges_goes_back_with_its_side() {
             .iter()
             .any(|d| d.starts_with("lab/mac=00:13:49:00:00:01 aka [lab/serial=890:S] at")),
         "{split:#?}"
+    );
+}
+
+/// A split by hand of the devices of the first identifiers against those of the second.
+fn split_devices(id: &str, at_ms: i64, first: &[&str], second: &[&str]) -> Observation {
+    let mut observation = correction(id, at_ms, Action::Split, &[], &[]);
+    let mut payload = Correction::decode(observation.payload.as_slice()).unwrap();
+    payload.first_devices = first.iter().map(|d| (*d).to_owned()).collect();
+    payload.second_devices = second.iter().map(|d| (*d).to_owned()).collect();
+    observation.subject = vec![Identifier::of("device", id)];
+    observation.payload = payload.encode_to_vec();
+    observation
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results G-13 Q-3
+#[test]
+fn an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves() {
+    let serial_at = |run, at_ms, address| {
+        probe(
+            Probe::new(run, at_ms, &[("address", address)])
+                .system(ZYXEL)
+                .chassis("S"),
+        )
+    };
+    let c = "192.0.2.12";
+    let after = derive_batches(vec![
+        // S at A and at B, the merge undone, both seen again.
+        serial_at("r1", 1_000, A),
+        serial_at("r2", 2_000, B),
+        vec![undo_of(moved())],
+        [serial_at("r3", 3_000, B), serial_at("r3", 3_001, A)].concat(),
+        // The undo, named by the devices the inventory gave both sides.
+        vec![split_devices(
+            "undo-by-device",
+            3_500,
+            &["lab/serial=890:S"],
+            &["lab/serial=890:S~2"],
+        )],
+        // Then S answers at a new address; the device at A has moved there.
+        serial_at("r4", 4_000, c),
+        // Another device takes A, and both are seen again.
+        probe(Probe::new("r5", 5_000, &[("address", A)]).system(OTHER_MODEL)),
+        [serial_at("r6", 6_000, c), serial_at("r6", 6_001, B)].concat(),
+    ]);
+    assert_eq!(
+        named(&after[3]),
+        [
+            "lab/serial=890:S aka [] at [192.0.2.10]",
+            "lab/serial=890:S~2 aka [] at [192.0.2.11]",
+        ],
+        "{:#?}",
+        after[3]
+    );
+    let split = [
+        "lab/address=192.0.2.10/object=1.3.6.1.4.1.890.1.16 aka [] at [192.0.2.10]",
+        "lab/serial=890:S aka [] at [192.0.2.12]",
+        "lab/serial=890:S~2 aka [] at [192.0.2.11]",
+    ];
+    assert_eq!(named(&after[6]), split, "{:#?}", after[6]);
+    assert_eq!(named(&after[7]), split, "{:#?}", after[7]);
+}
+
+// Verifies: ARC-derivers-read-their-earlier-results G-13 Q-3
+#[test]
+fn a_merge_by_hand_names_devices_by_their_identifiers() {
+    let device = |run, at_ms, address, serial| {
+        probe(
+            Probe::new(run, at_ms, &[("address", address)])
+                .system(ZYXEL)
+                .chassis(serial),
+        )
+    };
+    let mut join = split_devices("join", 3_000, &["lab/serial=890:S"], &["lab/serial=890:T"]);
+    let mut payload = Correction::decode(join.payload.as_slice()).unwrap();
+    payload.set_action(Action::Merge);
+    join.payload = payload.encode_to_vec();
+    let after = derive_batches(vec![
+        device("r1", 1_000, A, "S"),
+        device("r2", 2_000, B, "T"),
+        vec![join],
+    ]);
+    assert_eq!(
+        named(&after[2]),
+        ["lab/serial=890:S aka [lab/serial=890:T] at [192.0.2.10 192.0.2.11]"],
+        "{:#?}",
+        after[2]
     );
 }

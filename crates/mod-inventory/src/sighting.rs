@@ -40,6 +40,9 @@ pub(crate) struct Sighting {
     /// The addresses the device lists of its own. They recognize nothing: several devices may
     /// list one address, such as a loopback or a virtual router address.
     pub listed: BTreeSet<String>,
+    /// The identifiers and aliases of the earlier devices it continues, by which a correction by
+    /// hand names devices.
+    pub devices: BTreeSet<String>,
 }
 
 impl Sighting {
@@ -61,8 +64,21 @@ impl Sighting {
 pub(crate) struct Correction {
     pub observation: String,
     pub split: bool,
-    pub first: BTreeSet<Id>,
-    pub second: BTreeSet<Id>,
+    pub first: Side,
+    pub second: Side,
+}
+
+/// One side of a correction by hand: identifiers, and devices by their identifiers or aliases.
+#[derive(Debug, Default)]
+pub(crate) struct Side {
+    pub ids: BTreeSet<Id>,
+    pub devices: BTreeSet<String>,
+}
+
+impl Side {
+    pub fn is_empty(&self) -> bool {
+        self.ids.is_empty() && self.devices.is_empty()
+    }
 }
 
 /// The sightings in the order they were seen, and the corrections in force.
@@ -168,8 +184,14 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
             let correction = Correction {
                 observation: observation.id.clone(),
                 split,
-                first: payload.first.iter().map(id_of).collect(),
-                second: payload.second.iter().map(id_of).collect(),
+                first: Side {
+                    ids: payload.first.iter().map(id_of).collect(),
+                    devices: payload.first_devices.iter().cloned().collect(),
+                },
+                second: Side {
+                    ids: payload.second.iter().map(id_of).collect(),
+                    devices: payload.second_devices.iter().cloned().collect(),
+                },
             };
             let at = (observation.observed_at_ms, observation.id.clone());
             let later = corrections

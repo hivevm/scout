@@ -101,6 +101,15 @@ impl<'a> Earlier<'a> {
         Self { names, resting_on }
     }
 
+    /// The identifiers and aliases a sighting continues, by which a correction by hand names
+    /// devices.
+    pub fn devices_of(&self, sighting: &Sighting) -> BTreeSet<String> {
+        self.continued_by(sighting)
+            .into_iter()
+            .map(|n| self.names[n].id.0.clone())
+            .collect()
+    }
+
     /// The names a sighting continues: those whose evidence holds one of its observations.
     fn continued_by(&self, sighting: &Sighting) -> BTreeSet<usize> {
         sighting

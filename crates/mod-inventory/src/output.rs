@@ -85,7 +85,7 @@ pub(crate) fn devices(
     scope: &str,
     sightings: &[Sighting],
     assigned: &Assigned,
-    earlier: &[Device],
+    earlier: &Earlier<'_>,
 ) -> Vec<Device> {
     let groups: Vec<(usize, &Group)> = assigned.devices().collect();
     let unnamed: Vec<Unnamed> = groups
@@ -95,7 +95,7 @@ pub(crate) fn devices(
             anchor: anchor(scope, group, sightings),
         })
         .collect();
-    let named = names::name(&unnamed, sightings, &Earlier::new(earlier));
+    let named = names::name(&unnamed, sightings, earlier);
     let ids: BTreeMap<usize, DeviceId> = groups
         .iter()
         .zip(&named)

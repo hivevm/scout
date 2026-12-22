@@ -49,11 +49,13 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   It reads the observations of a scope into sightings, one per subject and run, in the order
   they were seen, and assigns them to devices by the identity rules of the spec: strong and
   medium identifiers merge unless a strong one contradicts, a weak one never merges two devices,
-  and a correction by hand wins. Each device names the merges and conflicts it rests on. A device
-  keeps the identifier it got when it was first seen: it continues each identifier and alias of
-  the earlier devices whose evidence it shares. A device merged into it leaves its identifier as
-  an alias with the evidence it came with, which a split by hand hands back to that side. Each
-  device holds the time it was first seen, which decides which identifier a merge keeps.
+  and a correction by hand wins. The sides of a correction name identifiers, or devices by the
+  identifiers the inventory gave them. Each device names the merges and conflicts it rests on. A
+  device keeps the identifier it got when it was first seen: it continues each identifier and
+  alias of the earlier devices whose evidence it shares. A device merged into it leaves its
+  identifier as an alias with the evidence it came with, which a split by hand hands back to that
+  side. Each device holds the time it was first seen, which decides which identifier a merge
+  keeps.
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
