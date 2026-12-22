@@ -40,6 +40,8 @@ commit.
       same observations arrive.
 - [ ] Given a responder that pads its DES and its 3DES answers with a whole block, as pysnmp
       does, then the adapter reads both answers into observations.
+- [ ] Given an agent whose interfaces carry an ifAlias, then each `inventory.interface/1`
+      observation carries it as its `description`; an interface without one has it empty.
 - [ ] Given an agent without ENTITY-MIB, then no failure is recorded for it and no component
       observation arrives.
 - [ ] Given wrong credentials, then a `collect.failure/1` names the target, the step, and the

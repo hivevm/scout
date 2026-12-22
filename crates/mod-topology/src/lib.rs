@@ -12,8 +12,8 @@
 //!   reports the reporting device at another port;
 //! - stale, where a device at one end failed to answer after it last answered; the link is kept.
 //!
-//! A report that names no neighbour names a port of its device at which none was seen: it keeps
-//! the port and its description, and derives no link.
+//! A port's description is the one the inventory lists for its interface, else the one its report
+//! gives. A description alone derives no link; a report that names no neighbour is dropped.
 //!
 //! It is not a `Deriver` of `core-app`, nor does it depend on that crate: a deriver reads
 //! observations alone and yields devices alone, while the topology reads the devices of the
@@ -111,7 +111,8 @@ pub struct Port {
     pub device: DeviceId,
     /// The port.
     pub port: PortRef,
-    /// The description the device gives it.
+    /// Its description: the one the inventory lists for its interface, else the one its report
+    /// gives.
     pub description: String,
     /// Whether it is a shared port: more than one neighbour was reported at it.
     pub shared: bool,
@@ -352,7 +353,6 @@ impl Built {
         };
         let ids = neighbour_ids(&report.neighbor);
         if ids.is_empty() {
-            self.port(&local, &local_port.description, None);
             return;
         }
         let remote_port = report.neighbor.port.clone().unwrap_or_default();
@@ -369,8 +369,15 @@ impl Built {
                 port: resolve(&remote_port, &[]),
             },
         };
+        let description = local
+            .port
+            .interface
+            .and_then(|index| reporter.interfaces.iter().find(|i| i.index == index))
+            .map(|i| i.description.as_str())
+            .filter(|d| !d.is_empty())
+            .unwrap_or(&local_port.description);
         self.reporting.insert(local.device.clone());
-        self.port(&local, &local_port.description, Some(&remote.device));
+        self.port(&local, description, &remote.device);
         self.link(local, remote, &report.observation.id);
     }
 
@@ -400,7 +407,7 @@ impl Built {
         id
     }
 
-    fn port(&mut self, local: &End, description: &str, neighbour: Option<&EndDevice>) {
+    fn port(&mut self, local: &End, description: &str, neighbour: &EndDevice) {
         let EndDevice::Known(device) = &local.device else {
             return;
         };
@@ -421,7 +428,7 @@ impl Built {
         if building.port.description.is_empty() {
             description.clone_into(&mut building.port.description);
         }
-        building.neighbours.extend(neighbour.cloned());
+        building.neighbours.insert(neighbour.clone());
     }
 
     fn link(&mut self, local: End, remote: End, observation: &str) {

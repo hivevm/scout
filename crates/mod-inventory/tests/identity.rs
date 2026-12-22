@@ -103,6 +103,7 @@ impl Probe {
             speed_bps: 1_000_000_000,
             admin_state: "up".into(),
             oper_state: "up".into(),
+            description: String::new(),
         };
         self.with(("inventory.interface", 1), interface.encode_to_vec())
     }

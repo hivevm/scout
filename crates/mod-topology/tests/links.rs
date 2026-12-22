@@ -505,28 +505,24 @@ fn r4_a_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided_link() {
     );
 }
 
+/// The Zyxel with the descriptions its interfaces list: swp21 "Kamera Hof", swp22 "Uplink".
+fn described_zyxel() -> Device {
+    let mut zyxel = zyxel();
+    zyxel.interfaces[0].description = "Kamera Hof".into();
+    zyxel.interfaces[1].description = "Uplink".into();
+    zyxel
+}
+
 // Verifies: G-8
 #[test]
-fn r5_ports_with_a_description_but_no_neighbour_derive_no_link_and_keep_it() {
-    let camera = Reported {
-        description: "Kamera Hof".into(),
-        ..port("22", port_id::LOCAL)
-    };
-    let uplink = Reported {
-        description: "Uplink".into(),
-        ..port("23", port_id::LOCAL)
-    };
+fn r5_a_port_description_alone_derives_no_link() {
     let mut seen = Observations::default();
     seen.report(
         "r1",
         "192.0.2.50",
-        &Neighbor {
-            local_port: Some(camera),
-            ..Neighbor::default()
-        },
-    )
-    .report("r1", "192.0.2.50", &sees(uplink, "b", named("ge2")));
-    let topology = seen.derive(&[zyxel(), b()]);
+        &sees(port("23", port_id::LOCAL), "b", named("ge2")),
+    );
+    let topology = seen.derive(&[described_zyxel(), b()]);
     assert_eq!(topology.links.len(), 1);
     assert_eq!(topology.links[0].ends[0].port.name, "swp22");
     assert!(topology.placeholders.is_empty());
@@ -535,7 +531,41 @@ fn r5_ports_with_a_description_but_no_neighbour_derive_no_link_and_keep_it() {
         .iter()
         .map(|p| (p.port.name.as_str(), p.description.as_str()))
         .collect();
-    assert_eq!(ports, [("swp21", "Kamera Hof"), ("swp22", "Uplink")]);
+    assert_eq!(ports, [("swp22", "Uplink")]);
+}
+
+// Verifies: G-8
+#[test]
+fn a_port_the_inventory_lists_no_interface_for_keeps_the_description_its_report_gives() {
+    let local = Reported {
+        description: "Uplink".into(),
+        ..port("99", port_id::LOCAL)
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &sees(local, "b", named("ge2")));
+    let topology = seen.derive(&[described_zyxel(), b()]);
+    assert_eq!(topology.ports[0].description, "Uplink");
+}
+
+// Verifies: G-8
+#[test]
+fn a_report_that_names_no_neighbour_is_dropped() {
+    let camera = Reported {
+        description: "Kamera Hof".into(),
+        ..port("22", port_id::LOCAL)
+    };
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.50",
+        &Neighbor {
+            protocol: "lldp".into(),
+            local_port: Some(camera),
+            ..Neighbor::default()
+        },
+    );
+    let topology = seen.derive(&[described_zyxel()]);
+    assert_eq!(topology, Topology::default());
 }
 
 // Verifies: G-5 G-8

@@ -1,7 +1,5 @@
 // topology.neighbor/1: one neighbour a device reports (ARC-protobuf-schemas).
 // The subject names the reporting device, as every observation of its query does.
-// A report that names no neighbour, by neither chassis ID, address, nor name, names a local port
-// at which no neighbour was seen.
 // Within this version, fields are only added; a removed field reserves its number and name.
 syntax = "proto3";
 
