@@ -62,5 +62,5 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Stale** — the state of a link or entry that a later run did not confirm. A stale entry is kept,
   not deleted.
 - **Subject** — the identifiers by which an observation names the device it is about.
-- **Target** — an address a job queries. Only an address in the allowed ranges of a scope and
-  outside its exclusions becomes a target.
+- **Target** — an address a job queries. Only an address in the allowed ranges of a scope becomes
+  a target, and only while no address of its device lies in an exclusion.

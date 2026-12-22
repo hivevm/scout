@@ -71,8 +71,9 @@ The goals below are the core. The later themes of the vision (passive sources, f
 comparison of observed with allowed communication, monitoring, snapshots, and extensions such as
 wireless, telephony, and virtualization) become goals when their feature spec is planned.
 
-1. **G-1** — When a run starts for a scope, the system shall query every address in its allowed
-   ranges and never an address in an exclusion.
+1. **G-1** — When a run starts for a scope, the system shall query every address in the run's
+   start ranges, which lie within the scope's allowed ranges and default to them, and never a
+   device with an address in an exclusion.
 2. **G-2** — When a device reports a neighbour whose management address lies in an allowed range,
    the system shall query that neighbour in the same run, once, within the configured hop limit;
    a neighbour outside the ranges shall be recorded but not queried.
