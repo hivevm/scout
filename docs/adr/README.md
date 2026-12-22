@@ -70,6 +70,8 @@ is the table a session reads.
 | [DEV-agent-harness](DEV-agent-harness.md) | Claude Code works tickets in parallel under a cap of two, Opus implements and Fable reviews, and credential code is never worked unattended | every change made by a coding agent, the dispatch of tickets under docs/plan/, and every review | 🟡 proposed |
 | [OPS-dev-container](OPS-dev-container.md) | The Dev Container stays on the template's base image, gains Rust by its Feature and cargo-deny by cargo install, and reaches no container engine | .devcontainer/, the toolchain steps of .github/workflows/checks.yml | 🟡 proposed |
 | [OPS-rust-toolchain](OPS-rust-toolchain.md) | Rust 1.100 in one Cargo workspace, gated by clippy, rustfmt, the tests, and cargo-deny | Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, crates/, scripts/check-build.sh, .github/workflows/checks.yml, the README's Build, Test & Run section | 🟡 proposed |
+| [SEC-action-references](SEC-action-references.md) | The workflows reference first-party actions by their major version tag, raised by Dependabot | .github/workflows/, .github/dependabot.yml, scripts/host/github/check-action-refs.sh | 🟡 proposed |
+| [SEC-secret-scanning](SEC-secret-scanning.md) | gitleaks scans every push beside GitHub's push protection, and recorded device data is committed without its credentials | every commit, .gitleaks.toml, scripts/check-secrets.sh, recorded device data under crates/, .devcontainer/devcontainer.json, .github/workflows/checks.yml | 🟡 proposed |
 
 ### Superseded and rejected
 
