@@ -5,6 +5,7 @@
 use core_model::kinds::{self, identifier, port_id};
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port as Reported};
 use core_model::{Device, DeviceId, Identifier, Kind, Observation, Source};
@@ -134,6 +135,34 @@ impl Observations {
         }
         .encode_to_vec();
         self.add(run, address, kinds::REACHABLE, false, payload);
+        self
+    }
+
+    /// A correction by hand that merges the device at an address with a device named `other`:
+    /// its subject holds the identifiers of both sides, and it comes from no query.
+    fn correction(&mut self, address: &str, other: &str) -> &mut Self {
+        let first = vec![Identifier::of(identifier::ADDRESS, address)];
+        let second = vec![Identifier::of(identifier::NAME, other)];
+        let mut payload = Correction {
+            first: first.clone(),
+            second: second.clone(),
+            ..Correction::default()
+        };
+        payload.set_action(Action::Merge);
+        self.add(
+            "",
+            address,
+            kinds::CORRECTION,
+            true,
+            payload.encode_to_vec(),
+        );
+        let last = self.0.last_mut().expect("just added");
+        last.subject = [first, second].concat();
+        last.source = Some(Source {
+            collector: String::new(),
+            adapter: "by-hand".into(),
+            run: String::new(),
+        });
         self
     }
 
@@ -600,6 +629,18 @@ fn t8_a_device_that_is_reachable_but_answers_no_query_is_silent() {
         .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
         .reachable("r2", "192.0.2.2")
         .failure("r2", "192.0.2.2");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Stale);
+}
+
+// Verifies: G-8
+#[test]
+fn t8_a_correction_by_hand_after_a_failure_is_no_answer() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .failure("r2", "192.0.2.2")
+        .correction("192.0.2.2", "elsewhere");
     let topology = seen.derive(&[a(), b()]);
     assert_eq!(topology.links[0].state, State::Stale);
 }

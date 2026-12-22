@@ -11,7 +11,8 @@
 //! - conflict, where the other end is a device that reports something else at that port, or
 //!   reports the reporting device at another port;
 //! - stale, where a device at one end is silent in its latest run: it has a failure there and no
-//!   observation of a query (`discovery.reachable/1` is none). The link is kept.
+//!   observation a query of it delivers (`discovery.reachable/1` and a correction by hand are
+//!   none). The link is kept.
 //!
 //! Only a port that resolves to an interface contradicts. A link at a port that resolves to no
 //! interface is folded into the one link compatible with it that names the interface at the same
@@ -299,19 +300,36 @@ fn current<'a>(reports: Vec<Report<'a>>) -> Vec<Report<'a>> {
     in_force
 }
 
+/// The kinds a query of a device delivers: its answers.
+const ANSWERS: [(&str, u32); 5] = [
+    kinds::SYSTEM,
+    kinds::COMPONENT,
+    kinds::INTERFACE,
+    kinds::NET_ADDRESS,
+    kinds::NEIGHBOR,
+];
+
 /// The devices silent in their latest run. A device is silent in a run where it has a failure and
-/// no observation of a query, that is, none but `discovery.reachable/1` (an address that answers
-/// is no answer to a query, N7); a failure of one step in a run in which it answered does not
-/// count. A device's latest run is the run of its observation last in the order stored.
+/// no observation a query of it delivers; a failure of one step in a run in which it answered does
+/// not count. `discovery.reachable/1` is no answer to a query (N7). A device's latest run is the
+/// run of its observation last in the order stored, of those its runs give: its answers, its
+/// failures, and its reachability. An observation not produced by querying the device, such as a
+/// correction by hand whose subject names it, neither answers nor makes a run latest (N8).
 fn silent(observations: &[Observation], devices: &Devices<'_>) -> HashSet<usize> {
     let mut answered: HashMap<(usize, &str), bool> = HashMap::new();
     let mut latest: HashMap<usize, &str> = HashMap::new();
     for observation in observations {
+        let answer = ANSWERS.iter().any(|&kind| is_kind(observation, kind));
+        if !answer
+            && !is_kind(observation, kinds::FAILURE)
+            && !is_kind(observation, kinds::REACHABLE)
+        {
+            continue;
+        }
         let Some(device) = devices.find(&observation.subject) else {
             continue;
         };
-        *answered.entry((device, run(observation))).or_default() |=
-            !is_kind(observation, kinds::FAILURE) && !is_kind(observation, kinds::REACHABLE);
+        *answered.entry((device, run(observation))).or_default() |= answer;
         latest.insert(device, run(observation));
     }
     latest
