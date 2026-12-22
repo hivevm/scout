@@ -13,7 +13,7 @@ core-model.workspace = true
 core-app.workspace = true
 
 [dev-dependencies]
-prost.workspace = true
+core-app = { workspace = true, features = ["contract"] }
 
 [lints]
 workspace = true

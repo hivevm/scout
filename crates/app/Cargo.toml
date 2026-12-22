@@ -13,10 +13,12 @@ core-model.workspace = true
 core-app.workspace = true
 mod-inventory.workspace = true
 adapter-memory.workspace = true
+adapter-sqlite.workspace = true
 
 [dev-dependencies]
 prost.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

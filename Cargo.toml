@@ -15,10 +15,12 @@ core-model = { path = "crates/core-model" }
 core-app = { path = "crates/core-app" }
 mod-inventory = { path = "crates/mod-inventory" }
 adapter-memory = { path = "crates/adapter-memory" }
+adapter-sqlite = { path = "crates/adapter-sqlite" }
 prost = "0.14.6"
 prost-build = "0.14.6"
 protox = "0.10.0"
 serde_json = "1"
+tempfile = "3.27.0"
 
 # OPS-rust-toolchain §5: clippy -D warnings turns these into failures.
 [workspace.lints.clippy]

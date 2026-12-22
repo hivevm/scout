@@ -1,0 +1,542 @@
+//! The repository in one SQLite database file, through rusqlite with SQLite bundled and called
+//! synchronously (API-sqlite-transaction-per-batch).
+//!
+//! One connection, behind a lock, carries every read and every write (§3). A batch and the
+//! results derived from it commit in one transaction (§4). Each stored observation carries the
+//! time of its transaction from the clock the caller supplies (§6), by which [`prune`] removes
+//! old changes (§7).
+//!
+//! [`prune`]: SqliteRepository::prune
+
+use std::fmt::Display;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime};
+
+use core_app::{
+    Changes, Derivation, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Paged,
+    Repository, StoreError, StoredObservations,
+};
+use core_model::schema::inventory::component::v1::Component;
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::{AddressSeen, Batch, Conflict, Device, DeviceId, Identifier, Merge, Observation};
+use prost::Message;
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+
+/// How long a change is kept unless the caller says otherwise: 90 days.
+pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+
+/// The version of the schema below, kept in `PRAGMA user_version` (§8).
+const SCHEMA_VERSION: u32 = 1;
+
+/// The tables of schema version 1.
+///
+/// - `observations` holds each stored change: the envelope without its payload, the payload
+///   apart, and the key of its scope, subject, and kind, by which an unchanged state is found.
+/// - `devices` holds the derived devices of each derive scope: the identifier and the scope, by
+///   which they are listed, and every other field encoded as one [`StoredDevice`].
+const SCHEMA: &str = "
+CREATE TABLE observations (
+    seq INTEGER PRIMARY KEY,
+    scope TEXT NOT NULL,
+    key BLOB NOT NULL,
+    payload BLOB NOT NULL,
+    complete INTEGER NOT NULL,
+    stored_at_ms INTEGER NOT NULL,
+    envelope BLOB NOT NULL
+);
+CREATE INDEX observations_by_key ON observations (key, seq);
+CREATE INDEX observations_by_scope ON observations (scope, seq);
+CREATE INDEX observations_by_age ON observations (stored_at_ms);
+CREATE TABLE devices (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    id TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    body BLOB NOT NULL,
+    PRIMARY KEY (module, derive_scope, position)
+);
+CREATE INDEX devices_by_id ON devices (id);
+";
+
+/// Where the adapter takes the time from.
+pub trait Clock: Send + Sync {
+    /// The time now.
+    fn now(&self) -> SystemTime;
+}
+
+/// The clock of the system.
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> SystemTime {
+        SystemTime::now()
+    }
+}
+
+/// The repository in one SQLite database file.
+pub struct SqliteRepository {
+    connection: Mutex<Connection>,
+    clock: Arc<dyn Clock>,
+}
+
+fn failed(error: impl Display) -> StoreError {
+    StoreError(error.to_string())
+}
+
+impl SqliteRepository {
+    /// Opens the database at `path`, and creates it and its tables where they do not exist.
+    ///
+    /// # Errors
+    ///
+    /// Fails when SQLite does, and on a database whose schema version this adapter does not know.
+    pub fn open(path: &Path, clock: Arc<dyn Clock>) -> Result<Self, StoreError> {
+        let mut connection = Connection::open(path).map_err(failed)?;
+        let version: u32 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(failed)?;
+        match version {
+            0 => {
+                let tx = connection.transaction().map_err(failed)?;
+                tx.execute_batch(SCHEMA).map_err(failed)?;
+                tx.pragma_update(None, "user_version", SCHEMA_VERSION)
+                    .map_err(failed)?;
+                tx.commit().map_err(failed)?;
+            }
+            SCHEMA_VERSION => {}
+            other => return Err(StoreError(format!("unknown schema version {other}"))),
+        }
+        Ok(Self {
+            connection: Mutex::new(connection),
+            clock,
+        })
+    }
+
+    /// Deletes each stored observation older than `retention`, except the latest state of each
+    /// subject and kind in each scope, and returns how many it deleted.
+    ///
+    /// # Errors
+    ///
+    /// Fails when SQLite does.
+    pub fn prune(&self, retention: Duration) -> Result<usize, StoreError> {
+        let oldest_kept = self
+            .clock
+            .now()
+            .checked_sub(retention)
+            .map_or(i64::MIN, millis);
+        self.lock()?
+            .execute(
+                "DELETE FROM observations WHERE stored_at_ms < ?1
+                 AND seq NOT IN (SELECT MAX(seq) FROM observations GROUP BY key)",
+                params![oldest_kept],
+            )
+            .map_err(failed)
+    }
+
+    fn lock(&self) -> Result<MutexGuard<'_, Connection>, StoreError> {
+        self.connection
+            .lock()
+            .map_err(|_| StoreError("a writer panicked".into()))
+    }
+}
+
+/// Milliseconds since the Unix epoch, before it negative.
+fn millis(time: SystemTime) -> i64 {
+    match time.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(after) => i64::try_from(after.as_millis()).unwrap_or(i64::MAX),
+        Err(before) => i64::try_from(before.duration().as_millis()).map_or(i64::MIN, |ms| -ms),
+    }
+}
+
+/// What makes two observations about the same thing, encoded: an envelope of only the scope,
+/// the subject in a fixed order, and the kind. Protobuf writes its fields in the order of their
+/// numbers, so equal envelopes encode to equal bytes.
+fn key(observation: &Observation) -> Vec<u8> {
+    let mut subject = observation.subject.clone();
+    subject.sort_by(|a, b| (&a.kind, &a.value).cmp(&(&b.kind, &b.value)));
+    Observation {
+        scope: observation.scope.clone(),
+        subject,
+        kind: observation.kind.clone(),
+        ..Observation::default()
+    }
+    .encode_to_vec()
+}
+
+/// The stored observations of one connection that match the query.
+fn observations(
+    connection: &Connection,
+    query: &ObservationQuery,
+) -> Result<Vec<Observation>, StoreError> {
+    let mut statement = connection
+        .prepare_cached(
+            "SELECT envelope, payload FROM observations
+             WHERE ?1 IS NULL OR scope = ?1 ORDER BY seq",
+        )
+        .map_err(failed)?;
+    let rows = statement
+        .query_map(params![query.scope], |row| {
+            Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, Vec<u8>>(1)?))
+        })
+        .map_err(failed)?;
+    let mut found = Vec::new();
+    for row in rows {
+        let (envelope, payload) = row.map_err(failed)?;
+        let mut observation = Observation::decode(envelope.as_slice()).map_err(failed)?;
+        observation.payload = payload;
+        found.push(observation);
+    }
+    Ok(found)
+}
+
+/// Stores each observation of the batch whose state differs from the last stored one.
+fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, StoreError> {
+    let mut last = tx
+        .prepare_cached(
+            "SELECT payload, complete FROM observations WHERE key = ?1 ORDER BY seq DESC LIMIT 1",
+        )
+        .map_err(failed)?;
+    let mut insert = tx
+        .prepare_cached(
+            "INSERT INTO observations (scope, key, payload, complete, stored_at_ms, envelope)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .map_err(failed)?;
+    let mut changes = Changes::default();
+    for observation in &batch.observations {
+        let key = key(observation);
+        let last_state: Option<(Vec<u8>, bool)> = last
+            .query_row(params![key], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()
+            .map_err(failed)?;
+        if last_state.is_some_and(|(payload, complete)| {
+            payload == observation.payload && complete == observation.complete
+        }) {
+            continue;
+        }
+        let envelope = Observation {
+            payload: Vec::new(),
+            ..observation.clone()
+        }
+        .encode_to_vec();
+        insert
+            .execute(params![
+                observation.scope,
+                key,
+                observation.payload,
+                observation.complete,
+                now_ms,
+                envelope
+            ])
+            .map_err(failed)?;
+        changes.stored.push(observation.id.clone());
+        if !changes.scopes.contains(&observation.scope) {
+            changes.scopes.push(observation.scope.clone());
+        }
+    }
+    Ok(changes)
+}
+
+/// Replaces the results of one derive scope.
+fn replace(
+    tx: &Transaction<'_>,
+    target: &DeriveScope,
+    derived: &Derived,
+) -> Result<(), StoreError> {
+    tx.prepare_cached("DELETE FROM devices WHERE module = ?1 AND derive_scope = ?2")
+        .and_then(|mut delete| delete.execute(params![target.module, target.scope]))
+        .map_err(failed)?;
+    let mut insert = tx
+        .prepare_cached(
+            "INSERT INTO devices (module, derive_scope, position, id, scope, body)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .map_err(failed)?;
+    for (position, device) in derived.devices.iter().enumerate() {
+        insert
+            .execute(params![
+                target.module,
+                target.scope,
+                i64::try_from(position).map_err(failed)?,
+                device.id.0,
+                device.scope,
+                StoredDevice::from(device.clone()).encode_to_vec()
+            ])
+            .map_err(failed)?;
+    }
+    Ok(())
+}
+
+fn device(id: String, scope: String, body: &[u8]) -> Result<Device, StoreError> {
+    Ok(StoredDevice::decode(body)
+        .map_err(failed)?
+        .into_device(id, scope))
+}
+
+/// The fields of a [`Device`] besides its identifier and scope, the `body` of its row.
+///
+/// The conversion from a [`Device`] names each field of the model without `..`, so a field added
+/// to the model does not compile here until it is stored.
+#[derive(Clone, PartialEq, Message)]
+struct StoredDevice {
+    #[prost(message, repeated, tag = "1")]
+    identifiers: Vec<Identifier>,
+    #[prost(string, tag = "2")]
+    vendor: String,
+    #[prost(string, tag = "3")]
+    model: String,
+    #[prost(string, tag = "4")]
+    device_type: String,
+    #[prost(string, repeated, tag = "5")]
+    serial_numbers: Vec<String>,
+    #[prost(string, repeated, tag = "6")]
+    firmware: Vec<String>,
+    #[prost(message, repeated, tag = "7")]
+    components: Vec<Component>,
+    #[prost(message, repeated, tag = "8")]
+    interfaces: Vec<Interface>,
+    #[prost(string, repeated, tag = "9")]
+    addresses: Vec<String>,
+    #[prost(message, repeated, tag = "10")]
+    address_history: Vec<StoredAddressSeen>,
+    #[prost(string, repeated, tag = "11")]
+    evidence: Vec<String>,
+    #[prost(message, repeated, tag = "12")]
+    merges: Vec<StoredMerge>,
+    #[prost(message, repeated, tag = "13")]
+    conflicts: Vec<StoredConflict>,
+}
+
+/// An [`AddressSeen`] in a [`StoredDevice`].
+#[derive(Clone, PartialEq, Message)]
+struct StoredAddressSeen {
+    #[prost(string, tag = "1")]
+    address: String,
+    #[prost(int64, tag = "2")]
+    first_seen_ms: i64,
+    #[prost(int64, tag = "3")]
+    last_seen_ms: i64,
+}
+
+/// A [`Merge`] in a [`StoredDevice`].
+#[derive(Clone, PartialEq, Message)]
+struct StoredMerge {
+    #[prost(message, optional, tag = "1")]
+    by: Option<Identifier>,
+    #[prost(message, repeated, tag = "2")]
+    held: Vec<Identifier>,
+    #[prost(message, repeated, tag = "3")]
+    joined: Vec<Identifier>,
+    #[prost(string, repeated, tag = "4")]
+    evidence: Vec<String>,
+    #[prost(bool, tag = "5")]
+    by_hand: bool,
+}
+
+/// A [`Conflict`] in a [`StoredDevice`].
+#[derive(Clone, PartialEq, Message)]
+struct StoredConflict {
+    #[prost(message, optional, tag = "1")]
+    identifier: Option<Identifier>,
+    #[prost(string, tag = "2")]
+    other: String,
+    #[prost(string, repeated, tag = "3")]
+    evidence: Vec<String>,
+}
+
+impl From<Device> for StoredDevice {
+    fn from(device: Device) -> Self {
+        let Device {
+            id: _,
+            scope: _,
+            identifiers,
+            vendor,
+            model,
+            device_type,
+            serial_numbers,
+            firmware,
+            components,
+            interfaces,
+            addresses,
+            address_history,
+            evidence,
+            merges,
+            conflicts,
+        } = device;
+        Self {
+            identifiers,
+            vendor,
+            model,
+            device_type,
+            serial_numbers,
+            firmware,
+            components,
+            interfaces,
+            addresses,
+            address_history: address_history.into_iter().map(Into::into).collect(),
+            evidence,
+            merges: merges.into_iter().map(Into::into).collect(),
+            conflicts: conflicts.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<AddressSeen> for StoredAddressSeen {
+    fn from(seen: AddressSeen) -> Self {
+        let AddressSeen {
+            address,
+            first_seen_ms,
+            last_seen_ms,
+        } = seen;
+        Self {
+            address,
+            first_seen_ms,
+            last_seen_ms,
+        }
+    }
+}
+
+impl From<Merge> for StoredMerge {
+    fn from(merge: Merge) -> Self {
+        let Merge {
+            by,
+            held,
+            joined,
+            evidence,
+            by_hand,
+        } = merge;
+        Self {
+            by,
+            held,
+            joined,
+            evidence,
+            by_hand,
+        }
+    }
+}
+
+impl From<Conflict> for StoredConflict {
+    fn from(conflict: Conflict) -> Self {
+        let Conflict {
+            identifier,
+            other,
+            evidence,
+        } = conflict;
+        Self {
+            identifier: Some(identifier),
+            other: other.0,
+            evidence,
+        }
+    }
+}
+
+impl StoredDevice {
+    fn into_device(self, id: String, scope: String) -> Device {
+        Device {
+            id: DeviceId(id),
+            scope,
+            identifiers: self.identifiers,
+            vendor: self.vendor,
+            model: self.model,
+            device_type: self.device_type,
+            serial_numbers: self.serial_numbers,
+            firmware: self.firmware,
+            components: self.components,
+            interfaces: self.interfaces,
+            addresses: self.addresses,
+            address_history: self
+                .address_history
+                .into_iter()
+                .map(|seen| AddressSeen {
+                    address: seen.address,
+                    first_seen_ms: seen.first_seen_ms,
+                    last_seen_ms: seen.last_seen_ms,
+                })
+                .collect(),
+            evidence: self.evidence,
+            merges: self
+                .merges
+                .into_iter()
+                .map(|merge| Merge {
+                    by: merge.by,
+                    held: merge.held,
+                    joined: merge.joined,
+                    evidence: merge.evidence,
+                    by_hand: merge.by_hand,
+                })
+                .collect(),
+            conflicts: self
+                .conflicts
+                .into_iter()
+                .map(|conflict| Conflict {
+                    identifier: conflict.identifier.unwrap_or_default(),
+                    other: DeviceId(conflict.other),
+                    evidence: conflict.evidence,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// The view of a unit of work, its own uncommitted changes included.
+struct Unit<'a>(&'a Transaction<'a>);
+
+impl StoredObservations for Unit<'_> {
+    fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError> {
+        observations(self.0, query)
+    }
+}
+
+impl StoredObservations for SqliteRepository {
+    fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError> {
+        observations(&*self.lock()?, query)
+    }
+}
+
+impl Repository for SqliteRepository {
+    fn append(&self, batch: &Batch, derive: &Derivation<'_>) -> Result<Changes, StoreError> {
+        let mut connection = self.lock()?;
+        // Dropped without a commit, the transaction rolls back (§4).
+        let tx = connection.transaction().map_err(failed)?;
+        let changes = store(&tx, batch, millis(self.clock.now()))?;
+        for (target, derived) in derive(&changes, &Unit(&tx))? {
+            replace(&tx, &target, &derived)?;
+        }
+        tx.commit().map_err(failed)?;
+        Ok(changes)
+    }
+
+    fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError> {
+        let connection = self.lock()?;
+        let total: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM devices WHERE ?1 IS NULL OR scope = ?1",
+                params![filter.scope],
+                |row| row.get(0),
+            )
+            .map_err(failed)?;
+        let mut statement = connection
+            .prepare_cached(
+                "SELECT id, scope, body FROM devices WHERE ?1 IS NULL OR scope = ?1
+                 ORDER BY id, module, derive_scope, position LIMIT ?2 OFFSET ?3",
+            )
+            .map_err(failed)?;
+        let limit = i64::try_from(page.limit).unwrap_or(i64::MAX);
+        let offset = i64::try_from(page.offset).unwrap_or(i64::MAX);
+        let rows = statement
+            .query_map(params![filter.scope, limit, offset], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get::<_, Vec<u8>>(2)?))
+            })
+            .map_err(failed)?;
+        let mut items = Vec::new();
+        for row in rows {
+            let (id, scope, body) = row.map_err(failed)?;
+            items.push(device(id, scope, &body)?);
+        }
+        Ok(Paged {
+            items,
+            total: usize::try_from(total).map_err(failed)?,
+        })
+    }
+}

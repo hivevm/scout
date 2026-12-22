@@ -1,0 +1,23 @@
+[package]
+name = "adapter-sqlite"
+description = "The repository in SQLite, through rusqlite with SQLite bundled"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+core-model.workspace = true
+core-app.workspace = true
+prost.workspace = true
+# API-sqlite-transaction-per-batch §1: only this crate names rusqlite, and with SQLite bundled.
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
+
+[dev-dependencies]
+core-app = { workspace = true, features = ["contract"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

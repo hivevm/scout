@@ -1,0 +1,414 @@
+//! The tests every adapter of the repository passes (ARC-ports-and-adapters, *Out of scope*: the
+//! contract test comes with the second adapter of one port). An adapter runs them all with
+//! [`repository_contract!`](crate::repository_contract) in a test of its own, given an
+//! expression that opens an empty repository each time it is evaluated.
+//!
+//! Each case panics where the adapter breaks the port. The feature `contract` compiles this
+//! module, and only the adapters' dev-dependencies enable it.
+
+use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::component::v1::Component;
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::{
+    AddressSeen, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge, Observation,
+};
+use prost::Message;
+
+use crate::{
+    Changes, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Repository, StoreError,
+    StoredObservations,
+};
+
+/// Expands to one `#[test]` for each case of the contract. `$fresh` is evaluated once per case
+/// and must give something that dereferences to an empty repository.
+#[macro_export]
+macro_rules! repository_contract {
+    ($fresh:expr) => {
+        $crate::repository_contract!(@cases $fresh;
+            a_payload_of_an_unknown_kind_comes_back_unchanged,
+            a_field_the_schema_lacks_comes_back_unchanged,
+            an_unchanged_state_is_not_stored_again,
+            a_query_returns_only_its_scope,
+            derived_results_replace_only_their_derive_scope,
+            devices_come_in_pages_with_the_total,
+            a_device_comes_back_with_every_field,
+            the_derivation_reads_the_batch_it_derives_from,
+            a_failed_derivation_leaves_the_repository_as_it_was,
+        );
+    };
+    (@cases $fresh:expr; $($case:ident),* $(,)?) => {
+        $(
+            #[test]
+            fn $case() {
+                let fresh = $fresh;
+                $crate::contract::$case(&*fresh);
+            }
+        )*
+    };
+}
+
+type Results = Result<Vec<(DeriveScope, Derived)>, StoreError>;
+
+/// A derivation that derives nothing.
+fn nothing(_: &Changes, _: &dyn StoredObservations) -> Results {
+    Ok(Vec::new())
+}
+
+fn observation(id: &str, kind: Kind, payload: Vec<u8>) -> Observation {
+    Observation {
+        id: id.into(),
+        scope: "lab".into(),
+        subject: vec![Identifier::of("address", "192.0.2.10")],
+        kind: Some(kind),
+        payload,
+        ..Observation::default()
+    }
+}
+
+fn reachable(id: &str, address: &str) -> Observation {
+    let payload = Reachable {
+        address: address.into(),
+    }
+    .encode_to_vec();
+    observation(id, Kind::of("discovery.reachable", 1), payload)
+}
+
+fn batch(observations: Vec<Observation>) -> Batch {
+    Batch { observations }
+}
+
+fn all(repository: &dyn Repository) -> Vec<String> {
+    repository
+        .observations(&ObservationQuery::default())
+        .unwrap()
+        .into_iter()
+        .map(|o| o.id)
+        .collect()
+}
+
+/// A device of the given identifier and scope with every field set, each list with more than one
+/// item where order could be lost, and a merge with and one without the identifier that decided
+/// it. An adapter's own tests may store it too.
+#[must_use]
+pub fn device(id: &str, scope: &str) -> Device {
+    let serial = Identifier::of("serial", id);
+    let address = Identifier::of("address", "192.0.2.10");
+    let elsewhere = Identifier::of("address", "192.0.2.11");
+    Device {
+        id: DeviceId(id.into()),
+        scope: scope.into(),
+        identifiers: vec![address.clone(), serial.clone()],
+        vendor: "9".into(),
+        model: "WS-C2960X-48".into(),
+        device_type: "switch".into(),
+        serial_numbers: vec![id.into(), format!("{id}-2")],
+        firmware: vec!["15.2(7)E8".into(), "15.2(7)E9".into()],
+        components: vec![
+            Component {
+                name: "Unit 1".into(),
+                class: "chassis".into(),
+                model: "WS-C2960X-48".into(),
+                serial_number: id.into(),
+                firmware: "15.2(7)E8".into(),
+            },
+            Component {
+                name: "Slot 2".into(),
+                class: "module".into(),
+                ..Component::default()
+            },
+        ],
+        interfaces: vec![
+            Interface {
+                index: 1,
+                name: "Gi1/0/1".into(),
+                r#type: 6,
+                mac: "00:00:5e:00:53:01".into(),
+                speed_bps: 1_000_000_000,
+                admin_state: "up".into(),
+                oper_state: "down".into(),
+            },
+            Interface {
+                index: 2,
+                ..Interface::default()
+            },
+        ],
+        addresses: vec!["192.0.2.10".into(), "198.51.100.1".into()],
+        address_history: vec![
+            AddressSeen {
+                address: "192.0.2.11".into(),
+                first_seen_ms: -1,
+                last_seen_ms: 1_766_000_000_000,
+            },
+            AddressSeen {
+                address: "192.0.2.10".into(),
+                first_seen_ms: 1_766_000_000_001,
+                last_seen_ms: 1_766_400_000_000,
+            },
+        ],
+        evidence: vec!["o1".into(), "o2".into()],
+        merges: vec![
+            Merge {
+                by: Some(serial.clone()),
+                held: vec![address.clone()],
+                joined: vec![elsewhere.clone()],
+                evidence: vec!["o1".into()],
+                by_hand: false,
+            },
+            Merge {
+                by: None,
+                held: vec![serial.clone()],
+                joined: vec![Identifier::of("serial", "other")],
+                evidence: vec!["o2".into()],
+                by_hand: true,
+            },
+        ],
+        conflicts: vec![Conflict {
+            identifier: elsewhere,
+            other: DeviceId(format!("{id}~2")),
+            evidence: vec!["o1".into(), "o3".into()],
+        }],
+    }
+}
+
+fn inventory(scope: &str) -> DeriveScope {
+    DeriveScope {
+        module: "inventory".into(),
+        scope: scope.into(),
+    }
+}
+
+fn device_ids(repository: &dyn Repository) -> Vec<String> {
+    repository
+        .devices(&DeviceFilter::default(), Page::default())
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|d| d.id.0)
+        .collect()
+}
+
+/// Stores a batch whose derivation returns the given results.
+fn derive_into(repository: &dyn Repository, id: &str, results: Vec<(DeriveScope, Derived)>) {
+    let derive = move |_: &Changes, _: &dyn StoredObservations| Ok(results.clone());
+    let mut unique = reachable(id, "192.0.2.10");
+    unique.subject = vec![Identifier::of("address", id)];
+    repository.append(&batch(vec![unique]), &derive).unwrap();
+}
+
+// Verifies: ARC-protobuf-schemas
+/// A payload of a kind no schema describes is stored and returned byte for byte.
+pub fn a_payload_of_an_unknown_kind_comes_back_unchanged(repository: &dyn Repository) {
+    let payload = vec![0x08, 0x96, 0x01, 0xff]; // bytes no schema describes
+    let unknown = observation("o1", Kind::of("vendor.unknown", 1), payload.clone());
+    let changes = repository.append(&batch(vec![unknown]), &nothing).unwrap();
+    assert_eq!(changes.stored, ["o1"]);
+    let stored = repository
+        .observations(&ObservationQuery::default())
+        .unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].payload, payload);
+    assert_eq!(stored[0].kind, Some(Kind::of("vendor.unknown", 1)));
+}
+
+// Verifies: ARC-protobuf-schemas
+/// A field the schema of a known kind lacks, as a later collector might send it, is kept.
+pub fn a_field_the_schema_lacks_comes_back_unchanged(repository: &dyn Repository) {
+    let mut payload = Reachable {
+        address: "192.0.2.10".into(),
+    }
+    .encode_to_vec();
+    payload.extend_from_slice(&[0x7a, 0x03, b'n', b'e', b'w']); // field 15, which v1 lacks
+    let known = observation("o1", Kind::of("discovery.reachable", 1), payload.clone());
+    repository.append(&batch(vec![known]), &nothing).unwrap();
+    let stored = repository
+        .observations(&ObservationQuery::default())
+        .unwrap();
+    assert_eq!(stored[0].payload, payload);
+}
+
+/// An observation of the same subject, kind, and payload as the last stored one is not stored,
+/// and the change list of its batch is empty.
+pub fn an_unchanged_state_is_not_stored_again(repository: &dyn Repository) {
+    let first = repository
+        .append(&batch(vec![reachable("o1", "192.0.2.10")]), &nothing)
+        .unwrap();
+    assert_eq!(first.stored, ["o1"]);
+    let same = repository
+        .append(&batch(vec![reachable("o2", "192.0.2.10")]), &nothing)
+        .unwrap();
+    assert_eq!(same, Changes::default());
+    assert_eq!(all(repository), ["o1"]);
+    let changed = repository
+        .append(&batch(vec![reachable("o3", "192.0.2.11")]), &nothing)
+        .unwrap();
+    assert_eq!(changed.stored, ["o3"]);
+    assert_eq!(changed.scopes, ["lab"]);
+    assert_eq!(all(repository), ["o1", "o3"]);
+}
+
+/// A query by scope returns that scope's observations of every kind, in the order stored.
+pub fn a_query_returns_only_its_scope(repository: &dyn Repository) {
+    let mut other_scope = reachable("o2", "192.0.2.10");
+    other_scope.scope = "office".into();
+    let other_kind = observation("o3", Kind::of("vendor.unknown", 1), vec![0x01]);
+    let wanted = reachable("o1", "192.0.2.10");
+    repository
+        .append(&batch(vec![wanted, other_scope, other_kind]), &nothing)
+        .unwrap();
+    let query = ObservationQuery {
+        scope: Some("lab".into()),
+    };
+    let ids: Vec<_> = repository
+        .observations(&query)
+        .unwrap()
+        .into_iter()
+        .map(|o| o.id)
+        .collect();
+    assert_eq!(ids, ["o1", "o3"]);
+}
+
+// Verifies: API-sqlite-transaction-per-batch
+/// New results of a derive scope replace its earlier ones and leave the other scopes untouched.
+pub fn derived_results_replace_only_their_derive_scope(repository: &dyn Repository) {
+    let derived = |devices| Derived { devices };
+    derive_into(
+        repository,
+        "o1",
+        vec![(
+            inventory("lab"),
+            derived(vec![device("a", "lab"), device("b", "lab")]),
+        )],
+    );
+    derive_into(
+        repository,
+        "o2",
+        vec![(inventory("office"), derived(vec![device("c", "office")]))],
+    );
+    derive_into(
+        repository,
+        "o3",
+        vec![(inventory("lab"), derived(vec![device("d", "lab")]))],
+    );
+    assert_eq!(device_ids(repository), ["c", "d"]);
+    let lab = DeviceFilter {
+        scope: Some("lab".into()),
+    };
+    let listed = repository.devices(&lab, Page::default()).unwrap();
+    assert_eq!(listed.items, [device("d", "lab")]);
+}
+
+/// Devices are listed by their identifier, one page at a time, with the size of the whole list.
+pub fn devices_come_in_pages_with_the_total(repository: &dyn Repository) {
+    let devices = [3, 0, 4, 1, 2]
+        .iter()
+        .map(|n| device(&format!("d{n}"), "lab"))
+        .collect();
+    derive_into(
+        repository,
+        "o1",
+        vec![(inventory("lab"), Derived { devices })],
+    );
+    let page = repository
+        .devices(
+            &DeviceFilter::default(),
+            Page {
+                offset: 2,
+                limit: 2,
+            },
+        )
+        .unwrap();
+    let ids: Vec<_> = page.items.iter().map(|d| d.id.0.as_str()).collect();
+    assert_eq!(ids, ["d2", "d3"]);
+    assert_eq!(page.total, 5);
+}
+
+/// A derived device comes back as it was derived, every field and the order of every list, and
+/// so does a device of an identifier and a scope alone.
+pub fn a_device_comes_back_with_every_field(repository: &dyn Repository) {
+    let full = device("a", "lab");
+    let bare = Device {
+        id: DeviceId("b".into()),
+        scope: "lab".into(),
+        ..Device::default()
+    };
+    derive_into(
+        repository,
+        "o1",
+        vec![(
+            inventory("lab"),
+            Derived {
+                devices: vec![bare.clone(), full.clone()],
+            },
+        )],
+    );
+    let listed = repository
+        .devices(&DeviceFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.items, [full, bare]);
+}
+
+// Verifies: API-sqlite-transaction-per-batch
+/// The derivation is given what the batch stored and reads it before the commit.
+pub fn the_derivation_reads_the_batch_it_derives_from(repository: &dyn Repository) {
+    repository
+        .append(&batch(vec![reachable("o1", "192.0.2.10")]), &nothing)
+        .unwrap();
+    let derive = |changes: &Changes, stored: &dyn StoredObservations| {
+        assert_eq!(changes.stored, ["o2"]);
+        assert_eq!(changes.scopes, ["lab"]);
+        let query = ObservationQuery {
+            scope: Some("lab".into()),
+        };
+        let ids: Vec<_> = stored
+            .observations(&query)?
+            .into_iter()
+            .map(|o| o.id)
+            .collect();
+        assert_eq!(ids, ["o1", "o2"]);
+        Ok(vec![(
+            inventory("lab"),
+            Derived {
+                devices: vec![device("a", "lab")],
+            },
+        )])
+    };
+    let changes = repository
+        .append(&batch(vec![reachable("o2", "192.0.2.11")]), &derive)
+        .unwrap();
+    assert_eq!(changes.stored, ["o2"]);
+    assert_eq!(device_ids(repository), ["a"]);
+}
+
+// Verifies: API-sqlite-transaction-per-batch
+/// A derivation that fails after the append leaves the repository as it was, so the same batch
+/// submitted again is stored and derived.
+pub fn a_failed_derivation_leaves_the_repository_as_it_was(repository: &dyn Repository) {
+    let first = vec![(
+        inventory("lab"),
+        Derived {
+            devices: vec![device("a", "lab")],
+        },
+    )];
+    derive_into(repository, "o1", first);
+    let before = all(repository);
+    let again = batch(vec![reachable("o2", "192.0.2.11")]);
+    let fail = |_: &Changes, _: &dyn StoredObservations| -> Results {
+        Err(StoreError("the derivation failed".into()))
+    };
+    let error = repository.append(&again, &fail).unwrap_err();
+    assert_eq!(error, StoreError("the derivation failed".into()));
+    assert_eq!(all(repository), before);
+    assert_eq!(device_ids(repository), ["a"]);
+
+    let replaced = |_: &Changes, _: &dyn StoredObservations| -> Results {
+        Ok(vec![(
+            inventory("lab"),
+            Derived {
+                devices: vec![device("b", "lab")],
+            },
+        )])
+    };
+    let changes = repository.append(&again, &replaced).unwrap();
+    assert_eq!(changes.stored, ["o2"]);
+    assert_eq!(device_ids(repository), ["b"]);
+}
