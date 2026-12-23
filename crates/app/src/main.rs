@@ -5,8 +5,9 @@
 //! scout token create <role> <name> --database <path>
 //! ```
 //!
-//! It prints the token's secret once to standard output, and nothing else. The command that
-//! serves follows with the run.
+//! It prints the token's secret once to standard output, and nothing else. It creates the database
+//! where none exists at the path, so a mistyped path gives a token of a new database; the usage
+//! line says so. The command that serves follows with the run.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -14,7 +15,8 @@ use std::process::ExitCode;
 use app::{App, Config};
 use core_app::Role;
 
-const USAGE: &str = "usage: scout token create <read|operate|administer> <name> --database <path>";
+const USAGE: &str = "usage: scout token create <read|operate|administer> <name> --database <path> \
+                     (creates the database where none exists)";
 
 fn run(args: &[String]) -> Result<String, String> {
     let [token, create, role, name, flag, database] = args else {

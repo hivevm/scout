@@ -826,4 +826,10 @@ fn the_command_creates_a_token_that_the_api_accepts() {
         .unwrap();
     assert!(!wrong.status.success());
     assert!(wrong.stdout.is_empty());
+    // A mistyped path makes a new database; the usage line says so.
+    let usage = String::from_utf8(wrong.stderr).unwrap();
+    assert!(
+        usage.contains("creates the database where none exists"),
+        "{usage}"
+    );
 }
