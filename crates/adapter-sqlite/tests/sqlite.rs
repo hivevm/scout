@@ -46,9 +46,11 @@ fn open(path: &Path, clock: Arc<TestClock>) -> SqliteRepository {
     SqliteRepository::open(path, clock).unwrap()
 }
 
-/// A `discovery.reachable/1` observation about `subject`, whose payload names `address`.
+/// A `discovery.reachable/1` observation about `subject`, whose payload names `address`: a complete
+/// list of one, as a source sends it, which replaces the earlier one of its subject.
 fn reachable(id: &str, subject: &str, address: &str) -> Observation {
     Observation {
+        complete: true,
         id: id.into(),
         scope: "lab".into(),
         subject: vec![Identifier::of("address", subject)],
@@ -436,7 +438,11 @@ fn pruning_keeps_the_last_complete_list_when_an_incomplete_entry_follows_it() {
             listed("o4", "r2", "192.0.2.3"),
         ],
     );
-    store(&repository, reachable("o5", "192.0.2.10", "192.0.2.1"));
+    let added = Observation {
+        complete: false,
+        ..reachable("o5", "192.0.2.10", "192.0.2.4")
+    };
+    store(&repository, added);
     clock.advance(91 * DAY);
 
     assert_eq!(repository.prune(DEFAULT_RETENTION).unwrap(), 1);

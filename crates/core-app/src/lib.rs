@@ -5,6 +5,7 @@ mod core;
 mod credential;
 mod derive;
 mod error;
+mod lists;
 mod ports;
 mod run;
 mod sealer;
@@ -20,6 +21,7 @@ pub use credential::{
 };
 pub use derive::{DeriveInput, DeriveScope, Derived, Deriver};
 pub use error::{DefineError, IntakeError, QueryError, StoreError};
+pub use lists::{InForce, Store, ToStore, to_store};
 pub use ports::{
     Changes, Derivation, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery,
     Page, Paged, Receipt, Repository, SCOPE_LIMIT, ScanDispatch, ScopeDefinition, ScopedLink,
