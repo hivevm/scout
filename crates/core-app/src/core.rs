@@ -8,6 +8,7 @@ use crate::ports::{
     Changes, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery, Page, Paged,
     Receipt, Repository, SCOPE_LIMIT, ScopeDefinition, ScopedLink, Stored, is_valid_name,
 };
+use crate::run::HOP_LIMIT_BOUND;
 
 /// The core behind the inbound ports: it stores observations and has the domain modules derive.
 pub struct Core {
@@ -118,6 +119,12 @@ impl ScopeDefinition for Core {
             return Err(DefineError::TooLarge {
                 size,
                 limit: SCOPE_LIMIT,
+            });
+        }
+        if scope.hop_limit > HOP_LIMIT_BOUND {
+            return Err(DefineError::HopLimitOver {
+                hop_limit: scope.hop_limit,
+                bound: HOP_LIMIT_BOUND,
             });
         }
         Ok(self.repository.define_scope(scope)?)

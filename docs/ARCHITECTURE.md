@@ -45,8 +45,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
   inquiry, and the definition of scopes, which refuses allowed ranges of more than 65,536
-  addresses and a name that breaks the rule a token's name keeps too. Outbound: the repository,
-  which takes a batch and its derivation as one unit of work
+  addresses, a hop limit over 16, and a name that breaks the rule a token's name keeps too.
+  Outbound: the repository, which takes a batch and its derivation as one unit of work
   ([API-sqlite-transaction-per-batch](adr/API-sqlite-transaction-per-batch.md)) and keeps the
   scopes by name; the token port, which keeps each token of the API by the SHA-256 hash of its
   secret, with its name and its one role, and refuses, in the transaction of its write, to revoke
