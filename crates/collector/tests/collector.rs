@@ -2,7 +2,7 @@
 
 use std::net::IpAddr;
 use std::num::NonZeroU32;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use collector::{Collector, Pace, Rates, Reader};
@@ -14,7 +14,20 @@ use prost::Message;
 /// A reader that sends `requests` requests to each target and observes one fact.
 struct Counting {
     requests: usize,
-    sent: Mutex<Vec<(IpAddr, Instant)>>,
+    sent: Sent,
+}
+
+/// The requests a reader sent: to which target, and when.
+type Sent = Arc<Mutex<Vec<(IpAddr, Instant)>>>;
+
+/// A reader that sends `requests` requests to each target, and what it sent.
+fn counting(requests: usize) -> (Counting, Sent) {
+    let sent = Sent::default();
+    let reader = Counting {
+        requests,
+        sent: Arc::clone(&sent),
+    };
+    (reader, sent)
 }
 
 impl Reader for Counting {
@@ -66,12 +79,10 @@ fn most_per_second(times: &[Instant]) -> usize {
 // Verifies: Q-2
 #[test]
 fn the_collector_keeps_its_rate_over_all_targets() {
+    let (reader, sent) = counting(8);
     let collector = Collector::new(
         "c1",
-        Counting {
-            requests: 8,
-            sent: Mutex::default(),
-        },
+        reader,
         Rates {
             per_collector: rate(10),
             per_target: None,
@@ -83,7 +94,10 @@ fn the_collector_keeps_its_rate_over_all_targets() {
             s.spawn(move || collector.dispatch(&job(target), &[]));
         }
     });
-    let sent: Vec<Instant> = collector_sent(&collector)
+    let sent: Vec<Instant> = sent
+        .lock()
+        .unwrap()
+        .clone()
         .into_iter()
         .map(|(_, t)| t)
         .collect();
@@ -94,12 +108,10 @@ fn the_collector_keeps_its_rate_over_all_targets() {
 // Verifies: Q-2
 #[test]
 fn the_rate_per_target_holds_each_target_apart() {
+    let (reader, sent) = counting(6);
     let collector = Collector::new(
         "c1",
-        Counting {
-            requests: 6,
-            sent: Mutex::default(),
-        },
+        reader,
         Rates {
             per_collector: None,
             per_target: rate(5),
@@ -112,7 +124,7 @@ fn the_rate_per_target_holds_each_target_apart() {
             s.spawn(move || collector.dispatch(&job(target), &[]));
         }
     });
-    let sent = collector_sent(&collector);
+    let sent = sent.lock().unwrap().clone();
     for target in ["192.0.2.1", "192.0.2.2"] {
         let target: IpAddr = target.parse().unwrap();
         let times: Vec<Instant> = sent
@@ -134,25 +146,10 @@ fn the_rate_per_target_holds_each_target_apart() {
     );
 }
 
-fn collector_sent(collector: &Collector<Counting>) -> Vec<(IpAddr, Instant)> {
-    // The reader is the collector's own; a second dispatch is not needed to read what it sent.
-    collector_reader(collector).sent.lock().unwrap().clone()
-}
-
-fn collector_reader(collector: &Collector<Counting>) -> &Counting {
-    collector.reader()
-}
-
 #[test]
 fn each_observation_names_its_source_run_and_scope_and_an_id_of_its_own() {
-    let collector = Collector::new(
-        "c1",
-        Counting {
-            requests: 0,
-            sent: Mutex::default(),
-        },
-        Rates::default(),
-    );
+    let (reader, _) = counting(0);
+    let collector = Collector::new("c1", reader, Rates::default());
     let first = collector.dispatch(
         &job("192.0.2.1"),
         &[Credential::Community(Secret::new("x"))],
@@ -179,14 +176,8 @@ fn each_observation_names_its_source_run_and_scope_and_an_id_of_its_own() {
 
 #[test]
 fn a_target_that_is_no_address_is_a_failure_without_a_query() {
-    let collector = Collector::new(
-        "c1",
-        Counting {
-            requests: 1,
-            sent: Mutex::default(),
-        },
-        Rates::default(),
-    );
+    let (reader, sent) = counting(1);
+    let collector = Collector::new("c1", reader, Rates::default());
     let batch = collector.dispatch(&job("not-an-address"), &[]);
     let [failure] = batch.observations.as_slice() else {
         panic!("{batch:?}");
@@ -195,7 +186,7 @@ fn a_target_that_is_no_address_is_a_failure_without_a_query() {
     let payload = Failure::decode(failure.payload.as_slice()).unwrap();
     assert_eq!(payload.target, "not-an-address");
     assert_eq!(payload.step, "target");
-    assert!(collector_reader(&collector).sent.lock().unwrap().is_empty());
+    assert!(sent.lock().unwrap().is_empty());
 }
 
 /// A reader that sends one request, which returns late, then a pair, then one request.

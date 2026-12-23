@@ -58,11 +58,6 @@ impl<R: Reader> Collector<R> {
         }
     }
 
-    /// The reader the collector runs its jobs through.
-    pub fn reader(&self) -> &R {
-        &self.reader
-    }
-
     fn stamp(&self, job: &Job, mut observation: Observation, now_ms: i64) -> Observation {
         let n = self.sequence.fetch_add(1, Ordering::Relaxed);
         observation.id = format!("{}/{}/{}/{n}", self.name, job.run, job.target);
