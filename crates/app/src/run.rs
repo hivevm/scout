@@ -78,3 +78,16 @@ fn drive(runner: &Runner, id: &str) {
     }
     runner.finish(id);
 }
+
+/// The runs of a server without a collector: it starts none, so it knows of none.
+pub(crate) struct NoCollector;
+
+impl Runs for NoCollector {
+    fn start(&self, _: &str, _: Option<Vec<AddressRange>>) -> Result<RunStatus, RunError> {
+        Err(RunError::NoCollector)
+    }
+
+    fn status(&self, _: &str) -> Option<RunStatus> {
+        None
+    }
+}

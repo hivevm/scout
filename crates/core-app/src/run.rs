@@ -211,21 +211,20 @@ pub struct Runner {
     repository: Arc<dyn Repository>,
     intake: Arc<dyn ObservationIntake + Send + Sync>,
     keyring: Arc<Keyring>,
-    gate: Option<Arc<Gate>>,
+    gate: Arc<Gate>,
     planner: Box<dyn Planner>,
     runs: Mutex<BTreeMap<String, State>>,
 }
 
 impl Runner {
     /// A runner that reads the scopes from the repository, hands the observations to the intake,
-    /// opens the credentials through the keyring, and dispatches through the gate; without a gate
-    /// it starts no run.
+    /// opens the credentials through the keyring, and dispatches through the gate.
     #[must_use]
     pub fn new(
         repository: Arc<dyn Repository>,
         intake: Arc<dyn ObservationIntake + Send + Sync>,
         keyring: Arc<Keyring>,
-        gate: Option<Arc<Gate>>,
+        gate: Arc<Gate>,
         planner: Box<dyn Planner>,
     ) -> Self {
         Self {
@@ -254,9 +253,6 @@ impl Runner {
         scope: &str,
         start: Option<Vec<AddressRange>>,
     ) -> Result<RunStatus, RunError> {
-        if self.gate.is_none() {
-            return Err(RunError::NoCollector);
-        }
         let mut found = self
             .repository
             .scopes()
@@ -340,10 +336,7 @@ impl Runner {
             reason,
             fault: Fault::Server,
         };
-        let Some(gate) = &self.gate else {
-            return Err(server(RunError::NoCollector.to_string()));
-        };
-        let _held = gate.hold();
+        let _held = self.gate.hold();
         let found = self
             .keyring
             .for_scope(&job.scope)
@@ -351,7 +344,7 @@ impl Runner {
         if let Some(state) = self.runs().get_mut(&job.run) {
             state.unopened.extend(found.unopened.iter().cloned());
         }
-        Ok(gate.dispatch.dispatch(job, &found.credentials))
+        Ok(self.gate.dispatch.dispatch(job, &found.credentials))
     }
 
     /// Hands the batch to the intake, unless a failure of it is the server's; returns the failures

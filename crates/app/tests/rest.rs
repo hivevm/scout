@@ -44,17 +44,18 @@ struct Answer {
 
 impl Api {
     fn start() -> Self {
-        Self::start_with(None)
+        Self::opened(|config| App::open_with_collector(config, Arc::new(quiet())).unwrap())
     }
 
-    /// The API of an application that has the scan dispatch, where one is given, discard what it
-    /// keeps.
-    fn start_with(dispatch: Option<Arc<dyn ScanDispatch>>) -> Self {
+    /// The API of an application that has the scan dispatch discard what it keeps.
+    fn start_with(dispatch: Arc<dyn ScanDispatch>) -> Self {
+        Self::opened(|config| App::open_with_dispatch(config, dispatch).unwrap())
+    }
+
+    /// The API of an application opened by `open` on the configuration of a new directory.
+    fn opened(open: impl FnOnce(&Config) -> App) -> Self {
         let dir = TempDir::new().unwrap();
-        let app = match dispatch {
-            Some(dispatch) => App::open_with_dispatch(&config(&dir), dispatch).unwrap(),
-            None => App::open_with_collector(&config(&dir), Arc::new(quiet())).unwrap(),
-        };
+        let app = open(&config(&dir));
         let admin = app
             .create_token("admin", Role::Administer)
             .unwrap()
@@ -1464,7 +1465,7 @@ fn a_replacement_and_a_deletion_each_discard_what_the_scan_dispatch_keeps() {
         Discards(discards.clone()),
         Rates::default(),
     );
-    let api = Api::start_with(Some(Arc::new(collector)));
+    let api = Api::start_with(Arc::new(collector));
     define_scopes(&api, &api.admin, &["lab"]);
     let count = || discards.load(Ordering::SeqCst);
     let send = |method: &str, path: &str, body: Option<Value>| {
@@ -1500,4 +1501,36 @@ fn quiet() -> Collector<Discards> {
         Discards(Arc::new(AtomicUsize::new(0))),
         Rates::default(),
     )
+}
+
+#[test]
+fn a_server_opened_without_a_collector_starts_no_run_with_503() {
+    let api = Api::opened(|config| App::open(config).unwrap());
+    let operator = api.token("operator", "operate");
+    let scope = json!({ "ranges": ["192.0.2.1"] });
+    let defined = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
+    assert_eq!(defined.status, 200, "{}", defined.body);
+
+    let refused = api.send(
+        "POST",
+        "/api/v1/runs",
+        Some(&operator),
+        Some(&json!({ "scope": "lab" })),
+    );
+
+    assert_eq!(refused.status, 503, "{}", refused.body);
+    let message = refused.body["error"].as_str().unwrap();
+    assert!(message.contains("no collector"), "{message}");
+}
+
+#[test]
+fn the_status_of_a_run_that_does_not_exist_is_not_found_with_404() {
+    let api = Api::start();
+    let reader = api.token("reader", "read");
+
+    let missing = api.get("/api/v1/runs/run-0-0", &reader);
+
+    assert_eq!(missing.status, 404, "{}", missing.body);
+    let message = missing.body["error"].as_str().unwrap();
+    assert!(message.contains("run-0-0"), "{message}");
 }

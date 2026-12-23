@@ -107,13 +107,7 @@ fn runner(hop_limit: u32) -> (Runner, Arc<Mutex<Vec<Asked>>>, TempDir) {
     .unwrap();
     let planner = Recording::default();
     let asked = planner.asked.clone();
-    let runner = Runner::new(
-        repository,
-        core,
-        Arc::new(keyring),
-        Some(gate),
-        Box::new(planner),
-    );
+    let runner = Runner::new(repository, core, Arc::new(keyring), gate, Box::new(planner));
     (runner, asked, dir)
 }
 
@@ -172,4 +166,18 @@ fn a_finished_run_answers_its_status_and_keeps_nothing_it_planned_from() {
         }),
         "a finished run keeps no start, report, or job"
     );
+}
+
+#[test]
+fn the_gate_dispatches_through_to_its_collector() {
+    let job = Job {
+        run: "r1".into(),
+        scope: "lab".into(),
+        target: "192.0.2.1".into(),
+        hop: 0,
+    };
+
+    let batch = Gate::new(Arc::new(Neighbourly)).dispatch(&job, &[]);
+
+    assert_eq!(batch, Neighbourly.dispatch(&job, &[]));
 }

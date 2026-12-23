@@ -198,6 +198,9 @@ fn runs(
     keyring: &Arc<Keyring>,
     gate: Option<Arc<Gate>>,
 ) -> Arc<dyn Runs> {
+    let Some(gate) = gate else {
+        return Arc::new(run::NoCollector);
+    };
     let runner = Runner::new(
         repository.clone(),
         core.clone(),
