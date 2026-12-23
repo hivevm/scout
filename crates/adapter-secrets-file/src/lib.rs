@@ -167,10 +167,11 @@ impl FileSealer {
         Ok(Self { key })
     }
 
-    /// The cipher under the key. With the feature `zeroize` of chacha20poly1305, it zeroes its
-    /// copy of the key on drop.
+    /// The cipher under the key, which it takes by reference, so no copy of the key stands on the
+    /// stack. With the feature `zeroize` of chacha20poly1305, the cipher zeroes its own copy of
+    /// the key on drop.
     fn cipher(&self) -> XChaCha20Poly1305 {
-        XChaCha20Poly1305::new(&self.key.0.into())
+        XChaCha20Poly1305::new((&self.key.0).into())
     }
 }
 
