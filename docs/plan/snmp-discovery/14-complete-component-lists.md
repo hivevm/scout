@@ -32,8 +32,10 @@ A table read to its end with no rows is a complete, empty list, and it must repl
 list as any complete list does. Today it sends no observation, so it cannot. This ticket gives it
 a form the adapters can send and the repository stores, within the observation as it is (for
 example, one complete observation of the list's kind that names no entry), and the derivers read
-it as a list with no entries. The SNMP adapter sends it in ticket 09; `mod-topology` reads it for
-neighbours in ticket 16.
+it as a list with no entries. The SNMP adapter sends it for its component table in this ticket,
+and for the neighbour tables in ticket 09; whether it also sends it for its empty interface and
+address tables is left to the session of this ticket. `mod-topology` reads it for neighbours in
+ticket 16.
 
 ## Acceptance criteria
 
