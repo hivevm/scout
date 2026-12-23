@@ -50,6 +50,14 @@ pub const LINK_CORRECTION: (&str, u32) = ("topology.correction", 1);
 /// proof that a device is gone.
 pub const FAILURE: (&str, u32) = ("collect.failure", 1);
 
+/// The steps a `collect.failure/1` names that the core tells apart.
+pub mod step {
+    /// The collector's own client did not open, so the target was not asked: a fault of the server,
+    /// not of the target. A run stores nothing of such a query, so it does not count as the target's
+    /// silence.
+    pub const CLIENT: &str = "client";
+}
+
 /// The kinds of identifier the core names.
 pub mod identifier {
     /// An address in its textual form, a weak identifier.
