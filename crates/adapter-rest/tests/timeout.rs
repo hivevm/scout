@@ -1,5 +1,5 @@
 //! A client that does not finish the head of its request is closed after 30 seconds, so that no
-//! one without a token holds connections open for ever (API-rest-on-axum-with-tokens §4). The
+//! one without a token holds connections open for ever (API-rest-on-axum-with-tokens §3). The
 //! server speaks HTTP/1.1 alone, so the preface of HTTP/2 does not escape that timeout. Both arms,
 //! with a certificate and without, are built by one function, so the arm without one tested here
 //! holds both. The runtime's clock is paused and moves on when the runtime waits, so the test

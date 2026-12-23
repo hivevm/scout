@@ -157,6 +157,8 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
 3. `adapter-rest` must serve TLS through axum-server with its feature `tls-rustls-ring`.
    - rustls must use the crypto provider ring.
    - The default features of rustls must stay off, so that aws-lc-rs is not built.
+   - The server must speak HTTP/1.1 alone, with a header read timeout of 30 s and a body limit
+     of 64 KiB.
 4. With a certificate and its key configured, the server may listen on any address.
    - Without them, the server must listen on a loopback address only.
    - `app` must refuse to start when its configuration names another address without a
