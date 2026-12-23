@@ -26,8 +26,8 @@ exists for a test alone and no application is built half wired.
 - [ ] Given `crates/app/src/lib.rs`, when its public items are read, then one constructor opens an
       application, and `scout serve` calls it.
 - [ ] Given an application opened by a test without a collector of its own, when it starts a run,
-      then the run is dispatched to the collector the test passed or the test cannot build it; no
-      503 of a missing collector remains, or a test reaches it.
+      then the run is dispatched to the collector the test passed; `RunError::NoCollector` and its
+      503 are gone, or a test of `crates/app/tests/` reaches them.
 - [ ] Given a replacement or deletion of a credential in every way an application opens, when it
       commits, then the keyring discards through the gate of the runs, as
       `a_replacement_and_a_deletion_each_discard_what_the_scan_dispatch_keeps` holds today.
