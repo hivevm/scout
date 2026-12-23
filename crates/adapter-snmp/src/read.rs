@@ -194,6 +194,8 @@ impl<'a> Query<'a> {
                 })
             })
             .collect();
+        // An agent of IP-MIB before RFC 4293 serves only the deprecated ipAddrTable; without it,
+        // such a device would list no address.
         if found.is_empty() && table.cut.is_none() {
             table = self.table(&[addresses::LEGACY_IF_INDEX, addresses::LEGACY_NET_MASK]);
             found = table
@@ -254,6 +256,9 @@ impl<'a> Query<'a> {
         });
     }
 
+    /// A table cut off is also a failure of its step, besides its rows marked incomplete, so that
+    /// the run shows where the query stopped and why. No criterion asks for it; the maintainer
+    /// keeps it.
     fn cut(&mut self, step: &str, cut: Option<String>) {
         if let Some(reason) = cut {
             let failure = failure(&self.subject, self.address, step, &reason);
