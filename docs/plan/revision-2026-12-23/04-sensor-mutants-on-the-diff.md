@@ -38,7 +38,7 @@ follow-ups.
 
 ## Blocked by
 
-- None (can start immediately); the ADR it implements is no ticket, so Mode holds the wait.
+- None (can start immediately)
 
 ## Mode
 

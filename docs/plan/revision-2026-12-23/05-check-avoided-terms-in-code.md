@@ -12,10 +12,12 @@ to the rules, never in code. A public type `Node` reached review in ticket 04 of
 
 A check of the project's own under `scripts/` reads the terms listed under *Avoid:* in
 `docs/GLOSSARY.md`. It fails on each identifier that a change adds under `crates/` and `schema/` in
-which such a term stands as a word part, such as `Node`, `node_id`, or `poller`. A term inside a
-longer word that is not the term, such as `nodes` in `anodes`, does not count. A line may allow a
-term with a comment that names the reason, for a name an outside source fixes, such as a field
-of a standard MIB. `scripts/check-all.sh` runs it beside the project's other checks.
+which such a term stands as a word part, such as `Node`, `node_id`, or `poller`. The terms are
+those the glossary lists when the check runs; today they are poller, node, fingerprint, edge,
+cable, sweep, and network area, and no identifier under `crates/` or `schema/` holds one. A term
+inside a longer word that is not the term, such as `nodes` in `anodes`, does not count. A line may
+allow a term with a comment that names the reason, for a name an outside source fixes, such as a
+field of a standard MIB. `scripts/check-all.sh` runs it beside the project's other checks.
 
 ## Acceptance criteria
 

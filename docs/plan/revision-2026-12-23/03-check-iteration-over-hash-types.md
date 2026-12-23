@@ -11,11 +11,14 @@
 A domain module must derive the same results from the same input
 (ARC-derivers-read-their-earlier-results §5). An iteration over a `HashMap` or `HashSet` whose
 order reaches a result breaks that, and no test saw it until a reviewer ran a case a hundred
-times. Clippy names such an iteration with the lint `iter_over_hash_type`. The session confirms the
-lint's name and behaviour on the pinned toolchain before it relies on it.
+times. Clippy names such an iteration with the lint `iter_over_hash_type`, in its `restriction`
+group since Rust 1.76, so the pinned 1.100 has it. It reports `for` loops only, not iterator
+chains; the bug of f2f10d6 was a `for` loop. A chain such as `.iter().map(..)` over a hash type
+stays for the review.
 
-Turn the lint on for the core crates, `core-model`, `core-app`, and `mod-*`, in the manifest
-where the workspace sets its lints, so `scripts/check-build.sh` fails on it. Each iteration it
+Turn the lint on workspace-wide in `[workspace.lints.clippy]` of the root `Cargo.toml`, so
+`scripts/check-build.sh` fails on it. That reaches the adapters and `app` too: every crate sets
+`[lints] workspace = true` and so cannot add a lint of its own in its manifest. Each iteration it
 reports today is either rewritten over a `BTreeMap`, a sorted `Vec`, or a lookup, or allowed in
 place with the reason its order reaches no result.
 
@@ -29,7 +32,7 @@ place with the reason its order reaches no result.
 
 ## Read first
 
-- Touches: `Cargo.toml` (`[workspace.lints.clippy]`), the `Cargo.toml` of the core crates,
+- Touches: `Cargo.toml` (`[workspace.lints.clippy]`), the loops it reports, such as those of
   `crates/mod-topology/src/lib.rs`, `crates/mod-discovery/src/lib.rs`
 - ADRs: [OPS-rust-toolchain §5](../../adr/OPS-rust-toolchain.md),
   [ARC-derivers-read-their-earlier-results §5](../../adr/ARC-derivers-read-their-earlier-results.md).
@@ -46,5 +49,5 @@ unattended
 - Its scope is the lint configuration and the loops it reports; a wrong result costs one revert.
 - It touches no credential code (DEV-agent-harness).
 - A wrong result shows as a red `scripts/check-build.sh` or a changed test.
-- Stop: when the lint does not exist on the pinned toolchain, or reports more than ten loops, the
-  session stops, writes what it found here, and hands off.
+- Stop: when the lint reports more than ten loops, the session stops, writes what it found here,
+  and hands off.

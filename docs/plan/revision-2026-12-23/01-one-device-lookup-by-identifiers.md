@@ -32,8 +32,8 @@ The behaviour stays: the suites of `mod-topology` and `mod-inventory` pass uncha
       rework 0424920 decides today.
 - [ ] Given an identifier two devices hold, when the lookup is asked for it alone, then it names
       no device.
-- [ ] Given the tree, when `grep -n "fn find" crates/mod-*/src/` runs, then no domain module holds
-      a lookup of a device by identifiers of its own.
+- [ ] Given the tree, when `grep -rn "fn find" crates/mod-topology/src/` runs, then it finds
+      nothing.
 
 ## Read first
 

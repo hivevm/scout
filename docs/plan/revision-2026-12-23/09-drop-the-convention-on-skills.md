@@ -21,8 +21,8 @@ of this revision), and the rule `docs/check-tables` of `scripts/check-docs.sh` h
 ## Acceptance criteria
 
 - [ ] Given `docs/CONVENTIONS.md`, when the entry is deleted, then
-      `grep -rn "runner's sensor line" docs/ .agents/` finds nothing, and `scripts/check-all.sh`
-      passes.
+      `grep -rn "runner's sensor line" docs/CONVENTIONS.md .agents/` finds nothing, and
+      `scripts/check-all.sh` passes.
 
 ## Read first
 

@@ -21,15 +21,19 @@ The work decided otherwise for an incomplete list:
 
 So the specification asks for a mark that no test decides. The maintainer chooses one:
 
-- **reword G-17** to what the work decided. Draft:
+- **(a) reword G-17** to what the work decided. Draft:
 
   > 17. **G-17** — When a list was read incompletely or a device did not answer, the system shall
   >     remove nothing. It shall mark as stale what a device that did not answer reported before.
 
-- **or keep G-17** and file a ticket that marks as stale each link and entry that an incomplete
+- **(b) or keep G-17** and file a ticket that marks as stale each link and entry that an incomplete
   list did not name again. Ticket 14 or 16 of `snmp-discovery` would then change before it starts.
 
 No accepted ADR cites G-17 by its words.
+
+On 2026-12-23 the maintainer decided that this draft and the draft of ticket 07 (G-8) are shown
+to him, and that he is offered option (a). `docs/SPECIFICATION.md` stays as it is until he lands
+his choice himself.
 
 ## Acceptance criteria
 
