@@ -161,9 +161,9 @@ fn lldp_port(row: &[Option<Value>], subtype: usize, id: usize, description: usiz
     let subtype = row[subtype].as_ref().map_or(0, integer);
     let id = row[id].as_ref().map(octets).unwrap_or_default();
     let id = match subtype {
-        3 => mac_or_hex(&id),
-        4 => network_address(&id),
-        6 => hex(&id),
+        lldp::PORT_MAC => mac_or_hex(&id),
+        lldp::PORT_NETWORK_ADDRESS => network_address(&id),
+        lldp::PORT_AGENT_CIRCUIT_ID => hex(&id),
         _ => text_or_hex(&id),
     };
     Port {
@@ -227,11 +227,12 @@ fn ip(family: u32, octets: &[u8]) -> Option<IpAddr> {
     }
 }
 
-/// The address of a CDP neighbour by its `CiscoNetworkProtocol`.
+/// The address of a CDP neighbour by its `CiscoNetworkProtocol` and its length: IPv4 of 4 octets,
+/// IPv6 of 16.
 fn cdp_address(kind: i32, octets: &[u8]) -> Option<IpAddr> {
     match kind {
-        cdp::IP => ip(lldp::FAMILY_IPV4, octets),
-        cdp::IPV6 => ip(lldp::FAMILY_IPV6, octets),
+        cdp::IP => <[u8; 4]>::try_from(octets).ok().map(IpAddr::from),
+        cdp::IPV6 => <[u8; 16]>::try_from(octets).ok().map(IpAddr::from),
         _ => None,
     }
 }
