@@ -8,8 +8,8 @@ use std::time::{Duration, SystemTime};
 
 use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository};
 use core_app::{
-    Changes, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Repository, StoreError,
-    Stored,
+    Changes, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page, Repository,
+    StoreError, Stored,
 };
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::{Batch, Device, DeviceId, Identifier, Kind, Observation, Source};
@@ -90,6 +90,7 @@ fn a_reopened_database_holds_what_was_stored() {
             },
             Derived {
                 devices: vec![device.clone()],
+                ..Derived::default()
             },
         )];
         let derive = |_: &Changes, _: &dyn Stored| Ok(results.clone());
@@ -168,20 +169,38 @@ fn pruning_at_a_retention_of_30_days_removes_older_changes() {
     assert_eq!(ids(&repository), ["o2", "o3", "o4"]);
 }
 
-/// The bytes of a recorded file: hexadecimal digits, with `#` starting a comment.
-fn recorded(name: &str) -> Vec<u8> {
+/// The lines of a recorded file without their comments, which `#` starts.
+fn recorded_lines(name: &str) -> Vec<String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/recorded")
         .join(name);
-    let text = std::fs::read_to_string(&path).unwrap();
-    let digits: String = text
+    std::fs::read_to_string(&path)
+        .unwrap()
         .lines()
-        .map(|line| line.split('#').next().unwrap_or(""))
-        .flat_map(str::split_whitespace)
-        .collect();
+        .map(|line| line.split('#').next().unwrap_or("").to_owned())
+        .collect()
+}
+
+/// The bytes of hexadecimal digits, with whitespace between them.
+fn bytes(text: &str) -> Vec<u8> {
+    let digits: String = text.split_whitespace().collect();
     (0..digits.len())
         .step_by(2)
         .map(|i| u8::from_str_radix(&digits[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+/// The bytes of a recorded file: hexadecimal digits, with `#` starting a comment.
+fn recorded(name: &str) -> Vec<u8> {
+    bytes(&recorded_lines(name).concat())
+}
+
+/// The bodies of a recorded file of one body per line.
+fn recorded_bodies(name: &str) -> Vec<Vec<u8>> {
+    recorded_lines(name)
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| bytes(line))
         .collect()
 }
 
@@ -224,16 +243,29 @@ fn inventory() -> DeriveScope {
 
 /// The results of the inventory in `lab`, as the next derivation reads them.
 fn earlier(repository: &SqliteRepository) -> Derived {
+    derived_of(repository, &inventory())
+}
+
+/// The results of `target`, as the next derivation reads them.
+fn derived_of(repository: &SqliteRepository, target: &DeriveScope) -> Derived {
+    read_derived(repository, target).unwrap()
+}
+
+/// The results of `target` as the next derivation reads them, or why they cannot be read.
+fn read_derived(
+    repository: &SqliteRepository,
+    target: &DeriveScope,
+) -> Result<Derived, StoreError> {
     let read = std::cell::RefCell::new(Derived::default());
     let derive = |_: &Changes, stored: &dyn Stored| {
-        *read.borrow_mut() = stored.derived(&inventory())?;
+        *read.borrow_mut() = stored.derived(target)?;
         Ok(Vec::new())
     };
     let batch = Batch {
         observations: vec![reachable("read", "192.0.2.99", "192.0.2.99")],
     };
-    repository.append(&batch, &derive).unwrap();
-    read.into_inner()
+    repository.append(&batch, &derive)?;
+    Ok(read.into_inner())
 }
 
 // Verifies: ARC-derivers-read-their-earlier-results
@@ -244,6 +276,7 @@ fn pruning_leaves_the_results() {
     let repository = open(&dir.path().join("scout.db"), clock.clone());
     let results = Derived {
         devices: vec![core_app::contract::device("d1", "lab")],
+        topology: core_app::contract::topology(""),
     };
     let derive = |_: &Changes, _: &dyn Stored| Ok(vec![(inventory(), results.clone())]);
     let batch = Batch {
@@ -325,7 +358,8 @@ fn a_database_of_schema_version_1_opens_with_its_results() {
     assert_eq!(
         earlier(&repository),
         Derived {
-            devices: vec![device]
+            devices: vec![device],
+            ..Derived::default()
         }
     );
     drop(repository);
@@ -423,8 +457,9 @@ fn a_database_of_schema_version_2_keeps_its_complete_lists() {
         let repository = open(&path, TestClock::new());
         store_all(&repository, list("r1", "o1", "o2"));
     }
-    // What version 2 held: the same rows without the column of their list.
+    // What version 2 held: the same rows without the column of their list, and no topology.
     let connection = rusqlite::Connection::open(&path).unwrap();
+    drop_topology(&connection);
     connection
         .execute_batch(
             "DROP INDEX observations_by_list;
@@ -441,4 +476,201 @@ fn a_database_of_schema_version_2_keeps_its_complete_lists() {
         Changes::default()
     );
     assert_eq!(ids(&repository), ["o1", "o2"]);
+}
+
+// Verifies: ARC-topology-derives-after-the-inventory ARC-derivers-read-their-earlier-results
+/// A database of schema version 3 opens with its devices, and then stores and lists a topology.
+#[test]
+fn a_database_of_schema_version_3_opens_with_its_devices_and_stores_a_topology() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    let devices = Derived {
+        devices: vec![core_app::contract::device("d1", "lab")],
+        ..Derived::default()
+    };
+    let derive_into =
+        |repository: &SqliteRepository, id: &str, results: Vec<(DeriveScope, Derived)>| {
+            let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
+            let batch = Batch {
+                observations: vec![reachable(id, id, "192.0.2.10")],
+            };
+            repository.append(&batch, &derive).unwrap();
+        };
+    {
+        let repository = open(&path, TestClock::new());
+        derive_into(&repository, "o1", vec![(inventory(), devices.clone())]);
+    }
+    // What version 3 held: the same rows without the tables of the topology.
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    drop_topology(&connection);
+    connection
+        .execute_batch("PRAGMA user_version = 3;")
+        .unwrap();
+    drop(connection);
+
+    let repository = open(&path, TestClock::new());
+
+    assert_eq!(earlier(&repository), devices);
+    let topology = DeriveScope {
+        module: "topology".into(),
+        scope: "lab".into(),
+    };
+    let derived = Derived {
+        topology: core_app::contract::topology(""),
+        ..Derived::default()
+    };
+    derive_into(&repository, "o2", vec![(topology, derived.clone())]);
+    let listed = repository
+        .links(&LinkFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.items, derived.topology.links);
+}
+
+/// Drops the tables of the topology, which schema versions before 4 lacked.
+fn drop_topology(connection: &rusqlite::Connection) {
+    let tables: Vec<String> = connection
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'topology%'")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(tables.len(), 4, "{tables:?}");
+    for table in tables {
+        connection
+            .execute_batch(&format!("DROP TABLE {table};"))
+            .unwrap();
+    }
+}
+
+// Verifies: ARC-topology-derives-after-the-inventory API-sqlite-transaction-per-batch
+/// The bodies of a topology as schema version 4 stored them still decode to every field, read by
+/// the next derivation and listed as links, so a changed tag or state number of a body fails here
+/// before it breaks a database.
+#[test]
+fn a_recorded_topology_of_schema_version_4_still_decodes() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    drop(open(&path, TestClock::new()));
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    let ends = [
+        ("d:a", "d:b"),
+        ("d:a", "p:chassis-id:p"),
+        ("d:b", "d:a"),
+        ("d:b", "d:a"),
+    ];
+    let links = recorded_bodies("stored-link.v4.hex");
+    assert_eq!(links.len(), ends.len());
+    for (position, (body, (first, second))) in (0_i64..).zip(links.iter().zip(ends)) {
+        connection
+            .execute(
+                "INSERT INTO topology_links
+                     (module, derive_scope, position, first_end, second_end, body)
+                 VALUES ('topology', 'lab', ?1, ?2, ?3, ?4)",
+                rusqlite::params![position, first, second, body],
+            )
+            .unwrap();
+    }
+    for (table, file) in [
+        ("topology_placeholders", "stored-placeholder.v4.hex"),
+        ("topology_ports", "stored-port.v4.hex"),
+        ("topology_loops", "stored-loop.v4.hex"),
+    ] {
+        for (position, body) in (0_i64..).zip(recorded_bodies(file)) {
+            connection
+                .execute(
+                    &format!(
+                        "INSERT INTO {table} (module, derive_scope, position, body)
+                         VALUES ('topology', 'lab', ?1, ?2)"
+                    ),
+                    rusqlite::params![position, body],
+                )
+                .unwrap();
+        }
+    }
+    drop(connection);
+    let repository = open(&path, TestClock::new());
+    let topology = core_app::contract::topology("");
+
+    let target = DeriveScope {
+        module: "topology".into(),
+        scope: "lab".into(),
+    };
+    assert_eq!(derived_of(&repository, &target).topology, topology);
+    let listed = repository
+        .links(&LinkFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.items, topology.links);
+}
+
+// Verifies: ARC-topology-derives-after-the-inventory API-sqlite-transaction-per-batch
+/// A topology body that lacks what its item cannot be without fails to read, and is not read as
+/// an item with an empty or a default field.
+#[test]
+fn a_topology_body_without_a_required_field_fails_to_read() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    drop(open(&path, TestClock::new()));
+    // Each a hand-written body of the field numbers of the recorded files.
+    let cases = [
+        // A link of state 9, which no state has.
+        (
+            "topology_links",
+            "0a 05 0a 01 61 1a 00  0a 05 0a 01 62 1a 00  10 09",
+        ),
+        // A link of one end.
+        ("topology_links", "0a 05 0a 01 61 1a 00  10 01"),
+        // A link whose first end has no port.
+        (
+            "topology_links",
+            "0a 03 0a 01 61  0a 05 0a 01 62 1a 00  10 01",
+        ),
+        // A port without its port.
+        ("topology_ports", "0a 01 61"),
+        // A loop hint of one port.
+        ("topology_loops", "0a 01 61  12 00"),
+    ];
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    for (case, (table, body)) in cases.iter().enumerate() {
+        let scope = format!("case-{case}");
+        let ends = if *table == "topology_links" {
+            "first_end, second_end,"
+        } else {
+            ""
+        };
+        let values = if *table == "topology_links" {
+            "'d:a', 'd:b',"
+        } else {
+            ""
+        };
+        connection
+            .execute(
+                &format!(
+                    "INSERT INTO {table} (module, derive_scope, position, {ends} body)
+                     VALUES ('topology', ?1, 0, {values} ?2)"
+                ),
+                rusqlite::params![scope, bytes(body)],
+            )
+            .unwrap();
+    }
+    drop(connection);
+    let repository = open(&path, TestClock::new());
+
+    for (case, (table, _)) in cases.iter().enumerate() {
+        let scope = format!("case-{case}");
+        let target = DeriveScope {
+            module: "topology".into(),
+            scope: scope.clone(),
+        };
+        let read = read_derived(&repository, &target);
+        assert!(read.is_err(), "case {case}: {read:?}");
+        if *table == "topology_links" {
+            let filter = LinkFilter {
+                scope: Some(scope),
+                end: None,
+            };
+            let listed = repository.links(&filter, Page::default());
+            assert!(listed.is_err(), "case {case}: {listed:?}");
+        }
+    }
 }

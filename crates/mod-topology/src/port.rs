@@ -3,16 +3,7 @@
 use core_model::kinds::port_id;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::topology::neighbor::v1::Port as Reported;
-
-/// One end's port: the interface it is, if known, and the name it is shown by.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct PortRef {
-    /// The index of the interface of its device; `None` where the report names no interface the
-    /// device lists.
-    pub interface: Option<u32>,
-    /// The name it is shown by: the interface's name, or else what the report names it by.
-    pub name: String,
-}
+use core_model::topology::PortRef;
 
 /// What tells two ports of one device apart: the interface where it is known, else the name.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -21,11 +12,10 @@ pub(crate) enum PortKey {
     Name(String),
 }
 
-impl PortRef {
-    pub(crate) fn key(&self) -> PortKey {
-        self.interface
-            .map_or_else(|| PortKey::Name(self.name.clone()), PortKey::Interface)
-    }
+/// The key of a port: what tells it apart from the other ports of its device.
+pub(crate) fn key(port: &PortRef) -> PortKey {
+    port.interface
+        .map_or_else(|| PortKey::Name(port.name.clone()), PortKey::Interface)
 }
 
 /// Resolves a reported port against the interfaces of its device, by the type of its identifier.

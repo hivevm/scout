@@ -1,0 +1,563 @@
+//! The topology of a derive scope in the tables of schema version 4: each link, placeholder, port,
+//! and loop hint one row by its position, encoded as one body, and each end of a link as a column
+//! (ARC-topology-derives-after-the-inventory §5).
+
+use core_app::{DeriveScope, LinkFilter, Page, Paged, StoreError};
+use core_model::topology::{
+    End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
+};
+use core_model::{DeviceId, Identifier};
+use prost::Message;
+use rusqlite::types::Value;
+use rusqlite::{Connection, Transaction, params, params_from_iter};
+
+use crate::failed;
+
+/// The tables of the topology.
+const TABLES: [&str; 4] = [
+    "topology_links",
+    "topology_placeholders",
+    "topology_ports",
+    "topology_loops",
+];
+
+/// The column of an end: `d:` and a device's identifier, or `p:` and a placeholder's.
+fn end_column(device: &EndDevice) -> String {
+    match device {
+        EndDevice::Known(id) => format!("d:{}", id.0),
+        EndDevice::Placeholder(id) => format!("p:{id}"),
+    }
+}
+
+fn position(index: usize) -> Result<i64, StoreError> {
+    i64::try_from(index).map_err(failed)
+}
+
+/// Replaces the topology of one derive scope.
+pub(crate) fn replace(
+    tx: &Transaction<'_>,
+    target: &DeriveScope,
+    topology: &Topology,
+) -> Result<(), StoreError> {
+    for table in TABLES {
+        tx.prepare_cached(&format!(
+            "DELETE FROM {table} WHERE module = ?1 AND derive_scope = ?2"
+        ))
+        .and_then(|mut delete| delete.execute(params![target.module, target.scope]))
+        .map_err(failed)?;
+    }
+    let mut insert_link = tx
+        .prepare_cached(
+            "INSERT INTO topology_links
+                 (module, derive_scope, position, first_end, second_end, body)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .map_err(failed)?;
+    for (index, link) in topology.links.iter().enumerate() {
+        insert_link
+            .execute(params![
+                target.module,
+                target.scope,
+                position(index)?,
+                end_column(&link.ends[0].device),
+                end_column(&link.ends[1].device),
+                StoredLink::from(link.clone()).encode_to_vec()
+            ])
+            .map_err(failed)?;
+    }
+    let bodies: [(&str, Vec<Vec<u8>>); 3] = [
+        (
+            "topology_placeholders",
+            topology
+                .placeholders
+                .iter()
+                .map(|p| StoredPlaceholder::from(p.clone()).encode_to_vec())
+                .collect(),
+        ),
+        (
+            "topology_ports",
+            topology
+                .ports
+                .iter()
+                .map(|p| StoredPort::from(p.clone()).encode_to_vec())
+                .collect(),
+        ),
+        (
+            "topology_loops",
+            topology
+                .loops
+                .iter()
+                .map(|l| StoredLoop::from(l.clone()).encode_to_vec())
+                .collect(),
+        ),
+    ];
+    for (table, rows) in bodies {
+        let mut insert = tx
+            .prepare_cached(&format!(
+                "INSERT INTO {table} (module, derive_scope, position, body)
+                 VALUES (?1, ?2, ?3, ?4)"
+            ))
+            .map_err(failed)?;
+        for (index, body) in rows.iter().enumerate() {
+            insert
+                .execute(params![target.module, target.scope, position(index)?, body])
+                .map_err(failed)?;
+        }
+    }
+    Ok(())
+}
+
+/// The bodies of one table of a derive scope, in their position.
+fn bodies(
+    connection: &Connection,
+    table: &str,
+    target: &DeriveScope,
+) -> Result<Vec<Vec<u8>>, StoreError> {
+    let mut statement = connection
+        .prepare_cached(&format!(
+            "SELECT body FROM {table} WHERE module = ?1 AND derive_scope = ?2 ORDER BY position"
+        ))
+        .map_err(failed)?;
+    statement
+        .query_map(params![target.module, target.scope], |row| row.get(0))
+        .map_err(failed)?
+        .collect::<rusqlite::Result<_>>()
+        .map_err(failed)
+}
+
+fn decode<M: Message + Default, T>(
+    bodies: Vec<Vec<u8>>,
+    into: impl Fn(M) -> Result<T, StoreError>,
+) -> Result<Vec<T>, StoreError> {
+    bodies
+        .into_iter()
+        .map(|body| into(M::decode(body.as_slice()).map_err(failed)?))
+        .collect()
+}
+
+/// The topology of one derive scope as it was last committed.
+pub(crate) fn read(connection: &Connection, target: &DeriveScope) -> Result<Topology, StoreError> {
+    Ok(Topology {
+        links: decode(
+            bodies(connection, "topology_links", target)?,
+            StoredLink::into_link,
+        )?,
+        placeholders: decode(
+            bodies(connection, "topology_placeholders", target)?,
+            |p: StoredPlaceholder| Ok(p.into_placeholder()),
+        )?,
+        ports: decode(
+            bodies(connection, "topology_ports", target)?,
+            StoredPort::into_port,
+        )?,
+        loops: decode(
+            bodies(connection, "topology_loops", target)?,
+            StoredLoop::into_loop,
+        )?,
+    })
+}
+
+/// The condition of the links a filter matches, and its parameters: of the scope, and with the end
+/// at either end, each where set.
+///
+/// It names only the fields the filter sets, so SQLite reads `topology_links_by_scope` for a scope
+/// and both end indexes for an end (ARC-topology-derives-after-the-inventory §5). A term
+/// `?n IS NULL OR column = ?n` would make it read every row.
+fn matches(filter: &LinkFilter) -> (String, Vec<Value>) {
+    let mut terms = Vec::new();
+    let mut values = Vec::new();
+    if let Some(scope) = &filter.scope {
+        values.push(Value::Text(scope.clone()));
+        terms.push(format!("derive_scope = ?{}", values.len()));
+    }
+    if let Some(end) = &filter.end {
+        values.push(Value::Text(end_column(end)));
+        let n = values.len();
+        terms.push(format!("(first_end = ?{n} OR second_end = ?{n})"));
+    }
+    if terms.is_empty() {
+        terms.push("TRUE".into());
+    }
+    (terms.join(" AND "), values)
+}
+
+/// The two statements of [`links`] and their parameters: the count of the links a filter matches,
+/// and one page of them, whose limit and offset are the last two parameters.
+fn statements(filter: &LinkFilter, page: Page) -> (String, String, Vec<Value>) {
+    let (condition, mut values) = matches(filter);
+    let limit = values.len() + 1;
+    let offset = values.len() + 2;
+    let count = format!("SELECT COUNT(*) FROM topology_links WHERE {condition}");
+    let select = format!(
+        "SELECT body FROM topology_links WHERE {condition}
+         ORDER BY derive_scope, module, position LIMIT ?{limit} OFFSET ?{offset}"
+    );
+    values.extend([
+        Value::Integer(i64::try_from(page.limit).unwrap_or(i64::MAX)),
+        Value::Integer(i64::try_from(page.offset).unwrap_or(i64::MAX)),
+    ]);
+    (count, select, values)
+}
+
+/// The links that match the filter, ordered by their scope, their module, and their position.
+pub(crate) fn links(
+    connection: &Connection,
+    filter: &LinkFilter,
+    page: Page,
+) -> Result<Paged<Link>, StoreError> {
+    let (count, select, values) = statements(filter, page);
+    let filter_values = &values[..values.len() - 2];
+    let total: i64 = connection
+        .query_row(&count, params_from_iter(filter_values), |row| row.get(0))
+        .map_err(failed)?;
+    let rows = connection
+        .prepare_cached(&select)
+        .map_err(failed)?
+        .query_map(params_from_iter(&values), |row| row.get(0))
+        .map_err(failed)?
+        .collect::<rusqlite::Result<Vec<Vec<u8>>>>()
+        .map_err(failed)?;
+    Ok(Paged {
+        items: decode(rows, StoredLink::into_link)?,
+        total: usize::try_from(total).map_err(failed)?,
+    })
+}
+
+/// A [`Link`], the `body` of its row in `topology_links`.
+///
+/// The conversions from the model name each field without `..`, so a field added to the model
+/// does not compile here until it is stored.
+#[derive(Clone, PartialEq, Message)]
+struct StoredLink {
+    #[prost(message, repeated, tag = "1")]
+    ends: Vec<StoredEnd>,
+    #[prost(uint32, tag = "2")]
+    state: u32,
+    #[prost(string, repeated, tag = "3")]
+    evidence: Vec<String>,
+    #[prost(message, repeated, tag = "4")]
+    port_hints: Vec<StoredPortHint>,
+}
+
+/// An [`End`] in a [`StoredLink`].
+#[derive(Clone, PartialEq, Message)]
+struct StoredEnd {
+    #[prost(string, tag = "1")]
+    device: String,
+    #[prost(bool, tag = "2")]
+    placeholder: bool,
+    #[prost(message, optional, tag = "3")]
+    port: Option<StoredPortRef>,
+}
+
+/// A [`PortRef`].
+#[derive(Clone, PartialEq, Message)]
+struct StoredPortRef {
+    #[prost(uint32, optional, tag = "1")]
+    interface: Option<u32>,
+    #[prost(string, tag = "2")]
+    name: String,
+}
+
+/// A [`PortHint`] in a [`StoredLink`].
+#[derive(Clone, PartialEq, Message)]
+struct StoredPortHint {
+    #[prost(string, tag = "1")]
+    device: String,
+    #[prost(string, tag = "2")]
+    name: String,
+}
+
+/// A [`Placeholder`], the `body` of its row in `topology_placeholders`.
+#[derive(Clone, PartialEq, Message)]
+struct StoredPlaceholder {
+    #[prost(string, tag = "1")]
+    id: String,
+    #[prost(message, repeated, tag = "2")]
+    identifiers: Vec<Identifier>,
+}
+
+/// A [`Port`], the `body` of its row in `topology_ports`.
+#[derive(Clone, PartialEq, Message)]
+struct StoredPort {
+    #[prost(string, tag = "1")]
+    device: String,
+    #[prost(message, optional, tag = "2")]
+    port: Option<StoredPortRef>,
+    #[prost(string, tag = "3")]
+    description: String,
+    #[prost(bool, tag = "4")]
+    shared: bool,
+}
+
+/// A [`Loop`], the `body` of its row in `topology_loops`.
+#[derive(Clone, PartialEq, Message)]
+struct StoredLoop {
+    #[prost(string, tag = "1")]
+    device: String,
+    #[prost(message, repeated, tag = "2")]
+    ports: Vec<StoredPortRef>,
+    #[prost(string, repeated, tag = "3")]
+    evidence: Vec<String>,
+}
+
+/// The number of a [`State`] in a body; 0 is none.
+fn state_number(state: State) -> u32 {
+    match state {
+        State::Confirmed => 1,
+        State::OneSided => 2,
+        State::Conflict => 3,
+        State::Stale => 4,
+    }
+}
+
+fn state_of(number: u32) -> Result<State, StoreError> {
+    match number {
+        1 => Ok(State::Confirmed),
+        2 => Ok(State::OneSided),
+        3 => Ok(State::Conflict),
+        4 => Ok(State::Stale),
+        _ => Err(StoreError(format!("unknown state of a link {number}"))),
+    }
+}
+
+impl From<PortRef> for StoredPortRef {
+    fn from(port: PortRef) -> Self {
+        let PortRef { interface, name } = port;
+        Self { interface, name }
+    }
+}
+
+impl StoredPortRef {
+    fn into_port_ref(self) -> PortRef {
+        PortRef {
+            interface: self.interface,
+            name: self.name,
+        }
+    }
+}
+
+/// The port a body must hold: a body without it fails to read, not as an empty port.
+fn port_ref(port: Option<StoredPortRef>, of: &str) -> Result<PortRef, StoreError> {
+    port.map(StoredPortRef::into_port_ref)
+        .ok_or_else(|| StoreError(format!("{of} without its port")))
+}
+
+impl From<End> for StoredEnd {
+    fn from(end: End) -> Self {
+        let End { device, port } = end;
+        let (device, placeholder) = match device {
+            EndDevice::Known(id) => (id.0, false),
+            EndDevice::Placeholder(id) => (id, true),
+        };
+        Self {
+            device,
+            placeholder,
+            port: Some(port.into()),
+        }
+    }
+}
+
+impl StoredEnd {
+    fn into_end(self) -> Result<End, StoreError> {
+        Ok(End {
+            device: if self.placeholder {
+                EndDevice::Placeholder(self.device)
+            } else {
+                EndDevice::Known(DeviceId(self.device))
+            },
+            port: port_ref(self.port, "an end of a link")?,
+        })
+    }
+}
+
+impl From<Link> for StoredLink {
+    fn from(link: Link) -> Self {
+        let Link {
+            ends,
+            state,
+            evidence,
+            port_hints,
+        } = link;
+        Self {
+            ends: ends.into_iter().map(Into::into).collect(),
+            state: state_number(state),
+            evidence,
+            port_hints: port_hints
+                .into_iter()
+                .map(|PortHint { device, name }| StoredPortHint {
+                    device: device.0,
+                    name,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl StoredLink {
+    fn into_link(self) -> Result<Link, StoreError> {
+        let [first, second]: [StoredEnd; 2] = self
+            .ends
+            .try_into()
+            .map_err(|_| StoreError("a link without two ends".into()))?;
+        Ok(Link {
+            ends: [first.into_end()?, second.into_end()?],
+            state: state_of(self.state)?,
+            evidence: self.evidence,
+            port_hints: self
+                .port_hints
+                .into_iter()
+                .map(|hint| PortHint {
+                    device: DeviceId(hint.device),
+                    name: hint.name,
+                })
+                .collect(),
+        })
+    }
+}
+
+impl From<Placeholder> for StoredPlaceholder {
+    fn from(placeholder: Placeholder) -> Self {
+        let Placeholder { id, identifiers } = placeholder;
+        Self { id, identifiers }
+    }
+}
+
+impl StoredPlaceholder {
+    fn into_placeholder(self) -> Placeholder {
+        Placeholder {
+            id: self.id,
+            identifiers: self.identifiers,
+        }
+    }
+}
+
+impl From<Port> for StoredPort {
+    fn from(port: Port) -> Self {
+        let Port {
+            device,
+            port,
+            description,
+            shared,
+        } = port;
+        Self {
+            device: device.0,
+            port: Some(port.into()),
+            description,
+            shared,
+        }
+    }
+}
+
+impl StoredPort {
+    fn into_port(self) -> Result<Port, StoreError> {
+        Ok(Port {
+            device: DeviceId(self.device),
+            port: port_ref(self.port, "a port")?,
+            description: self.description,
+            shared: self.shared,
+        })
+    }
+}
+
+impl From<Loop> for StoredLoop {
+    fn from(hint: Loop) -> Self {
+        let Loop {
+            device,
+            ports,
+            evidence,
+        } = hint;
+        Self {
+            device: device.0,
+            ports: ports.into_iter().map(Into::into).collect(),
+            evidence,
+        }
+    }
+}
+
+impl StoredLoop {
+    fn into_loop(self) -> Result<Loop, StoreError> {
+        let ports: [StoredPortRef; 2] = self
+            .ports
+            .try_into()
+            .map_err(|_| StoreError("a loop hint without two ports".into()))?;
+        Ok(Loop {
+            device: DeviceId(self.device),
+            ports: ports.map(StoredPortRef::into_port_ref),
+            evidence: self.evidence,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use core_app::{LinkFilter, Page};
+    use core_model::DeviceId;
+    use core_model::topology::EndDevice;
+    use rusqlite::params_from_iter;
+
+    use super::statements;
+    use crate::{SqliteRepository, SystemClock};
+
+    /// The plans SQLite takes for the two statements of `links` with `filter`, each one line per
+    /// step.
+    fn plans(filter: &LinkFilter) -> [String; 2] {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("scout.db");
+        drop(SqliteRepository::open(&path, Arc::new(SystemClock)).unwrap());
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        let (count, select, values) = statements(filter, Page::default());
+        let plan = |sql: &str, values: &[rusqlite::types::Value]| {
+            connection
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap()
+                .query_map(params_from_iter(values), |row| row.get::<_, String>(3))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+                .join("\n")
+        };
+        [
+            plan(&count, &values[..values.len() - 2]),
+            plan(&select, &values),
+        ]
+    }
+
+    fn end() -> Option<EndDevice> {
+        Some(EndDevice::Known(DeviceId("d1".into())))
+    }
+
+    // Verifies: ARC-topology-derives-after-the-inventory
+    /// The links of one end are found by both end indexes, not by reading every link.
+    #[test]
+    fn a_filter_by_an_end_reads_the_end_indexes() {
+        let filter = LinkFilter {
+            scope: None,
+            end: end(),
+        };
+        for plan in plans(&filter) {
+            assert!(plan.contains("topology_links_by_first_end"), "{plan}");
+            assert!(plan.contains("topology_links_by_second_end"), "{plan}");
+        }
+    }
+
+    // Verifies: ARC-topology-derives-after-the-inventory
+    /// The links of one scope are found by the scope index, with an end set or without one.
+    #[test]
+    fn a_filter_by_a_scope_reads_the_scope_index() {
+        for end in [None, end()] {
+            let filter = LinkFilter {
+                scope: Some("lab".into()),
+                end,
+            };
+            for plan in plans(&filter) {
+                assert!(
+                    plan.contains("topology_links_by_scope (derive_scope=?)"),
+                    "{plan}"
+                );
+            }
+        }
+    }
+}

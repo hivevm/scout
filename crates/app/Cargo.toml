@@ -12,6 +12,7 @@ publish.workspace = true
 core-model.workspace = true
 core-app.workspace = true
 mod-inventory.workspace = true
+mod-topology.workspace = true
 adapter-memory.workspace = true
 adapter-sqlite.workspace = true
 

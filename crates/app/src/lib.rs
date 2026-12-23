@@ -8,10 +8,13 @@ use adapter_memory::MemoryRepository;
 use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository, SystemClock};
 use core_app::{Core, Deriver, StoreError};
 use mod_inventory::Inventory;
+use mod_topology::Links;
 
-/// Every domain module.
-fn derivers() -> Vec<Box<dyn Deriver>> {
-    vec![Box::new(Inventory)]
+/// Every domain module, in the order they derive: the inventory before the topology, which reads
+/// the devices the inventory derived (ARC-topology-derives-after-the-inventory §2).
+#[must_use]
+pub fn derivers() -> Vec<Box<dyn Deriver>> {
+    vec![Box::new(Inventory), Box::new(Links)]
 }
 
 /// A core on a repository in memory, with every domain module.

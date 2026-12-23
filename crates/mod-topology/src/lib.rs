@@ -24,141 +24,52 @@
 //! A port's description is the one the inventory lists for its interface, else the one its report
 //! gives. A description alone derives no link; a report that names no neighbour is dropped.
 //!
-//! It is not a `Deriver` of `core-app`, nor does it depend on that crate: a deriver reads
-//! observations alone and yields devices alone, while the topology reads the devices of the
-//! inventory as well and yields links.
+//! It is the `Deriver` named `topology` of `core-app`. It derives from the observations of a scope
+//! and the devices the inventory derived for it in the same unit of work, which the core hands it
+//! in its input (ARC-topology-derives-after-the-inventory §2, §3). Its types stand in
+//! `core_model::topology`.
 
 mod port;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use core_app::{DeriveInput, Derived, Deriver};
 use core_model::kinds::{self, identifier};
 use core_model::schema::topology::neighbor::v1::Neighbor;
+use core_model::topology::{
+    End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
+};
 use core_model::{Device, DeviceId, Identifier, Observation};
 use prost::Message;
 
-pub use port::PortRef;
-use port::{PortKey, resolve};
+use port::{PortKey, key, resolve};
 
-/// What the links are derived from.
-#[derive(Clone, Copy, Debug)]
-pub struct TopologyInput<'a> {
-    /// The stored observations of one scope, in the order stored.
-    pub observations: &'a [Observation],
-    /// The devices the inventory derived for that scope.
-    pub devices: &'a [Device],
-}
+/// The topology module.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Links;
 
-/// What the topology derived.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Topology {
-    /// The links, in the order they were first reported.
-    pub links: Vec<Link>,
-    /// The neighbours no device matches, which a link ends at.
-    pub placeholders: Vec<Placeholder>,
-    /// The ports of the devices that report, as their reports name them.
-    pub ports: Vec<Port>,
-    /// The links a device reports to itself.
-    pub loops: Vec<Loop>,
-}
+impl Deriver for Links {
+    fn name(&self) -> &'static str {
+        "topology"
+    }
 
-/// The device at one end of a link: a device of the inventory, or a placeholder.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum EndDevice {
-    /// A device of the inventory.
-    Known(DeviceId),
-    /// A placeholder, by its identifier.
-    Placeholder(String),
-}
-
-/// One end of a link: a device or a placeholder, and its port.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct End {
-    /// The device or placeholder.
-    pub device: EndDevice,
-    /// Its port.
-    pub port: PortRef,
-}
-
-/// How far a link is to be trusted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum State {
-    /// Both ends report it.
-    Confirmed,
-    /// One end reports it, and the other does not contradict it.
-    OneSided,
-    /// The other end reports something else at its port, or the reporting device at another.
-    Conflict,
-    /// A device at one end is silent in its latest run; the link is kept.
-    Stale,
-}
-
-/// A connection between two ends.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Link {
-    /// Its two ends, the one reported first first.
-    pub ends: [End; 2],
-    /// Its state.
-    pub state: State,
-    /// The observations it rests on.
-    pub evidence: Vec<String>,
-    /// The port names its reports gave that resolve to no interface, where another of its reports
-    /// names the interface.
-    pub port_hints: Vec<PortHint>,
-}
-
-/// A port hint: a port name that one device's report gives the other device's end of a link, which
-/// resolves to no interface of that device, while another report of the link names the interface.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PortHint {
-    /// The device.
-    pub device: DeviceId,
-    /// The port name the report gave.
-    pub name: String,
-}
-
-/// A device known only from the reports of its neighbours.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Placeholder {
-    /// Its identifier: the kind and the value of its best identifier, joined by `:`.
-    pub id: String,
-    /// What the reports name it by.
-    pub identifiers: Vec<Identifier>,
-}
-
-/// A port of a device, as its reports name it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Port {
-    /// The device.
-    pub device: DeviceId,
-    /// The port.
-    pub port: PortRef,
-    /// Its description: the one the inventory lists for its interface, else the one its report
-    /// gives.
-    pub description: String,
-    /// Whether it is a shared port: more than one neighbour was reported at it.
-    pub shared: bool,
-}
-
-/// A loop hint: a device that reports itself as its neighbour.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Loop {
-    /// The device.
-    pub device: DeviceId,
-    /// The two ports of the link.
-    pub ports: [PortRef; 2],
-    /// The observations it rests on.
-    pub evidence: Vec<String>,
+    /// Derives the links of one scope from its observations and the devices in the input. It
+    /// derives no device.
+    fn derive(&self, input: &DeriveInput) -> Derived {
+        Derived {
+            topology: links(&input.observations, &input.devices),
+            ..Derived::default()
+        }
+    }
 }
 
 /// Derives the links of one scope.
-#[must_use]
-pub fn links(input: &TopologyInput<'_>) -> Topology {
-    let devices = Devices::new(input.devices);
-    let reports = current(read(input.observations, &devices));
-    let silent: HashSet<DeviceId> = silent(input.observations, &devices)
+fn links(observations: &[Observation], known: &[Device]) -> Topology {
+    let devices = Devices::new(known);
+    let reports = current(read(observations, &devices));
+    let silent: HashSet<DeviceId> = silent(observations, &devices)
         .into_iter()
-        .map(|d| input.devices[d].id.clone())
+        .map(|d| known[d].id.clone())
         .collect();
     let mut built = Built::default();
     for report in &reports {
@@ -382,7 +293,7 @@ impl Building {
         self.between_two()
             && self.ends.iter().all(|end| {
                 other.port_at(&end.device).is_some_and(|theirs| {
-                    theirs.key() == end.port.key()
+                    key(theirs) == key(&end.port)
                         || theirs.interface.is_none()
                         || end.port.interface.is_none()
                 })
@@ -421,7 +332,7 @@ impl Building {
                 end.port = port.clone();
             }
         }
-        let keys = ends.each_ref().map(|e| (e.device.clone(), e.port.key()));
+        let keys = ends.each_ref().map(|e| (e.device.clone(), key(&e.port)));
         let mut united = Self {
             ends,
             keys,
@@ -433,7 +344,7 @@ impl Building {
             for end in &member.ends {
                 let differs = united
                     .port_at(&end.device)
-                    .is_some_and(|port| port.key() != end.port.key());
+                    .is_some_and(|port| key(port) != key(&end.port));
                 if let (EndDevice::Known(device), true) = (&end.device, differs) {
                     let hint = PortHint {
                         device: device.clone(),
@@ -546,8 +457,8 @@ impl Built {
         let EndDevice::Known(device) = &local.device else {
             return;
         };
-        let key = (local.device.clone(), local.port.key());
-        let index = *self.by_port.entry(key).or_insert_with(|| {
+        let at = (local.device.clone(), key(&local.port));
+        let index = *self.by_port.entry(at).or_insert_with(|| {
             self.ports.push(PortBuilding {
                 port: Port {
                     device: device.clone(),
@@ -567,8 +478,8 @@ impl Built {
     }
 
     fn link(&mut self, local: End, remote: End, order: usize, observation: &str) {
-        let local_key = (local.device.clone(), local.port.key());
-        let remote_key = (remote.device.clone(), remote.port.key());
+        let local_key = (local.device.clone(), key(&local.port));
+        let remote_key = (remote.device.clone(), key(&remote.port));
         let mut ends = [local_key.clone(), remote_key.clone()];
         ends.sort();
         let index = *self.by_ends.entry(ends).or_insert_with(|| {
@@ -613,7 +524,7 @@ impl Built {
             .filter(|&j| {
                 self.links[j]
                     .port_at(&at.device)
-                    .is_some_and(|p| p.key() == at.port.key())
+                    .is_some_and(|p| key(p) == key(&at.port))
             })
             .collect();
         match at_port.as_slice() {

@@ -32,8 +32,9 @@ The crates follow [ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md); the a
 dependencies point inward only, which the architecture test in `crates/app/tests/` holds.
 
 - **`core-model`** — the envelope of an observation, the observation kinds the core knows, the
-  devices derived from them, the scopes discovery is bound to, the jobs of a run, and the
-  credentials a job carries, whose secrets show themselves to no formatter. Its types are
+  devices derived from them, the topology derived from the neighbours they report, the scopes
+  discovery is bound to, the jobs of a run, and the credentials a job carries, whose secrets show
+  themselves to no formatter. Its types are
   generated from the Protobuf files under `schema/`
   ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a payload stays the bytes its source
   sent.
@@ -45,6 +46,10 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   domain module derive anew for each scope
   that changed, from its observations and the module's own earlier results there
   ([ARC-derivers-read-their-earlier-results](adr/ARC-derivers-read-their-earlier-results.md)).
+  The modules derive in the order `app` wires them, each with the devices the modules before it
+  derived for the scope in the same unit of work, so the topology derives after the inventory
+  ([ARC-topology-derives-after-the-inventory](adr/ARC-topology-derives-after-the-inventory.md)).
+  The repository lists the derived devices and the derived links, each by a filter and a page.
   Every port is synchronous
   ([ARC-synchronous-core](adr/ARC-synchronous-core.md)). Its feature `contract` holds the tests
   every adapter of the repository passes, for the adapters' dev-dependencies alone.
@@ -79,8 +84,8 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   to an interface contradicts, and a port name that does not resolve is kept as a port hint. Two
   reports that name each other's port by names that resolve to no interface confirm a link only
   where each names the other's port as the other names its own. It also yields the ports
-  reported, the shared ones marked, and a hint at each loop. It is not a `Deriver` and is not yet
-  wired: a deriver reads no devices and yields no links.
+  reported, the shared ones marked, and a hint at each loop. It is the `Deriver` `topology`, and
+  reads the devices of the inventory from its derive input.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
   It waits before each request until it keeps the rate per collector and the rate per target, 2%
   below each, and counts a request to a target from when it returned. A request the reader's
@@ -116,7 +121,9 @@ dependencies point inward only, which the architecture test in `crates/app/tests
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored
   change with the time of its transaction and prunes changes older than the retention, never the
-  results. It migrates a database of an earlier schema version as it opens it.
+  results. It keeps each link, placeholder, port, and loop hint as a row of its own, each end of a
+  link a column a filter finds it by. It migrates a database of an earlier schema version as it
+  opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
   a SQLite file from a `Config` of the database and the retention.
@@ -126,8 +133,8 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   pattern a new slice copies: a test at the inbound port, wired by `app`. A new adapter of the
   repository runs `core_app::repository_contract!` in its tests, as
   `crates/adapter-sqlite/tests/repository.rs` does; a new domain module is tested through its
-  entry point from generated observations: its deriver, as `mod-inventory` is, or its function
-  where it is not yet a deriver, as `mod-discovery` (`targets`) and `mod-topology` (`links`) are.
+  entry point from generated observations: its deriver, as `mod-inventory` and `mod-topology` are,
+  or its function where it is not yet a deriver, as `mod-discovery` (`targets`) is.
 
 ## How it runs
 
@@ -145,7 +152,8 @@ the core reads inside the unit that scope's observations and each module's resul
 there before, has each domain module derive from both, and the repository replaces the results
 of one module for one scope. The repository commits both or neither, so a failed derivation
 leaves the batch unstored. `Inquiry::devices` reads the derived devices from the repository, also
-by an identifier or an alias. State lives in the repository alone: in SQLite, a database file
+by an identifier or an alias; `Repository::links` reads the derived links, by a scope and an end.
+State lives in the repository alone: in SQLite, a database file
 whose schema version stands in `PRAGMA user_version`. The results are state as well, since a
 later derivation reads them back; they cannot be derived anew from the observations alone.
 `App::prune` deletes the changes older than the retention, keeping the latest state of each

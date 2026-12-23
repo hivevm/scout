@@ -1,3 +1,4 @@
+use core_model::topology::Topology;
 use core_model::{Device, Observation};
 
 /// A domain module: derives results from its input alone, without I/O, a clock, or randomness
@@ -7,7 +8,8 @@ pub trait Deriver: Send + Sync {
     fn name(&self) -> &'static str;
 
     /// Derives the results of one scope from its observations and its own earlier results there
-    /// (ARC-derivers-read-their-earlier-results §4). The same input derives the same results (§5).
+    /// (ARC-derivers-read-their-earlier-results §4), and from the devices in its input
+    /// (ARC-topology-derives-after-the-inventory §2). The same input derives the same results (§5).
     fn derive(&self, input: &DeriveInput) -> Derived;
 }
 
@@ -21,6 +23,9 @@ pub struct DeriveInput {
     /// The results the same module last committed for the same derive scope, empty where it
     /// committed none (ARC-derivers-read-their-earlier-results §1).
     pub earlier: Derived,
+    /// The devices every module before this one derived for the same scope in the same unit of
+    /// work, in the order of the modules (ARC-topology-derives-after-the-inventory §2).
+    pub devices: Vec<Device>,
 }
 
 /// The results of one domain module for one scope, replaced as a whole.
@@ -37,4 +42,7 @@ pub struct DeriveScope {
 pub struct Derived {
     /// The devices.
     pub devices: Vec<Device>,
+    /// The topology: links, placeholders, ports, and loop hints
+    /// (ARC-topology-derives-after-the-inventory §1).
+    pub topology: Topology,
 }

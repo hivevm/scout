@@ -1,3 +1,4 @@
+use core_model::topology::{EndDevice, Link};
 use core_model::{Batch, Credential, Device, DeviceId, Job, Observation};
 
 use crate::derive::{DeriveScope, Derived};
@@ -69,6 +70,14 @@ pub trait Repository: Stored + Send + Sync {
     ///
     /// Fails when the store does.
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError>;
+
+    /// Lists the derived links that match the filter, ordered by their scope, then by the module
+    /// that derived them, then in the order derived (ARC-topology-derives-after-the-inventory §4).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the store does.
+    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<Link>, StoreError>;
 }
 
 /// Where stored observations and results are read.
@@ -126,6 +135,16 @@ pub struct DeviceFilter {
     pub scope: Option<String>,
     /// Only the device of this identifier or alias, if set.
     pub id: Option<DeviceId>,
+}
+
+/// Which links to list.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LinkFilter {
+    /// Only this scope, if set.
+    pub scope: Option<String>,
+    /// Only the links with this device or placeholder at either end, if set. An identifier is
+    /// unique within a scope only, so without `scope` it matches that identifier in every scope.
+    pub end: Option<EndDevice>,
 }
 
 /// One page of a list.

@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 core-model.workspace = true
+core-app.workspace = true
 prost.workspace = true
 
 [lints]

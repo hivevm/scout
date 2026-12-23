@@ -1231,7 +1231,9 @@ fn derive_after(earlier: &[Device], observations: Vec<Observation>) -> Vec<Devic
             observations,
             earlier: Derived {
                 devices: earlier.to_vec(),
+                ..Derived::default()
             },
+            ..DeriveInput::default()
         })
         .devices
 }

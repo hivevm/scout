@@ -13,6 +13,6 @@ pub use crate::core::Core;
 pub use derive::{DeriveInput, DeriveScope, Derived, Deriver};
 pub use error::{IntakeError, QueryError, StoreError};
 pub use ports::{
-    Changes, Derivation, DeviceFilter, Inquiry, ObservationIntake, ObservationQuery, Page, Paged,
-    Receipt, Repository, ScanDispatch, Stored,
+    Changes, Derivation, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery,
+    Page, Paged, Receipt, Repository, ScanDispatch, Stored,
 };

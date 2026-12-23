@@ -18,6 +18,11 @@ The maintainer chose on 2026-12-22, for the ADR to record:
 - TLS with rustls built in. Without a certificate, the server listens on the loopback address
   only, so that no token crosses the network in clear text.
 
+The ADR also decides with the maintainer how a listed link names its scope, as the review of
+ticket 16 found. A device identifier and a placeholder's identifier are unique within a scope
+only, and `Repository::links` lists a link without its scope. So either the listed link carries
+its scope, as a device does, or a filter of links requires a scope.
+
 ## Acceptance criteria
 
 - [ ] Given a scope with an allowed range, or a run with a start range, of more than 65,536

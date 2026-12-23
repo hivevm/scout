@@ -4,9 +4,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use core_app::{
-    Changes, Derivation, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Paged,
-    Repository, StoreError, Stored,
+    Changes, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page,
+    Paged, Repository, StoreError, Stored,
 };
+use core_model::topology::Link;
 use core_model::{Batch, Device, Observation};
 
 /// What makes two observations about the same thing: scope, subject, and kind.
@@ -172,6 +173,39 @@ impl Repository for MemoryRepository {
             .into_iter()
             .skip(page.offset)
             .take(page.limit)
+            .collect();
+        Ok(Paged { items, total })
+    }
+
+    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<Link>, StoreError> {
+        let state = self.lock();
+        let mut scopes: Vec<_> = state
+            .derived
+            .iter()
+            .filter(|(target, _)| {
+                filter
+                    .scope
+                    .as_ref()
+                    .is_none_or(|scope| &target.scope == scope)
+            })
+            .collect();
+        scopes.sort_by(|(a, _), (b, _)| (&a.scope, &a.module).cmp(&(&b.scope, &b.module)));
+        let links: Vec<_> = scopes
+            .into_iter()
+            .flat_map(|(_, derived)| &derived.topology.links)
+            .filter(|link| {
+                filter
+                    .end
+                    .as_ref()
+                    .is_none_or(|end| link.ends.iter().any(|e| &e.device == end))
+            })
+            .collect();
+        let total = links.len();
+        let items = links
+            .into_iter()
+            .skip(page.offset)
+            .take(page.limit)
+            .cloned()
             .collect();
         Ok(Paged { items, total })
     }

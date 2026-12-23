@@ -2,16 +2,16 @@
 //! devices of the inventory: the cases T1–T9 of the spec, and R2–R5 of the recorded Zyxel
 //! GS1915-26HPv2.
 
+use core_app::{DeriveInput, Deriver};
 use core_model::kinds::{self, identifier, port_id};
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port as Reported};
+use core_model::topology::{End, EndDevice, Link, PortHint, PortRef, State, Topology};
 use core_model::{Device, DeviceId, Identifier, Kind, Observation, Source};
-use mod_topology::{
-    End, EndDevice, Link, PortHint, PortRef, State, Topology, TopologyInput, links,
-};
+use mod_topology::Links;
 use prost::Message;
 
 /// A device of the inventory at an address, with a chassis ID and interfaces of index and name.
@@ -178,10 +178,14 @@ impl Observations {
     }
 
     fn derive(&self, devices: &[Device]) -> Topology {
-        links(&TopologyInput {
-            observations: &self.0,
-            devices,
-        })
+        let derived = Links.derive(&DeriveInput {
+            scope: "lab".into(),
+            observations: self.0.clone(),
+            devices: devices.to_vec(),
+            ..DeriveInput::default()
+        });
+        assert!(derived.devices.is_empty(), "the topology derives no device");
+        derived.topology
     }
 }
 
