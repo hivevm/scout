@@ -124,9 +124,10 @@ pub struct Conflict {
 /// neighbour or the subject of an observation.
 ///
 /// It names the one device the strongest of the identifiers names; an identifier several devices
-/// hold names none. A weaker identifier names a device only where the device holds no identifier of
-/// a stronger kind the identifiers name, other than the one they name. So a chassis ID no device
-/// holds and the name of a device that holds another chassis ID name no device.
+/// hold names none, and the next weaker one is asked. A weaker identifier names a device only where
+/// the device holds no identifier of a stronger kind the identifiers name, other than the one they
+/// name. So a chassis ID no device holds and the name of a device that holds another chassis ID
+/// name no device.
 ///
 /// It finds among devices derived already, and merges none. The identity rules of the inventory,
 /// which group sightings into devices, are not this lookup: they join a sighting to a device as it

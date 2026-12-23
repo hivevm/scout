@@ -65,3 +65,15 @@ fn a_weaker_identifier_names_a_device_that_holds_none_of_the_stronger_kind() {
         Some(0)
     );
 }
+
+// Verifies: G-5 G-8
+#[test]
+fn an_identifier_two_devices_hold_leaves_the_next_weaker_one_to_name_the_device() {
+    let devices = [
+        device("A", &[(CHASSIS_ID, "X"), (NAME, "a")]),
+        device("C", &[(CHASSIS_ID, "X"), (NAME, "c")]),
+    ];
+    let lookup = Lookup::new(&devices);
+    let found = lookup.device(&ids(&[(CHASSIS_ID, "X"), (NAME, "c")]));
+    assert_eq!(found.map(|d| d.id.0.as_str()), Some("C"));
+}
