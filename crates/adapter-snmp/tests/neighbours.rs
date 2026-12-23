@@ -357,24 +357,23 @@ fn an_lldp_table_cut_off_is_incomplete_and_a_failure_of_its_step() {
     assert!(failure.reason.contains("timeout"), "{failure:?}");
 }
 
-/// One LLDP neighbour at local port 49 by its port name, under each time mark of `marks`, and its
-/// IPv4 management address under the time mark `address_mark`.
-fn with_marked_neighbour(objects: &mut Objects, marks: &[u32], address_mark: u32) {
+/// One LLDP neighbour at local port 49 by its port name, under each time mark of `marks` with the
+/// system name `core-<mark>`, and its IPv4 management address under each of `address_marks`.
+fn with_marked_neighbour(objects: &mut Objects, marks: &[u32], address_marks: &[u32]) {
     for mark in marks {
         let column = |n: u32| oid(&LLDP_REM, &[n, *mark, 49, 1]);
         objects.insert(column(4), Value::Integer(7));
         objects.insert(column(5), text("core-1"));
         objects.insert(column(6), Value::Integer(PORT_NAME));
         objects.insert(column(7), text("ge0/1"));
-        objects.insert(column(9), text("core-1"));
+        objects.insert(column(9), text(&format!("core-{mark}")));
     }
-    objects.insert(
-        oid(
-            &LLDP_REM_MAN_ADDR,
-            &[3, address_mark, 49, 1, 1, 4, 192, 0, 2, 1],
-        ),
-        Value::Integer(2),
-    );
+    for mark in address_marks {
+        objects.insert(
+            oid(&LLDP_REM_MAN_ADDR, &[3, *mark, 49, 1, 1, 4, 192, 0, 2, 1]),
+            Value::Integer(2),
+        );
+    }
 }
 
 // Verifies: G-8
@@ -382,7 +381,7 @@ fn with_marked_neighbour(objects: &mut Objects, marks: &[u32], address_mark: u32
 fn a_management_address_joins_its_neighbour_under_another_time_mark() {
     let mut objects = device();
     with_local_ports(&mut objects);
-    with_marked_neighbour(&mut objects, &[100], 250);
+    with_marked_neighbour(&mut objects, &[100], &[250]);
     // A second neighbour behind port 49 and one behind port 50, each with its own address under
     // a mark of its own: an address joins by both the port number and the neighbour index.
     for (index, address) in [([100, 49, 2], 2), ([100, 50, 1], 3)] {
@@ -421,7 +420,9 @@ fn a_management_address_joins_its_neighbour_under_another_time_mark() {
 fn one_neighbour_under_two_time_marks_is_one_observation() {
     let mut objects = device();
     with_local_ports(&mut objects);
-    with_marked_neighbour(&mut objects, &[100, 200], 100);
+    // The rows of the two marks differ by their system name, and the address is served under
+    // both marks.
+    with_marked_neighbour(&mut objects, &[100, 200], &[100, 200]);
     let batch = dispatch(&Agent::start(objects));
     assert_eq!(
         complete(&batch, "lldp"),
@@ -431,7 +432,7 @@ fn one_neighbour_under_two_time_marks_is_one_observation() {
             local_port: port("xe1", "interface-name", "Uplink 1", 49),
             chassis_id: "core-1".into(),
             port: port("ge0/1", "interface-name", "", 0),
-            name: "core-1".into(),
+            name: "core-200".into(),
         }]
     );
 }
