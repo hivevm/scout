@@ -496,6 +496,28 @@ fn a_component_list_read_to_its_end_is_complete_and_one_cut_off_is_not() {
     assert!(listed.iter().all(|o| !o.complete), "{listed:?}");
 }
 
+// Verifies: G-17
+/// A component table cut off before its first row has no entry: it is a failure of its step and
+/// sends no complete empty list, which would replace the device's earlier list with nothing.
+#[test]
+fn a_component_table_cut_off_before_its_first_row_is_a_failure_and_no_empty_list() {
+    let stalled = |oid: &[u32]| oid.starts_with(&ENTITY);
+    let agent = Agent::stalling(switch(&STACK), stalled);
+    let state = tempfile::tempdir().unwrap();
+    let batch = agent
+        .collector_with(&state, Rates::default(), |s| {
+            s.repetitions = 1;
+            s.timeout = Duration::from_millis(300);
+            s.retries = 0;
+        })
+        .dispatch(&job(), &[support::community()]);
+    let listed = of_kind(&batch, "inventory.component");
+    assert!(listed.is_empty(), "{listed:?}");
+    let [failure] = failures(&batch).try_into().unwrap();
+    assert_eq!(failure.step, "components");
+    assert!(failure.reason.contains("timeout"), "{failure:?}");
+}
+
 // Verifies: Q-2
 #[test]
 fn the_agent_sees_no_more_requests_per_second_than_the_rate_per_target() {

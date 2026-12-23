@@ -131,8 +131,9 @@ impl<'a> Query<'a> {
             entity::MODEL_NAME,
         ];
         let table = self.table(&columns);
+        let mut found = Vec::new();
         for row in table.rows.values() {
-            let component = Component {
+            found.push(Component {
                 class: row[0]
                     .as_ref()
                     .map_or("", |v| entity::class(integer(v)))
@@ -141,15 +142,11 @@ impl<'a> Query<'a> {
                 firmware: row_text(row, 2),
                 serial_number: row_text(row, 3),
                 model: row_text(row, 4),
-            };
-            self.push(kinds::COMPONENT, table.cut.is_none(), &component);
+            });
         }
-        // A table read to its end with no row is a complete list with no entries: one complete
-        // observation of its kind with an empty payload, which `()` encodes to.
-        if table.rows.is_empty() && table.cut.is_none() {
-            self.push(kinds::COMPONENT, true, &());
-        }
-        self.cut(STEP_COMPONENTS, table.cut);
+        // The empty component encodes to the empty payload.
+        let empty = Some(Component::default());
+        self.close(kinds::COMPONENT, STEP_COMPONENTS, &found, empty, table.cut);
     }
 
     fn interfaces(&mut self) {
@@ -165,6 +162,7 @@ impl<'a> Query<'a> {
             interfaces::ALIAS,
         ];
         let table = self.table(&columns);
+        let mut found = Vec::new();
         for (index, row) in &table.rows {
             let [index] = index.as_slice() else { continue };
             let speed = row[2].as_ref().map_or(0, unsigned);
@@ -173,7 +171,7 @@ impl<'a> Query<'a> {
                 _ => u64::from(speed),
             };
             let name = row_text(row, 6);
-            let interface = Interface {
+            found.push(Interface {
                 index: *index,
                 name: if name.is_empty() {
                     row_text(row, 0)
@@ -188,10 +186,9 @@ impl<'a> Query<'a> {
                 admin_state: row_status(row, 4),
                 oper_state: row_status(row, 5),
                 description: row_text(row, 8),
-            };
-            self.push(kinds::INTERFACE, table.cut.is_none(), &interface);
+            });
         }
-        self.cut(STEP_INTERFACES, table.cut);
+        self.close(kinds::INTERFACE, STEP_INTERFACES, &found, None, table.cut);
     }
 
     fn addresses(&mut self) {
@@ -235,10 +232,7 @@ impl<'a> Query<'a> {
                 })
                 .collect();
         }
-        for address in &found {
-            self.push(kinds::NET_ADDRESS, table.cut.is_none(), address);
-        }
-        self.cut(STEP_ADDRESSES, table.cut);
+        self.close(kinds::NET_ADDRESS, STEP_ADDRESSES, &found, None, table.cut);
     }
 
     /// The columns of one table, joined by their index. It stops at the first column cut off,
@@ -261,7 +255,7 @@ impl<'a> Query<'a> {
         Table { rows, cut: None }
     }
 
-    pub(crate) fn push(&mut self, kind: (&str, u32), complete: bool, payload: &impl Message) {
+    fn push(&mut self, kind: (&str, u32), complete: bool, payload: &impl Message) {
         self.out.push(Observation {
             subject: self.subject.clone(),
             kind: Some(Kind::of(kind.0, kind.1)),
@@ -271,13 +265,33 @@ impl<'a> Query<'a> {
         });
     }
 
-    /// A table cut off is also a failure of its step, besides its rows marked incomplete, so that
-    /// the run shows where the query stopped and why: a failure of a target that answered. No
-    /// criterion asks for it; the maintainer keeps it.
-    pub(crate) fn cut(&mut self, step: &str, cut: Option<String>) {
-        if let Some(reason) = cut {
-            let failure = failure(self.address, step, &reason, true);
-            self.out.push(failure);
+    /// Closes the list of one table: its entries, read from its rows, and why it was cut off, if it
+    /// was.
+    ///
+    /// - Each entry is complete where the table was read to its end, and incomplete where it was
+    ///   cut off.
+    /// - A table read to its end with no entry sends `empty` as the one complete entry of its
+    ///   list, where the table sends one, so that the list replaces the device's earlier list.
+    /// - A table cut off is a failure of its step, of a target that answered
+    ///   (API-failures-are-complete-lists §2).
+    pub(crate) fn close<M: Message>(
+        &mut self,
+        kind: (&str, u32),
+        step: &str,
+        entries: &[M],
+        empty: Option<M>,
+        cut: Option<String>,
+    ) {
+        for entry in entries {
+            self.push(kind, cut.is_none(), entry);
+        }
+        match (cut, empty) {
+            (Some(reason), _) => {
+                let failure = failure(self.address, step, &reason, true);
+                self.out.push(failure);
+            }
+            (None, Some(empty)) if entries.is_empty() => self.push(kind, true, &empty),
+            (None, _) => {}
         }
     }
 }
@@ -289,8 +303,8 @@ pub(crate) struct Table {
     pub(crate) cut: Option<String>,
 }
 
-/// One failure of the query's failure list, under the asked address alone, with whether the target
-/// answered (API-failures-are-complete-lists §2, §4).
+/// One failure of the query's failure list, with whether the target answered. It names no subject:
+/// the collector sets it to the asked address (API-failures-are-complete-lists §4).
 fn failure(target: &str, step: &str, reason: &str, answered: bool) -> Observation {
     let failure = Failure {
         target: target.to_owned(),
@@ -299,7 +313,6 @@ fn failure(target: &str, step: &str, reason: &str, answered: bool) -> Observatio
         answered,
     };
     Observation {
-        subject: vec![Identifier::of(kinds::identifier::ADDRESS, target)],
         kind: Some(Kind::of(kinds::FAILURE.0, kinds::FAILURE.1)),
         complete: true,
         payload: failure.encode_to_vec(),
