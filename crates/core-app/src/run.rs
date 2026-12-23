@@ -363,7 +363,7 @@ impl Runner {
         let reports = batch
             .observations
             .iter()
-            .filter(|o| is_kind(o, kinds::NEIGHBOR))
+            .filter(|o| o.is(kinds::NEIGHBOR))
             .cloned()
             .collect();
         self.intake.submit(batch).map_err(|error| {
@@ -393,11 +393,4 @@ impl Runner {
     pub fn status(&self, id: &str) -> Option<RunStatus> {
         self.runs().get(id).map(|state| state.status(id))
     }
-}
-
-fn is_kind(observation: &Observation, (name, version): (&str, u32)) -> bool {
-    observation
-        .kind
-        .as_ref()
-        .is_some_and(|k| k.name == name && k.version == version)
 }

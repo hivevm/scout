@@ -145,16 +145,11 @@ struct Report {
 /// The neighbours the targets of the run reported, in the order of the observations. A report
 /// whose reporter is no target of the run is left out, whoever else named the reporter.
 fn reports(input: &RunInput<'_>, targeted: &HashSet<IpAddr>) -> Vec<Report> {
-    let (name, version) = kinds::NEIGHBOR;
     input
         .observations
         .iter()
-        .filter(|o| o.source.as_ref().is_some_and(|s| s.run == input.run))
-        .filter(|o| {
-            o.kind
-                .as_ref()
-                .is_some_and(|k| k.name == name && k.version == version)
-        })
+        .filter(|o| o.run() == input.run)
+        .filter(|o| o.is(kinds::NEIGHBOR))
         .filter_map(|o| {
             let reporter = o
                 .subject
@@ -348,15 +343,10 @@ impl core_app::Planner for Discovery {
 /// under the address of its subject.
 #[must_use]
 pub fn failures(batch: &Batch) -> Vec<TargetFailure> {
-    let (name, version) = kinds::FAILURE;
     batch
         .observations
         .iter()
-        .filter(|o| {
-            o.kind
-                .as_ref()
-                .is_some_and(|k| k.name == name && k.version == version)
-        })
+        .filter(|o| o.is(kinds::FAILURE))
         .filter_map(|o| match Failure::decode(o.payload.as_slice()) {
             Ok(failure) if failure.step.is_empty() => None,
             Ok(failure) => Some(TargetFailure {
