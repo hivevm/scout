@@ -29,7 +29,8 @@ const USAGE: &str = "usage: scout serve --config <path>\n       \
                      (creates the database where none exists)\n       \
                      scout key create <path> (refuses a path that exists)";
 
-fn run(args: &[String]) -> Result<String, String> {
+/// What the command prints on standard output, where it prints anything.
+fn run(args: &[String]) -> Result<Option<String>, String> {
     match args {
         [serve, flag, path] if serve == "serve" && flag == "--config" => {
             let text = std::fs::read_to_string(path)
@@ -39,14 +40,14 @@ fn run(args: &[String]) -> Result<String, String> {
                 println!("listening on {address}");
             })
             .map_err(|e| e.to_string())?;
-            Ok(String::new())
+            Ok(None)
         }
         [key, create, path] if key == "key" && create == "create" => {
             app::create_key(&PathBuf::from(path)).map_err(|e| e.to_string())?;
-            Ok(format!(
+            Ok(Some(format!(
                 "created the key file {path}; back it up apart from the database, since without \
                  it no stored credential opens"
-            ))
+            )))
         }
         [token, create, role, name, flag, database]
             if token == "token" && create == "create" && flag == "--database" =>
@@ -54,7 +55,7 @@ fn run(args: &[String]) -> Result<String, String> {
             let role = Role::named(role).ok_or(USAGE)?;
             let secret = app::create_token(&PathBuf::from(database), name, role)
                 .map_err(|e| e.to_string())?;
-            Ok(secret.expose().to_owned())
+            Ok(Some(secret.expose().to_owned()))
         }
         _ => Err(USAGE.into()),
     }
@@ -64,7 +65,9 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args) {
         Ok(output) => {
-            println!("{output}");
+            if let Some(output) = output {
+                println!("{output}");
+            }
             ExitCode::SUCCESS
         }
         Err(error) => {
