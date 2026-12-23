@@ -100,6 +100,19 @@ fn a_silent_agent_or_another_community_is_not_answered() {
     assert!(agent.requests() > seen);
 }
 
+/// The simulator is the oracle of the tests that query it: a constant of the adapter's `mib` that
+/// it took its identifiers from would pass them however wrong it is.
+#[test]
+fn the_simulator_names_no_item_of_the_adapters_mib() {
+    let source = include_str!("../src/simulator.rs");
+    for line in source.lines().filter(|l| !l.trim_start().starts_with("//")) {
+        assert!(
+            !line.contains("mib::") && !line.contains("crate::mib"),
+            "the simulator names the adapter's mib: {line}"
+        );
+    }
+}
+
 #[test]
 fn of_kind_leaves_an_observation_of_another_version_out() {
     let system = System {
