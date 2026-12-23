@@ -177,9 +177,11 @@ there before, has each domain module derive from both, and the repository replac
 of one module for one scope. The repository commits both or neither, so a failed derivation
 leaves the batch unstored. `Inquiry::devices` reads the derived devices from the repository, also
 by an identifier or an alias; `Repository::links` reads the derived links, by a scope and an end.
-A request to the REST API passes its bearer token first: the adapter hashes the secret, finds
-the token through the token port, and answers 401 for none or a revoked one and 403 where its role
-does not allow the route. It then calls the port off the runtime's worker threads.
+A request to the REST API passes its bearer token first, before it is routed and before its body
+is read: a layer over the whole router hashes the secret, finds the token through the token port,
+and answers 401 for none or a revoked one. A layer of each role's routes answers 403 where the
+role of the token does not allow the route, and a body over 64 KiB gets 413. The handler then
+calls the port off the runtime's worker threads.
 State lives in the repository alone: in SQLite, a database file
 whose schema version stands in `PRAGMA user_version`. The results are state as well, since a
 later derivation reads them back; they cannot be derived anew from the observations alone.

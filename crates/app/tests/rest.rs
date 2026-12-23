@@ -66,10 +66,22 @@ impl Api {
 
     /// Sends one request, with the token as its bearer where one is given.
     fn send(&self, method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Answer {
+        let header = token.map(|token| format!("Bearer {token}"));
+        self.send_with(method, path, header.as_deref(), body)
+    }
+
+    /// Sends one request, with `authorization` as its header `Authorization` where one is given.
+    fn send_with(
+        &self,
+        method: &str,
+        path: &str,
+        authorization: Option<&str>,
+        body: Option<&Value>,
+    ) -> Answer {
         let mut request =
             format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
-        if let Some(token) = token {
-            request.push_str(&format!("Authorization: Bearer {token}\r\n"));
+        if let Some(authorization) = authorization {
+            request.push_str(&format!("Authorization: {authorization}\r\n"));
         }
         let body = body.map(Value::to_string).unwrap_or_default();
         request.push_str(&format!(
@@ -77,9 +89,11 @@ impl Api {
             body.len()
         ));
         let mut stream = TcpStream::connect(self.address).unwrap();
-        stream.write_all(request.as_bytes()).unwrap();
-        let mut response = String::new();
-        stream.read_to_string(&mut response).unwrap();
+        // The server may answer and close before it reads a body it refuses.
+        let _ = stream.write_all(request.as_bytes());
+        let mut bytes = Vec::new();
+        let _ = stream.read_to_end(&mut bytes);
+        let response = String::from_utf8(bytes).unwrap();
         self.seen.borrow_mut().push(response.clone());
         let (head, body) = response.split_once("\r\n\r\n").unwrap();
         let status = head.split(' ').nth(1).unwrap().parse().unwrap();
@@ -89,7 +103,7 @@ impl Api {
             body: if body.is_empty() {
                 Value::Null
             } else {
-                serde_json::from_str(body).unwrap()
+                serde_json::from_str(body).unwrap_or_else(|_| Value::String(body.to_owned()))
             },
         }
     }
@@ -345,6 +359,41 @@ fn a_request_without_a_valid_token_is_refused_with_401() {
             .unwrap()
             .len(),
         1
+    );
+}
+
+// Verifies: API-rest-on-axum-with-tokens Q-7
+#[test]
+fn the_token_is_checked_before_the_path_the_method_and_the_body() {
+    let api = Api::start();
+    let large = json!({ "name": "x".repeat(70 * 1024), "role": "read" });
+    let without = api.send("POST", "/api/v1/tokens", None, Some(&large));
+    assert_eq!(without.status, 401, "{}", without.body);
+    let with = api.send("POST", "/api/v1/tokens", Some(&api.admin), Some(&large));
+    assert_eq!(with.status, 413, "{}", with.body);
+    let small = json!({ "name": "x".repeat(60 * 1024), "role": "read" });
+    let under = api.send("POST", "/api/v1/tokens", Some(&api.admin), Some(&small));
+    assert_eq!(under.status, 400, "a body under the limit is read: {}", under.body);
+
+    for (method, path) in [
+        ("GET", "/api/v1/nowhere"),
+        ("GET", "/"),
+        ("PATCH", "/api/v1/devices"),
+        ("DELETE", "/api/v1/scopes"),
+        ("DELETE", "/api/v1/tokens/%FF"),
+    ] {
+        let answer = api.send(method, path, None, None);
+        assert_eq!(answer.status, 401, "{method} {path}: {}", answer.body);
+        assert_eq!(
+            answer.body["error"], "a valid bearer token is required",
+            "{method} {path}"
+        );
+    }
+    assert_eq!(api.get("/api/v1/nowhere", &api.admin).status, 404);
+    assert_eq!(
+        api.send("PATCH", "/api/v1/devices", Some(&api.admin), None)
+            .status,
+        405
     );
 }
 

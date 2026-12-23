@@ -11,16 +11,22 @@
 //! | `POST /api/v1/tokens`               | administer |
 //! | `POST /api/v1/tokens/{name}/revoke` | administer |
 //! | `DELETE /api/v1/tokens/{name}`      | administer |
+//!
+//! A layer over the whole router checks the token before routing, so every request without a
+//! valid token gets 401, an unknown path and a wrong method too, and before any extractor reads
+//! the path or the body. A route can only be added in `ROUTES` with its role, and a layer of
+//! its role's sub-router answers 403 for a lesser token.
 
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{MethodFilter, MethodRouter, on};
 use core_app::{
     DefineError, DeviceFilter, IntakeError, LinkFilter, Page, Paged, QueryError, Role, StoreError,
     Token,
@@ -35,16 +41,54 @@ use crate::{Services, correction, json};
 /// The largest page a list returns.
 const MAX_LIMIT: usize = 1000;
 
+/// The largest body a request may carry. A scope or a correction fits in far less.
+const BODY_LIMIT: usize = 64 * 1024;
+
+/// The handler of a route, bound to its method.
+type Handler = fn(MethodFilter) -> MethodRouter<Services>;
+
+/// Each route: the least role that may take it, its method, its path, and its handler.
+const ROUTES: [(Role, &str, &str, Handler); 9] = [
+    (Role::Read, "GET", "/api/v1/devices", |m| on(m, devices)),
+    (Role::Read, "GET", "/api/v1/links", |m| on(m, links)),
+    (Role::Read, "GET", "/api/v1/scopes", |m| on(m, scopes)),
+    (Role::Operate, "PUT", "/api/v1/scopes/{name}", |m| {
+        on(m, define_scope)
+    }),
+    (Role::Operate, "POST", "/api/v1/corrections", |m| {
+        on(m, correct)
+    }),
+    (Role::Administer, "GET", "/api/v1/tokens", |m| on(m, tokens)),
+    (Role::Administer, "POST", "/api/v1/tokens", |m| {
+        on(m, create)
+    }),
+    (
+        Role::Administer,
+        "POST",
+        "/api/v1/tokens/{name}/revoke",
+        |m| on(m, revoke),
+    ),
+    (Role::Administer, "DELETE", "/api/v1/tokens/{name}", |m| {
+        on(m, delete)
+    }),
+];
+
 pub(crate) fn router(services: Services) -> Router {
-    Router::new()
-        .route("/api/v1/devices", get(devices))
-        .route("/api/v1/links", get(links))
-        .route("/api/v1/scopes", get(scopes))
-        .route("/api/v1/scopes/{name}", put(define_scope))
-        .route("/api/v1/corrections", post(correct))
-        .route("/api/v1/tokens", get(tokens).post(create))
-        .route("/api/v1/tokens/{name}/revoke", post(revoke))
-        .route("/api/v1/tokens/{name}", axum::routing::delete(delete))
+    let mut api = Router::new();
+    for role in [Role::Read, Role::Operate, Role::Administer] {
+        let mut routes = Router::new();
+        for (_, method, path, handler) in ROUTES.iter().filter(|route| route.0 == role) {
+            let method = Method::from_bytes(method.as_bytes()).expect("a method of ROUTES");
+            let filter = MethodFilter::try_from(method).expect("a method of ROUTES");
+            routes = routes.route(path, handler(filter));
+        }
+        api = api.merge(routes.route_layer(middleware::from_fn_with_state(role, allow)));
+    }
+    api.layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(middleware::from_fn_with_state(
+            services.clone(),
+            authenticate,
+        ))
         .with_state(services)
 }
 
@@ -99,19 +143,16 @@ async fn blocking<T: Send + 'static>(
         .map_err(|_| failed())?
 }
 
-/// The token of the request, if it is known, not revoked, and its role allows `needed` (§8).
-/// Neither the header nor the secret goes into a message.
-async fn authorize(
-    services: &Services,
-    headers: &HeaderMap,
-    needed: Role,
-) -> Result<Token, Failure> {
-    let unauthorized = || {
-        Failure(
-            StatusCode::UNAUTHORIZED,
-            "a valid bearer token is required".into(),
-        )
-    };
+fn unauthorized() -> Failure {
+    Failure(
+        StatusCode::UNAUTHORIZED,
+        "a valid bearer token is required".into(),
+    )
+}
+
+/// The token of the request, if it is known and not revoked (§8). Neither the header nor the
+/// secret goes into a message.
+async fn token(services: &Services, headers: &HeaderMap) -> Result<Token, Failure> {
     let secret = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
@@ -119,20 +160,39 @@ async fn authorize(
         .ok_or_else(unauthorized)?;
     let hash = hash(secret.trim());
     let tokens = services.tokens.clone();
-    let token = blocking(move || Ok(tokens.token(&hash)?))
+    blocking(move || Ok(tokens.token(&hash)?))
         .await?
         .filter(|token| !token.revoked)
-        .ok_or_else(unauthorized)?;
-    if token.role < needed {
-        return Err(Failure(
-            StatusCode::FORBIDDEN,
-            format!(
-                "the role {} does not allow this; it needs {needed}",
-                token.role
-            ),
-        ));
+        .ok_or_else(unauthorized)
+}
+
+/// The layer over the whole router: a request without a valid token gets 401 before it is
+/// routed. The token goes on with the request.
+async fn authenticate(
+    State(services): State<Services>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    match token(&services, request.headers()).await {
+        Ok(token) => {
+            request.extensions_mut().insert(token);
+            next.run(request).await
+        }
+        Err(failure) => failure.into_response(),
     }
-    Ok(token)
+}
+
+/// The layer of a role's sub-router: a token whose role is below `needed` gets 403.
+async fn allow(State(needed): State<Role>, request: Request, next: Next) -> Response {
+    match request.extensions().get::<Token>().map(|token| token.role) {
+        Some(role) if role >= needed => next.run(request).await,
+        Some(role) => Failure(
+            StatusCode::FORBIDDEN,
+            format!("the role {role} does not allow this; it needs {needed}"),
+        )
+        .into_response(),
+        None => unauthorized().into_response(),
+    }
 }
 
 fn page(query: &HashMap<String, String>) -> Result<Page, Failure> {
@@ -168,10 +228,8 @@ fn body(bytes: &Bytes) -> Result<Value, Failure> {
 
 async fn devices(
     State(services): State<Services>,
-    headers: HeaderMap,
     Query(query): Query<HashMap<String, String>>,
 ) -> Answer {
-    authorize(&services, &headers, Role::Read).await?;
     let page = page(&query)?;
     let filter = DeviceFilter {
         scope: query.get("scope").cloned(),
@@ -184,10 +242,8 @@ async fn devices(
 
 async fn links(
     State(services): State<Services>,
-    headers: HeaderMap,
     Query(query): Query<HashMap<String, String>>,
 ) -> Answer {
-    authorize(&services, &headers, Role::Read).await?;
     let page = page(&query)?;
     let end = match (query.get("device"), query.get("placeholder")) {
         (Some(_), Some(_)) => return Err(bad("name a device or a placeholder, not both")),
@@ -204,8 +260,7 @@ async fn links(
     Ok(listed(&paged, page, json::link))
 }
 
-async fn scopes(State(services): State<Services>, headers: HeaderMap) -> Answer {
-    authorize(&services, &headers, Role::Read).await?;
+async fn scopes(State(services): State<Services>) -> Answer {
     let inquiry = services.inquiry.clone();
     let scopes = blocking(move || Ok(inquiry.scopes()?)).await?;
     let items: Vec<_> = scopes.iter().map(json::scope).collect();
@@ -214,11 +269,9 @@ async fn scopes(State(services): State<Services>, headers: HeaderMap) -> Answer 
 
 async fn define_scope(
     State(services): State<Services>,
-    headers: HeaderMap,
     Path(name): Path<String>,
     bytes: Bytes,
 ) -> Answer {
-    authorize(&services, &headers, Role::Operate).await?;
     let scope = json::parse_scope(&name, &body(&bytes)?).map_err(bad)?;
     let definition = services.scopes.clone();
     let defined = scope.clone();
@@ -254,8 +307,7 @@ fn now_ms() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-async fn correct(State(services): State<Services>, headers: HeaderMap, bytes: Bytes) -> Answer {
-    authorize(&services, &headers, Role::Operate).await?;
+async fn correct(State(services): State<Services>, bytes: Bytes) -> Answer {
     let parsed = json::parse_correction(&body(&bytes)?).map_err(bad)?;
     let observation = correction::observation(parsed, observation_id()?, now_ms());
     let id = observation.id.clone();
@@ -278,8 +330,7 @@ async fn correct(State(services): State<Services>, headers: HeaderMap, bytes: By
         .into_response())
 }
 
-async fn tokens(State(services): State<Services>, headers: HeaderMap) -> Answer {
-    authorize(&services, &headers, Role::Administer).await?;
+async fn tokens(State(services): State<Services>) -> Answer {
     let store = services.tokens.clone();
     let tokens = blocking(move || Ok(store.tokens()?)).await?;
     let items: Vec<_> = tokens.iter().map(json::token).collect();
@@ -288,8 +339,7 @@ async fn tokens(State(services): State<Services>, headers: HeaderMap) -> Answer 
 
 /// Creates a token from `{"name": n, "role": r}`. The response is the one that shows its secret,
 /// once (§9).
-async fn create(State(services): State<Services>, headers: HeaderMap, bytes: Bytes) -> Answer {
-    authorize(&services, &headers, Role::Administer).await?;
+async fn create(State(services): State<Services>, bytes: Bytes) -> Answer {
     let request = body(&bytes)?;
     let name = request
         .get("name")
@@ -323,12 +373,7 @@ fn not_found(name: &str) -> Failure {
     Failure(StatusCode::NOT_FOUND, format!("no token is named {name}"))
 }
 
-async fn revoke(
-    State(services): State<Services>,
-    headers: HeaderMap,
-    Path(name): Path<String>,
-) -> Answer {
-    authorize(&services, &headers, Role::Administer).await?;
+async fn revoke(State(services): State<Services>, Path(name): Path<String>) -> Answer {
     let store = services.tokens.clone();
     let revoked = name.clone();
     if blocking(move || Ok(store.revoke_token(&revoked)?)).await? {
@@ -338,12 +383,7 @@ async fn revoke(
     }
 }
 
-async fn delete(
-    State(services): State<Services>,
-    headers: HeaderMap,
-    Path(name): Path<String>,
-) -> Answer {
-    authorize(&services, &headers, Role::Administer).await?;
+async fn delete(State(services): State<Services>, Path(name): Path<String>) -> Answer {
     let store = services.tokens.clone();
     let deleted = name.clone();
     if blocking(move || Ok(store.delete_token(&deleted)?)).await? {

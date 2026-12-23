@@ -174,6 +174,9 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
 8. Every request must carry a header `Authorization: Bearer <secret>`.
    - The adapter must refuse a request without one, or with an unknown or revoked secret, with 401.
    - The adapter must refuse a request whose role does not allow the action with 403.
+   - The adapter must check the token before it routes the request or reads its path or its
+     body. A request to an unknown path or with a wrong method thus gets 401 without a valid
+     token.
    - The adapter must look the token up by the hash of the secret it received.
 9. The response that creates a token must show its secret once.
    - No other response may hold a secret.
@@ -274,7 +277,8 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
   - a dependency graph that holds aws-lc-rs or aws-lc-sys (clause 3).
 - The HTTP tests in `crates/app/tests/rest.rs`, against the core wired by `app` on the SQLite
   repository, and the TLS test of `adapter-rest` cite this ADR:
-  - a request without a token, or with an unknown or a revoked one, gets 401 (clauses 6, 8);
+  - a request without a token, or with an unknown or a revoked one, gets 401, also to an unknown
+    path, with a wrong method, or with a body over the limit (clauses 6, 8);
   - each role gets 403 for each action above it and passes each action of its own (clause 7);
   - a token created by an administrator shows its secret once; the database file holds its hash
     and not its secret (clauses 5, 6, 9);
