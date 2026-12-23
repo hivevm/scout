@@ -26,7 +26,8 @@ name: Fuzz
 on:
   schedule:
     - cron: "41 2 * * 6"
-  # Started by hand: gh workflow run fuzz.yml --ref <branch>.
+  # Started by hand, once this file is on the default branch:
+  # `gh workflow run fuzz.yml --ref <branch>`.
   workflow_dispatch:
 
 permissions:
