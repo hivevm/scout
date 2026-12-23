@@ -29,7 +29,7 @@ answers "the server failed" by construction, and each handler uses `?`.
 
 ## Blocked by
 
-- None (can start immediately)
+- docs/plan/revision-2026-12-23b/03-names-as-types.md (the errors it maps)
 
 ## Mode
 

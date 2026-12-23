@@ -20,8 +20,8 @@ same builder, and each gets a test of its plan. The alias of a device filter rea
       `EXPLAIN QUERY PLAN` runs its statement, then the plan names the index of each field it sets.
 - [ ] Given a filter of observations by a scope, when its plan is read, then it names
       `observations_by_scope`.
-- [ ] Given the adapter, when `grep -n "IS NULL OR" crates/adapter-sqlite/src` runs, then it finds
-      nothing.
+- [ ] Given the adapter, when `grep -rn "IS NULL OR" crates/adapter-sqlite/src` runs, then it finds
+      the doc comment of `matches` in `topology.rs` alone, and no statement.
 - [ ] Given the contract tests, when they run on both adapters, then they pass unchanged.
 
 ## Read first

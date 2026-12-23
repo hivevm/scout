@@ -50,7 +50,7 @@ The maintainer decided on 2026-12-23, answering the questions of the revision of
       in the contract tests, then both adapters keep the complete list (the memory adapter gains
       `prune` or the case names why it has none).
 - [ ] Given `mod-inventory` and `mod-topology`, when they select the lists in force, then both
-      call the one function, and `grep -n "fn run\b\|fn is_kind" crates/mod-*/src` finds no copy.
+      call the one function, and `grep -rn "fn run\b\|fn is_kind" crates/mod-*/src` finds no copy.
 
 ## Read first
 

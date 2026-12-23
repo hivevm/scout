@@ -17,6 +17,10 @@ device's agent restarted". The reworded Q-2 lands in a change of its own to
 `docs/SPECIFICATION.md`. The doc of the `Pacer` cites the reworded Q-2; this ticket does not edit
 the specification.
 
+The reworded measure names the repeat alone. The pair at a rate of one per second
+(`Pacer`, "the pair is itself two requests in one second") is not in it: the session asks the
+maintainer whether Q-2 names it too before it cites Q-2 for both.
+
 ## Acceptance criteria
 
 - [ ] Given the crates and the overview, when they are searched for the restart repeat, then one

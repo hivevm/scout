@@ -24,7 +24,7 @@ the intake then takes the checked type, and refuses an undefined scope with the 
 correction.
 
 API-rest-on-axum-with-tokens, clause 6, says the store must refuse a revoked token. The token port
-returns it marked revoked, and the adapter refuses it with 401, as clause 7 asks. The maintainer
+returns it marked revoked, and the adapter refuses it with 401, as clause 8 asks. The maintainer
 decided on 2026-12-23 (revision questions, item 3): no code change, and clause 6 is reworded at the
 next normalization ("must keep it, marked revoked"). This ticket keeps the port's behaviour.
 
@@ -44,7 +44,8 @@ next normalization ("must keep it, marked revoked"). This ticket keeps the port'
   `crates/core-app/src/core.rs`, `crates/core-app/src/error.rs`, `crates/core-app/src/token.rs`,
   `crates/adapter-rest/src/secret.rs`, `crates/adapter-rest/src/json.rs`,
   `crates/adapter-memory/src/lib.rs`, `crates/adapter-sqlite/src/settings.rs`
-- ADRs: API-rest-on-axum-with-tokens (its clause 13 and the name rule), ARC-ports-and-adapters,
+- ADRs: API-rest-on-axum-with-tokens (its clause 13); the name rule in the doc of `is_valid_name`;
+  ARC-ports-and-adapters,
   ARC-protobuf-schemas.
 - Conventions: "A name with a rule is a type that keeps it".
 

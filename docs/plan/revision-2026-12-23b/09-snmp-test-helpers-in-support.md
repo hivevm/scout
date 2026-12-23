@@ -24,7 +24,7 @@ that an empty step is the empty list twice. They move into `tests/support/mod.rs
 
 ## Blocked by
 
-- docs/plan/revision-2026-12-23b/05-snmp-closes-a-table-once.md (the same tests)
+- docs/plan/revision-2026-12-23b/06-identifiers-rendered-one-way.md (the same test file)
 
 ## Mode
 
