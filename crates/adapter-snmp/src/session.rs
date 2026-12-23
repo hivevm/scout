@@ -150,7 +150,7 @@ impl Agent for Session<'_> {
     /// slots of the pace, one for the engine discovery the library sends before it.
     ///
     /// The pair at a rate of one per second and the repeat after an agent restarted are the
-    /// exceptions to the rate per target, which the doc of the collector's `Pacer` states, behind
+    /// exceptions to the rate per target, which the doc of the collector's `Pacer` states; see
     /// [`Pace::wait_pair`].
     fn request(&self, operation: &Operation) -> Result<Vec<VarBind>, String> {
         let mut attempt = 0;

@@ -244,15 +244,15 @@ const MARGIN: Duration = Duration::from_millis(1020);
 /// the two exceptions below, and none at a device whose path delays two requests by less than
 /// 20 ms against each other.
 ///
-/// The exceptions to the rate are stated here alone; the other places link here:
+/// The exceptions to the rate are stated here alone; the other places point here:
 ///
-/// - At a rate of one per second a pair, a request the reader's library sends together with one
-///   of its own such as an SNMPv3 engine discovery, is itself two requests in one second; the
-///   rate per target holds for such a request from two per second on.
+/// - At a rate of one per second, a pair (a request that the reader's library sends together
+///   with one of its own, such as an SNMPv3 engine discovery) is itself two requests in one
+///   second; the rate per target holds for such a pair from two per second on.
 /// - A device whose agent restarted since its last answer gets one request more than the rate,
 ///   once, and so does the collector: the library repeats a request that the device reports as
-///   outside its time window, and the reader cannot see that coming. Q-2 measures the rate but
-///   for this repeat.
+///   outside its time window, and the reader cannot see that coming. Q-2 excepts this repeat
+///   from its measure of the rate.
 struct Pacer {
     all: Option<Duration>,
     each: Option<Duration>,

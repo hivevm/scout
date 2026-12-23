@@ -150,7 +150,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   of its MIB, is marked incomplete, with a `collect.failure/1` that names the step and says the
   target answered. A v3 request whose engine proto-snmp may not know takes two slots of the pace,
   one for the engine discovery. The pair at a rate of one per second and the repeat after an agent
-  restarted are the exceptions to the rate per target, stated once, in the doc of the `Pacer` of
+  restarted are the exceptions to the rate per target, in the doc of the `Pacer` of
   `collector`. It must not write the credentials anywhere, log them, or return them, nor name one
   in an observation. It may keep them and the keys derived from them in memory, for later queries
   of the same target, until a discard drops its whole proto-snmp client with its caches of clients
