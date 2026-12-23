@@ -1,0 +1,677 @@
+//! The REST API through HTTP requests, against the core wired by `app` on a SQLite file
+//! (API-rest-on-axum-with-tokens). The client is a few lines of HTTP/1.1 over a TCP stream, so the
+//! tests hold the bytes on the wire, and no crate but `adapter-rest` names an HTTP library.
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+
+use adapter_rest::{Listen, ListenError};
+use app::{App, Config};
+use core_app::{ObservationIntake, Role};
+use core_model::kinds::{self, identifier, port_id};
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::system::v1::System;
+use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
+use core_model::{Batch, Identifier, Kind, Observation, Source};
+use prost::Message;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio::runtime::Runtime;
+
+/// The API served on loopback by the application on a fresh SQLite file, with a first
+/// administrator token made as the command makes it.
+struct Api {
+    app: App,
+    address: SocketAddr,
+    admin: String,
+    dir: TempDir,
+    /// Every response the API gave, its headers and its body, to search for secrets.
+    seen: std::cell::RefCell<Vec<String>>,
+    _runtime: Runtime,
+}
+
+/// One response: its status, its headers, and its body as JSON, `null` where it has none.
+struct Answer {
+    status: u16,
+    headers: String,
+    body: Value,
+}
+
+impl Api {
+    fn start() -> Self {
+        let dir = TempDir::new().unwrap();
+        let app = App::open(&Config::new(dir.path().join("scout.db"))).unwrap();
+        let admin = app
+            .create_token("admin", Role::Administer)
+            .unwrap()
+            .expose()
+            .to_owned();
+        let listen = Listen {
+            address: "127.0.0.1:0".parse().unwrap(),
+            tls: None,
+        };
+        let server = app.server(&listen).unwrap();
+        let address = server.local_addr().unwrap();
+        let runtime = Runtime::new().unwrap();
+        runtime.spawn(server.serve());
+        Self {
+            app,
+            address,
+            admin,
+            dir,
+            seen: std::cell::RefCell::default(),
+            _runtime: runtime,
+        }
+    }
+
+    /// Sends one request, with the token as its bearer where one is given.
+    fn send(&self, method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Answer {
+        let mut request =
+            format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n");
+        if let Some(token) = token {
+            request.push_str(&format!("Authorization: Bearer {token}\r\n"));
+        }
+        let body = body.map(Value::to_string).unwrap_or_default();
+        request.push_str(&format!(
+            "Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        ));
+        let mut stream = TcpStream::connect(self.address).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        self.seen.borrow_mut().push(response.clone());
+        let (head, body) = response.split_once("\r\n\r\n").unwrap();
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        Answer {
+            status,
+            headers: head.to_owned(),
+            body: if body.is_empty() {
+                Value::Null
+            } else {
+                serde_json::from_str(body).unwrap()
+            },
+        }
+    }
+
+    fn get(&self, path: &str, token: &str) -> Answer {
+        self.send("GET", path, Some(token), None)
+    }
+
+    /// Makes a token of the role through the API and returns its secret.
+    fn token(&self, name: &str, role: &str) -> String {
+        let made = self.send(
+            "POST",
+            "/api/v1/tokens",
+            Some(&self.admin),
+            Some(&json!({ "name": name, "role": role })),
+        );
+        assert_eq!(made.status, 201, "{}", made.body);
+        made.body["secret"].as_str().unwrap().to_owned()
+    }
+
+    fn submit(&self, batch: Batch) {
+        self.app.core().submit(batch).unwrap();
+    }
+}
+
+fn observation(
+    id: &str,
+    address: &str,
+    kind: (&str, u32),
+    complete: bool,
+    payload: Vec<u8>,
+) -> Observation {
+    Observation {
+        id: id.into(),
+        source: Some(Source {
+            collector: "c1".into(),
+            adapter: "test".into(),
+            run: "r1".into(),
+        }),
+        observed_at_ms: 1_766_400_000_000,
+        scope: "lab".into(),
+        subject: vec![Identifier::of(identifier::ADDRESS, address)],
+        kind: Some(Kind::of(kind.0, kind.1)),
+        complete,
+        payload,
+    }
+}
+
+/// A switch at `address` with the port `ge1`, which reports by LLDP the neighbour at `other`, at
+/// its port `ge1`.
+fn switch(address: &str, other: &str) -> Vec<Observation> {
+    let named = |id: &str| Port {
+        id: id.into(),
+        id_type: port_id::INTERFACE_NAME.into(),
+        ..Port::default()
+    };
+    let system = System {
+        name: format!("sw-{address}"),
+        object_id: "1.3.6.1.4.1.890.1.15".into(),
+        ..System::default()
+    };
+    let interface = Interface {
+        index: 1,
+        name: "ge1".into(),
+        ..Interface::default()
+    };
+    let neighbor = Neighbor {
+        protocol: "lldp".into(),
+        local_port: Some(named("ge1")),
+        management_addresses: vec![other.into()],
+        port: Some(named("ge1")),
+        ..Neighbor::default()
+    };
+    vec![
+        observation(
+            &format!("{address}/system"),
+            address,
+            kinds::SYSTEM,
+            false,
+            system.encode_to_vec(),
+        ),
+        observation(
+            &format!("{address}/ge1"),
+            address,
+            kinds::INTERFACE,
+            true,
+            interface.encode_to_vec(),
+        ),
+        observation(
+            &format!("{address}/lldp"),
+            address,
+            kinds::NEIGHBOR,
+            true,
+            neighbor.encode_to_vec(),
+        ),
+    ]
+}
+
+const A: &str = "192.0.2.1";
+const B: &str = "192.0.2.2";
+const C: &str = "192.0.2.3";
+
+/// Three switches: A and B neighbours of each other, and C, whose neighbour is no device.
+fn three_switches(api: &Api) {
+    let mut observations = switch(A, B);
+    observations.extend(switch(B, A));
+    observations.extend(switch(C, "198.51.100.1"));
+    api.submit(Batch { observations });
+}
+
+fn ids(answer: &Answer) -> Vec<String> {
+    answer.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+// Verifies: API-rest-on-axum-with-tokens G-16
+#[test]
+fn a_reader_lists_devices_and_links_with_a_filter_and_a_page() {
+    let api = Api::start();
+    three_switches(&api);
+    let reader = api.token("dashboard", "read");
+
+    let all = api.get("/api/v1/devices", &reader);
+    assert_eq!(all.status, 200, "{}", all.body);
+    assert_eq!(all.body["total"], 3);
+    let every = ids(&all);
+    assert_eq!(every.len(), 3);
+
+    let second = api.get("/api/v1/devices?offset=1&limit=1", &reader);
+    assert_eq!(ids(&second), [every[1].clone()]);
+    assert_eq!(second.body["total"], 3);
+    let one = api.get(
+        &format!("/api/v1/devices?scope=lab&id={}", every[2]),
+        &reader,
+    );
+    assert_eq!(ids(&one), [every[2].clone()]);
+    let device = &one.body["items"][0];
+    assert_eq!(device["scope"], "lab");
+    assert_eq!(device["interfaces"][0]["name"], "ge1");
+    assert!(!device["evidence"].as_array().unwrap().is_empty());
+    assert_eq!(
+        api.get("/api/v1/devices?scope=office", &reader).body["total"],
+        0
+    );
+
+    let links = api.get("/api/v1/links", &reader);
+    assert_eq!(links.status, 200, "{}", links.body);
+    let items = links.body["items"].as_array().unwrap();
+    let confirmed: Vec<_> = items.iter().filter(|l| l["state"] == "confirmed").collect();
+    assert_eq!(confirmed.len(), 1, "{items:#?}");
+    let link = confirmed[0];
+    assert_eq!(link["scope"], "lab");
+    assert_eq!(link["ends"][0]["port"]["name"], "ge1");
+    assert_eq!(
+        link["evidence"],
+        json!([format!("{A}/lldp"), format!("{B}/lldp")]),
+        "{link:#}"
+    );
+    assert_eq!(
+        links.body["total"], 2,
+        "the link of A and B, and C's to its placeholder"
+    );
+    let at_a = api.get(&format!("/api/v1/links?device={}", every[0]), &reader);
+    assert_eq!(at_a.body["items"], json!([link]));
+    let page = api.get("/api/v1/links?offset=1&limit=1", &reader);
+    assert_eq!(page.body["items"], json!([items[1]]));
+    assert_eq!(page.body["total"], 2);
+    assert_eq!(api.get("/api/v1/links?limit=0", &reader).status, 400);
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn a_filter_of_links_by_an_end_without_a_scope_matches_in_every_scope() {
+    let api = Api::start();
+    let reader = api.token("dashboard", "read");
+    // A device identifier holds its scope; a placeholder's does not, so the same neighbour not
+    // queried is the same placeholder in two scopes.
+    let mut observations = switch(C, "198.51.100.1");
+    let mut office = observations.clone();
+    for observation in &mut office {
+        observation.scope = "office".into();
+        observation.id = format!("office/{}", observation.id);
+    }
+    observations.extend(office);
+    api.submit(Batch { observations });
+
+    let in_lab = api.get("/api/v1/links?scope=lab", &reader);
+    assert_eq!(in_lab.body["total"], 1, "{}", in_lab.body);
+    let placeholder = in_lab.body["items"][0]["ends"][1]["placeholder"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let everywhere = api.get(&format!("/api/v1/links?placeholder={placeholder}"), &reader);
+    let scopes: Vec<_> = everywhere.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|link| link["scope"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(scopes, ["lab", "office"], "{}", everywhere.body);
+    let only_lab = api.get(
+        &format!("/api/v1/links?placeholder={placeholder}&scope=lab"),
+        &reader,
+    );
+    assert_eq!(only_lab.body["total"], 1);
+}
+
+// Verifies: API-rest-on-axum-with-tokens Q-7
+#[test]
+fn a_request_without_a_valid_token_is_refused_with_401() {
+    let api = Api::start();
+    let reader = api.token("dashboard", "read");
+    assert_eq!(api.get("/api/v1/devices", &reader).status, 200);
+
+    let none = api.send("GET", "/api/v1/devices", None, None);
+    assert_eq!(none.status, 401);
+    assert!(
+        none.headers.contains("www-authenticate: Bearer"),
+        "{}",
+        none.headers
+    );
+    let unknown = format!("scout_{}", "A".repeat(43));
+    assert_eq!(api.get("/api/v1/devices", &unknown).status, 401);
+    let basic = api.send("GET", "/api/v1/scopes", None, None);
+    assert_eq!(basic.status, 401);
+
+    let revoked = api.send(
+        "POST",
+        "/api/v1/tokens/dashboard/revoke",
+        Some(&api.admin),
+        None,
+    );
+    assert_eq!(revoked.status, 204);
+    assert_eq!(api.get("/api/v1/devices", &reader).status, 401);
+    let listed = api.get("/api/v1/tokens", &api.admin);
+    assert_eq!(
+        listed.body["items"],
+        json!([
+            { "name": "admin", "role": "administer", "revoked": false },
+            { "name": "dashboard", "role": "read", "revoked": true },
+        ])
+    );
+    let deleted = api.send("DELETE", "/api/v1/tokens/dashboard", Some(&api.admin), None);
+    assert_eq!(deleted.status, 204);
+    assert_eq!(api.get("/api/v1/devices", &reader).status, 401);
+    assert_eq!(
+        api.get("/api/v1/tokens", &api.admin).body["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+/// Each action of the API, the least role that may do it, and a request of it.
+fn actions() -> Vec<(Role, &'static str, &'static str, Option<Value>)> {
+    let scope = json!({ "ranges": ["192.0.2.0/24"] });
+    let correction = json!({
+        "scope": "lab",
+        "action": "split",
+        "first": { "identifiers": [{ "kind": "address", "value": A }] },
+        "second": { "identifiers": [{ "kind": "address", "value": B }] },
+    });
+    vec![
+        (Role::Read, "GET", "/api/v1/devices", None),
+        (Role::Read, "GET", "/api/v1/links", None),
+        (Role::Read, "GET", "/api/v1/scopes", None),
+        (Role::Operate, "PUT", "/api/v1/scopes/lab", Some(scope)),
+        (
+            Role::Operate,
+            "POST",
+            "/api/v1/corrections",
+            Some(correction),
+        ),
+        (Role::Administer, "GET", "/api/v1/tokens", None),
+        (
+            Role::Administer,
+            "POST",
+            "/api/v1/tokens",
+            Some(json!({ "name": "made", "role": "read" })),
+        ),
+        (Role::Administer, "POST", "/api/v1/tokens/made/revoke", None),
+        (Role::Administer, "DELETE", "/api/v1/tokens/made", None),
+    ]
+}
+
+// Verifies: API-rest-on-axum-with-tokens Q-7
+#[test]
+fn each_role_is_refused_with_403_above_it_and_passes_its_own() {
+    let api = Api::start();
+    let tokens = [
+        (Role::Read, api.token("reader", "read")),
+        (Role::Operate, api.token("operator", "operate")),
+        (Role::Administer, api.admin.clone()),
+    ];
+    for (role, token) in &tokens {
+        for (needed, method, path, body) in actions() {
+            let answer = api.send(method, path, Some(token), body.as_ref());
+            if *role < needed {
+                assert_eq!(
+                    answer.status, 403,
+                    "{role} {method} {path}: {}",
+                    answer.body
+                );
+            } else {
+                assert!(
+                    (200..300).contains(&answer.status),
+                    "{role} {method} {path}: {} {}",
+                    answer.status,
+                    answer.body
+                );
+            }
+        }
+    }
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn a_scope_is_defined_listed_and_refused_over_the_limit() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    let scope = json!({
+        "ranges": ["10.0.0.0/17", "2001:db8::/113"],
+        "exclusions": ["10.0.0.1"],
+        "hop_limit": 2,
+    });
+    let defined = api.send(
+        "PUT",
+        "/api/v1/scopes/campus",
+        Some(&operator),
+        Some(&scope),
+    );
+    assert_eq!(defined.status, 200, "{}", defined.body);
+    let listed = api.get("/api/v1/scopes", &operator);
+    assert_eq!(
+        listed.body["items"],
+        json!([{
+            "name": "campus",
+            "ranges": ["10.0.0.0-10.0.127.255", "2001:db8::-2001:db8::7fff"],
+            "exclusions": ["10.0.0.1"],
+            "hop_limit": 2,
+        }])
+    );
+
+    let wide = json!({ "ranges": ["10.0.0.0/15"] });
+    let refused = api.send("PUT", "/api/v1/scopes/wide", Some(&operator), Some(&wide));
+    assert_eq!(refused.status, 422, "{}", refused.body);
+    let message = refused.body["error"].as_str().unwrap();
+    assert!(
+        message.contains("131072") && message.contains("65536"),
+        "{message}"
+    );
+    let v6 = json!({ "ranges": ["2001:db8::/111"] });
+    assert_eq!(
+        api.send("PUT", "/api/v1/scopes/v6", Some(&operator), Some(&v6))
+            .status,
+        422
+    );
+    let two = json!({ "ranges": ["10.0.0.0/16", "10.1.0.0/31"] });
+    assert_eq!(
+        api.send("PUT", "/api/v1/scopes/two", Some(&operator), Some(&two))
+            .status,
+        422
+    );
+    assert_eq!(
+        api.get("/api/v1/scopes", &operator).body["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let bad = json!({ "ranges": ["10.0.0.0/33"] });
+    assert_eq!(
+        api.send("PUT", "/api/v1/scopes/bad", Some(&operator), Some(&bad))
+            .status,
+        400
+    );
+}
+
+fn device_count(api: &Api, token: &str) -> u64 {
+    api.get("/api/v1/devices?scope=lab", token).body["total"]
+        .as_u64()
+        .unwrap()
+}
+
+fn correct(api: &Api, token: &str, action: &str, first: &str, second: &str) {
+    let body = json!({
+        "scope": "lab",
+        "action": action,
+        "first": { "devices": [first] },
+        "second": { "devices": [second] },
+    });
+    let answer = api.send("POST", "/api/v1/corrections", Some(token), Some(&body));
+    assert_eq!(answer.status, 201, "{}", answer.body);
+    assert_eq!(answer.body["stored"], true);
+}
+
+// Verifies: API-rest-on-axum-with-tokens G-13 G-5
+#[test]
+fn a_merge_and_then_a_split_of_the_same_sides_leave_two_devices_in_either_order() {
+    for split_reversed in [false, true] {
+        let api = Api::start();
+        let operator = api.token("operator", "operate");
+        let mut observations = switch(A, "198.51.100.1");
+        observations.extend(switch(B, "198.51.100.2"));
+        api.submit(Batch { observations });
+        let every = ids(&api.get("/api/v1/devices", &operator));
+        assert_eq!(every.len(), 2);
+        let (a, b) = (every[0].as_str(), every[1].as_str());
+
+        correct(&api, &operator, "merge", a, b);
+        assert_eq!(device_count(&api, &operator), 1);
+        let merged = &api.get("/api/v1/devices", &operator).body["items"][0];
+        assert_eq!(merged["merges"][0]["by_hand"], true, "{merged:#}");
+
+        if split_reversed {
+            correct(&api, &operator, "split", b, a);
+        } else {
+            correct(&api, &operator, "split", a, b);
+        }
+        assert_eq!(
+            device_count(&api, &operator),
+            2,
+            "split reversed: {split_reversed}"
+        );
+    }
+}
+
+// Verifies: API-rest-on-axum-with-tokens Q-1
+#[test]
+fn a_token_s_secret_is_shown_once_and_stored_only_as_its_hash() {
+    let api = Api::start();
+    let made = api.send(
+        "POST",
+        "/api/v1/tokens",
+        Some(&api.admin),
+        Some(&json!({ "name": "operator", "role": "operate" })),
+    );
+    assert_eq!(made.status, 201);
+    assert_eq!(made.body["role"], "operate");
+    let secret = made.body["secret"].as_str().unwrap().to_owned();
+    assert!(secret.starts_with("scout_"), "{secret}");
+    assert_eq!(secret.len(), 49);
+    assert!(
+        secret[6..]
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+        "{secret}"
+    );
+    assert_eq!(api.get("/api/v1/scopes", &secret).status, 200);
+    let again = api.send(
+        "POST",
+        "/api/v1/tokens",
+        Some(&api.admin),
+        Some(&json!({ "name": "operator", "role": "read" })),
+    );
+    assert_eq!(again.status, 409);
+
+    let database = std::fs::read(api.dir.path().join("scout.db")).unwrap();
+    let hash = adapter_rest::hash(&secret).0;
+    let holds = |needle: &[u8]| database.windows(needle.len()).any(|w| w == needle);
+    assert!(holds(&hash), "the database holds the hash");
+    for held in [&secret, &api.admin] {
+        // No twelve characters of a secret's bits, 72 bits, stand anywhere in the file.
+        for window in held.as_bytes()[6..].windows(12) {
+            assert!(!holds(window), "the database holds a part of a secret");
+        }
+    }
+}
+
+// Verifies: API-rest-on-axum-with-tokens Q-1
+#[test]
+fn no_response_after_the_creation_holds_a_secret() {
+    let api = Api::start();
+    three_switches(&api);
+    let operator = api.token("operator", "operate");
+    api.seen.borrow_mut().clear();
+    for token in [operator.as_str(), api.admin.as_str()] {
+        for (_, method, path, body) in actions() {
+            api.send(method, path, Some(token), body.as_ref());
+        }
+        api.get("/api/v1/tokens", token);
+        api.get("/api/v1/nowhere", token);
+        api.send(
+            "PUT",
+            "/api/v1/scopes/x",
+            Some(token),
+            Some(&json!("not an object")),
+        );
+    }
+    api.send(
+        "GET",
+        "/api/v1/devices",
+        Some(&format!("{operator}x")),
+        None,
+    );
+    let seen = api.seen.borrow();
+    assert!(seen.len() > 20);
+    for response in seen.iter() {
+        for secret in [&operator, &api.admin] {
+            assert!(!response.contains(secret.as_str()), "{response}");
+            assert!(!response.contains(&secret[6..]), "{response}");
+        }
+    }
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn an_address_other_than_loopback_without_a_certificate_is_refused() {
+    let dir = TempDir::new().unwrap();
+    let app = App::open(&Config::new(dir.path().join("scout.db"))).unwrap();
+    for address in ["0.0.0.0:0", "192.0.2.1:8443", "[::]:0"] {
+        let listen = Listen {
+            address: address.parse().unwrap(),
+            tls: None,
+        };
+        let refused = app.server(&listen);
+        assert!(
+            matches!(refused, Err(ListenError::NotLoopback(_))),
+            "{address}: {:?}",
+            refused.err()
+        );
+        let message = refused.err().unwrap().to_string();
+        assert!(message.contains("clear text"), "{message}");
+    }
+    let loopback = Listen {
+        address: "[::1]:0".parse().unwrap(),
+        tls: None,
+    };
+    assert!(app.server(&loopback).is_ok());
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn the_command_creates_a_token_that_the_api_accepts() {
+    let dir = TempDir::new().unwrap();
+    let database = dir.path().join("scout.db");
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_scout"))
+        .args(["token", "create", "administer", "first"])
+        .arg("--database")
+        .arg(&database)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let secret = stdout.strip_suffix('\n').unwrap();
+    assert_eq!(stdout.lines().count(), 1);
+    assert!(
+        secret.starts_with("scout_") && secret.len() == 49,
+        "{secret}"
+    );
+
+    let app = App::open(&Config::new(database)).unwrap();
+    let listen = Listen {
+        address: "127.0.0.1:0".parse().unwrap(),
+        tls: None,
+    };
+    let server = app.server(&listen).unwrap();
+    let address = server.local_addr().unwrap();
+    let runtime = Runtime::new().unwrap();
+    runtime.spawn(server.serve());
+    let api = Api {
+        app,
+        address,
+        admin: secret.to_owned(),
+        dir,
+        seen: std::cell::RefCell::default(),
+        _runtime: runtime,
+    };
+    assert_eq!(api.get("/api/v1/tokens", secret).status, 200);
+
+    let wrong = std::process::Command::new(env!("CARGO_BIN_EXE_scout"))
+        .args(["token", "create", "root", "x", "--database"])
+        .arg(api.dir.path().join("other.db"))
+        .output()
+        .unwrap();
+    assert!(!wrong.status.success());
+    assert!(wrong.stdout.is_empty());
+}

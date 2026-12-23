@@ -154,7 +154,7 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
 2. `adapter-rest` must reach the core only through its inbound ports and the token port.
    - It must call a port through `tokio::task::spawn_blocking`
      ([ARC-synchronous-core §4](ARC-synchronous-core.md)).
-3. `adapter-rest` must serve TLS through axum-server with its feature `tls-rustls`.
+3. `adapter-rest` must serve TLS through axum-server with its feature `tls-rustls-ring`.
    - rustls must use the crypto provider ring.
    - The default features of rustls must stay off, so that aws-lc-rs is not built.
 4. With a certificate and its key configured, the server may listen on any address.
@@ -243,9 +243,12 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
   <https://rustsec.org/advisories/RUSTSEC-2025-0007>.
 - The license of aws-lc-rs includes the OpenSSL license, as downstream projects that allow it in
   cargo-deny report. Not checked against its `Cargo.toml` in this session.
-- Not verified in this session, to be checked when the dependency is added: the exact license
-  expression of ring 0.17, which cargo-deny then reads; whether axum-server 0.8 builds rustls with
-  its default features off; and the versions current at that time.
+- Checked when the dependencies were added, on 2026-12-23: axum 0.8.9, axum-server 0.9.2, rustls
+  0.23.49, ring 0.17.14 under `Apache-2.0 AND ISC`. The feature `tls-rustls` of axum-server 0.9
+  enables `rustls/aws-lc-rs`; its feature `tls-rustls-ring` enables `rustls/ring` alone, so
+  clause 3 names that one. rustls 0.23.48 deprecates `rustls::crypto::ring::default_provider`
+  for its lack of post-quantum key exchange, the negative consequence this ADR accepts; the
+  adapter marks its one use of it as expected.
 
 ## Consequences
 
@@ -269,8 +272,8 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
   - a crate other than `adapter-rest` that depends on axum, axum-server, hyper, tower, rustls, or
     tokio-rustls (clause 1);
   - a dependency graph that holds aws-lc-rs or aws-lc-sys (clause 3).
-- The HTTP tests of `adapter-rest`, against the core wired by `app` on the SQLite repository, cite
-  this ADR:
+- The HTTP tests in `crates/app/tests/rest.rs`, against the core wired by `app` on the SQLite
+  repository, and the TLS test of `adapter-rest` cite this ADR:
   - a request without a token, or with an unknown or a revoked one, gets 401 (clauses 6, 8);
   - each role gets 403 for each action above it and passes each action of its own (clause 7);
   - a token created by an administrator shows its secret once; the database file holds its hash

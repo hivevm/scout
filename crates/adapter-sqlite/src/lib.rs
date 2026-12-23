@@ -17,17 +17,17 @@ use std::time::{Duration, SystemTime};
 
 use core_app::{
     Changes, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page,
-    Paged, Repository, StoreError, Stored,
+    Paged, Repository, ScopedLink, StoreError, Stored, Token, TokenHash, Tokens,
 };
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
-use core_model::topology::Link;
 use core_model::{
-    AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Merge, Observation,
+    AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Merge, Observation, Scope,
 };
 use prost::Message;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+mod settings;
 mod topology;
 
 /// How long a change is kept unless the caller says otherwise: 90 days.
@@ -35,7 +35,7 @@ pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 /// The version of the schema, kept in `PRAGMA user_version` (§8): one more than the steps of
 /// [`MIGRATIONS`].
-const SCHEMA_VERSION: u32 = 4;
+const SCHEMA_VERSION: u32 = 5;
 
 /// The tables of schema version 1.
 ///
@@ -85,7 +85,11 @@ CREATE INDEX devices_by_id ON devices (id);
 ///   or placeholder of each end as a column, by which a filter finds it, and its scope is the derive
 ///   scope of its row. Version 3 stored no topology, so the step adds no row and leaves the results
 ///   it holds as they are.
-const MIGRATIONS: [&str; 3] = [
+/// - Version 5 adds `scopes`, each scope by its name with its ranges as one body, and `tokens`,
+///   each token of the API by the SHA-256 hash of its secret, with its name and its role, never
+///   its secret (API-rest-on-axum-with-tokens §6). Version 4 stored neither, so the step adds no
+///   row.
+const MIGRATIONS: [&str; 4] = [
     "
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
@@ -139,6 +143,18 @@ CREATE TABLE topology_loops (
     position INTEGER NOT NULL,
     body BLOB NOT NULL,
     PRIMARY KEY (module, derive_scope, position)
+);
+",
+    "
+CREATE TABLE scopes (
+    name TEXT PRIMARY KEY,
+    body BLOB NOT NULL
+);
+CREATE TABLE tokens (
+    hash BLOB PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    role TEXT NOT NULL,
+    revoked INTEGER NOT NULL
 );
 ",
 ];
@@ -887,7 +903,37 @@ impl Repository for SqliteRepository {
         })
     }
 
-    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<Link>, StoreError> {
+    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, StoreError> {
         topology::links(&*self.lock()?, filter, page)
+    }
+
+    fn define_scope(&self, scope: &Scope) -> Result<(), StoreError> {
+        settings::define_scope(&*self.lock()?, scope)
+    }
+
+    fn scopes(&self) -> Result<Vec<Scope>, StoreError> {
+        settings::scopes(&*self.lock()?)
+    }
+}
+
+impl Tokens for SqliteRepository {
+    fn add_token(&self, token: &Token) -> Result<bool, StoreError> {
+        settings::add_token(&*self.lock()?, token)
+    }
+
+    fn token(&self, hash: &TokenHash) -> Result<Option<Token>, StoreError> {
+        settings::token(&*self.lock()?, hash)
+    }
+
+    fn tokens(&self) -> Result<Vec<Token>, StoreError> {
+        settings::tokens(&*self.lock()?)
+    }
+
+    fn revoke_token(&self, name: &str) -> Result<bool, StoreError> {
+        settings::revoke_token(&*self.lock()?, name)
+    }
+
+    fn delete_token(&self, name: &str) -> Result<bool, StoreError> {
+        settings::delete_token(&*self.lock()?, name)
     }
 }

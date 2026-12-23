@@ -65,3 +65,40 @@ impl From<StoreError> for QueryError {
         Self::Store(error)
     }
 }
+
+/// Why a scope was not defined.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DefineError {
+    /// The scope has no name.
+    NoName,
+    /// Its allowed ranges hold more addresses than the limit.
+    TooLarge {
+        /// How many addresses they hold.
+        size: u128,
+        /// How many they may hold at most.
+        limit: u128,
+    },
+    /// The repository failed.
+    Store(StoreError),
+}
+
+impl fmt::Display for DefineError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoName => write!(f, "a scope needs a name"),
+            Self::TooLarge { size, limit } => write!(
+                f,
+                "the allowed ranges hold {size} addresses, more than the limit of {limit}"
+            ),
+            Self::Store(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for DefineError {}
+
+impl From<StoreError> for DefineError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}

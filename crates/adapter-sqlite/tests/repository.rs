@@ -33,3 +33,8 @@ fn fresh() -> Fresh {
 
 // Verifies: API-sqlite-transaction-per-batch
 core_app::repository_contract!(fresh());
+
+mod tokens {
+    // Verifies: API-rest-on-axum-with-tokens
+    core_app::tokens_contract!(super::fresh());
+}

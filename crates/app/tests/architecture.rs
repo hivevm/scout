@@ -777,3 +777,77 @@ fn async_snmp_but_as_a_dev_dependency_of_0_18_1_fails() {
         );
     }
 }
+
+/// The HTTP and TLS libraries only `adapter-rest` may name, in any kind
+/// (API-rest-on-axum-with-tokens §1).
+const HTTP_LIBRARIES: [&str; 6] = [
+    "axum",
+    "axum-server",
+    "hyper",
+    "tower",
+    "rustls",
+    "tokio-rustls",
+];
+
+/// The crypto provider of rustls the API must not build (API-rest-on-axum-with-tokens §3).
+const AWS_LC: [&str; 2] = ["aws-lc-rs", "aws-lc-sys"];
+
+/// Each crate but `adapter-rest` that depends on an HTTP or TLS library, and each package of the
+/// lock file that is aws-lc-rs or aws-lc-sys.
+fn rest_violations(crates: &[Krate], lock: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for krate in crates.iter().filter(|c| c.name != "adapter-rest") {
+        for dep in krate
+            .deps
+            .iter()
+            .filter(|d| HTTP_LIBRARIES.contains(&d.name.as_str()))
+        {
+            found.push(format!("{} depends on {}", krate.name, dep.name));
+        }
+    }
+    for line in lock.lines() {
+        if let Some(name) = line
+            .strip_prefix("name = \"")
+            .and_then(|rest| rest.strip_suffix('"'))
+            .filter(|name| AWS_LC.contains(name))
+        {
+            found.push(format!("the dependency graph holds {name}"));
+        }
+    }
+    found
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn the_workspace_keeps_http_and_tls_in_the_rest_adapter_and_aws_lc_out() {
+    let lock = std::fs::read_to_string(workspace_root().join("Cargo.lock")).unwrap();
+    assert!(lock.contains("name = \"rustls\""), "the lock file was read");
+    assert_eq!(rest_violations(&workspace(), &lock), Vec::<String>::new());
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn an_http_library_outside_adapter_rest_or_aws_lc_in_the_graph_fails() {
+    let rest = krate(
+        "adapter-rest",
+        &[("axum", DepKind::Normal), ("rustls", DepKind::Dev)],
+    );
+    assert!(rest_violations(std::slice::from_ref(&rest), "").is_empty());
+    for library in HTTP_LIBRARIES {
+        for kind in [DepKind::Normal, DepKind::Dev, DepKind::Build] {
+            let app = krate("app", &[(library, kind)]);
+            assert_eq!(
+                rest_violations(&[rest.clone(), app], ""),
+                [format!("app depends on {library}")]
+            );
+        }
+    }
+    let lock = "[[package]]\nname = \"aws-lc-rs\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"aws-lc-sys\"\n";
+    assert_eq!(
+        rest_violations(&[rest], lock),
+        [
+            "the dependency graph holds aws-lc-rs",
+            "the dependency graph holds aws-lc-sys"
+        ]
+    );
+}

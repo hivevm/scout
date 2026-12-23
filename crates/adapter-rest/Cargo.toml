@@ -1,0 +1,33 @@
+[package]
+name = "adapter-rest"
+description = "The REST API on axum, over rustls TLS or on loopback alone, to bearer tokens of one role"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+core-model.workspace = true
+core-app.workspace = true
+prost.workspace = true
+serde_json.workspace = true
+# API-rest-on-axum-with-tokens §1: only this crate names axum, axum-server, and rustls. axum
+# without its default features writes no log (§9).
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+# §3: TLS through axum-server on rustls with the provider ring; `tls-rustls-ring` keeps aws-lc-rs out.
+axum-server = { version = "0.9.2", features = ["tls-rustls-ring"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+tokio = { version = "1.55.0", features = ["rt", "net"] }
+# §5, §6: the secret from the random source of the operating system, stored as its SHA-256 hash.
+getrandom = "0.4"
+sha2 = "0.11"
+
+[dev-dependencies]
+# The certificate of the TLS test, made at test time with ring (the ADR's Latitude).
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros"] }
+
+[lints]
+workspace = true

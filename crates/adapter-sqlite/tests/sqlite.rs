@@ -523,11 +523,60 @@ fn a_database_of_schema_version_3_opens_with_its_devices_and_stores_a_topology()
     let listed = repository
         .links(&LinkFilter::default(), Page::default())
         .unwrap();
-    assert_eq!(listed.items, derived.topology.links);
+    let links: Vec<_> = listed.items.into_iter().map(|scoped| scoped.link).collect();
+    assert_eq!(links, derived.topology.links);
 }
 
-/// Drops the tables of the topology, which schema versions before 4 lacked.
+/// Drops the tables of the scopes and the tokens, which schema versions before 5 lacked.
+fn drop_settings(connection: &rusqlite::Connection) {
+    connection
+        .execute_batch("DROP TABLE scopes; DROP TABLE tokens;")
+        .unwrap();
+}
+
+// Verifies: API-rest-on-axum-with-tokens ARC-derivers-read-their-earlier-results
+/// A database of schema version 4 opens with its devices and its links, and then keeps scopes and
+/// tokens.
+#[test]
+fn a_database_of_schema_version_4_opens_with_its_results_and_keeps_scopes_and_tokens() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    let derived = Derived {
+        devices: vec![core_app::contract::device("d1", "lab")],
+        topology: core_app::contract::topology(""),
+    };
+    {
+        let repository = open(&path, TestClock::new());
+        let results = vec![(inventory(), derived.clone())];
+        let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
+        let batch = Batch {
+            observations: vec![reachable("o1", "o1", "192.0.2.10")],
+        };
+        repository.append(&batch, &derive).unwrap();
+    }
+    // What version 4 held: the same rows without the scopes and the tokens.
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    drop_settings(&connection);
+    connection
+        .execute_batch("PRAGMA user_version = 4;")
+        .unwrap();
+    drop(connection);
+
+    let repository = open(&path, TestClock::new());
+
+    assert_eq!(earlier(&repository), derived);
+    let listed = repository
+        .links(&LinkFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.total, derived.topology.links.len());
+    core_app::contract::scopes_are_kept_by_name(&repository);
+    core_app::contract::a_token_is_kept_by_its_hash(&repository);
+}
+
+/// Drops the tables of the topology, which schema versions before 4 lacked, and those of the
+/// scopes and the tokens, which versions before 5 lacked.
 fn drop_topology(connection: &rusqlite::Connection) {
+    drop_settings(connection);
     let tables: Vec<String> = connection
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'topology%'")
         .unwrap()
@@ -600,7 +649,8 @@ fn a_recorded_topology_of_schema_version_4_still_decodes() {
     let listed = repository
         .links(&LinkFilter::default(), Page::default())
         .unwrap();
-    assert_eq!(listed.items, topology.links);
+    let links: Vec<_> = listed.items.into_iter().map(|scoped| scoped.link).collect();
+    assert_eq!(links, topology.links);
 }
 
 // Verifies: ARC-topology-derives-after-the-inventory API-sqlite-transaction-per-batch

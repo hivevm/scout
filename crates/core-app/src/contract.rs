@@ -16,14 +16,14 @@ use core_model::topology::{
     End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
 };
 use core_model::{
-    AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge, Observation,
-    Source,
+    AddressRange, AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge,
+    Observation, Scope, Source,
 };
 use prost::Message;
 
 use crate::{
     Changes, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page, Repository,
-    StoreError, Stored,
+    Role, StoreError, Stored, Token, TokenHash, Tokens,
 };
 
 /// Expands to one `#[test]` for each case of the contract. `$fresh` is evaluated once per case
@@ -52,6 +52,8 @@ macro_rules! repository_contract {
             a_topology_comes_back_with_every_field,
             links_are_listed_by_scope_and_by_an_end,
             a_list_of_two_protocols_is_stored_whole,
+            an_end_without_a_scope_matches_in_every_scope,
+            scopes_are_kept_by_name,
         );
     };
     (@cases $fresh:expr; $($case:ident),* $(,)?) => {
@@ -62,6 +64,18 @@ macro_rules! repository_contract {
                 $crate::contract::$case(&*fresh);
             }
         )*
+    };
+}
+
+/// Expands to one `#[test]` for each case of the contract of the token port. `$fresh` is evaluated
+/// once per case and must give something that dereferences to an empty store of tokens.
+#[macro_export]
+macro_rules! tokens_contract {
+    ($fresh:expr) => {
+        $crate::repository_contract!(@cases $fresh;
+            a_token_is_kept_by_its_hash,
+            a_revoked_token_is_kept_until_deleted,
+        );
     };
 }
 
@@ -836,7 +850,20 @@ pub fn topology(prefix: &str) -> Topology {
 
 fn links_of(repository: &dyn Repository, filter: &LinkFilter, page: Page) -> (Vec<Link>, usize) {
     let listed = repository.links(filter, page).unwrap();
-    (listed.items, listed.total)
+    (
+        listed.items.into_iter().map(|scoped| scoped.link).collect(),
+        listed.total,
+    )
+}
+
+/// The scope of each link the filter lists, in order.
+fn scopes_of(repository: &dyn Repository, filter: &LinkFilter) -> Vec<String> {
+    let listed = repository.links(filter, Page::default()).unwrap();
+    listed
+        .items
+        .into_iter()
+        .map(|scoped| scoped.scope)
+        .collect()
 }
 
 // Verifies: ARC-topology-derives-after-the-inventory ARC-derivers-read-their-earlier-results
@@ -924,6 +951,10 @@ pub fn links_are_listed_by_scope_and_by_an_end(repository: &dyn Repository) {
         ..LinkFilter::default()
     };
     assert_eq!(
+        scopes_of(repository, &all),
+        [["lab"; 4], ["office"; 4]].concat()
+    );
+    assert_eq!(
         links_of(repository, &at_b, Page::default()),
         (
             vec![
@@ -934,6 +965,7 @@ pub fn links_are_listed_by_scope_and_by_an_end(repository: &dyn Repository) {
             3
         )
     );
+    assert_eq!(scopes_of(repository, &at_b), ["lab"; 3]);
     let at_placeholder = LinkFilter {
         scope: Some("office".into()),
         end: Some(EndDevice::Placeholder("chassis-id:xp".into())),
@@ -993,4 +1025,127 @@ pub fn a_list_of_two_protocols_is_stored_whole(repository: &dyn Repository) {
     ];
     let unchanged = repository.append(&batch(same), &nothing).unwrap();
     assert_eq!(unchanged, Changes::default());
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+/// Each listed link names the scope it was derived in, and a filter by an end without a scope
+/// matches that end in every scope (§11).
+pub fn an_end_without_a_scope_matches_in_every_scope(repository: &dyn Repository) {
+    let same = topology("");
+    let derived = Derived {
+        topology: same.clone(),
+        ..Derived::default()
+    };
+    derive_into(
+        repository,
+        "o1",
+        vec![
+            (topology_of("office"), derived.clone()),
+            (topology_of("lab"), derived),
+        ],
+    );
+    let at_b = LinkFilter {
+        end: Some(known("b")),
+        ..LinkFilter::default()
+    };
+    let listed = repository.links(&at_b, Page::default()).unwrap();
+    assert_eq!(listed.total, 6);
+    let scoped: Vec<(String, Link)> = listed
+        .items
+        .into_iter()
+        .map(|scoped| (scoped.scope, scoped.link))
+        .collect();
+    let expected: Vec<(String, Link)> = ["lab", "office"]
+        .into_iter()
+        .flat_map(|scope| [0, 2, 3].map(|i| (scope.to_owned(), same.links[i].clone())))
+        .collect();
+    assert_eq!(scoped, expected);
+}
+
+fn range(first: &str, last: &str) -> AddressRange {
+    AddressRange::new(first.parse().unwrap(), last.parse().unwrap()).unwrap()
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+/// A scope is stored under its name with every field, listed by name, and replaced by a later
+/// definition of the same name.
+pub fn scopes_are_kept_by_name(repository: &dyn Repository) {
+    assert_eq!(repository.scopes().unwrap(), []);
+    let lab = Scope {
+        name: "lab".into(),
+        ranges: vec![
+            range("192.0.2.0", "192.0.2.255"),
+            range("2001:db8::", "2001:db8::ff"),
+        ],
+        exclusions: vec![range("192.0.2.1", "192.0.2.1")],
+        hop_limit: 2,
+    };
+    let campus = Scope {
+        name: "campus".into(),
+        ranges: vec![range("10.0.0.0", "10.0.255.255")],
+        ..Scope::default()
+    };
+    repository.define_scope(&lab).unwrap();
+    repository.define_scope(&campus).unwrap();
+    assert_eq!(repository.scopes().unwrap(), [campus.clone(), lab]);
+
+    let smaller = Scope {
+        name: "lab".into(),
+        ranges: vec![range("192.0.2.0", "192.0.2.15")],
+        ..Scope::default()
+    };
+    repository.define_scope(&smaller).unwrap();
+    assert_eq!(repository.scopes().unwrap(), [campus, smaller]);
+}
+
+fn token(name: &str, role: Role, byte: u8) -> Token {
+    Token {
+        name: name.into(),
+        role,
+        hash: TokenHash([byte; 32]),
+        revoked: false,
+    }
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+/// A token is kept by the hash of its secret with its name and its role, found by that hash, and
+/// listed by name; a second token of the same name or hash is refused (§6, §7).
+pub fn a_token_is_kept_by_its_hash(tokens: &dyn Tokens) {
+    let admin = token("admin", Role::Administer, 1);
+    let reader = token("dashboard", Role::Read, 2);
+    assert!(tokens.add_token(&admin).unwrap());
+    assert!(tokens.add_token(&reader).unwrap());
+    assert_eq!(
+        tokens.token(&TokenHash([1; 32])).unwrap(),
+        Some(admin.clone())
+    );
+    assert_eq!(tokens.token(&TokenHash([3; 32])).unwrap(), None);
+    assert_eq!(tokens.tokens().unwrap(), [admin.clone(), reader.clone()]);
+
+    assert!(!tokens.add_token(&token("admin", Role::Read, 4)).unwrap());
+    assert!(!tokens.add_token(&token("other", Role::Read, 2)).unwrap());
+    assert_eq!(tokens.tokens().unwrap(), [admin, reader]);
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+/// A revoked token stays stored, marked revoked, until it is deleted (§6).
+pub fn a_revoked_token_is_kept_until_deleted(tokens: &dyn Tokens) {
+    let reader = token("dashboard", Role::Read, 2);
+    assert!(tokens.add_token(&reader).unwrap());
+    assert!(tokens.revoke_token("dashboard").unwrap());
+    assert!(!tokens.revoke_token("nobody").unwrap());
+    let revoked = Token {
+        revoked: true,
+        ..reader
+    };
+    assert_eq!(
+        tokens.token(&TokenHash([2; 32])).unwrap(),
+        Some(revoked.clone())
+    );
+    assert_eq!(tokens.tokens().unwrap(), [revoked]);
+
+    assert!(tokens.delete_token("dashboard").unwrap());
+    assert!(!tokens.delete_token("dashboard").unwrap());
+    assert_eq!(tokens.token(&TokenHash([2; 32])).unwrap(), None);
+    assert_eq!(tokens.tokens().unwrap(), []);
 }

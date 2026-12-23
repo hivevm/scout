@@ -1,8 +1,8 @@
 use core_model::topology::{EndDevice, Link};
-use core_model::{Batch, Credential, Device, DeviceId, Job, Observation};
+use core_model::{Batch, Credential, Device, DeviceId, Job, Observation, Scope};
 
 use crate::derive::{DeriveScope, Derived};
-use crate::error::{IntakeError, QueryError, StoreError};
+use crate::error::{DefineError, IntakeError, QueryError, StoreError};
 
 /// Inbound: a source submits observations.
 pub trait ObservationIntake {
@@ -22,7 +22,38 @@ pub trait Inquiry {
     ///
     /// Fails with the repository.
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, QueryError>;
+
+    /// Lists the links that match the filter, one page at a time, each with its scope
+    /// (API-rest-on-axum-with-tokens §11).
+    ///
+    /// # Errors
+    ///
+    /// Fails with the repository.
+    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, QueryError>;
+
+    /// Lists the scopes defined, ordered by their name.
+    ///
+    /// # Errors
+    ///
+    /// Fails with the repository.
+    fn scopes(&self) -> Result<Vec<Scope>, QueryError>;
 }
+
+/// Inbound: an operator defines the scopes discovery is bound to.
+pub trait ScopeDefinition {
+    /// Defines a scope, and replaces the earlier one of its name. It refuses a scope without a
+    /// name, and one whose allowed ranges hold more than [`SCOPE_LIMIT`] addresses
+    /// (API-rest-on-axum-with-tokens §13).
+    ///
+    /// # Errors
+    ///
+    /// Refuses the scope, or fails with the repository.
+    fn define_scope(&self, scope: &Scope) -> Result<(), DefineError>;
+}
+
+/// How many addresses the allowed ranges of a scope may hold at most: a /16 of IPv4 or a /112 of
+/// IPv6 (the maintainer, 2026-12-22).
+pub const SCOPE_LIMIT: u128 = 65_536;
 
 /// Outbound: a collector queries the target of a job and returns what it observed.
 pub trait ScanDispatch: Send + Sync {
@@ -79,7 +110,21 @@ pub trait Repository: Stored + Send + Sync {
     /// # Errors
     ///
     /// Fails when the store does.
-    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<Link>, StoreError>;
+    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, StoreError>;
+
+    /// Stores a scope under its name, and replaces the earlier one of that name.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the store does.
+    fn define_scope(&self, scope: &Scope) -> Result<(), StoreError>;
+
+    /// Lists the scopes stored, ordered by their name.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the store does.
+    fn scopes(&self) -> Result<Vec<Scope>, StoreError>;
 }
 
 /// Where stored observations and results are read.
@@ -137,6 +182,16 @@ pub struct DeviceFilter {
     pub scope: Option<String>,
     /// Only the device of this identifier or alias, if set.
     pub id: Option<DeviceId>,
+}
+
+/// A link and the scope it was derived in: the identifiers at its ends are unique within that
+/// scope only (API-rest-on-axum-with-tokens §11).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopedLink {
+    /// The scope.
+    pub scope: String,
+    /// The link.
+    pub link: Link,
 }
 
 /// Which links to list.
