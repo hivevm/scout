@@ -20,7 +20,8 @@ fn failed() -> StoreError {
     StoreError(CAUSE.into())
 }
 
-/// Ports whose every query fails; tokens fail to be found while `tokens_fail` is set.
+/// Ports whose every query fails; tokens fail to be found while `tokens_fail` is set. A token is
+/// added while none is stored, so that the test has one, and fails to be added after.
 #[derive(Default)]
 struct Failing {
     tokens: Mutex<Vec<Token>>,
@@ -55,7 +56,11 @@ impl ObservationIntake for Failing {
 
 impl Tokens for Failing {
     fn add_token(&self, token: &Token) -> Result<bool, StoreError> {
-        self.tokens.lock().unwrap().push(token.clone());
+        let mut tokens = self.tokens.lock().unwrap();
+        if !tokens.is_empty() {
+            return Err(failed());
+        }
+        tokens.push(token.clone());
         Ok(true)
     }
 
@@ -138,6 +143,15 @@ fn a_failing_store_answers_500_with_nothing_of_its_cause() {
             &request("POST", "/api/v1/corrections", &secret, correction),
         ),
         send(address, &request("GET", "/api/v1/tokens", &secret, "")),
+        send(
+            address,
+            &request(
+                "POST",
+                "/api/v1/tokens",
+                &secret,
+                r#"{"name":"second","role":"read"}"#,
+            ),
+        ),
         send(
             address,
             &request("POST", "/api/v1/tokens/admin/revoke", &secret, ""),
