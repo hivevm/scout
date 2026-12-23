@@ -35,8 +35,8 @@ No ADR or criterion cites the entry.
 
 ## Read first
 
-- Touches: `docs/CONVENTIONS.md`,
-  `docs/plan/revision-2026-12-23b/04-one-mapping-of-errors-to-responses.md`
+- Touches: `docs/CONVENTIONS.md`, and each ticket under `docs/plan/` that still names the entry
+  when this one lands (today 04 of `revision-2026-12-23b`, 02 and 03 of this revision)
 - ADRs: OPS-mutants-on-the-diff, NUC-design-is-revised.
 
 ## Blocked by
