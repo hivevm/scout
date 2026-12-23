@@ -144,10 +144,7 @@ fn close_failures(address: &str, observations: &mut Vec<Observation>) {
 }
 
 fn is_failure(observation: &Observation) -> bool {
-    observation
-        .kind
-        .as_ref()
-        .is_some_and(|k| (k.name.as_str(), k.version) == kinds::FAILURE)
+    observation.is(kinds::FAILURE)
 }
 
 /// One entry of a failure list, before the collector sets its subject.
