@@ -1,0 +1,454 @@
+//! SNMP agents for the tests of other crates: each answers SNMPv2c Get, GetNext, and GetBulk for
+//! the objects it is given, on a UDP socket of its own, in a thread of the caller's process.
+//!
+//! It is how a crate other than this one reaches an SNMP agent (API-snmp-through-proto-snmp §1). It
+//! is written on the standard library alone, since this crate may take async-snmp only for its own
+//! tests (§4). It answers no SNMPv1 or SNMPv3 message, and no Set; it keeps the objects as given.
+//! Its encoding is the BER of X.690 that RFC 3416 asks of a message of SNMPv2c.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use std::ops::Bound;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use crate::mib::{ENGINE_ID, interfaces, lldp, system};
+
+/// A value an agent serves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Value {
+    /// An INTEGER.
+    Integer(i64),
+    /// An OCTET STRING.
+    Octets(Vec<u8>),
+    /// An OBJECT IDENTIFIER.
+    Oid(Vec<u32>),
+    /// A Gauge32.
+    Gauge32(u32),
+    /// A TimeTicks.
+    TimeTicks(u32),
+}
+
+impl Value {
+    /// The text as an OCTET STRING.
+    #[must_use]
+    pub fn text(text: &str) -> Self {
+        Self::Octets(text.as_bytes().to_vec())
+    }
+}
+
+/// The objects an agent serves, by their identifier.
+pub type Objects = BTreeMap<Vec<u32>, Value>;
+
+/// An agent in a thread of its own. It stops when it is dropped.
+pub struct Agent {
+    address: SocketAddr,
+    requests: Arc<AtomicUsize>,
+    silent: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Agent {
+    /// Starts an agent on the address, which answers the community with the objects.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the address does not bind.
+    pub fn start(address: SocketAddr, community: &str, objects: Objects) -> io::Result<Self> {
+        let socket = UdpSocket::bind(address)?;
+        socket.set_read_timeout(Some(Duration::from_millis(20)))?;
+        let address = socket.local_addr()?;
+        let requests = Arc::new(AtomicUsize::new(0));
+        let silent = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(AtomicBool::new(false));
+        let serving = Serving {
+            socket,
+            community: community.as_bytes().to_vec(),
+            objects,
+            requests: requests.clone(),
+            silent: silent.clone(),
+            stop: stop.clone(),
+        };
+        let thread = std::thread::spawn(move || serving.serve());
+        Ok(Self {
+            address,
+            requests,
+            silent,
+            stop,
+            thread: Some(thread),
+        })
+    }
+
+    /// The address and port it answers on.
+    #[must_use]
+    pub fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    /// How many messages it received, answered or not.
+    #[must_use]
+    pub fn requests(&self) -> usize {
+        self.requests.load(Ordering::SeqCst)
+    }
+
+    /// Whether it leaves every message unanswered from now on.
+    pub fn set_silent(&self, silent: bool) {
+        self.silent.store(silent, Ordering::SeqCst);
+    }
+}
+
+impl Drop for Agent {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+struct Serving {
+    socket: UdpSocket,
+    community: Vec<u8>,
+    objects: Objects,
+    requests: Arc<AtomicUsize>,
+    silent: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Serving {
+    fn serve(&self) {
+        let mut buffer = [0u8; 65_535];
+        while !self.stop.load(Ordering::SeqCst) {
+            let Ok((size, from)) = self.socket.recv_from(&mut buffer) else {
+                continue;
+            };
+            self.requests.fetch_add(1, Ordering::SeqCst);
+            if self.silent.load(Ordering::SeqCst) {
+                continue;
+            }
+            if let Some(answer) = self.answer(&buffer[..size]) {
+                let _ = self.socket.send_to(&answer, from);
+            }
+        }
+    }
+
+    /// The response to a message, or `None` for one it does not answer.
+    fn answer(&self, message: &[u8]) -> Option<Vec<u8>> {
+        let (tag, body, _) = tlv(message)?;
+        if tag != SEQUENCE {
+            return None;
+        }
+        let (version, rest) = integer(body)?;
+        let (tag, community, rest) = tlv(rest)?;
+        if version != 1 || tag != OCTET_STRING || community != self.community.as_slice() {
+            return None;
+        }
+        let (pdu, body, _) = tlv(rest)?;
+        let (request_id, rest) = integer(body)?;
+        let (first, rest) = integer(rest)?;
+        let (second, rest) = integer(rest)?;
+        let (tag, mut list, _) = tlv(rest)?;
+        if tag != SEQUENCE {
+            return None;
+        }
+        let mut oids = Vec::new();
+        while !list.is_empty() {
+            let (_, binding, rest) = tlv(list)?;
+            let (tag, oid, _) = tlv(binding)?;
+            if tag != OBJECT_IDENTIFIER {
+                return None;
+            }
+            oids.push(decode_oid(oid)?);
+            list = rest;
+        }
+        let bindings = match pdu {
+            GET => oids.iter().map(|oid| self.get(oid)).collect(),
+            GET_NEXT => oids.iter().map(|oid| self.next(oid)).collect(),
+            GET_BULK => self.bulk(&oids, first, second),
+            _ => return None,
+        };
+        Some(response(&self.community, request_id, &bindings))
+    }
+
+    fn get(&self, oid: &[u32]) -> (Vec<u32>, Answer) {
+        let answer = self
+            .objects
+            .get(oid)
+            .map_or(Answer::NoSuchObject, |v| Answer::Value(v.clone()));
+        (oid.to_vec(), answer)
+    }
+
+    fn next(&self, oid: &[u32]) -> (Vec<u32>, Answer) {
+        self.objects
+            .range::<[u32], _>((Bound::Excluded(oid), Bound::Unbounded))
+            .next()
+            .map_or((oid.to_vec(), Answer::EndOfMibView), |(next, value)| {
+                (next.clone(), Answer::Value(value.clone()))
+            })
+    }
+
+    /// GetBulk of RFC 3416 §4.2.3: the non-repeaters once, then the repeaters row by row.
+    fn bulk(&self, oids: &[Vec<u32>], non_repeaters: i64, repetitions: i64) -> Vec<Binding> {
+        let split = usize::try_from(non_repeaters.max(0))
+            .unwrap_or(0)
+            .min(oids.len());
+        let repetitions = usize::try_from(repetitions.max(0)).unwrap_or(0).min(100);
+        let mut bindings: Vec<Binding> = oids[..split].iter().map(|o| self.next(o)).collect();
+        let mut last: Vec<Vec<u32>> = oids[split..].to_vec();
+        for _ in 0..repetitions {
+            for oid in &mut last {
+                let (next, answer) = self.next(oid);
+                oid.clone_from(&next);
+                bindings.push((next, answer));
+            }
+        }
+        bindings
+    }
+}
+
+type Binding = (Vec<u32>, Answer);
+
+#[derive(Clone)]
+enum Answer {
+    Value(Value),
+    NoSuchObject,
+    EndOfMibView,
+}
+
+const INTEGER: u8 = 0x02;
+const OCTET_STRING: u8 = 0x04;
+const OBJECT_IDENTIFIER: u8 = 0x06;
+const SEQUENCE: u8 = 0x30;
+const GAUGE32: u8 = 0x42;
+const TIME_TICKS: u8 = 0x43;
+const NO_SUCH_OBJECT: u8 = 0x80;
+const END_OF_MIB_VIEW: u8 = 0x82;
+const GET: u8 = 0xa0;
+const GET_NEXT: u8 = 0xa1;
+const RESPONSE: u8 = 0xa2;
+const GET_BULK: u8 = 0xa5;
+
+/// The tag, the contents, and what follows of the first element.
+fn tlv(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
+    let (&tag, rest) = bytes.split_first()?;
+    let (&first, rest) = rest.split_first()?;
+    let (length, rest) = if first < 0x80 {
+        (usize::from(first), rest)
+    } else {
+        let count = usize::from(first & 0x7f);
+        if count == 0 || count > 4 || rest.len() < count {
+            return None;
+        }
+        let length = rest[..count]
+            .iter()
+            .fold(0usize, |n, &b| (n << 8) | usize::from(b));
+        (length, &rest[count..])
+    };
+    (rest.len() >= length).then(|| (tag, &rest[..length], &rest[length..]))
+}
+
+fn integer(bytes: &[u8]) -> Option<(i64, &[u8])> {
+    let (tag, contents, rest) = tlv(bytes)?;
+    if tag != INTEGER || contents.is_empty() || contents.len() > 8 {
+        return None;
+    }
+    let negative = contents[0] & 0x80 != 0;
+    let start: i64 = if negative { -1 } else { 0 };
+    let value = contents.iter().fold(start, |n, &b| (n << 8) | i64::from(b));
+    Some((value, rest))
+}
+
+fn decode_oid(bytes: &[u8]) -> Option<Vec<u32>> {
+    let mut arcs = Vec::new();
+    let mut value: u32 = 0;
+    for &b in bytes {
+        value = value.checked_mul(128)? | u32::from(b & 0x7f);
+        if b & 0x80 == 0 {
+            if arcs.is_empty() {
+                let first = (value / 40).min(2);
+                arcs.push(first);
+                arcs.push(value - first * 40);
+            } else {
+                arcs.push(value);
+            }
+            value = 0;
+        }
+    }
+    Some(arcs)
+}
+
+fn encode(tag: u8, contents: &[u8]) -> Vec<u8> {
+    let mut out = vec![tag];
+    let length = contents.len();
+    if length < 0x80 {
+        out.push(u8::try_from(length).unwrap_or(0));
+    } else {
+        let bytes = length.to_be_bytes();
+        let skip = bytes.iter().take_while(|&&b| b == 0).count();
+        out.push(0x80 | u8::try_from(bytes.len() - skip).unwrap_or(0));
+        out.extend_from_slice(&bytes[skip..]);
+    }
+    out.extend_from_slice(contents);
+    out
+}
+
+fn encode_integer(tag: u8, value: i64) -> Vec<u8> {
+    let bytes = value.to_be_bytes();
+    let mut start = 0;
+    while start < 7
+        && ((bytes[start] == 0 && bytes[start + 1] & 0x80 == 0)
+            || (bytes[start] == 0xff && bytes[start + 1] & 0x80 != 0))
+    {
+        start += 1;
+    }
+    encode(tag, &bytes[start..])
+}
+
+/// An unsigned value of an application type: its octets, with a leading zero where the first has
+/// its high bit set.
+fn encode_unsigned(tag: u8, value: u32) -> Vec<u8> {
+    encode_integer(tag, i64::from(value))
+}
+
+fn encode_oid(arcs: &[u32]) -> Vec<u8> {
+    let mut contents = Vec::new();
+    let mut push = |mut value: u32| {
+        let mut groups = vec![u8::try_from(value & 0x7f).unwrap_or(0)];
+        value >>= 7;
+        while value > 0 {
+            groups.push(0x80 | u8::try_from(value & 0x7f).unwrap_or(0));
+            value >>= 7;
+        }
+        contents.extend(groups.iter().rev());
+    };
+    match arcs {
+        [first, second, rest @ ..] => {
+            push(first * 40 + second);
+            rest.iter().for_each(|&arc| push(arc));
+        }
+        [first] => push(first * 40),
+        [] => {}
+    }
+    encode(OBJECT_IDENTIFIER, &contents)
+}
+
+fn encode_value(answer: &Answer) -> Vec<u8> {
+    match answer {
+        Answer::Value(Value::Integer(n)) => encode_integer(INTEGER, *n),
+        Answer::Value(Value::Octets(bytes)) => encode(OCTET_STRING, bytes),
+        Answer::Value(Value::Oid(arcs)) => encode_oid(arcs),
+        Answer::Value(Value::Gauge32(n)) => encode_unsigned(GAUGE32, *n),
+        Answer::Value(Value::TimeTicks(n)) => encode_unsigned(TIME_TICKS, *n),
+        Answer::NoSuchObject => encode(NO_SUCH_OBJECT, &[]),
+        Answer::EndOfMibView => encode(END_OF_MIB_VIEW, &[]),
+    }
+}
+
+fn response(community: &[u8], request_id: i64, bindings: &[Binding]) -> Vec<u8> {
+    let list: Vec<u8> = bindings
+        .iter()
+        .flat_map(|(oid, answer)| {
+            let mut binding = encode_oid(oid);
+            binding.extend(encode_value(answer));
+            encode(SEQUENCE, &binding)
+        })
+        .collect();
+    let mut pdu = encode_integer(INTEGER, request_id);
+    pdu.extend(encode_integer(INTEGER, 0));
+    pdu.extend(encode_integer(INTEGER, 0));
+    pdu.extend(encode(SEQUENCE, &list));
+    let mut message = encode_integer(INTEGER, 1);
+    message.extend(encode(OCTET_STRING, community));
+    message.extend(encode(RESPONSE, &pdu));
+    encode(SEQUENCE, &message)
+}
+
+/// A device the agents of a test simulate: its system group, its engine ID, its interfaces, and
+/// the neighbours it reports by LLDP.
+#[derive(Clone, Debug, Default)]
+pub struct Device {
+    /// `sysName`.
+    pub name: String,
+    /// `snmpEngineID`, which names the device as a strong identifier.
+    pub engine_id: Vec<u8>,
+    /// The interfaces, each by its index and name; an LLDP local port of the same number takes
+    /// its name.
+    pub interfaces: Vec<(u32, String)>,
+    /// The neighbours it reports by LLDP.
+    pub neighbours: Vec<Neighbour>,
+}
+
+/// A neighbour a device reports by LLDP.
+#[derive(Clone, Debug)]
+pub struct Neighbour {
+    /// The local port it was seen at, by its number, which is an interface's index.
+    pub local_port: u32,
+    /// The name of the neighbour's port.
+    pub port: String,
+    /// The neighbour's `sysName`.
+    pub name: String,
+    /// The neighbour's management address.
+    pub address: Ipv4Addr,
+}
+
+impl Device {
+    /// The objects of the device.
+    #[must_use]
+    pub fn objects(&self) -> Objects {
+        let mut objects = Objects::new();
+        objects.insert(system::DESCR.to_vec(), Value::text("Simulated switch"));
+        objects.insert(
+            system::OBJECT_ID.to_vec(),
+            Value::Oid(vec![1, 3, 6, 1, 4, 1, 99_999, 1]),
+        );
+        objects.insert(system::UP_TIME.to_vec(), Value::TimeTicks(100));
+        objects.insert(system::NAME.to_vec(), Value::text(&self.name));
+        objects.insert(system::SERVICES.to_vec(), Value::Integer(6));
+        objects.insert(ENGINE_ID.to_vec(), Value::Octets(self.engine_id.clone()));
+        let column = |column: &[u32], index: &[u32]| [column, index].concat();
+        for (index, name) in &self.interfaces {
+            objects.insert(column(interfaces::DESCR, &[*index]), Value::text(name));
+            objects.insert(column(interfaces::TYPE, &[*index]), Value::Integer(6));
+            objects.insert(column(interfaces::NAME, &[*index]), Value::text(name));
+            objects.insert(
+                column(lldp::LOC_PORT_ID_SUBTYPE, &[*index]),
+                Value::Integer(i64::from(lldp::PORT_INTERFACE_NAME)),
+            );
+            objects.insert(column(lldp::LOC_PORT_ID, &[*index]), Value::text(name));
+        }
+        for (n, neighbour) in (1u32..).zip(&self.neighbours) {
+            let index = [0, neighbour.local_port, n];
+            objects.insert(
+                column(lldp::REM_CHASSIS_ID_SUBTYPE, &index),
+                Value::Integer(i64::from(lldp::CHASSIS_NETWORK_ADDRESS)),
+            );
+            let mut chassis = vec![1];
+            chassis.extend(neighbour.address.octets());
+            objects.insert(column(lldp::REM_CHASSIS_ID, &index), Value::Octets(chassis));
+            objects.insert(
+                column(lldp::REM_PORT_ID_SUBTYPE, &index),
+                Value::Integer(i64::from(lldp::PORT_INTERFACE_NAME)),
+            );
+            objects.insert(
+                column(lldp::REM_PORT_ID, &index),
+                Value::text(&neighbour.port),
+            );
+            objects.insert(
+                column(lldp::REM_SYS_NAME, &index),
+                Value::text(&neighbour.name),
+            );
+            let mut address = index.to_vec();
+            address.extend([lldp::FAMILY_IPV4, 4]);
+            address.extend(neighbour.address.octets().map(u32::from));
+            objects.insert(
+                column(lldp::REM_MAN_ADDR_IF_SUBTYPE, &address),
+                Value::Integer(2),
+            );
+        }
+        objects
+    }
+}
