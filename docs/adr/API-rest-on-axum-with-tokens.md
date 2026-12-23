@@ -203,7 +203,7 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
 - starting a run and its status, which ticket 10 decides;
 - the credential endpoints, which ticket 07 decides;
 - a link set by hand. Question 6 sketches its form. Ticket 18 and the ADR it brings decide it,
-  as question 7 recommends; that ADR may add the setting of a link to the operate role of
+  as question 7 recommends. That ADR may add the setting of a link to the operate role of
   clause 7;
 - token expiry, and the rotation of a certificate while the server runs;
 - the logging framework of the server;
@@ -281,11 +281,10 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
   - a dependency graph that holds aws-lc-rs or aws-lc-sys (clause 3).
 - The HTTP tests in `crates/app/tests/rest.rs`, against the core wired by `app` on the SQLite
   repository, and the TLS test of `adapter-rest` cite this ADR:
-  - a request without a token, or with an unknown or a revoked one, gets 401, also to an unknown
-    path, with a wrong method, or with a body over the limit (clauses 6, 8);
-  - each role gets 403 for each route above it and passes each route of its own, for every route
-    of the table the router is built from, and a request of each route without a token, with an
-    unknown one, and with a revoked one gets 401 (clauses 7, 8);
+  - each route of the router's table gets 401 without a token, or with an unknown or a revoked
+    one (clauses 6, 8);
+  - without a token, an unknown path, a wrong method, and a body over the limit get 401 (clause 8);
+  - each role gets 403 for each route above it and passes each route of its own (clause 7);
   - a token created by an administrator shows its secret once; the database file holds its hash
     and not its secret (clauses 5, 6, 9);
   - a TLS request with a certificate generated in the test succeeds (clause 3);
