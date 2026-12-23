@@ -9,8 +9,8 @@ use core_model::topology::{End, EndDevice, PortRef};
 use core_model::{Device, DeviceId, Identifier, Lookup, Observation};
 use prost::Message;
 
+use crate::EndKey;
 use crate::port::key;
-use crate::{EndKey, is_kind};
 
 /// A link set by hand, its ends resolved against the devices.
 pub(crate) struct ByHand {
@@ -28,10 +28,7 @@ pub(crate) struct ByHand {
 /// whose two ends resolve to the same port names no link.
 pub(crate) fn read(observations: &[Observation], devices: &Lookup<'_>) -> Vec<ByHand> {
     let mut latest: HashMap<&[Identifier], (i64, &str, Correction)> = HashMap::new();
-    for observation in observations
-        .iter()
-        .filter(|o| is_kind(o, kinds::LINK_CORRECTION))
-    {
+    for observation in observations.iter().filter(|o| o.is(kinds::LINK_CORRECTION)) {
         let Ok(correction) = Correction::decode(observation.payload.as_slice()) else {
             continue;
         };
