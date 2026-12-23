@@ -60,4 +60,5 @@ NUC-large-work-is-planned §10:
   right.
 - The stop: the session leaves its state here and hands off when a criterion or a failing test
   asks to change `Runner::query`, `Runner::run_job`, `Gate`, or any function of `run.rs` but
-  `Runner::begin` and its error, or after two attempts at a criterion that fail.
+  `Runner::begin` and its error, or any handler of `crates/adapter-rest/src/routes.rs` but
+  `start_run`, or after two attempts at a criterion that fail.
