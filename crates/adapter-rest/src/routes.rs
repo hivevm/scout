@@ -1,26 +1,10 @@
 //! The routes of the API, each behind the role it needs (API-rest-on-axum-with-tokens §7, §8;
 //! ARC-hand-set-links-are-corrections §7; SEC-credentials-sealed-in-sqlite §10).
 //!
-//! | Route                                 | Role       |
-//! |---------------------------------------|------------|
-//! | `GET /api/v1/devices`                 | read       |
-//! | `GET /api/v1/links`                   | read       |
-//! | `GET /api/v1/scopes`                  | read       |
-//! | `PUT /api/v1/scopes/{name}`           | operate    |
-//! | `POST /api/v1/corrections`            | operate    |
-//! | `POST /api/v1/links`                  | operate    |
-//! | `GET /api/v1/credentials`             | operate    |
-//! | `POST /api/v1/credentials`            | administer |
-//! | `PUT /api/v1/credentials/{name}`      | administer |
-//! | `DELETE /api/v1/credentials/{name}`   | administer |
-//! | `GET /api/v1/tokens`                  | administer |
-//! | `POST /api/v1/tokens`                 | administer |
-//! | `POST /api/v1/tokens/{name}/revoke`   | administer |
-//! | `DELETE /api/v1/tokens/{name}`        | administer |
-//!
 //! A layer over the whole router checks the token before routing, so every request without a
 //! valid token gets 401, an unknown path and a wrong method too, and before any extractor reads
-//! the path or the body. A route can only be added in `ROUTES` with its role, and a layer of
+//! the path or the body. `ROUTES` names each route with the least role that may take it, and
+//! this doc repeats none of them. A route can only be added there with its role, and a layer of
 //! its role's sub-router answers 403 for a lesser token.
 
 use std::collections::HashMap;
