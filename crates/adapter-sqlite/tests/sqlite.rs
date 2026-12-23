@@ -248,6 +248,14 @@ fn earlier(repository: &SqliteRepository) -> Derived {
 
 /// The results of `target`, as the next derivation reads them.
 fn derived_of(repository: &SqliteRepository, target: &DeriveScope) -> Derived {
+    read_derived(repository, target).unwrap()
+}
+
+/// The results of `target` as the next derivation reads them, or why they cannot be read.
+fn read_derived(
+    repository: &SqliteRepository,
+    target: &DeriveScope,
+) -> Result<Derived, StoreError> {
     let read = std::cell::RefCell::new(Derived::default());
     let derive = |_: &Changes, stored: &dyn Stored| {
         *read.borrow_mut() = stored.derived(target)?;
@@ -256,8 +264,8 @@ fn derived_of(repository: &SqliteRepository, target: &DeriveScope) -> Derived {
     let batch = Batch {
         observations: vec![reachable("read", "192.0.2.99", "192.0.2.99")],
     };
-    repository.append(&batch, &derive).unwrap();
-    read.into_inner()
+    repository.append(&batch, &derive)?;
+    Ok(read.into_inner())
 }
 
 // Verifies: ARC-derivers-read-their-earlier-results
@@ -593,4 +601,76 @@ fn a_recorded_topology_of_schema_version_4_still_decodes() {
         .links(&LinkFilter::default(), Page::default())
         .unwrap();
     assert_eq!(listed.items, topology.links);
+}
+
+// Verifies: ARC-topology-derives-after-the-inventory API-sqlite-transaction-per-batch
+/// A topology body that lacks what its item cannot be without fails to read, and is not read as
+/// an item with an empty or a default field.
+#[test]
+fn a_topology_body_without_a_required_field_fails_to_read() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    drop(open(&path, TestClock::new()));
+    // Each a hand-written body of the field numbers of the recorded files.
+    let cases = [
+        // A link of state 9, which no state has.
+        (
+            "topology_links",
+            "0a 05 0a 01 61 1a 00  0a 05 0a 01 62 1a 00  10 09",
+        ),
+        // A link of one end.
+        ("topology_links", "0a 05 0a 01 61 1a 00  10 01"),
+        // A link whose first end has no port.
+        (
+            "topology_links",
+            "0a 03 0a 01 61  0a 05 0a 01 62 1a 00  10 01",
+        ),
+        // A port without its port.
+        ("topology_ports", "0a 01 61"),
+        // A loop hint of one port.
+        ("topology_loops", "0a 01 61  12 00"),
+    ];
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    for (case, (table, body)) in cases.iter().enumerate() {
+        let scope = format!("case-{case}");
+        let ends = if *table == "topology_links" {
+            "first_end, second_end,"
+        } else {
+            ""
+        };
+        let values = if *table == "topology_links" {
+            "'d:a', 'd:b',"
+        } else {
+            ""
+        };
+        connection
+            .execute(
+                &format!(
+                    "INSERT INTO {table} (module, derive_scope, position, {ends} body)
+                     VALUES ('topology', ?1, 0, {values} ?2)"
+                ),
+                rusqlite::params![scope, bytes(body)],
+            )
+            .unwrap();
+    }
+    drop(connection);
+    let repository = open(&path, TestClock::new());
+
+    for (case, (table, _)) in cases.iter().enumerate() {
+        let scope = format!("case-{case}");
+        let target = DeriveScope {
+            module: "topology".into(),
+            scope: scope.clone(),
+        };
+        let read = read_derived(&repository, &target);
+        assert!(read.is_err(), "case {case}: {read:?}");
+        if *table == "topology_links" {
+            let filter = LinkFilter {
+                scope: Some(scope),
+                end: None,
+            };
+            let listed = repository.links(&filter, Page::default());
+            assert!(listed.is_err(), "case {case}: {listed:?}");
+        }
+    }
 }

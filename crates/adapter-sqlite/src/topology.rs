@@ -148,7 +148,7 @@ pub(crate) fn read(connection: &Connection, target: &DeriveScope) -> Result<Topo
         )?,
         ports: decode(
             bodies(connection, "topology_ports", target)?,
-            |p: StoredPort| Ok(p.into_port()),
+            StoredPort::into_port,
         )?,
         loops: decode(
             bodies(connection, "topology_loops", target)?,
@@ -337,8 +337,10 @@ impl StoredPortRef {
     }
 }
 
-fn port_ref(port: Option<StoredPortRef>) -> PortRef {
-    port.map(StoredPortRef::into_port_ref).unwrap_or_default()
+/// The port a body must hold: a body without it fails to read, not as an empty port.
+fn port_ref(port: Option<StoredPortRef>, of: &str) -> Result<PortRef, StoreError> {
+    port.map(StoredPortRef::into_port_ref)
+        .ok_or_else(|| StoreError(format!("{of} without its port")))
 }
 
 impl From<End> for StoredEnd {
@@ -357,15 +359,15 @@ impl From<End> for StoredEnd {
 }
 
 impl StoredEnd {
-    fn into_end(self) -> End {
-        End {
+    fn into_end(self) -> Result<End, StoreError> {
+        Ok(End {
             device: if self.placeholder {
                 EndDevice::Placeholder(self.device)
             } else {
                 EndDevice::Known(DeviceId(self.device))
             },
-            port: port_ref(self.port),
-        }
+            port: port_ref(self.port, "an end of a link")?,
+        })
     }
 }
 
@@ -394,12 +396,12 @@ impl From<Link> for StoredLink {
 
 impl StoredLink {
     fn into_link(self) -> Result<Link, StoreError> {
-        let ends: [StoredEnd; 2] = self
+        let [first, second]: [StoredEnd; 2] = self
             .ends
             .try_into()
             .map_err(|_| StoreError("a link without two ends".into()))?;
         Ok(Link {
-            ends: ends.map(StoredEnd::into_end),
+            ends: [first.into_end()?, second.into_end()?],
             state: state_of(self.state)?,
             evidence: self.evidence,
             port_hints: self
@@ -448,13 +450,13 @@ impl From<Port> for StoredPort {
 }
 
 impl StoredPort {
-    fn into_port(self) -> Port {
-        Port {
+    fn into_port(self) -> Result<Port, StoreError> {
+        Ok(Port {
             device: DeviceId(self.device),
-            port: port_ref(self.port),
+            port: port_ref(self.port, "a port")?,
             description: self.description,
             shared: self.shared,
-        }
+        })
     }
 }
 
