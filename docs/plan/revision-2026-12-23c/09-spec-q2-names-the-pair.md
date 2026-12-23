@@ -30,10 +30,13 @@ a change of the code, not of the specification.
 
 No accepted ADR cites Q-2 for the rate; API-snmp-through-proto-snmp names the restart repeat.
 
+The maintainer decided on 2026-12-23 to land the draft above: Q-2 names the pair. The pacer keeps
+the pair, and no ticket for the pacer is filed.
+
 ## Acceptance criteria
 
-- [ ] Given the maintainer's answer, when this ticket closes, then Q-2 names both exceptions and
-      the doc of `Pacer` cites it for both, or Q-2 stays and a ticket for the pacer is filed.
+- [ ] Given the maintainer's decision to land the draft, when this ticket closes, then Q-2 names
+      both exceptions, and the doc of `Pacer` cites Q-2 for both.
 
 ## Read first
 
@@ -46,4 +49,5 @@ No accepted ADR cites Q-2 for the rate; API-snmp-through-proto-snmp names the re
 
 ## Mode
 
-with the human: the specification is the maintainer's.
+with the human: the specification is the maintainer's (NUC-documents-are-fixed §2), and he lands
+this ticket himself.
