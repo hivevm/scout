@@ -3,13 +3,13 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** `.devcontainer/devcontainer.json`, the toolchain steps of `.github/workflows/checks.yml`, `scripts/check-all.sh` where it runs the sensor, the sensor of the Rust workspace under `scripts/` and its self-test, `scripts/host/github/check-pins.sh`, the *Proof* of a hand-off that changes `crates/`
+- **Applies to:** `.devcontainer/devcontainer.json`, the toolchain steps of `.github/workflows/checks.yml`, `scripts/check-all.sh` where it runs the sensor, the sensor of the Rust workspace under `scripts/` and its self-test, `scripts/host/github/check-pins.sh`, the *Proof* of a hand-off that changes the crates
 
 ## Context
 
-The design revision of 2026-12-23 read the reviews of the tickets 01 to 05, 15, and 04 of the
-feature spec `snmp-discovery`: 18 rounds over six merged pull requests. Three of those branches
-took three or four rounds. One class of finding came back in almost every round: a test that does
+The design revision of 2026-12-23 read the reviews of the tickets 01 to 05 and 15 of the feature
+spec `snmp-discovery`: 18 rounds over six merged pull requests. Four of those branches took three
+or four rounds. One class of finding came back in almost every round: a test that does
 not decide its criterion.
 
 - Ticket 15: the test of criterion 4 passed before the change. In the second round a mutation of
@@ -92,10 +92,11 @@ each mutant that survives.
 - cargo-mutants, *Incremental tests of pull requests* — <https://mutants.rs/pr-diff.html>: the
   example workflow diffs against the base branch.
 - The source of cargo-mutants 27.0.0 on docs.rs —
-  <https://docs.rs/crate/cargo-mutants/latest/source/src/in_diff.rs>: an empty diff, or one that
-  changes no Rust source, is an error of its own.
-- The review logs of the tickets 02, 03, 04, 05, 08, and 15 of `snmp-discovery`, which hold the
-  mutations reviewers ran by hand.
+  <https://docs.rs/crate/cargo-mutants/27.0.0/source/src/in_diff.rs>: an empty diff, or one that
+  changes no Rust source, is an error of its own, and the same file maps both to a successful
+  exit. Decision 6 rests on that.
+- The review logs of the tickets 01 to 05 and 15 of `snmp-discovery`, which hold the mutations
+  reviewers ran by hand.
 
 Not confirmed: the version that introduced `--in-diff`, the time a run takes on this workspace,
 and whether `--in-diff` reads a diff from standard input.
@@ -108,7 +109,7 @@ and whether `--in-diff` reads a diff from standard input.
   stands only with the test that reaches it" of `docs/CONVENTIONS.md`.
 - Negative / trade-offs: each mutant builds and runs the tests. A branch of several hundred lines
   in a domain module may take minutes. The sensor runs in `scripts/check-all.sh` beside checks that
-  already take about 200 s.
+  already take 47 to 198 s a run.
 - Negative / trade-offs: `cargo install` builds one more tool from source at the creation of the
   container and in CI.
 - Negative / trade-offs: some survivors are equivalent mutants. Each needs a reason in the
