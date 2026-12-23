@@ -1,5 +1,10 @@
 //! Wires the core with its domain modules and adapters. The only crate that names both.
 
+mod run;
+mod serve;
+
+pub use serve::{ServeConfig, ServeError, serve};
+
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,7 +14,10 @@ use adapter_memory::MemoryRepository;
 use adapter_rest::{Listen, ListenError, Secret, Server, Services, TokenError};
 use adapter_secrets_file::{FileSealer, KeyError};
 use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository, SystemClock};
-use core_app::{Core, Deriver, Keyring, KeyringError, Role, ScanDispatch, StoreError};
+use core_app::{
+    Core, Deriver, Gate, Keyring, KeyringError, Role, Runner, Runs, ScanDispatch, StoreError,
+};
+use mod_discovery::Discovery;
 use mod_inventory::Inventory;
 use mod_topology::Links;
 
@@ -78,6 +86,7 @@ pub struct App {
     core: Arc<Core>,
     repository: Arc<SqliteRepository>,
     keyring: Arc<Keyring>,
+    runs: Arc<dyn Runs>,
     retention: Duration,
 }
 
@@ -116,6 +125,25 @@ impl App {
         Self::open_with(config, Arc::new(SystemClock), Some(dispatch))
     }
 
+    /// Opens the application with the collector, through which its runs dispatch their jobs.
+    ///
+    /// The collector sits behind a [`Gate`], which [`App::open_with_dispatch`] hands the keyring: a
+    /// discard after a replacement or a deletion of a credential waits until no job holds
+    /// credentials it opened before (SEC-credentials-sealed-in-sqlite §13).
+    ///
+    /// # Errors
+    ///
+    /// As [`App::open`].
+    pub fn open_with_collector(
+        config: &Config,
+        collector: Arc<dyn ScanDispatch>,
+    ) -> Result<Self, OpenError> {
+        let gate = Arc::new(Gate::new(collector));
+        let mut app = Self::open_with_dispatch(config, gate.clone())?;
+        app.runs = runs(&app.repository, &app.core, &app.keyring, Some(gate));
+        Ok(app)
+    }
+
     /// Reads the key file before anything else, then opens the database and the keyring on it
     /// (§4, §9).
     fn open_with(
@@ -128,10 +156,14 @@ impl App {
             Arc::new(SqliteRepository::open(&config.database, clock).map_err(OpenError::Store)?);
         let keyring =
             Keyring::open(repository.clone(), sealer, dispatch).map_err(OpenError::Keyring)?;
+        let core = Arc::new(Core::new(repository.clone(), derivers()));
+        let keyring = Arc::new(keyring);
+        let runs = runs(&repository, &core, &keyring, None);
         Ok(Self {
-            core: Arc::new(Core::new(repository.clone(), derivers())),
+            core,
             repository,
-            keyring: Arc::new(keyring),
+            keyring,
+            runs,
             retention: config.retention,
         })
     }
@@ -156,6 +188,39 @@ impl App {
     pub fn prune(&self) -> Result<usize, StoreError> {
         self.repository.prune(self.retention)
     }
+}
+
+/// The runs of an application: the core's runner, planned by `mod-discovery`, driven in threads of
+/// their own. Without a gate, it starts no run.
+fn runs(
+    repository: &Arc<SqliteRepository>,
+    core: &Arc<Core>,
+    keyring: &Arc<Keyring>,
+    gate: Option<Arc<Gate>>,
+) -> Arc<dyn Runs> {
+    let runner = Runner::new(
+        repository.clone(),
+        core.clone(),
+        keyring.clone(),
+        gate,
+        Box::new(Discovery),
+    );
+    Arc::new(run::Driver::new(runner))
+}
+
+/// A collector of SNMP on the settings and the rates, for [`App::open_with_collector`].
+///
+/// # Errors
+///
+/// Fails when the client of SNMP does not open: a socket does not bind, or the state directory
+/// is not written.
+pub fn snmp_collector(
+    name: &str,
+    settings: adapter_snmp::Settings,
+    rates: collector::Rates,
+) -> std::io::Result<Arc<dyn ScanDispatch>> {
+    let reader = adapter_snmp::Snmp::open(settings)?;
+    Ok(Arc::new(collector::Collector::new(name, reader, rates)))
 }
 
 /// Creates the key file of the credentials at `path`: 32 bytes from the random source of the
@@ -191,6 +256,7 @@ impl App {
             intake: self.core.clone(),
             tokens: self.repository.clone(),
             credentials: self.keyring.clone(),
+            runs: self.runs.clone(),
         }
     }
 

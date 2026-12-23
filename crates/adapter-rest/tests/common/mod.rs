@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex};
 use adapter_rest::{Services, create_token};
 use core_app::{
     CredentialEntry, CredentialError, Credentials, DefineError, DeviceFilter, Inquiry, IntakeError,
-    LinkFilter, ObservationIntake, Page, Paged, QueryError, Receipt, Role, ScopeDefinition,
-    ScopedLink, StoreError, Token, TokenChange, TokenHash, Tokens,
+    LinkFilter, ObservationIntake, Page, Paged, QueryError, Receipt, Role, RunError, RunStatus,
+    Runs, ScopeDefinition, ScopedLink, StoreError, Token, TokenChange, TokenHash, Tokens,
 };
-use core_model::{Batch, Credential, Device, Scope};
+use core_model::{AddressRange, Batch, Credential, Device, Scope};
 
 /// Ports that list nothing and keep tokens in memory.
 #[derive(Default)]
@@ -72,6 +72,16 @@ impl Tokens for Stub {
     }
 }
 
+impl Runs for Stub {
+    fn start(&self, _: &str, _: Option<Vec<AddressRange>>) -> Result<RunStatus, RunError> {
+        Err(RunError::NoCollector)
+    }
+
+    fn status(&self, _: &str) -> Option<RunStatus> {
+        None
+    }
+}
+
 impl Credentials for Stub {
     fn add_credential(
         &self,
@@ -109,7 +119,8 @@ pub fn services() -> (Services, String) {
         scopes: stub.clone(),
         intake: stub.clone(),
         tokens: stub.clone(),
-        credentials: stub,
+        credentials: stub.clone(),
+        runs: stub,
     };
     (services, secret.expose().to_owned())
 }

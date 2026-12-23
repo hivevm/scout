@@ -3,7 +3,7 @@
 
 use std::net::IpAddr;
 
-use core_app::{DefineError, ScopedLink, Token, is_valid_name};
+use core_app::{DefineError, Fault, RunStatus, ScopedLink, Token, is_valid_name};
 use core_model::topology::{End, EndDevice, PortRef, State};
 use core_model::{AddressRange, Device, Identifier, Scope};
 use serde_json::{Map, Value, json};
@@ -213,6 +213,45 @@ pub(crate) fn parse_scope(name: &str, body: &Value) -> Result<Scope, String> {
         ranges: ranges(body, "ranges")?,
         exclusions: ranges(body, "exclusions")?,
         hop_limit,
+    })
+}
+
+/// The scope and the start ranges of a run from a body `{"scope": s, "start": [..]}`; without
+/// `start`, the run starts from the scope's allowed ranges.
+pub(crate) fn parse_run(body: &Value) -> Result<(String, Option<Vec<AddressRange>>), String> {
+    let body = body.as_object().ok_or("the body must be an object")?;
+    let scope = field(body, "scope")
+        .and_then(Value::as_str)
+        .ok_or("scope must be a string")?
+        .to_owned();
+    let start = field(body, "start")
+        .is_some()
+        .then(|| ranges(body, "start"))
+        .transpose()?;
+    Ok((scope, start))
+}
+
+/// How far a run has come: its targets done, open, and failed, and the credentials of its scope
+/// that did not open, each by its name and scope alone.
+pub(crate) fn run(status: &RunStatus) -> Value {
+    json!({
+        "id": status.id,
+        "scope": status.scope,
+        "state": if status.completed { "completed" } else { "running" },
+        "done": status.done,
+        "open": status.open,
+        "failed": status.failed.iter().map(|f| json!({
+            "target": f.target,
+            "step": f.step,
+            "reason": f.reason,
+            "fault": match f.fault {
+                Fault::Target => "target",
+                Fault::Server => "server",
+            },
+        })).collect::<Vec<_>>(),
+        "credentials_not_opened": status.unopened.iter().map(|(name, scope)| {
+            json!({ "name": name, "scope": scope })
+        }).collect::<Vec<_>>(),
     })
 }
 

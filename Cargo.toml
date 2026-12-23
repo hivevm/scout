@@ -16,10 +16,12 @@ core-app = { path = "crates/core-app" }
 collector = { path = "crates/collector" }
 mod-inventory = { path = "crates/mod-inventory" }
 mod-topology = { path = "crates/mod-topology" }
+mod-discovery = { path = "crates/mod-discovery" }
 adapter-memory = { path = "crates/adapter-memory" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-rest = { path = "crates/adapter-rest" }
 adapter-secrets-file = { path = "crates/adapter-secrets-file" }
+adapter-snmp = { path = "crates/adapter-snmp" }
 prost = "0.14.6"
 prost-build = "0.14.6"
 protox = "0.10.0"
