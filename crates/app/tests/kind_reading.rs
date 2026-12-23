@@ -44,9 +44,10 @@ fn hand_comparisons(text: &str) -> Vec<String> {
         }
     }
     for op in ["==", "!="] {
-        for (at, _) in flat.match_indices(&format!(".version){op}")) {
+        let needle = format!(".version){op}");
+        for (at, _) in flat.match_indices(&needle) {
             let start = opening(&flat[..at]);
-            found.push(flat[start..at + 9 + op.len()].to_owned());
+            found.push(flat[start..at + needle.len()].to_owned());
         }
         for (at, _) in flat.match_indices(&format!("{op}(")) {
             let rest = &flat[at + op.len()..];
