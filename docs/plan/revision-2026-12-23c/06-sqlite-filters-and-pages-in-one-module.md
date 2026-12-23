@@ -10,14 +10,10 @@
 `crates/adapter-sqlite/src/topology.rs` holds `matches` and `paged`, the builders of a filter and
 a page, which `lib.rs` calls for the devices and the observations too. The count of a listing
 and its page are run in two places by the same steps, the count cut out of the page's values by
-hand: `devices` in `lib.rs` and `links` in `topology.rs`. `lib.rs` has grown to about 1,070
-lines that hold the schema and its migrations, the batch, the observations and their lists, the
-stored shapes of the devices, and the listings.
+hand: `devices` in `lib.rs` and `links` in `topology.rs`.
 
 - The builders of a filter and a page, and one function that runs a count and its page, stand in
   a module of their own, which `lib.rs` and `topology.rs` call.
-- The stored shapes of the devices and their listing move out of `lib.rs` into a module of the
-  devices, as `topology.rs` is of the links.
 
 No query, no schema, and no result changes.
 
@@ -25,8 +21,8 @@ No query, no schema, and no result changes.
 
 - [ ] Given `crates/adapter-sqlite/src/`, when it is read, then `matches` and `paged` stand in a
       module that names neither devices nor links, and a count with its page is run in one place.
-- [ ] Given the plan tests of the filters (schema version 6), when they run, then they pass
-      unchanged.
+- [ ] Given the plan tests of the filters (schema version 6), when they run, then they pass,
+      their assertions unchanged; only the path of a moved function changes.
 - [ ] Given the suites of `adapter-sqlite` and `app`, when they run, then they pass unchanged.
 
 ## Read first
