@@ -29,7 +29,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, MethodRouter, on};
 use core_app::{
     DefineError, DeviceFilter, IntakeError, LinkFilter, Page, Paged, QueryError, Role, StoreError,
-    Token,
+    Token, Tokens,
 };
 use core_model::topology::EndDevice;
 use core_model::{Batch, DeviceId};
@@ -386,10 +386,33 @@ fn not_found(name: &str) -> Failure {
     Failure(StatusCode::NOT_FOUND, format!("no token is named {name}"))
 }
 
+/// Refuses with 409 to revoke or delete the last unrevoked administrator token, whose way back is
+/// the command on the server.
+fn keeps_an_administrator(store: &dyn Tokens, name: &str) -> Result<(), Failure> {
+    let tokens = store.tokens()?;
+    let unrevoked = |token: &&Token| token.role == Role::Administer && !token.revoked;
+    let mut administrators = tokens.iter().filter(unrevoked);
+    let only = administrators
+        .next()
+        .filter(|_| administrators.next().is_none());
+    if only.is_some_and(|token| token.name == name) {
+        return Err(Failure(
+            StatusCode::CONFLICT,
+            "the last unrevoked administrator token may be neither revoked nor deleted".into(),
+        ));
+    }
+    Ok(())
+}
+
 async fn revoke(State(services): State<Services>, Path(name): Path<String>) -> Answer {
     let store = services.tokens.clone();
     let revoked = name.clone();
-    if blocking(move || Ok(store.revoke_token(&revoked)?)).await? {
+    let done = blocking(move || {
+        keeps_an_administrator(&*store, &revoked)?;
+        Ok(store.revoke_token(&revoked)?)
+    })
+    .await?;
+    if done {
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
         Err(not_found(&name))
@@ -399,7 +422,12 @@ async fn revoke(State(services): State<Services>, Path(name): Path<String>) -> A
 async fn delete(State(services): State<Services>, Path(name): Path<String>) -> Answer {
     let store = services.tokens.clone();
     let deleted = name.clone();
-    if blocking(move || Ok(store.delete_token(&deleted)?)).await? {
+    let done = blocking(move || {
+        keeps_an_administrator(&*store, &deleted)?;
+        Ok(store.delete_token(&deleted)?)
+    })
+    .await?;
+    if done {
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
         Err(not_found(&name))

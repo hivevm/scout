@@ -327,6 +327,34 @@ fn the_scheme_bearer_is_matched_in_any_case() {
     }
 }
 
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn the_last_unrevoked_administrator_token_is_neither_revoked_nor_deleted() {
+    let api = Api::start();
+    let revoke = |name: &str, token: &str| {
+        let path = format!("/api/v1/tokens/{name}/revoke");
+        api.send("POST", &path, Some(token), None)
+    };
+    let delete = |name: &str, token: &str| {
+        let path = format!("/api/v1/tokens/{name}");
+        api.send("DELETE", &path, Some(token), None)
+    };
+    for answer in [revoke("admin", &api.admin), delete("admin", &api.admin)] {
+        assert_eq!(answer.status, 409, "{}", answer.body);
+        let message = answer.body["error"].as_str().unwrap();
+        assert!(message.contains("last"), "{message}");
+    }
+    assert_eq!(api.get("/api/v1/tokens", &api.admin).status, 200);
+
+    let second = api.token("second", "administer");
+    assert_eq!(revoke("admin", &second).status, 204);
+    assert_eq!(revoke("second", &second).status, 409);
+    assert_eq!(delete("second", &second).status, 409);
+    // A revoked administrator token is no longer one of the unrevoked; it may go.
+    assert_eq!(delete("admin", &second).status, 204);
+    assert_eq!(api.get("/api/v1/tokens", &second).status, 200);
+}
+
 /// Sends a request of every route with `token`, or without a token, and asserts 401 for each.
 fn refused_on_every_route(api: &Api, token: Option<&str>, what: &str) {
     for (_, method, path, body) in actions() {

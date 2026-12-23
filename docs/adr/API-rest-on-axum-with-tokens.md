@@ -171,6 +171,8 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
    - Read may list devices, links, and scopes.
    - Operate may do what read may, and may define scopes and set a link, a merge, or a split.
    - Administer may do what operate may, and may create, list, and revoke tokens.
+   - The adapter must refuse with 409 to revoke or to delete the last unrevoked administrator
+     token.
 8. Every request must carry a header `Authorization: Bearer <secret>`.
    - The adapter must refuse a request without one, or with an unknown or revoked secret, with 401.
    - The adapter must refuse a request whose role does not allow the action with 403.
@@ -289,6 +291,7 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
     (clause 11);
   - a merge and then a split of the same sides, in either order of sides, leave two devices
     (clause 12);
+  - the last unrevoked administrator token is refused revocation and deletion with 409 (clause 7);
   - a scope over a /15 of IPv4 is refused with 422, its size, and the limit (clause 13).
 - A test of `app` cites this ADR. A configuration with another address than loopback and no
   certificate refuses to start (clause 4). The command `token create` prints one secret that the
