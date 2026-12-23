@@ -123,12 +123,11 @@ fn started() -> u64 {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX));
-    let last = LAST
-        .try_update(Ordering::Relaxed, Ordering::Relaxed, |last| {
-            Some(now.max(last.saturating_add(1)))
-        })
-        .unwrap_or(now);
-    now.max(last.saturating_add(1))
+    let after = |last: u64| now.max(last.saturating_add(1));
+    LAST.try_update(Ordering::Relaxed, Ordering::Relaxed, |last| {
+        Some(after(last))
+    })
+    .map_or(now, after)
 }
 
 fn now_ms() -> i64 {
