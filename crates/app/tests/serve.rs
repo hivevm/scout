@@ -282,7 +282,8 @@ fn refused_before_anything_opens(extra: &str) -> String {
     .unwrap();
 
     // A server that starts says where it listens and serves on: it is stopped and fails the test,
-    // where waiting for its end would wait forever.
+    // where waiting for its end would wait forever. One that neither speaks nor ends in time fails
+    // it too. Its stderr is read meanwhile, so that it never blocks on a full pipe.
     let mut server = Server(
         Command::new(env!("CARGO_BIN_EXE_scout"))
             .args(["serve", "--config"])
@@ -292,19 +293,23 @@ fn refused_before_anything_opens(extra: &str) -> String {
             .spawn()
             .unwrap(),
     );
-    let mut said = String::new();
-    BufReader::new(server.0.stdout.take().unwrap())
-        .read_line(&mut said)
+    let mut stderr = server.0.stderr.take().unwrap();
+    let refusal = std::thread::spawn(move || {
+        let mut refusal = String::new();
+        stderr.read_to_string(&mut refusal).map(|_| refusal)
+    });
+    let stdout = server.0.stdout.take().unwrap();
+    let (sender, first_line) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut said = String::new();
+        let _ = sender.send(BufReader::new(stdout).read_line(&mut said).map(|_| said));
+    });
+    let said = first_line
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap_or_else(|_| panic!("{extra}: the server neither refused nor started in 10 s"))
         .unwrap();
     assert!(said.is_empty(), "{extra}: the server started: {said}");
-    let mut refusal = String::new();
-    server
-        .0
-        .stderr
-        .take()
-        .unwrap()
-        .read_to_string(&mut refusal)
-        .unwrap();
+    let refusal = refusal.join().unwrap().unwrap();
     assert!(!server.0.wait().unwrap().success(), "{extra}");
     assert!(
         !dir.path().join("fresh.db").exists(),
