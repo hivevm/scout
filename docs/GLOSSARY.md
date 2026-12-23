@@ -35,8 +35,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   engine ID), medium (LLDP chassis ID, base MAC), or weak (IP address in a scope, name).
   _Avoid:_ fingerprint.
 - **Job** — the order to one collector to query one target in a run.
-- **Link** — a connection between two ends, each a device and a port, with its evidence and its
-  state: confirmed, one-sided, conflict, or stale.
+- **Link** — a connection between two ends, each a device and a port, with its evidence and
+  its state: confirmed, one-sided, conflict, stale, or set by hand.
   _Avoid:_ edge, cable.
 - **Loop hint** — the record that a device reports itself as its neighbour, with the two ports of
   that link. It points at a loop and proves none.
@@ -48,8 +48,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   `topology.neighbor/1`.
 - **Passive source** — a source that observes traffic without querying, such as Zeek or a flow
   export.
-- **Placeholder** — a device known only from a neighbour's report. It becomes a queried device
-  once the system reaches it.
+- **Placeholder** — a device known only from a neighbour's report, or named as the end of a
+  link set by hand. It becomes a queried device once the system reaches it.
 - **Port hint** — the record that a report names a port of a link's end that resolves to no
   interface of that device, while another report of the link names the interface. The link
   stands at that interface; the hint keeps the name that did not resolve.
