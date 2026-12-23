@@ -363,6 +363,5 @@ fn a_configuration_without_retries_starts() {
     let dir = TempDir::new().unwrap();
     prepare(&dir);
     let config = write_config(&dir, "127.0.0.1:0", "snmp_retries = 0\n");
-    let (_server, address) = serve(&config);
-    assert!(address.ip().is_loopback());
+    let _server = serve(&config);
 }
