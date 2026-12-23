@@ -1,6 +1,6 @@
 # API-snmp-through-proto-snmp: The SNMP adapter alone uses proto-snmp of IMEdge, a git dependency pinned to a commit, with IMEdge's patched async-snmp named in the workspace's patch section
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** crates/adapter-snmp/, the `[patch.crates-io]` entry of Cargo.toml, the proto-snmp and async-snmp entries of Cargo.lock, deny.toml, NOTICE, the architecture test in crates/app/tests/, every crate that adds proto-snmp or async-snmp
