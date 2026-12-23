@@ -787,6 +787,20 @@ fn t8_an_observation_of_another_kind_does_not_end_silence() {
     assert_eq!(topology.links[0].state, State::Stale);
 }
 
+// Verifies: API-failures-are-complete-lists
+/// A failure list that does not decode counts as a target that did not answer: a device that
+/// answered and then sends a corrupt list is silent, erring towards stale.
+#[test]
+fn t8_a_failure_that_does_not_decode_counts_as_no_answer() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .answered("r1", "192.0.2.2");
+    seen.add("r2", "192.0.2.2", kinds::FAILURE, true, vec![0xff]);
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Stale);
+}
+
 // Verifies: G-8
 #[test]
 fn t9_a_device_that_reports_itself_as_its_neighbour_records_a_loop_hint() {
