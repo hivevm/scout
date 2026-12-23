@@ -301,7 +301,9 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
 
 **Not mechanically decidable:** two properties, because no test sees every path.
 
-- That no log line holds a secret (clause 9). No crate logs yet. Review reads each log call the
-  adapter adds, and a test captures the output of the HTTP tests and searches it for the secrets.
+- That no log line holds a secret (clause 9). No crate logs, and no log subscriber is installed,
+  so nothing is written. Review reads each log call the adapter adds. The ticket that brings the
+  logging framework adds the test that captures the log of the HTTP tests and searches it for the
+  secrets.
 - That the public items of `adapter-rest` name no type of axum, hyper, or rustls (clause 1).
   Review reads them.
