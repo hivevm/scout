@@ -22,7 +22,8 @@ over the limit.
       start range `198.51.100.0/24`, then the API answers 422 with a message that names that
       range, and no run starts.
 - [ ] Given a start range that lies in part within the allowed ranges, when the run starts, then
-      it is refused the same way.
+      it is refused the same way. A start range lies within when every address of it lies in an
+      allowed range.
 - [ ] Given start ranges within the allowed ranges, or none, when the run starts, then it runs as
       `crates/app/tests/run.rs` holds today.
 - [ ] Given `Runner::query`, `Runner::run_job`, and `Gate`, when the diff is read, then none of
