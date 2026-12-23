@@ -21,11 +21,13 @@ fn failed() -> StoreError {
 }
 
 /// Ports whose every query fails; tokens fail to be found while `tokens_fail` is set. A token is
-/// added while none is stored, so that the test has one, and fails to be added after.
+/// added while none is stored, so that the test has one, and fails to be added after. While
+/// `lab_listed` is set, the scopes list `lab`, so that a correction reaches the intake.
 #[derive(Default)]
 struct Failing {
     tokens: Mutex<Vec<Token>>,
     tokens_fail: Mutex<bool>,
+    lab_listed: Mutex<bool>,
 }
 
 impl Inquiry for Failing {
@@ -38,6 +40,12 @@ impl Inquiry for Failing {
     }
 
     fn scopes(&self) -> Result<Vec<Scope>, QueryError> {
+        if *self.lab_listed.lock().unwrap() {
+            return Ok(vec![Scope {
+                name: "lab".into(),
+                ..Scope::default()
+            }]);
+        }
         Err(QueryError::Store(failed()))
     }
 }
@@ -161,6 +169,13 @@ fn a_failing_store_answers_500_with_nothing_of_its_cause() {
             &request("DELETE", "/api/v1/tokens/admin", &secret, ""),
         ),
     ];
+    // The scope of a correction is defined, and the intake fails.
+    *failing.lab_listed.lock().unwrap() = true;
+    responses.push(send(
+        address,
+        &request("POST", "/api/v1/corrections", &secret, correction),
+    ));
+    *failing.lab_listed.lock().unwrap() = false;
     // Before the token is known: the lookup of the token fails.
     *failing.tokens_fail.lock().unwrap() = true;
     responses.push(send(

@@ -182,6 +182,7 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
      body. A request to an unknown path or with a wrong method thus gets 401 without a valid
      token.
    - The adapter must look the token up by the hash of the secret it received.
+   - The adapter must refuse a correction that names a scope not defined with 422.
 9. The response that creates a token must show its secret once.
    - No other response may hold a secret.
    - The adapter must not write a request header to a log.
@@ -295,6 +296,7 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
   - a merge and then a split of the same sides, in either order of sides, leave two devices
     (clause 12);
   - the last unrevoked administrator token is refused revocation and deletion with 409 (clause 7);
+  - a correction that names a scope not defined is refused with 422 (clause 8);
   - a scope over a /15 of IPv4 is refused with 422, its size, and the limit (clause 13).
 - A test of `app` cites this ADR. A configuration with another address than loopback and no
   certificate refuses to start (clause 4). The command `token create` prints one secret that the

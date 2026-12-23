@@ -718,6 +718,9 @@ fn a_merge_and_then_a_split_of_the_same_sides_leave_two_devices_in_either_order(
     for split_reversed in [false, true] {
         let api = Api::start();
         let operator = api.token("operator", "operate");
+        let scope = json!({ "ranges": ["198.51.100.0/24"] });
+        let defined = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
+        assert_eq!(defined.status, 200, "{}", defined.body);
         let mut observations = switch(A, "198.51.100.1");
         observations.extend(switch(B, "198.51.100.2"));
         api.submit(Batch { observations });
@@ -741,6 +744,38 @@ fn a_merge_and_then_a_split_of_the_same_sides_leave_two_devices_in_either_order(
             "split reversed: {split_reversed}"
         );
     }
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn a_correction_naming_a_scope_not_defined_is_refused_with_422() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    let correction = |scope: &str| {
+        json!({ "scope": scope, "action": "merge",
+            "first": { "devices": [format!("{scope}/1")] },
+            "second": { "devices": [format!("{scope}/2")] } })
+    };
+    let refused = api.send(
+        "POST",
+        "/api/v1/corrections",
+        Some(&operator),
+        Some(&correction("nowhere")),
+    );
+    assert_eq!(refused.status, 422, "{}", refused.body);
+    let message = refused.body["error"].as_str().unwrap();
+    assert!(message.contains("nowhere"), "{message}");
+
+    let scope = json!({ "ranges": ["192.0.2.0/24"] });
+    let defined = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
+    assert_eq!(defined.status, 200, "{}", defined.body);
+    let taken = api.send(
+        "POST",
+        "/api/v1/corrections",
+        Some(&operator),
+        Some(&correction("lab")),
+    );
+    assert_eq!(taken.status, 201, "{}", taken.body);
 }
 
 // Verifies: API-rest-on-axum-with-tokens Q-1

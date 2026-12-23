@@ -322,6 +322,16 @@ fn now_ms() -> i64 {
 
 async fn correct(State(services): State<Services>, bytes: Bytes) -> Answer {
     let parsed = json::parse_correction(&body(&bytes)?).map_err(bad)?;
+    // A correction holds only in a defined scope (§8). Scopes are defined or replaced, never
+    // removed, so the scope is still defined when the intake takes the correction.
+    let inquiry = services.inquiry.clone();
+    let scopes = blocking(move || Ok(inquiry.scopes()?)).await?;
+    if !scopes.iter().any(|scope| scope.name == parsed.scope) {
+        return Err(Failure(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("the scope {} is not defined", parsed.scope),
+        ));
+    }
     let observation = correction::observation(parsed, observation_id()?, now_ms());
     let id = observation.id.clone();
     let intake = services.intake.clone();
