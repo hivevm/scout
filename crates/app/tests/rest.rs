@@ -146,7 +146,6 @@ impl Api {
             .borrow_mut()
             .get_or_insert_with(|| {
                 let probe = core_model::Scope {
-                    name: "probe".into(),
                     ranges: vec![
                         core_model::AddressRange::new(
                             "192.0.2.1".parse().unwrap(),
@@ -154,7 +153,7 @@ impl Api {
                         )
                         .unwrap(),
                     ],
-                    ..core_model::Scope::default()
+                    ..core_model::Scope::named(core_model::Name::new("probe").unwrap())
                 };
                 self.app.core().define_scope(&probe).unwrap();
                 self.app.services().runs.start("probe", None).unwrap().id

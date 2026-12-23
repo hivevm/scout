@@ -623,7 +623,6 @@ fn a_credential_that_does_not_open_is_named_in_the_failures_of_the_run() {
     let app = App::open_with_collector(&config, collector).unwrap();
     app.core()
         .define_scope(&core_model::Scope {
-            name: "lab".into(),
             ranges: vec![
                 core_model::AddressRange::new(
                     "127.0.0.2".parse().unwrap(),
@@ -631,7 +630,7 @@ fn a_credential_that_does_not_open_is_named_in_the_failures_of_the_run() {
                 )
                 .unwrap(),
             ],
-            ..core_model::Scope::default()
+            ..core_model::Scope::named(core_model::Name::new("lab").unwrap())
         })
         .unwrap();
     let runs = app.services().runs;

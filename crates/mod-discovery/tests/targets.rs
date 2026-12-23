@@ -20,7 +20,7 @@ fn range(text: &str) -> AddressRange {
 
 fn scope(ranges: &[&str], exclusions: &[&str], hop_limit: u32) -> Scope {
     Scope {
-        name: "lab".into(),
+        name: core_model::Name::new("lab").unwrap(),
         ranges: ranges.iter().map(|r| range(r)).collect(),
         exclusions: exclusions.iter().map(|r| range(r)).collect(),
         hop_limit,

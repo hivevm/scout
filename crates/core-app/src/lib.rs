@@ -23,7 +23,7 @@ pub use error::{DefineError, IntakeError, QueryError, StoreError};
 pub use ports::{
     Changes, Derivation, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery,
     Page, Paged, Receipt, Repository, SCOPE_LIMIT, ScanDispatch, ScopeDefinition, ScopedLink,
-    Stored, is_valid_name,
+    Stored,
 };
 pub use run::{
     Fault, Gate, HOP_LIMIT_BOUND, PlanInput, Planner, RunError, RunStatus, Runner, Runs,

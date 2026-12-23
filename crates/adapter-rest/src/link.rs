@@ -65,7 +65,7 @@ pub(crate) fn observation(link: LinkByHand, id: String, at_ms: i64) -> Observati
             run: id,
         }),
         observed_at_ms: at_ms,
-        scope: link.scope,
+        scope: link.scope.into(),
         subject,
         kind: Some(Kind::of(kinds::LINK_CORRECTION.0, kinds::LINK_CORRECTION.1)),
         complete: false,
@@ -87,7 +87,7 @@ mod tests {
 
     fn set(first: LinkEnd, second: LinkEnd) -> Observation {
         let link = LinkByHand {
-            scope: "lab".into(),
+            scope: core_model::Name::new("lab").unwrap(),
             ends: [first, second],
         };
         observation(link, "rest/1".into(), 0)

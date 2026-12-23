@@ -10,11 +10,11 @@
 use std::fmt;
 use std::sync::Arc;
 
-use core_model::{Auth, Cipher, Credential, Digest, Privacy, Secret, Security};
+use core_model::{Auth, Cipher, Credential, Digest, Name, Privacy, Secret, Security};
 use zeroize::Zeroizing;
 
 use crate::error::StoreError;
-use crate::ports::{ScanDispatch, is_valid_name};
+use crate::ports::ScanDispatch;
 use crate::sealer::{SealError, Sealer};
 
 /// What kind a credential is.
@@ -126,10 +126,7 @@ pub enum CredentialError {
 impl fmt::Display for CredentialError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidName => write!(
-                f,
-                "a credential's name must be 1 to 64 letters, digits, '.', '_', or '-'"
-            ),
+            Self::InvalidName => write!(f, "a credential's name {}", core_model::InvalidName),
             Self::Taken => write!(f, "a credential of that name exists"),
             Self::Unknown => write!(f, "no credential has that name"),
             Self::Seal(error) => error.fmt(f),
@@ -491,7 +488,7 @@ impl Keyring {
         scope: &str,
         credential: &Credential,
     ) -> Result<SealedCredential, CredentialError> {
-        if !is_valid_name(name) {
+        if Name::new(name).is_err() {
             return Err(CredentialError::InvalidName);
         }
         let sealed = self

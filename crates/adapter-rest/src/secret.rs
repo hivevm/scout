@@ -4,7 +4,8 @@
 
 use std::fmt;
 
-use core_app::{Role, StoreError, Token, TokenHash, Tokens, is_valid_name};
+use core_app::{Role, StoreError, Token, TokenHash, Tokens};
+use core_model::{InvalidName, Name};
 use sha2::{Digest, Sha256};
 
 /// What every secret starts with, so that secret scanning finds one by a rule of its own.
@@ -51,10 +52,7 @@ pub enum TokenError {
 impl fmt::Display for TokenError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidName => write!(
-                f,
-                "a token's name must be 1 to 64 letters, digits, '.', '_', or '-'"
-            ),
+            Self::InvalidName => write!(f, "a token's name {InvalidName}"),
             Self::Taken => write!(f, "a token of that name exists"),
             Self::Random(error) => write!(f, "the random source failed: {error}"),
             Self::Store(error) => error.fmt(f),
@@ -71,7 +69,7 @@ impl std::error::Error for TokenError {}
 ///
 /// Refuses an invalid or a taken name, or fails with the random source or the store.
 pub fn create_token(tokens: &dyn Tokens, name: &str, role: Role) -> Result<Secret, TokenError> {
-    if !is_valid_name(name) {
+    if Name::new(name).is_err() {
         return Err(TokenError::InvalidName);
     }
     let mut bits = [0u8; 32];
@@ -140,14 +138,5 @@ mod tests {
             0xf2, 0x00, 0x15, 0xad,
         ];
         assert_eq!(hash("abc"), TokenHash(expected));
-    }
-
-    // Verifies: API-rest-on-axum-with-tokens
-    #[test]
-    fn a_name_is_letters_digits_and_three_marks() {
-        assert!(is_valid_name("ci-reader_1.x"));
-        assert!(!is_valid_name(""));
-        assert!(!is_valid_name("a b"));
-        assert!(!is_valid_name(&"a".repeat(65)));
     }
 }

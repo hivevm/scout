@@ -314,7 +314,7 @@ fn excluded(scope: &Scope, address: IpAddr) -> bool {
 fn job(input: &RunInput<'_>, address: IpAddr, hop: u32) -> Job {
     Job {
         run: input.run.to_owned(),
-        scope: input.scope.name.clone(),
+        scope: input.scope.name.to_string(),
         target: address.to_string(),
         hop,
     }

@@ -69,9 +69,6 @@ impl From<StoreError> for QueryError {
 /// Why a scope was not defined.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DefineError {
-    /// The name is empty, longer than 64 characters, or holds a character other than a letter, a
-    /// digit, `.`, `_`, or `-`.
-    InvalidName,
     /// Its allowed ranges hold more addresses than the limit.
     TooLarge {
         /// How many addresses they hold.
@@ -93,10 +90,6 @@ pub enum DefineError {
 impl fmt::Display for DefineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidName => write!(
-                f,
-                "a scope's name must be 1 to 64 letters, digits, '.', '_', or '-'"
-            ),
             Self::TooLarge { size, limit } => write!(
                 f,
                 "the allowed ranges hold {size} addresses, more than the limit of {limit}"

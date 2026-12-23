@@ -41,7 +41,7 @@ impl Planner for Recording {
         if input.dispatched.is_empty() && !input.start.is_empty() {
             vec![Job {
                 run: input.run.into(),
-                scope: input.scope.name.clone(),
+                scope: input.scope.name.to_string(),
                 target: "192.0.2.1".into(),
                 hop: 0,
             }]
@@ -93,7 +93,7 @@ fn runner(hop_limit: u32) -> (Runner, Arc<Mutex<Vec<Asked>>>, TempDir) {
     Repository::define_scope(
         &*repository,
         &Scope {
-            name: "lab".into(),
+            name: core_model::Name::new("lab").unwrap(),
             ranges: vec![
                 AddressRange::new("192.0.2.1".parse().unwrap(), "192.0.2.1".parse().unwrap())
                     .unwrap(),

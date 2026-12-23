@@ -18,7 +18,7 @@ use core_model::topology::{
 };
 use core_model::{
     AddressRange, AddressSeen, Alias, Batch, Conflict, Credential, Device, DeviceId, Identifier,
-    Kind, Merge, Observation, Scope, Secret, Source,
+    Kind, Merge, Name, Observation, Scope, Secret, Source,
 };
 use prost::Message;
 use zeroize::Zeroizing;
@@ -1081,7 +1081,7 @@ fn range(first: &str, last: &str) -> AddressRange {
 pub fn scopes_are_kept_by_name(repository: &dyn Repository) {
     assert_eq!(repository.scopes().unwrap(), []);
     let lab = Scope {
-        name: "lab".into(),
+        name: Name::new("lab").unwrap(),
         ranges: vec![
             range("192.0.2.0", "192.0.2.255"),
             range("2001:db8::", "2001:db8::ff"),
@@ -1090,18 +1090,16 @@ pub fn scopes_are_kept_by_name(repository: &dyn Repository) {
         hop_limit: 2,
     };
     let campus = Scope {
-        name: "campus".into(),
         ranges: vec![range("10.0.0.0", "10.0.255.255")],
-        ..Scope::default()
+        ..Scope::named(Name::new("campus").unwrap())
     };
     repository.define_scope(&lab).unwrap();
     repository.define_scope(&campus).unwrap();
     assert_eq!(repository.scopes().unwrap(), [campus.clone(), lab]);
 
     let smaller = Scope {
-        name: "lab".into(),
         ranges: vec![range("192.0.2.0", "192.0.2.15")],
-        ..Scope::default()
+        ..Scope::named(Name::new("lab").unwrap())
     };
     repository.define_scope(&smaller).unwrap();
     assert_eq!(repository.scopes().unwrap(), [campus, smaller]);

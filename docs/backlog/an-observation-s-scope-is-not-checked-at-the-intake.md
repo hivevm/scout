@@ -1,7 +1,7 @@
 # An observation's scope is not checked at the intake
 
 **Observed:** `Core::submit` takes an observation in any scope. It holds the scope neither to the
-rule of a scope's name (`core_app::is_valid_name`: 1 to 64 letters, digits, `.`, `_`, `-`) nor to
+rule of a scope's name (`core_model::Name`: 1 to 64 letters, digits, `.`, `_`, `-`) nor to
 a defined scope. The REST adapter checks a correction's scope against both itself, with 400 and
 422; the observations of a collector take the same port unchecked. A device identifier holds its
 scope before a `/`, so a scope such as `a/b` would make identifiers that read two ways. Whether the

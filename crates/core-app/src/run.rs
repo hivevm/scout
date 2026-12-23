@@ -198,7 +198,7 @@ impl State {
     fn status(&self, id: &str) -> RunStatus {
         RunStatus {
             id: id.to_owned(),
-            scope: self.scope.name.clone(),
+            scope: self.scope.name.to_string(),
             completed: self.completed,
             done: self.done.iter().cloned().collect(),
             open: self.open.iter().cloned().collect(),
