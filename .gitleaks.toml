@@ -4,7 +4,8 @@
 # of this domain: SNMP communities, SNMPv3 keys and passphrases, and passwords. Each kind has two
 # rules. The first matches a quoted literal value in any file. The second matches an unquoted value
 # only in a file of data or configuration, so that a field or a variable of the code, such as
-# 'pub community: String', is no finding. A key may stand in quotes, as in JSON.
+# 'pub community: String', is no finding. A key may stand in quotes, as in JSON. The secret of a
+# token of the API has a form of its own, so one rule finds it in any file.
 #
 # Recorded device data carries the redaction marker REDACTED in place of a credential, which the
 # allowlist lets pass. Any other allowlist entry names its reason beside it.
@@ -56,6 +57,13 @@ regex = '''(?i)\b(?:ssh[_-]?|winrm[_-]?|device[_-]?|enable[_-]?)?password\s*[:=]
 path = '''(?i)\.(?:ya?ml|toml|json|txt|walk|snmprec|conf|cfg|ini|properties)$'''
 secretGroup = 1
 keywords = ["password"]
+
+[[rules]]
+id = "scout-api-token"
+description = "The secret of a token of the Scout API: scout_ and 43 base64url characters (API-rest-on-axum-with-tokens §5)"
+regex = '''\b(scout_[A-Za-z0-9_-]{43})(?:[^A-Za-z0-9_-]|$)'''
+secretGroup = 1
+keywords = ["scout_"]
 
 [[allowlists]]
 description = "The redaction marker recorded device data carries in place of a credential"

@@ -64,6 +64,7 @@ fails_naming() {
 }
 
 # The fake credentials, assembled so that no line of this file holds one.
+fake_api="scout_$(printf "%s" "Zq3kP9xW2mB7vN4cR8tY1hJ6gF5dS0aL")$(printf "%s" "eUoIwQpEr-_")"
 fake_comm="c0mm$(printf "unity")-Xy7$(printf "q")"
 fake_key="Pr1v$(printf 'Pass')-9k2$(printf 'Lm')"
 fake_token="ghp_$(printf '%s' 'aB3dE5gH7jK9mN1pQ3sT5vX7zA9cE1gI3kM5')"
@@ -113,6 +114,10 @@ d="$(repo changed)"
 commit "$d" creds.toml 'name = "lab"'
 printf 'name = "lab"\nssh_%s = "%s"\n' "$key_p" "$fake_key" > "$d/creds.toml"
 check "a device password in an unstaged change fails" fails "$d"
+
+d="$(repo api)"
+commit "$d" notes.md "The first administrator: $fake_api"
+check "a token of the Scout API in prose fails" fails "$d"
 
 d="$(repo token)"
 commit "$d" ci.env.sample "GITHUB_TOKEN=$fake_token"

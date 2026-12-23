@@ -1,0 +1,34 @@
+//! The REST API: the inquiry, the scopes, the corrections, and the tokens, served on axum over
+//! rustls TLS, or on loopback alone, to bearer tokens of one role each
+//! (API-rest-on-axum-with-tokens).
+//!
+//! No public item names a type of axum, hyper, or rustls (§1). The adapter calls every port
+//! through `spawn_blocking` (§2). It writes no log, and no response but the one that creates a
+//! token holds a secret (§9).
+
+mod correction;
+mod json;
+mod routes;
+mod secret;
+mod server;
+
+use std::sync::Arc;
+
+use core_app::{Inquiry, ObservationIntake, ScopeDefinition, Tokens};
+
+pub use routes::routes;
+pub use secret::{PREFIX, Secret, TokenError, create_token, hash};
+pub use server::{Listen, ListenError, Server, Tls};
+
+/// The ports the API serves.
+#[derive(Clone)]
+pub struct Services {
+    /// Lists devices, links, and scopes.
+    pub inquiry: Arc<dyn Inquiry + Send + Sync>,
+    /// Defines scopes.
+    pub scopes: Arc<dyn ScopeDefinition + Send + Sync>,
+    /// Takes in the corrections by hand.
+    pub intake: Arc<dyn ObservationIntake + Send + Sync>,
+    /// Keeps the tokens.
+    pub tokens: Arc<dyn Tokens>,
+}

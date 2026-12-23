@@ -32,24 +32,28 @@ The crates follow [ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md); the a
 dependencies point inward only, which the architecture test in `crates/app/tests/` holds.
 
 - **`core-model`** — the envelope of an observation, the observation kinds the core knows, the
-  devices derived from them, the topology derived from the neighbours they report, the scopes
-  discovery is bound to, the jobs of a run, and the credentials a job carries, whose secrets show
-  themselves to no formatter. Its types are
+  devices derived from them and the one lookup of a device among them by its identifiers, the
+  topology derived from the neighbours they report, the scopes discovery is bound to, the jobs of
+  a run, and the credentials a job carries, whose secrets show themselves to no formatter. Its
+  types are
   generated from the Protobuf files under `schema/`
   ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a payload stays the bytes its source
   sent.
-- **`core-app`** — the ports and the flows behind them. Inbound: the observation intake and the
-  inquiry. Outbound: the repository, which takes a batch and its derivation as one unit of work
-  ([API-sqlite-transaction-per-batch](adr/API-sqlite-transaction-per-batch.md)), and the scan
-  dispatch, which queries the target of a job with the credentials of its scope and returns the
-  observations of the query. The `Core` takes a batch in, stores what changed, and has every
-  domain module derive anew for each scope
+- **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
+  inquiry, and the definition of scopes, which refuses allowed ranges of more than 65,536
+  addresses. Outbound: the repository, which takes a batch and its derivation as one unit of work
+  ([API-sqlite-transaction-per-batch](adr/API-sqlite-transaction-per-batch.md)) and keeps the
+  scopes by name; the token port, which keeps each token of the API by the SHA-256 hash of its
+  secret, with its name and its one role; and the scan dispatch, which queries the target of a job
+  with the credentials of its scope and returns the observations of the query. The `Core` takes a
+  batch in, stores what changed, and has every domain module derive anew for each scope
   that changed, from its observations and the module's own earlier results there
   ([ARC-derivers-read-their-earlier-results](adr/ARC-derivers-read-their-earlier-results.md)).
   The modules derive in the order `app` wires them, each with the devices the modules before it
   derived for the scope in the same unit of work, so the topology derives after the inventory
   ([ARC-topology-derives-after-the-inventory](adr/ARC-topology-derives-after-the-inventory.md)).
-  The repository lists the derived devices and the derived links, each by a filter and a page.
+  The repository lists the derived devices and the derived links, each by a filter and a page, each
+  link with its scope.
   Every port is synchronous
   ([ARC-synchronous-core](adr/ARC-synchronous-core.md)). Its feature `contract` holds the tests
   every adapter of the repository passes, for the adapters' dev-dependencies alone.
@@ -130,16 +134,29 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   ([OPS-rust-toolchain-with-fuzzing](adr/OPS-rust-toolchain-with-fuzzing.md)). It alone may
   depend on libfuzzer-sys. Their seeds, and each input a run failed on, live under
   `crates/adapter-snmp/tests/fuzz/<target>/`, where a regular test replays them.
-- **`adapter-memory`** — the repository in memory, for tests and the golden path.
+- **`adapter-rest`** — the REST API on axum, the one crate that names an HTTP or TLS library
+  ([API-rest-on-axum-with-tokens](adr/API-rest-on-axum-with-tokens.md)). It serves over rustls
+  with the provider ring, or without a certificate on a loopback address alone. Every request
+  carries a bearer token of one role, read, operate, or administer; it finds the token by the hash
+  of the secret it received. It lists devices, links, and scopes, defines scopes, writes a merge or
+  a split by hand as one `inventory.correction/1` whose subject is the same for a merge and a
+  split of the same two sides, and creates, revokes, and deletes tokens. A secret is `scout_` and
+  256 random bits in base64url; only the response that creates it shows it. It calls each port
+  through `spawn_blocking` and writes no log.
+- **`adapter-memory`** — the repository and the token port in memory, for tests and the golden
+  path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored
   change with the time of its transaction and prunes changes older than the retention, never the
   results. It keeps each link, placeholder, port, and loop hint as a row of its own, each end of a
-  link a column a filter finds it by. It migrates a database of an earlier schema version as it
+  link a column a filter finds it by. It keeps the scopes and the tokens, each token by the hash of
+  its secret, never the secret. It migrates a database of an earlier schema version as it
   opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
-  a SQLite file from a `Config` of the database and the retention.
+  a SQLite file from a `Config` of the database and the retention, and binds the REST API on it.
+  Its binary `scout` has one command yet, `token create <role> <name> --database <path>`, which
+  prints the secret of a new token once, the way to the first administrator token.
 - **The golden path** — a source submits a batch with a `discovery.reachable/1` observation
   through the observation intake, the core stores it through the repository, `mod-inventory`
   derives a device, and the inquiry lists it. It is `crates/app/tests/golden_path.rs`, the
@@ -148,6 +165,8 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   `crates/adapter-sqlite/tests/repository.rs` does; a new domain module is tested through its
   entry point from generated observations: its deriver, as `mod-inventory` and `mod-topology` are,
   or its function where it is not yet a deriver, as `mod-discovery` (`targets`) is.
+  The REST API is tested by HTTP requests against the application on a SQLite file, in
+  `crates/app/tests/rest.rs`.
 
 ## How it runs
 
@@ -166,6 +185,11 @@ there before, has each domain module derive from both, and the repository replac
 of one module for one scope. The repository commits both or neither, so a failed derivation
 leaves the batch unstored. `Inquiry::devices` reads the derived devices from the repository, also
 by an identifier or an alias; `Repository::links` reads the derived links, by a scope and an end.
+A request to the REST API passes its bearer token first, before it is routed and before its body
+is read: a layer over the whole router hashes the secret, finds the token through the token port,
+and answers 401 for none or a revoked one. A layer of each role's routes answers 403 where the
+role of the token does not allow the route, and a body over 64 KiB gets 413. The handler then
+calls the port off the runtime's worker threads.
 State lives in the repository alone: in SQLite, a database file
 whose schema version stands in `PRAGMA user_version`. The results are state as well, since a
 later derivation reads them back; they cannot be derived anew from the observations alone.

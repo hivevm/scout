@@ -5,14 +5,17 @@ mod core;
 mod derive;
 mod error;
 mod ports;
+mod token;
 
 #[cfg(feature = "contract")]
 pub mod contract;
 
 pub use crate::core::Core;
 pub use derive::{DeriveInput, DeriveScope, Derived, Deriver};
-pub use error::{IntakeError, QueryError, StoreError};
+pub use error::{DefineError, IntakeError, QueryError, StoreError};
 pub use ports::{
     Changes, Derivation, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery,
-    Page, Paged, Receipt, Repository, ScanDispatch, Stored,
+    Page, Paged, Receipt, Repository, SCOPE_LIMIT, ScanDispatch, ScopeDefinition, ScopedLink,
+    Stored, is_valid_name,
 };
+pub use token::{Role, Token, TokenChange, TokenHash, Tokens};

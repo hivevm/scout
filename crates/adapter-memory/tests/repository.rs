@@ -3,3 +3,9 @@
 use adapter_memory::MemoryRepository;
 
 core_app::repository_contract!(Box::new(MemoryRepository::new()));
+
+mod tokens {
+    use adapter_memory::MemoryRepository;
+
+    core_app::tokens_contract!(Box::new(MemoryRepository::new()));
+}

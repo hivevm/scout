@@ -39,7 +39,7 @@ use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::topology::{
     End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
 };
-use core_model::{Device, DeviceId, Identifier, Observation};
+use core_model::{Device, DeviceId, Identifier, Lookup, Observation};
 use prost::Message;
 
 use port::{PortKey, key, resolve};
@@ -65,7 +65,7 @@ impl Deriver for Links {
 
 /// Derives the links of one scope.
 fn links(observations: &[Observation], known: &[Device]) -> Topology {
-    let devices = Devices::new(known);
+    let devices = Lookup::new(known);
     let reports = current(read(observations, &devices));
     let silent: HashSet<DeviceId> = silent(observations, &devices)
         .into_iter()
@@ -76,66 +76,6 @@ fn links(observations: &[Observation], known: &[Device]) -> Topology {
         built.add(report, &devices);
     }
     built.finish(&silent)
-}
-
-/// The devices of the inventory, found by their identifiers.
-struct Devices<'a> {
-    devices: &'a [Device],
-    by_identifier: HashMap<(&'a str, &'a str), Vec<usize>>,
-}
-
-impl<'a> Devices<'a> {
-    fn new(devices: &'a [Device]) -> Self {
-        let mut by_identifier: HashMap<_, Vec<usize>> = HashMap::new();
-        for (index, device) in devices.iter().enumerate() {
-            for id in &device.identifiers {
-                let found = by_identifier
-                    .entry((id.kind.as_str(), id.value.as_str()))
-                    .or_default();
-                if !found.contains(&index) {
-                    found.push(index);
-                }
-            }
-        }
-        Self {
-            devices,
-            by_identifier,
-        }
-    }
-
-    /// The one device the strongest of the identifiers names; an identifier several devices hold
-    /// names none. A weaker identifier names a device only where the device holds no identifier of
-    /// a stronger kind the identifiers name, other than the one they name.
-    fn find(&self, ids: &[Identifier]) -> Option<usize> {
-        let mut sorted: Vec<&Identifier> = ids.iter().collect();
-        sorted.sort_by_key(|id| std::cmp::Reverse(identifier::strength(&id.kind)));
-        sorted.iter().find_map(|id| {
-            let found = match self
-                .by_identifier
-                .get(&(id.kind.as_str(), id.value.as_str()))
-            {
-                Some(found) if found.len() == 1 => found[0],
-                _ => return None,
-            };
-            let strength = identifier::strength(&id.kind);
-            let contradicts = |kind: &str| {
-                let held: Vec<&Identifier> = self.devices[found]
-                    .identifiers
-                    .iter()
-                    .filter(|h| h.kind == kind)
-                    .collect();
-                !held.is_empty()
-                    && !held
-                        .iter()
-                        .any(|h| ids.iter().any(|i| i.kind == kind && i.value == h.value))
-            };
-            let contradicted = ids
-                .iter()
-                .filter(|stronger| identifier::strength(&stronger.kind) > strength)
-                .any(|stronger| contradicts(&stronger.kind));
-            (!contradicted).then_some(found)
-        })
-    }
 }
 
 /// One neighbour a device reported.
@@ -159,7 +99,7 @@ fn run(observation: &Observation) -> &str {
 }
 
 /// The reports of a device the inventory knows, in the order stored.
-fn read<'a>(observations: &'a [Observation], devices: &Devices<'_>) -> Vec<Report<'a>> {
+fn read<'a>(observations: &'a [Observation], devices: &Lookup<'_>) -> Vec<Report<'a>> {
     observations
         .iter()
         .enumerate()
@@ -167,7 +107,7 @@ fn read<'a>(observations: &'a [Observation], devices: &Devices<'_>) -> Vec<Repor
         .filter_map(|(order, observation)| {
             Some(Report {
                 order,
-                reporter: devices.find(&observation.subject)?,
+                reporter: devices.index_of(&observation.subject)?,
                 neighbor: Neighbor::decode(observation.payload.as_slice()).ok()?,
                 observation,
             })
@@ -220,7 +160,7 @@ fn current<'a>(reports: Vec<Report<'a>>) -> Vec<Report<'a>> {
 /// The latest list is keyed by the whole subject, not by the address within it. That is the same
 /// while every failure names the asked address alone (§2), as the collector guarantees; a failure
 /// taken in by another source under address and engine ID would count as an address of its own.
-fn silent(observations: &[Observation], devices: &Devices<'_>) -> HashSet<usize> {
+fn silent(observations: &[Observation], devices: &Lookup<'_>) -> HashSet<usize> {
     let mut seen: HashSet<&[Identifier]> = HashSet::new();
     let mut answered: HashMap<usize, bool> = HashMap::new();
     let failures = observations.iter().filter(|o| is_kind(o, kinds::FAILURE));
@@ -229,7 +169,7 @@ fn silent(observations: &[Observation], devices: &Devices<'_>) -> HashSet<usize>
         if !seen.insert(&observation.subject) {
             continue;
         }
-        let Some(device) = devices.find(&observation.subject) else {
+        let Some(device) = devices.index_of(&observation.subject) else {
             continue;
         };
         let answer = Failure::decode(observation.payload.as_slice()).is_ok_and(|f| f.answered);
@@ -387,26 +327,23 @@ struct Built {
 }
 
 impl Built {
-    fn add(&mut self, report: &Report<'_>, devices: &Devices<'_>) {
+    fn add(&mut self, report: &Report<'_>, devices: &Lookup<'_>) {
         let ids = neighbour_ids(&report.neighbor);
         if ids.is_empty() {
             return;
         }
-        let reporter = &devices.devices[report.reporter];
+        let reporter = &devices.devices()[report.reporter];
         let local_port = report.neighbor.local_port.clone().unwrap_or_default();
         let local = End {
             device: EndDevice::Known(reporter.id.clone()),
             port: resolve(&local_port, &reporter.interfaces),
         };
         let remote_port = report.neighbor.port.clone().unwrap_or_default();
-        let remote = match devices.find(&ids) {
-            Some(found) => {
-                let device = &devices.devices[found];
-                End {
-                    device: EndDevice::Known(device.id.clone()),
-                    port: resolve(&remote_port, &device.interfaces),
-                }
-            }
+        let remote = match devices.device(&ids) {
+            Some(device) => End {
+                device: EndDevice::Known(device.id.clone()),
+                port: resolve(&remote_port, &device.interfaces),
+            },
             None => End {
                 device: EndDevice::Placeholder(self.placeholder(ids)),
                 port: resolve(&remote_port, &[]),

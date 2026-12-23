@@ -5,8 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_memory::MemoryRepository;
+use adapter_rest::{Listen, ListenError, Secret, Server, Services, TokenError};
 use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository, SystemClock};
-use core_app::{Core, Deriver, StoreError};
+use core_app::{Core, Deriver, Role, StoreError};
 use mod_inventory::Inventory;
 use mod_topology::Links;
 
@@ -45,7 +46,7 @@ impl Config {
 
 /// The application on a SQLite database file.
 pub struct App {
-    core: Core,
+    core: Arc<Core>,
     repository: Arc<SqliteRepository>,
     retention: Duration,
 }
@@ -68,7 +69,7 @@ impl App {
     pub fn open_with_clock(config: &Config, clock: Arc<dyn Clock>) -> Result<Self, StoreError> {
         let repository = Arc::new(SqliteRepository::open(&config.database, clock)?);
         Ok(Self {
-            core: Core::new(repository.clone(), derivers()),
+            core: Arc::new(Core::new(repository.clone(), derivers())),
             repository,
             retention: config.retention,
         })
@@ -87,5 +88,38 @@ impl App {
     /// Fails when the database does.
     pub fn prune(&self) -> Result<usize, StoreError> {
         self.repository.prune(self.retention)
+    }
+}
+
+impl App {
+    /// The ports the REST API serves, on this application's core and its database.
+    #[must_use]
+    pub fn services(&self) -> Services {
+        Services {
+            inquiry: self.core.clone(),
+            scopes: self.core.clone(),
+            intake: self.core.clone(),
+            tokens: self.repository.clone(),
+        }
+    }
+
+    /// Creates a token of the given name and role in the database, and returns its secret, which
+    /// the database does not keep (API-rest-on-axum-with-tokens §10).
+    ///
+    /// # Errors
+    ///
+    /// Refuses an invalid or a taken name, or fails with the random source or the database.
+    pub fn create_token(&self, name: &str, role: Role) -> Result<Secret, TokenError> {
+        adapter_rest::create_token(&*self.repository, name, role)
+    }
+
+    /// The REST API bound where `listen` says. It refuses an address other than loopback without
+    /// a certificate, and says why (API-rest-on-axum-with-tokens §4).
+    ///
+    /// # Errors
+    ///
+    /// Refuses the address, or fails to load the certificate or to bind.
+    pub fn server(&self, listen: &Listen) -> Result<Server, ListenError> {
+        Server::bind(listen, self.services())
     }
 }
