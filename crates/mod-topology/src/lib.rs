@@ -216,6 +216,10 @@ fn current<'a>(reports: Vec<Report<'a>>) -> Vec<Report<'a>> {
 /// to a device, its latest list in the order stored counts. A device is silent where the latest
 /// list of every one of its addresses says the target did not answer. An observation of another kind,
 /// `discovery.reachable/1` (N7) and a correction by hand (N8) among them, decides nothing.
+///
+/// The latest list is keyed by the whole subject, not by the address within it. That is the same
+/// while every failure names the asked address alone (§2), as the collector guarantees; a failure
+/// taken in by another source under address and engine ID would count as an address of its own.
 fn silent(observations: &[Observation], devices: &Devices<'_>) -> HashSet<usize> {
     let mut seen: HashSet<&[Identifier]> = HashSet::new();
     let mut answered: HashMap<usize, bool> = HashMap::new();
