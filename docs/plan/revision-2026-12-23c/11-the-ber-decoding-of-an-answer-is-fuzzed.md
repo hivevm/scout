@@ -78,6 +78,7 @@ with the human. By the conditions of NUC-large-work-is-planned §10:
 - It touches no credential function of DEV-agent-harness-of-three clause 11. A v3 answer decoded
   from bytes reaches no key of this workspace.
 
-Once the maintainer has chosen the way, and the rev or the ADR stands on `main`, the work in this
-workspace may run unattended, with the stop: a criterion that asks to change the ADR chosen, the
-pinned rev, or IMEdge; or two attempts at a criterion that fail.
+Once the maintainer has chosen the way, and the rev or the ADR stands on `main`, he may set this
+*Mode* to unattended; it then answers NUC-large-work-is-planned §10 anew, with the stop: a
+criterion that asks to change the ADR chosen, the pinned rev, or IMEdge, or two attempts at a
+criterion that fail.
