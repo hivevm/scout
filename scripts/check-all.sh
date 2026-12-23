@@ -368,7 +368,7 @@ run "Shell lint" scripts/check-shell.sh
 # The project's own: the secret scan (SEC-secret-scanning), the terms the glossary avoids in the
 # identifiers a change adds (NUC-documents-are-fixed §5), and the Rust workspace's build, tests,
 # and lints (OPS-rust-toolchain). The avoided terms check takes no range: in CI it reads the change
-# from its merge base with origin/main, which the checkout fetches.
+# from its merge base with origin/main, which the checkout fetches, and fails if there is none.
 run "Secret scan self-test" scripts/test-check-secrets.sh
 run "Secret scan" scripts/check-secrets.sh
 run "Avoided terms check self-test" scripts/test-check-avoided-terms.sh

@@ -113,6 +113,15 @@ git -C "$d" checkout -q --detach origin/main
 out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
 check "a checkout of origin/main itself passes" test "$rc" -eq 0
 
+# A checkout of depth 1: neither origin/main nor main.
+git -C "$d" update-ref -d refs/remotes/origin/main
+out="$(env -u CI bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "no main to compare with passes locally, with a note" \
+  test "$rc" -eq 0 -a -n "$(grep -F 'nothing to compare' <<< "$out")"
+out="$(CI=true bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "no main to compare with fails in CI" \
+  test "$rc" -eq 2 -a -n "$(grep -F 'origin/main' <<< "$out")"
+
 # --- the glossary and the arguments --------------------------------------------------------------
 
 d="$(repo bare '# Glossary

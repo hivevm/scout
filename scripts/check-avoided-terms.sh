@@ -32,9 +32,10 @@
 #     scripts/check-avoided-terms.sh [--root <dir>] [base [head]]
 # Without a base, the merge base of head with origin/main (else main) is used, which is how
 # scripts/check-all.sh runs it, in CI too; a base of zeros counts as none. Without a head, the
-# change is the working tree, untracked files included. Exit code 0 when no added identifier holds an avoided word, 1
-# otherwise, and 2 on a base or head that does not resolve, an argument it does not read, or a
-# glossary it cannot read.
+# change is the working tree, untracked files included. Exit code 0 when no added identifier
+# holds an avoided word, 1 otherwise, and 2 on a base or head that does not resolve, an argument it
+# does not read, or a glossary it cannot read. With no base and neither origin/main nor main, it
+# notes that there is nothing to compare and exits 0, but 2 when the environment sets CI.
 
 set -uo pipefail
 
@@ -54,7 +55,13 @@ rest_args "${BASH_SOURCE[0]}" "$usage" 2 "${ARGS[@]}"
 set -- "${ARGS[@]}"
 
 name="Avoided terms check"
-resolve_change "$name" "${1:-}" "${2:-}" || exit 0
+# With no main to compare with, a local run ends with the note resolve_change prints; in CI, which
+# sets CI, that would let every change through unread, as a checkout of depth 1 does, so it fails.
+if ! resolve_change "$name" "${1:-}" "${2:-}"; then
+  [[ -z "${CI:-}" ]] && exit 0
+  echo "$name: CI is set but neither origin/main nor main exists, so no change can be read; check out with fetch-depth: 0." >&2
+  exit 2
+fi
 base="$CHANGE_BASE" head="$CHANGE_HEAD"
 # at — the head a file is read at, empty for the working tree, as change_file takes it.
 at="$( ((CHANGE_WORKTREE)) || echo "$head")"
