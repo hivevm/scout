@@ -322,7 +322,7 @@ fn now_ms() -> i64 {
 
 async fn correct(State(services): State<Services>, bytes: Bytes) -> Answer {
     let parsed = json::parse_correction(&body(&bytes)?).map_err(bad)?;
-    // A correction holds only in a defined scope (§8). Scopes are defined or replaced, never
+    // A correction holds only in a defined scope (§12). Scopes are defined or replaced, never
     // removed, so the scope is still defined when the intake takes the correction.
     let inquiry = services.inquiry.clone();
     let scopes = blocking(move || Ok(inquiry.scopes()?)).await?;

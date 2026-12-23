@@ -173,8 +173,8 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
    - Read may list devices, links, and scopes.
    - Operate may do what read may, and may define scopes and set a merge or a split.
    - Administer may do what operate may, and may create, list, revoke, and delete tokens.
-   - The adapter must refuse with 409 to revoke or to delete the last unrevoked administrator
-     token.
+   - The store must refuse, in the transaction of its write, to revoke or to delete the last
+     unrevoked administrator token. The adapter must answer that refusal with 409.
 8. Every request must carry a header `Authorization: Bearer <secret>`.
    - The adapter must refuse a request without one, or with an unknown or revoked secret, with 401.
    - The adapter must refuse a request whose role does not allow the action with 403.
@@ -182,7 +182,6 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
      body. A request to an unknown path or with a wrong method thus gets 401 without a valid
      token.
    - The adapter must look the token up by the hash of the secret it received.
-   - The adapter must refuse a correction that names a scope not defined with 422.
 9. The response that creates a token must show its secret once.
    - No other response may hold a secret.
    - The adapter must not write a request header to a log.
@@ -196,6 +195,7 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
     - Its subject must hold the identifiers and the devices of both sides, each side sorted.
     - The side whose first item sorts first must be the first side.
     - A merge and a split of the same two sides thus share their subject.
+    - The adapter must refuse a correction that names a scope not defined with 422.
 13. The core must refuse a scope whose allowed ranges hold more than 65,536 addresses.
     - The refusal must name the size and the limit.
     - The adapter must answer it with 422.
@@ -291,18 +291,24 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
   - a token created by an administrator shows its secret once; the database file holds its hash
     and not its secret (clauses 5, 6, 9);
   - a TLS request with a certificate generated in the test succeeds (clause 3);
+  - a request head not finished in 30 s is closed (clause 3,
+    `crates/adapter-rest/tests/timeout.rs`);
+  - the preface of HTTP/2 is refused (clause 3, the same file);
+  - a body over 64 KiB gets 413 (clause 3);
   - a listed link names its scope; a filter by an end without a scope matches in every scope
     (clause 11);
   - a merge and then a split of the same sides, in either order of sides, leave two devices
     (clause 12);
   - the last unrevoked administrator token is refused revocation and deletion with 409 (clause 7);
-  - a correction that names a scope not defined is refused with 422 (clause 8);
+  - two administrators who revoke each other at once leave one of them (clause 7);
+  - a correction that names a scope not defined is refused with 422 (clause 12);
   - a scope over a /15 of IPv4 is refused with 422, its size, and the limit (clause 13).
 - A test of `app` cites this ADR. A configuration with another address than loopback and no
   certificate refuses to start (clause 4). The command `token create` prints one secret that the
   API then accepts (clause 10).
 - The contract tests of `core-app` cite this ADR. Both adapters list a link with its scope and keep
-  a token by its hash (clauses 6, 11).
+  a token by its hash (clauses 6, 11). Both refuse to revoke or to delete the last unrevoked
+  administrator token (clause 7).
 
 **Not mechanically decidable:** two properties, because no test sees every path.
 
