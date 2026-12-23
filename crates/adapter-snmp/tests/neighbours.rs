@@ -642,17 +642,33 @@ fn a_cdp_neighbour_of_an_ipv6_address_arrives_with_it() {
 
 // Verifies: G-17
 #[test]
-fn a_neighbour_table_of_rows_of_an_unreadable_index_is_incomplete_and_a_failure_of_its_step() {
+fn a_neighbour_table_with_a_row_of_an_unreadable_index_is_incomplete_and_a_failure_of_its_step() {
     let mut objects = device();
-    // LLDP's rows lack the time mark; CDP's carry one arc too many.
+    // An LLDP row lacks the time mark; a CDP row carries one arc too many.
     let lldp = |n: u32| oid(&LLDP_REM, &[n, 2, 1]);
     objects.insert(lldp(4), Value::Integer(7));
     objects.insert(lldp(5), text("AP-0042"));
-    let cdp = |n: u32| oid(&CDP_CACHE, &[n, 3, 1, 1]);
-    objects.insert(cdp(6), text("edge-2"));
+    let cdp = |n: u32| oid(&CDP_CACHE, &[n, 4, 1, 1]);
+    objects.insert(cdp(6), text("edge-3"));
+    // Beside each, a readable row, which arrives, as incomplete.
+    with_neighbour(
+        &mut objects,
+        [0, 2, 1],
+        (7, text("AP-0042")),
+        (PORT_NAME, text("eth0")),
+    );
+    with_cdp_neighbour(&mut objects);
     let batch = dispatch(&Agent::start(objects));
-    for protocol in ["lldp", "cdp"] {
+    for (protocol, name) in [("lldp", "AP-0042"), ("cdp", "edge-2")] {
         let listed = neighbours(&batch, protocol);
+        let names: Vec<String> = listed
+            .iter()
+            .map(|(n, _)| match protocol {
+                "lldp" => n.chassis_id.clone(),
+                _ => n.name.clone(),
+            })
+            .collect();
+        assert_eq!(names, [name], "{listed:?}");
         assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
     }
     let steps: Vec<String> = failures(&batch).into_iter().map(|f| f.step).collect();
