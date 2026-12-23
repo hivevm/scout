@@ -148,16 +148,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   protocol and names no neighbour. The local LLDP port comes from the local port table, with its
   number beside it. A table cut off, or a neighbour table with a row whose index has not the arcs
   of its MIB, is marked incomplete, with a `collect.failure/1` that names the step and says the
-  target answered. A v3 request
-  whose engine proto-snmp may not know takes two slots of the pace, one for the engine discovery.
-  At a rate of one per second the pair
-  is itself two requests in one second; the rate per target holds for such a request from two per
-  second on. A device whose agent restarted since its last answer gets one request more than the
-  rate, once: the library repeats a request that the device reports as outside its time window,
-  and the adapter cannot see that coming. It must not write the credentials anywhere, log them,
-  or return them, nor name one in an observation. It may keep them and the keys derived from them
-  in memory, for later queries of the same target, until a discard drops its whole proto-snmp
-  client with its caches of clients and keys; the next query opens a new one
+  target answered. A v3 request whose engine proto-snmp may not know takes two slots of the pace,
+  one for the engine discovery. The pair at a rate of one per second and the repeat after an agent
+  restarted are the exceptions to the rate per target, in the doc of the `Pacer` of
+  `collector`. It must not write the credentials anywhere, log them, or return them, nor name one
+  in an observation. It may keep them and the keys derived from them in memory, for later queries
+  of the same target, until a discard drops its whole proto-snmp client with its caches of clients
+  and keys; the next query opens a new one
   ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)). A query in
   flight ends on the client it began with.
   Its tests query an agent of async-snmp in the test process, and a responder of their own that

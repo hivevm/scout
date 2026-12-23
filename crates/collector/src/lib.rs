@@ -205,11 +205,8 @@ impl Pace<'_> {
     /// after it, so that the slot of the library's request stays free on both sides. The reader
     /// holds the slot it returns as for `wait`.
     ///
-    /// At a rate of one per second the pair is itself two requests in one second; the rate per
-    /// target holds for such a request from two per second on. A device whose agent restarted
-    /// since its last answer gets one request more than the rate, once: the library repeats a
-    /// request that the device reports as outside its time window, and the adapter cannot see
-    /// that coming.
+    /// The pair at a rate of one per second is an exception to the rate per target; the doc of
+    /// `Pacer` states the exceptions.
     pub fn wait_pair(&self) -> Slot<'_> {
         self.pacer.wait(self.target, 2);
         Slot {
@@ -244,14 +241,18 @@ const MARGIN: Duration = Duration::from_millis(1020);
 /// each rate has passed since the last one it counts against. The interval is 2% longer than the
 /// rate asks, so that the jitter of the network does not push a device that receives them over
 /// the rate: no window of one second holds more requests than the rate at the collector, but for
-/// a pair at a rate of one and the repeat after a restart below, and none at a device whose path
-/// delays two requests by less than 20 ms against each other.
+/// the two exceptions below, and none at a device whose path delays two requests by less than
+/// 20 ms against each other.
 ///
-/// At a rate of one per second the pair is itself two requests in one second; the rate per target
-/// holds for such a request from two per second on. A device whose agent restarted since its last
-/// answer gets one request more than the rate, once, and so does the collector: the library
-/// repeats a request that the device reports as outside its time window, and the adapter cannot
-/// see that coming.
+/// The exceptions to the rate are stated here alone; the other places point here:
+///
+/// - At a rate of one per second, a pair (a request that the reader's library sends together
+///   with one of its own, such as an SNMPv3 engine discovery) is itself two requests in one
+///   second; the rate per target holds for such a pair from two per second on.
+/// - A device whose agent restarted since its last answer gets one request more than the rate,
+///   once, and so does the collector: the library repeats a request that the device reports as
+///   outside its time window, and the reader cannot see that coming. Q-2 excepts this repeat
+///   from its measure of the rate.
 struct Pacer {
     all: Option<Duration>,
     each: Option<Duration>,

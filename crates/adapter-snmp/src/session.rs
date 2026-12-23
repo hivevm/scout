@@ -149,11 +149,9 @@ impl Agent for Session<'_> {
     /// after the pace allows it. A v3 request whose engine the library may not know takes two
     /// slots of the pace, one for the engine discovery the library sends before it.
     ///
-    /// At a rate of one per second the pair is itself two requests in one second; the rate per
-    /// target holds for such a request from two per second on. A device whose agent restarted
-    /// since its last answer gets one request more than the rate, once: the library repeats a
-    /// request that the device reports as outside its time window, and the adapter cannot see
-    /// that coming.
+    /// The pair at a rate of one per second and the repeat after an agent restarted are the
+    /// exceptions to the rate per target, which the doc of the collector's `Pacer` states; see
+    /// [`Pace::wait_pair`].
     fn request(&self, operation: &Operation) -> Result<Vec<VarBind>, String> {
         let mut attempt = 0;
         let address = self.target.address.ip();
