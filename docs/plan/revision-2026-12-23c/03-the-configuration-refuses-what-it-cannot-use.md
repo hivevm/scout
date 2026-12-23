@@ -43,5 +43,18 @@ zero is refused, likelier a typo than a wish to keep no history.
 
 ## Mode
 
-unattended, as filed, once the maintainer answered question 3 on 2026-12-23. The stop: the
-session hands off where a criterion asks to change how `serve` opens the key file or the keyring.
+unattended. The maintainer answered question 3 on 2026-12-23. The conditions of
+NUC-large-work-is-planned §10:
+
+- Tests decide the criteria: new cases in `crates/app/tests/serve.rs`, and
+  `a_configuration_with_a_wrong_or_missing_setting_is_refused_by_name` unchanged.
+- The scope is isolated: `ServeConfig::parse` and its tests. A wrong result costs one revert of
+  the pull request.
+- It touches no function that DEV-agent-harness-of-three clause 11 keeps with the maintainer:
+  `parse` reads the path of the key file and opens nothing. From its claim it counts as one of the
+  three open tickets of clause 9.
+- A wrong result shows as a test that fails or as a valid configuration refused. A revert undoes
+  it. `scripts/check-all.sh` green with the new cases proves it right.
+- The stop: the session leaves its state here and hands off when a criterion asks to change how
+  `serve` opens the key file, the keyring, or the collector, or after two attempts at a criterion
+  that fail.

@@ -37,6 +37,16 @@ No query, no schema, and no result changes.
 
 ## Mode
 
-unattended: the change moves listing code and leaves `credentials.rs`, the token functions, and
-the store of a batch untouched. The stop: a test that fails after a move, twice, or a criterion
-that asks to touch `crates/adapter-sqlite/src/credentials.rs` or `settings.rs`.
+unattended. The conditions of NUC-large-work-is-planned §10:
+
+- Tests decide the criteria: the plan tests of the filters and the suites of `adapter-sqlite` and
+  `app`.
+- The scope is isolated: three functions move, and no query, schema, or result changes. A wrong
+  result costs one revert of the pull request.
+- It touches no function of clause 11: `credentials.rs`, `settings.rs`, and the implementations of
+  the token port and the credential store in `lib.rs` stay as they are. From its claim it counts
+  as one of the three open tickets of clause 9.
+- A wrong result shows as a test that fails or as a diff of a statement's text. A revert undoes
+  it. `scripts/check-all.sh` green proves it right.
+- The stop: a test that fails after a move, twice, or a criterion that asks to touch
+  `credentials.rs`, `settings.rs`, the migrations, or those implementations in `lib.rs`.

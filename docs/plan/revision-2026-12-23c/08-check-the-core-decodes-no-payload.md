@@ -37,5 +37,14 @@ through a dependency of any kind but dev. The test cites the ADR with
 
 ## Mode
 
-unattended: a test of the manifests alone. The stop: two attempts that fail at a criterion, or a
-change needed outside `crates/app/tests/`.
+unattended. The conditions of NUC-large-work-is-planned §10:
+
+- Tests decide the criteria: the three cases of the architecture test.
+- The scope is isolated: one rule and its cases in `crates/app/tests/architecture.rs`. A wrong
+  result costs one revert of the pull request.
+- It touches no function of clause 11: it reads manifests alone. From its claim it counts as one
+  of the three open tickets of clause 9.
+- A wrong result shows as the real workspace failing, or as one of the two unsound workspaces
+  passing. A revert undoes it. `scripts/check-all.sh` green proves it right.
+- The stop: two attempts that fail at a criterion, or a change needed outside
+  `crates/app/tests/`.

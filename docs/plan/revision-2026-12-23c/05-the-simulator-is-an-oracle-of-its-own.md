@@ -47,6 +47,17 @@ src/mib.rs".
 
 ## Mode
 
-unattended: the simulator serves SNMPv2c agents to tests and stores, seals, and hands out no
-credential. The stop: two attempts at a criterion that fail, or a change the criteria do not
-name outside the paths above; the session then leaves its state here and hands off.
+unattended. The conditions of NUC-large-work-is-planned §10:
+
+- Tests decide the criteria: the suites of `adapter-snmp` with the feature `simulator` and of
+  `app`; the second criterion is shown once, by a constant changed and the failing test named in
+  the hand-off.
+- The scope is isolated: the simulator, its test, and two docs. A wrong result costs one revert of
+  the pull request.
+- It touches no function of clause 11: the simulator serves SNMPv2c agents to tests and stores,
+  seals, and hands out no credential. From its claim it counts as one of the three open tickets of
+  clause 9.
+- A wrong result shows as a suite that fails, or as `simulator.rs` still naming `crate::mib`. A
+  revert undoes it. `scripts/check-all.sh` green proves it right.
+- The stop: two attempts at a criterion that fail, or a change the criteria do not name outside
+  the paths above; the session then leaves its state here and hands off.

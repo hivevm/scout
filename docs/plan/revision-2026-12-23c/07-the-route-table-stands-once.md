@@ -35,5 +35,15 @@ doc needs the table, and says which in the hand-off.
 
 ## Mode
 
-unattended: a doc comment, or a test that reads it, and no handler, role, token, or credential
-code. The stop: a criterion that asks to change a role or a handler.
+unattended. The conditions of NUC-large-work-is-planned §10:
+
+- A test decides the criteria: `each_role_is_refused_with_403_above_it_and_passes_its_own`
+  unchanged, and, where the table stays, the new test of the table against `ROUTES`.
+- The scope is isolated: the module doc of `routes.rs`, or one test that reads it. A wrong result
+  costs one revert of the pull request.
+- It touches no function of clause 11: no handler, role, token, or credential code. From its claim
+  it counts as one of the three open tickets of clause 9.
+- A wrong result shows as a diff outside the module doc and the test. A revert undoes it.
+  `scripts/check-all.sh` green proves it right.
+- The stop: a criterion that asks to change `ROUTES`, a role, or a handler, or two attempts at a
+  criterion that fail.
