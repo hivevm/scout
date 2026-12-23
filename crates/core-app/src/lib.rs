@@ -5,6 +5,7 @@ mod core;
 mod derive;
 mod error;
 mod ports;
+mod sealer;
 mod token;
 
 #[cfg(feature = "contract")]
@@ -18,4 +19,5 @@ pub use ports::{
     Page, Paged, Receipt, Repository, SCOPE_LIMIT, ScanDispatch, ScopeDefinition, ScopedLink,
     Stored, is_valid_name,
 };
+pub use sealer::{SealError, Sealer};
 pub use token::{Role, Token, TokenChange, TokenHash, Tokens};

@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 core-model.workspace = true
+zeroize.workspace = true
 prost = { workspace = true, optional = true }
 
 [features]

@@ -1,0 +1,24 @@
+[package]
+name = "adapter-secrets-file"
+description = "Seals the credentials by XChaCha20-Poly1305 under a key file of the server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+core-app.workspace = true
+# SEC-credentials-sealed-in-sqlite §1, §2: only this crate names chacha20poly1305. Its feature
+# zeroize zeroes the copy of the key the cipher holds (§12).
+chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["zeroize"] }
+# §2, §3: the nonce and the key from the random source of the operating system.
+getrandom = "0.4"
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
