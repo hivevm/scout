@@ -9,6 +9,18 @@ protocol. A table read to its end is a complete list. A table read to its end wi
 complete, empty list, and the adapter sends it in the form ticket 14 gives it, so that it
 replaces the device's earlier list of that protocol.
 
+Carried over from ticket 14:
+
+- The LLDP and CDP observations of one subject go in one batch. The repository's key (scope,
+  subject, kind) has no protocol, so both tables of one subject and run are one list to it. With
+  one table complete and the other cut off, the list follows an incomplete entry and the entry
+  follows a complete row, so both are stored again in every run. Ticket 16 decides whether the
+  key gets the protocol.
+- The marker of an empty list, a payload that sets the protocol alone, needs a protocol field
+  whose zero value is no protocol; otherwise an empty LLDP list encodes to the empty payload.
+  `mod-topology` reads such a payload as "names no neighbour"; it cannot reuse the inventory's
+  test for an empty payload.
+
 ## Acceptance criteria
 
 - [ ] Given an agent serving an LLDP neighbour table, then one observation per neighbour arrives
