@@ -200,13 +200,14 @@ const MARGIN: Duration = Duration::from_millis(1020);
 /// each rate has passed since the last one it counts against. The interval is 2% longer than the
 /// rate asks, so that the jitter of the network does not push a device that receives them over
 /// the rate: no window of one second holds more requests than the rate at the collector, but for
-/// a pair at a rate of one, and none at a device whose path delays two requests by less than
-/// 20 ms against each other.
+/// a pair at a rate of one and the repeat after a restart below, and none at a device whose path
+/// delays two requests by less than 20 ms against each other.
 ///
 /// At a rate of one per second the pair is itself two requests in one second; the rate per target
 /// holds for such a request from two per second on. A device whose agent restarted since its last
-/// answer gets one request more than the rate, once: the library repeats a request that the
-/// device reports as outside its time window, and the adapter cannot see that coming.
+/// answer gets one request more than the rate, once, and so does the collector: the library
+/// repeats a request that the device reports as outside its time window, and the adapter cannot
+/// see that coming.
 struct Pacer {
     all: Option<Duration>,
     each: Option<Duration>,
