@@ -136,7 +136,8 @@ from the threats below.
   only reads and never writes a device's configuration. It never contacts an excluded address. It
   keeps to a configurable rate per collector and per target. Measured by tests that no adapter
   issues a write operation, that no packet reaches an excluded address, and that a simulated run
-  holds the configured rate.
+  holds the configured rate, but for the one request a library repeats after a device's agent
+  restarted.
 - **Q-3** — Trustworthy results: a security team acts on what the system says, so the system must
   never overstate. Every derived link, merge, and reachability answer names its evidence. Missing
   data yields "unknown", never "allowed". A failed query is no proof that a device is gone.
