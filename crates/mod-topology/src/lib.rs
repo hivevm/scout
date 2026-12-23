@@ -622,21 +622,17 @@ impl Built {
         }
     }
 
-    /// Folds each link into its target where the target has every port resolved. Two links that are
-    /// each other's target fold into none: each names the other end's port by a name that resolves
-    /// to no interface, so neither confirms the other (N6). The links folded together are one, in
-    /// the place of the one reported first, with the ports that resolve, the evidence of all, and a
-    /// port hint for each port name that does not resolve.
+    /// Folds each link into its target. A target has every port resolved, so two links that each
+    /// name the other end's port by a name that resolves to no interface have no target and fold
+    /// into none (N6). The links folded together are one, in the place of the one reported first,
+    /// with the ports that resolve, the evidence of all, and a port hint for each port name that
+    /// does not resolve.
     fn fold(&mut self) {
         let targets: Vec<Option<usize>> = (0..self.links.len()).map(|i| self.target(i)).collect();
-        let resolved: Vec<bool> = self.links.iter().map(Building::resolved).collect();
         let mut groups: Vec<Vec<Building>> = Vec::new();
         let mut by_root: HashMap<usize, usize> = HashMap::new();
         for (index, link) in std::mem::take(&mut self.links).into_iter().enumerate() {
-            let root = match targets[index] {
-                Some(j) if resolved[j] => j,
-                _ => index,
-            };
+            let root = targets[index].unwrap_or(index);
             let group = *by_root.entry(root).or_insert_with(|| {
                 groups.push(Vec::new());
                 groups.len() - 1
