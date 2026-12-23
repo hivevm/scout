@@ -527,11 +527,70 @@ fn a_database_of_schema_version_3_opens_with_its_devices_and_stores_a_topology()
     assert_eq!(links, derived.topology.links);
 }
 
-/// Drops the tables of the scopes and the tokens, which schema versions before 5 lacked.
+/// Drops the index of the devices by their scope, which schema versions before 6 lacked.
+fn drop_devices_by_scope(connection: &rusqlite::Connection) {
+    connection
+        .execute_batch("DROP INDEX devices_by_scope;")
+        .unwrap();
+}
+
+/// Drops the tables of the scopes and the tokens, which schema versions before 5 lacked, and the
+/// index of the devices by their scope, which versions before 6 lacked.
 fn drop_settings(connection: &rusqlite::Connection) {
+    drop_devices_by_scope(connection);
     connection
         .execute_batch("DROP TABLE scopes; DROP TABLE tokens;")
         .unwrap();
+}
+
+// Verifies: API-sqlite-transaction-per-batch ARC-derivers-read-their-earlier-results
+/// A database of schema version 5 opens with its devices and gains the index of their scope, and a
+/// filter by their scope lists them.
+#[test]
+fn a_database_of_schema_version_5_opens_and_lists_its_devices_by_scope() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    let devices = vec![core_app::contract::device("d1", "lab")];
+    {
+        let repository = open(&path, TestClock::new());
+        let results = vec![(
+            inventory(),
+            Derived {
+                devices: devices.clone(),
+                ..Derived::default()
+            },
+        )];
+        let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
+        let batch = Batch {
+            observations: vec![reachable("o1", "o1", "192.0.2.10")],
+        };
+        repository.append(&batch, &derive).unwrap();
+    }
+    // What version 5 held: the same rows without the index of the devices by their scope.
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    drop_devices_by_scope(&connection);
+    connection
+        .execute_batch("PRAGMA user_version = 5;")
+        .unwrap();
+    drop(connection);
+
+    let repository = open(&path, TestClock::new());
+
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    let indexed: bool = connection
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'devices_by_scope')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(indexed);
+    let filter = DeviceFilter {
+        scope: Some("lab".into()),
+        id: None,
+    };
+    let listed = repository.devices(&filter, Page::default()).unwrap();
+    assert_eq!(listed.items, devices);
 }
 
 // Verifies: API-rest-on-axum-with-tokens ARC-derivers-read-their-earlier-results

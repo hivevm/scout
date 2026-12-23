@@ -25,7 +25,8 @@ use core_model::{
     AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Merge, Observation, Scope,
 };
 use prost::Message;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::types::Value;
+use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
 
 mod settings;
 mod topology;
@@ -35,7 +36,7 @@ pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 /// The version of the schema, kept in `PRAGMA user_version` (§8): one more than the steps of
 /// [`MIGRATIONS`].
-const SCHEMA_VERSION: u32 = 5;
+const SCHEMA_VERSION: u32 = 6;
 
 /// The tables of schema version 1.
 ///
@@ -89,7 +90,9 @@ CREATE INDEX devices_by_id ON devices (id);
 ///   each token of the API by the SHA-256 hash of its secret, with its name and its role, never
 ///   its secret (API-rest-on-axum-with-tokens §6). Version 4 stored neither, so the step adds no
 ///   row.
-const MIGRATIONS: [&str; 4] = [
+/// - Version 6 adds `devices_by_scope`, by which a device filter finds the devices of a scope. The
+///   step adds no row.
+const MIGRATIONS: [&str; 5] = [
     "
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
@@ -156,6 +159,9 @@ CREATE TABLE tokens (
     role TEXT NOT NULL,
     revoked INTEGER NOT NULL
 );
+",
+    "
+CREATE INDEX devices_by_scope ON devices (scope);
 ",
 ];
 
@@ -286,19 +292,25 @@ fn key(observation: &Observation) -> Vec<u8> {
     .encode_to_vec()
 }
 
+/// The statement of [`observations`] and its parameters: the observations of the scope, if set, in
+/// the order they were stored.
+fn observation_statement(query: &ObservationQuery) -> (String, Vec<Value>) {
+    let (condition, values) = topology::matches(&[(query.scope.as_deref(), "scope = ?n")]);
+    (
+        format!("SELECT envelope, payload FROM observations WHERE {condition} ORDER BY seq"),
+        values,
+    )
+}
+
 /// The stored observations of one connection that match the query.
 fn observations(
     connection: &Connection,
     query: &ObservationQuery,
 ) -> Result<Vec<Observation>, StoreError> {
-    let mut statement = connection
-        .prepare_cached(
-            "SELECT envelope, payload FROM observations
-             WHERE ?1 IS NULL OR scope = ?1 ORDER BY seq",
-        )
-        .map_err(failed)?;
+    let (select, values) = observation_statement(query);
+    let mut statement = connection.prepare_cached(&select).map_err(failed)?;
     let rows = statement
-        .query_map(params![query.scope], |row| {
+        .query_map(params_from_iter(&values), |row| {
             Ok((row.get::<_, Vec<u8>>(0)?, row.get::<_, Vec<u8>>(1)?))
         })
         .map_err(failed)?;
@@ -839,11 +851,30 @@ impl Stored for SqliteRepository {
     }
 }
 
-/// The devices a filter matches: of scope `?1` and of identifier or alias `?2`, each where set.
-const MATCHES: &str = "(?1 IS NULL OR scope = ?1)
-    AND (?2 IS NULL OR id = ?2 OR EXISTS (
-        SELECT 1 FROM device_aliases AS a WHERE a.alias = ?2 AND a.id = devices.id
-            AND a.module = devices.module AND a.derive_scope = devices.derive_scope))";
+/// The two statements of [`Repository::devices`] and their parameters, as [`topology::paged`]
+/// gives them: the devices of the scope and of the identifier or alias, each where set.
+fn device_statements(filter: &DeviceFilter, page: Page) -> (String, String, Vec<Value>) {
+    let id = filter.id.as_ref().map(|id| id.0.as_str());
+    // The alias term reads `device_aliases_by_alias`, and then `devices_by_id` for the devices it
+    // names: `+` keeps SQLite from searching them by the prefix of the primary key instead, which
+    // reads every device of their derive scope.
+    let condition = topology::matches(&[
+        (filter.scope.as_deref(), "scope = ?n"),
+        (
+            id,
+            "(id = ?n OR (id, +module, +derive_scope) IN (
+                SELECT alias.id, alias.module, alias.derive_scope FROM device_aliases AS alias
+                WHERE alias.alias = ?n))",
+        ),
+    ]);
+    topology::paged(
+        "devices",
+        "module, derive_scope, id, scope, body",
+        "id, module, derive_scope, position",
+        condition,
+        page,
+    )
+}
 
 impl Repository for SqliteRepository {
     fn append(&self, batch: &Batch, derive: &Derivation<'_>) -> Result<Changes, StoreError> {
@@ -860,24 +891,17 @@ impl Repository for SqliteRepository {
 
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError> {
         let connection = self.lock()?;
-        let id = filter.id.as_ref().map(|id| id.0.as_str());
+        let (count, select, values) = device_statements(filter, page);
         let total: i64 = connection
             .query_row(
-                &format!("SELECT COUNT(*) FROM devices WHERE {MATCHES}"),
-                params![filter.scope, id],
+                &count,
+                params_from_iter(&values[..values.len() - 2]),
                 |row| row.get(0),
             )
             .map_err(failed)?;
-        let mut statement = connection
-            .prepare_cached(&format!(
-                "SELECT module, derive_scope, id, scope, body FROM devices WHERE {MATCHES}
-                     ORDER BY id, module, derive_scope, position LIMIT ?3 OFFSET ?4"
-            ))
-            .map_err(failed)?;
-        let limit = i64::try_from(page.limit).unwrap_or(i64::MAX);
-        let offset = i64::try_from(page.offset).unwrap_or(i64::MAX);
+        let mut statement = connection.prepare_cached(&select).map_err(failed)?;
         let rows = statement
-            .query_map(params![filter.scope, id, limit, offset], DeviceRow::read)
+            .query_map(params_from_iter(&values), DeviceRow::read)
             .map_err(failed)?;
         let rows = rows
             .collect::<rusqlite::Result<Vec<DeviceRow>>>()
@@ -935,5 +959,100 @@ impl Tokens for SqliteRepository {
 
     fn delete_token(&self, name: &str) -> Result<TokenChange, StoreError> {
         settings::delete_token(&*self.lock()?, name)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use std::sync::Arc;
+
+    use core_app::{DeviceFilter, ObservationQuery, Page};
+    use core_model::DeviceId;
+    use rusqlite::types::Value;
+    use rusqlite::{Connection, params_from_iter};
+
+    use super::{SqliteRepository, SystemClock, device_statements, observation_statement};
+
+    /// A connection to a new database of this schema version, and the directory that holds it.
+    pub(crate) fn database() -> (tempfile::TempDir, Connection) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("scout.db");
+        drop(SqliteRepository::open(&path, Arc::new(SystemClock)).unwrap());
+        let connection = Connection::open(&path).unwrap();
+        (dir, connection)
+    }
+
+    /// The plan SQLite takes for `sql` with `values`, one line per step.
+    pub(crate) fn plan(connection: &Connection, sql: &str, values: &[Value]) -> String {
+        connection
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap()
+            .query_map(params_from_iter(values), |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+            .join("\n")
+    }
+
+    /// The plans SQLite takes for the two statements of `devices` with `filter`.
+    fn device_plans(filter: &DeviceFilter) -> [String; 2] {
+        let (_dir, connection) = database();
+        let (count, select, values) = device_statements(filter, Page::default());
+        [
+            plan(&connection, &count, &values[..values.len() - 2]),
+            plan(&connection, &select, &values),
+        ]
+    }
+
+    fn id() -> Option<DeviceId> {
+        Some(DeviceId("d1".into()))
+    }
+
+    // Verifies: API-sqlite-transaction-per-batch
+    /// The devices of one scope are found by the scope index, with an identifier set or without
+    /// one, and no statement reads every device.
+    #[test]
+    fn a_device_filter_by_a_scope_reads_the_scope_index() {
+        for id in [None, id()] {
+            let filter = DeviceFilter {
+                scope: Some("lab".into()),
+                id,
+            };
+            for plan in device_plans(&filter) {
+                assert!(plan.contains("devices_by_scope (scope=?)"), "{plan}");
+                assert!(!plan.contains("SCAN devices"), "{plan}");
+            }
+        }
+    }
+
+    // Verifies: API-sqlite-transaction-per-batch
+    /// The device of an identifier is found by the identifier index, and the device of an alias by
+    /// the alias index and then the identifier index, not by reading every device.
+    #[test]
+    fn a_device_filter_by_an_identifier_or_alias_reads_their_indexes() {
+        let filter = DeviceFilter {
+            scope: None,
+            id: id(),
+        };
+        for plan in device_plans(&filter) {
+            assert!(plan.contains("devices_by_id (id=?)"), "{plan}");
+            assert!(plan.contains("device_aliases_by_alias (alias=?)"), "{plan}");
+            assert!(!plan.contains("SCAN"), "{plan}");
+            assert!(!plan.contains("derive_scope=?"), "{plan}");
+        }
+    }
+
+    // Verifies: API-sqlite-transaction-per-batch
+    /// The observations of one scope are found by the scope index, in the order they were stored.
+    #[test]
+    fn an_observation_query_by_a_scope_reads_the_scope_index() {
+        let (_dir, connection) = database();
+        let (select, values) = observation_statement(&ObservationQuery {
+            scope: Some("lab".into()),
+        });
+        let plan = plan(&connection, &select, &values);
+        assert!(plan.contains("observations_by_scope (scope=?)"), "{plan}");
+        assert!(!plan.contains("SCAN"), "{plan}");
+        assert!(!plan.contains("TEMP B-TREE"), "{plan}");
     }
 }
