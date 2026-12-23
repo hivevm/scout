@@ -23,7 +23,7 @@ toolchain, weekly, in a workflow of its own. libfuzzer-sys is partly under NCSA,
 
 ## Read first
 
-- Touches: `fuzz/`, `.github/workflows/`, `crates/adapter-snmp/`, `docs/adr/`
+- Touches: `crates/fuzz/`, `.github/workflows/`, `crates/adapter-snmp/`, `docs/adr/`
 - Specification Q-8; OPS-rust-toolchain's *Out of scope* and *Latitude*.
 - The toolchain catalogue's entry, `.agents/skills/propose-adr/concepts/toolchain.md`.
 - Seam: the decoding functions of the SNMP adapter.
@@ -80,6 +80,13 @@ ADR's *Context* gives the reasons.
    Recommended: (b).
 8. **The Dev Container:** (a) installs neither the nightly nor cargo-fuzz; reproduction by hand,
    the replay test on stable; (b) installs both at creation. Recommended: (a).
+
+2026-12-23: the maintainer answered all eight questions as recommended: 1 (a), 2 (a), 3 (a),
+4 (a), 5 (a), 6 (a), 7 (b), 8 (a). He accepts the text of
+`docs/adr/OPS-rust-toolchain-with-fuzzing.md`. Its status stays proposed in this branch; the
+dispatcher flips it and OPS-rust-toolchain's, and moves the citations, at the hand-off. The fuzz
+crate lives at `crates/fuzz/`, and *Read first* names that path now. The work goes on by
+`work-tickets` section 1 against the ADR.
 
 For the implementing session, not the ADR: the seam, as a cargo feature `fuzzing` of
 `adapter-snmp` that exposes `#[doc(hidden)]` functions. With 1 (a), a build of the whole
