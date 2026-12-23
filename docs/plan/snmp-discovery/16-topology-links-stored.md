@@ -48,8 +48,8 @@ read to its end with no rows; ticket 14 gives that a form as a complete, empty l
 neighbour, so it replaces the earlier list of that protocol and leaves the other protocol's.
 
 The form in which the links are stored, the types of the topology in `core-model`, the
-repository port, and the SQLite schema, is decided by an ADR before the code, as tickets 06 and
-15 did.
+repository port, and the SQLite schema, is decided by an ADR before the code, as ticket 15 did
+and ticket 06 does.
 
 ## Acceptance criteria
 
