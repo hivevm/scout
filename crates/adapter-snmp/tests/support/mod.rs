@@ -23,7 +23,12 @@ use async_snmp::handler::{
 use async_snmp::v3::{AuthoritativeEngine, DesSaltState};
 use async_snmp::{AuthProtocol, Oid, PduType, PrivProtocol, Value, VarBind};
 use collector::{Collector, Rates};
-use core_model::{Auth, Cipher, Credential, Digest, Privacy, Secret, Security};
+use core_app::ScanDispatch;
+use core_model::schema::collect::failure::v1::Failure;
+use core_model::{
+    Auth, Batch, Cipher, Credential, Digest, Job, Kind, Observation, Privacy, Secret, Security,
+};
+use prost::Message;
 
 /// The engine ID of every agent of the tests.
 pub const ENGINE_ID: &[u8] = b"\x80\x00\x1f\x88\x04scout-test";
@@ -374,4 +379,64 @@ pub fn user_with(name: &str, digest: Digest, cipher: Cipher, auth_password: &str
             },
         ),
     }
+}
+
+/// The address of every agent of the tests.
+pub const TARGET: &str = "127.0.0.1";
+
+/// The identifier of the object under a prefix.
+pub fn oid(prefix: &[u32], rest: &[u32]) -> Vec<u32> {
+    prefix.iter().chain(rest).copied().collect()
+}
+
+/// A text as an octet string.
+pub fn text(s: &str) -> Value {
+    Value::OctetString(s.as_bytes().to_vec().into())
+}
+
+/// The job of the tests, on the agent.
+pub fn job() -> Job {
+    Job {
+        run: "run-1".into(),
+        scope: "lab".into(),
+        target: TARGET.into(),
+        hop: 0,
+    }
+}
+
+/// What a job on the agent gives with the community of the tests, at the default rates.
+pub fn dispatch(agent: &Agent) -> Batch {
+    dispatch_with(agent, Rates::default(), &[community()])
+}
+
+/// What a job on the agent gives at these rates with these credentials.
+pub fn dispatch_with(agent: &Agent, rates: Rates, credentials: &[Credential]) -> Batch {
+    let state = tempfile::tempdir().unwrap();
+    agent.collector(&state, rates).dispatch(&job(), credentials)
+}
+
+/// The observations of the batch of that kind, of version 1.
+pub fn of_kind<'a>(batch: &'a Batch, name: &str) -> Vec<&'a Observation> {
+    batch
+        .observations
+        .iter()
+        .filter(|o| o.kind == Some(Kind::of(name, 1)))
+        .collect()
+}
+
+/// The payloads of the observations of the batch of that kind, decoded.
+pub fn decoded<M: Message + Default>(batch: &Batch, name: &str) -> Vec<M> {
+    of_kind(batch, name)
+        .iter()
+        .map(|o| M::decode(o.payload.as_slice()).unwrap())
+        .collect()
+}
+
+/// The failures of the batch's failure list; the complete, empty list of a query without a failure
+/// names none.
+pub fn failures(batch: &Batch) -> Vec<Failure> {
+    decoded::<Failure>(batch, "collect.failure")
+        .into_iter()
+        .filter(|f| !f.step.is_empty())
+        .collect()
 }
