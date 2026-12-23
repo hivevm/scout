@@ -336,6 +336,13 @@ fn start_ranges_over_the_limit_are_refused_with_their_size_and_the_limit() {
         assert!(message.contains("65536"), "{start}: {message}");
     }
     for start in ["10.0.0.0/16", "2001:db8::/112"] {
+        let defined = api.send(
+            "PUT",
+            "/api/v1/scopes/lab",
+            &api.operator,
+            Some(&json!({ "ranges": [start], "exclusions": [start] })),
+        );
+        assert_eq!(defined.status, 200, "{}", defined.body);
         let id = api.start_run(&json!({ "scope": "lab", "start": [start] }));
         api.completed(&id);
     }
@@ -346,6 +353,55 @@ fn start_ranges_over_the_limit_are_refused_with_their_size_and_the_limit() {
         Some(&json!({ "scope": "nowhere" })),
     );
     assert_eq!(unknown.status, 422, "{}", unknown.body);
+}
+
+// Verifies: G-1
+/// A start range outside the allowed ranges of the scope, or in part outside, is refused with 422
+/// naming it, and no run starts. A range lies within when every address of it lies in an allowed
+/// range, also across allowed ranges that meet.
+#[test]
+fn start_ranges_outside_the_allowed_ranges_are_refused_with_the_range() {
+    let reader = Scripted::new();
+    reader.release();
+    let api = scripted_api(&reader);
+    api.define(&json!({ "ranges": ["192.0.2.0/24", "192.0.3.0-192.0.3.9"] }));
+    for (start, named) in [
+        ("198.51.100.0/24", "198.51.100.0-198.51.100.255"),
+        ("192.0.3.0-192.0.3.10", "192.0.3.0-192.0.3.10"),
+        ("192.0.1.255-192.0.2.1", "192.0.1.255-192.0.2.1"),
+        ("2001:db8::1", "2001:db8::1"),
+    ] {
+        let refused = api.send(
+            "POST",
+            "/api/v1/runs",
+            &api.operator,
+            Some(&json!({ "scope": "lab", "start": ["192.0.2.2", start] })),
+        );
+        assert_eq!(refused.status, 422, "{start}: {}", refused.body);
+        let message = refused.body["error"].as_str().unwrap();
+        assert!(message.contains(named), "{start}: {message}");
+        assert!(message.contains("lab"), "{start}: {message}");
+    }
+
+    let id = api.start_run(&json!({ "scope": "lab", "start": ["192.0.2.255-192.0.3.0"] }));
+    let status = api.completed(&id);
+    assert_eq!(
+        texts(&status["done"]),
+        ["192.0.2.255", "192.0.3.0"],
+        "{status}"
+    );
+    let mut read: Vec<String> = reader.events.lock().unwrap().clone();
+    read.sort();
+    assert_eq!(
+        read,
+        [
+            "end 192.0.2.255",
+            "end 192.0.3.0",
+            "read 192.0.2.255",
+            "read 192.0.3.0"
+        ],
+        "a refused run read a target"
+    );
 }
 
 /// A reader of the tests: each target answers, fails, or waits, as its last octet says.

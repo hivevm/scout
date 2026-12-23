@@ -75,7 +75,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)).
   The `Runner` offers the steps of a run, which `app` drives in threads of its own
   ([ARC-synchronous-core](adr/ARC-synchronous-core.md)): it begins a run over a defined scope from
-  start ranges of 65,536 addresses at most, its hop limit bounded by 16; asks its `Planner` for
+  start ranges within the scope's allowed ranges, of 65,536 addresses at most, its hop limit
+  bounded by 16; asks its `Planner` for
   the jobs not yet dispatched and for the failures of what a job returned, since it decodes no
   payload; runs a job by opening the credentials of its scope anew and dispatching it through the
   `Gate`, whose discard waits for every job that holds credentials it opened; hands what came back

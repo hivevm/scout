@@ -56,8 +56,9 @@ pub trait Runs: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Refuses a scope not defined, start ranges of more than [`SCOPE_LIMIT`] addresses, and a
-    /// server without a collector; fails with the repository.
+    /// Refuses a scope not defined, start ranges of more than [`SCOPE_LIMIT`] addresses, a start
+    /// range that does not lie within the scope's allowed ranges, and a server without a
+    /// collector; fails with the repository.
     fn start(&self, scope: &str, start: Option<Vec<AddressRange>>) -> Result<RunStatus, RunError>;
 
     /// The status of the run, or `None` where no run has the identifier.
@@ -76,6 +77,14 @@ pub enum RunError {
         /// How many they may hold at most.
         limit: u128,
     },
+    /// A start range does not lie within the allowed ranges of the scope: an address of it lies in
+    /// none of them.
+    Outside {
+        /// The first start range so found.
+        range: AddressRange,
+        /// The name of the scope.
+        scope: String,
+    },
     /// The server has no collector to dispatch the jobs to.
     NoCollector,
     /// The repository failed.
@@ -90,6 +99,16 @@ impl fmt::Display for RunError {
                 f,
                 "the start ranges hold {size} addresses, more than the limit of {limit}"
             ),
+            Self::Outside { range, scope } => {
+                write!(f, "the start range {}", range.first())?;
+                if range.first() != range.last() {
+                    write!(f, "-{}", range.last())?;
+                }
+                write!(
+                    f,
+                    " does not lie within the allowed ranges of the scope {scope}"
+                )
+            }
             Self::NoCollector => write!(f, "this server has no collector to run jobs"),
             Self::Store(error) => error.fmt(f),
         }
@@ -269,6 +288,20 @@ impl Runner {
                 size,
                 limit: SCOPE_LIMIT,
             });
+        }
+        // A start range lies within where adding it to the allowed ranges adds no address. The local
+        // `size` shadows the function, hence its path.
+        let allowed = crate::core::size(&found.ranges);
+        let mut with = found.ranges.clone();
+        for range in &start {
+            with.push(*range);
+            if crate::core::size(&with) != allowed {
+                return Err(RunError::Outside {
+                    range: *range,
+                    scope: scope.to_owned(),
+                });
+            }
+            with.pop();
         }
         found.hop_limit = found.hop_limit.min(HOP_LIMIT_BOUND);
         let state = State {
