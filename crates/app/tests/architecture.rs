@@ -41,6 +41,9 @@ enum Role {
     Module,
     Adapter,
     Wiring,
+    /// Between the core and the protocol adapters (ARC-collector-between-core-and-protocols §1).
+    Collector,
+    /// Any other crate, such as `fuzz`, which no role rule binds.
     Other,
 }
 
@@ -49,6 +52,7 @@ fn role(name: &str) -> Role {
         "core-model" => Role::Model,
         "core-app" => Role::App,
         "app" => Role::Wiring,
+        "collector" => Role::Collector,
         _ if name.starts_with("mod-") => Role::Module,
         _ if name.starts_with("adapter-") => Role::Adapter,
         _ => Role::Other,
@@ -78,7 +82,8 @@ const OTHER_RUNTIMES: &[&str] = &[
     "actix-rt",
 ];
 
-/// Each violation of the dependency rules, one line each.
+/// Each violation of the dependency rules, one line each (ARC-ports-and-adapters, and for the
+/// collector and its readers ARC-collector-between-core-and-protocols §2, §7).
 fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<String> {
     let members: BTreeSet<_> = crates.iter().map(|c| c.name.as_str()).collect();
     let mut found = Vec::new();
@@ -89,6 +94,12 @@ fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<
             if OTHER_RUNTIMES.contains(&to) {
                 found.push(format!("{from} depends on the async runtime {to}"));
             }
+            if role(from) == Role::Collector
+                && members.contains(to)
+                && matches!(role(to), Role::Adapter | Role::Wiring)
+            {
+                found.push(format!("collector {from} depends on {to}"));
+            }
             if !is_core(from) {
                 continue;
             }
@@ -96,6 +107,9 @@ fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<
                 match role(to) {
                     Role::Adapter | Role::Wiring => {
                         found.push(format!("core crate {from} depends on {to}"));
+                    }
+                    Role::Collector => {
+                        found.push(format!("core crate {from} depends on the collector {to}"));
                     }
                     Role::Other => {
                         found.push(format!(
@@ -120,9 +134,20 @@ fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<
                 ));
             }
         }
+        let reads_for_collector = krate.deps.iter().any(|d| role(&d.name) == Role::Collector);
+        let uses_core_app = krate
+            .deps
+            .iter()
+            .any(|d| d.name == "core-app" && d.kind == DepKind::Normal);
+        if role(from) == Role::Adapter && reads_for_collector && uses_core_app {
+            found.push(format!(
+                "reader {from} depends on core-app, which only its tests may"
+            ));
+        }
         let names_adapter = krate.deps.iter().any(|d| role(&d.name) == Role::Adapter);
         let names_core_app = krate.deps.iter().any(|d| d.name == "core-app");
-        if from != "app" && names_adapter && names_core_app {
+        if !matches!(role(from), Role::Wiring | Role::Collector) && names_adapter && names_core_app
+        {
             found.push(format!(
                 "{from} wires an adapter to the core, which only app may"
             ));
@@ -418,7 +443,7 @@ fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-// Verifies: ARC-ports-and-adapters OPS-rust-toolchain-with-fuzzing API-sqlite-transaction-per-batch
+// Verifies: ARC-ports-and-adapters ARC-collector-between-core-and-protocols OPS-rust-toolchain-with-fuzzing API-sqlite-transaction-per-batch
 #[test]
 fn the_workspace_keeps_the_dependency_rules() {
     let crates = workspace();
@@ -483,12 +508,23 @@ fn sound() -> Vec<Krate> {
         krate("mod-a", &[("core-app", Normal), ("core-model", Normal)]),
         krate("mod-b", &[("core-app", Normal)]),
         krate("adapter-x", &[("core-app", Normal), ("tokio", Normal)]),
+        krate("collector", &[("core-app", Normal), ("core-model", Normal)]),
+        krate(
+            "adapter-r",
+            &[
+                ("collector", Normal),
+                ("core-model", Normal),
+                ("core-app", DepKind::Dev),
+            ],
+        ),
         krate(
             "app",
             &[
                 ("core-app", Normal),
                 ("mod-a", Normal),
                 ("adapter-x", Normal),
+                ("collector", Normal),
+                ("adapter-r", Normal),
             ],
         ),
     ]
@@ -511,7 +547,7 @@ fn violations_with(name: &str, dep: &str, kind: DepKind) -> Vec<String> {
     dependency_violations(&crates, &allow)
 }
 
-// Verifies: ARC-ports-and-adapters
+// Verifies: ARC-ports-and-adapters ARC-collector-between-core-and-protocols
 #[test]
 fn the_sound_workspace_passes() {
     let allow = ["prost".to_owned()].into();
@@ -572,7 +608,7 @@ fn a_core_crate_on_a_crate_off_the_allowlist_fails() {
 fn a_crate_but_app_that_wires_an_adapter_to_the_core_fails() {
     let mut crates = sound();
     crates.push(krate(
-        "collector",
+        "tool",
         &[
             ("core-app", DepKind::Normal),
             ("adapter-x", DepKind::Normal),
@@ -580,7 +616,7 @@ fn a_crate_but_app_that_wires_an_adapter_to_the_core_fails() {
     ));
     assert_eq!(
         dependency_violations(&crates, &["prost".to_owned()].into()),
-        ["collector wires an adapter to the core, which only app may"]
+        ["tool wires an adapter to the core, which only app may"]
     );
 }
 
@@ -621,16 +657,16 @@ fn a_crate_outside_crates_fails() {
 #[test]
 fn a_core_crate_on_a_member_that_is_no_core_crate_fails() {
     let mut crates = sound();
-    crates.push(krate("collector", &[("tokio", DepKind::Normal)]));
+    crates.push(krate("tool", &[("tokio", DepKind::Normal)]));
     crates[1].deps.push(Dep {
-        name: "collector".into(),
+        name: "tool".into(),
         features: Vec::new(),
         kind: DepKind::Normal,
         ..Dep::default()
     });
     assert_eq!(
         dependency_violations(&crates, &["prost".to_owned()].into()),
-        ["core crate core-app depends on collector, which is not a core crate"]
+        ["core crate core-app depends on tool, which is not a core crate"]
     );
 }
 
@@ -649,6 +685,42 @@ fn an_adapter_that_wires_another_adapter_to_the_core_fails() {
         dependency_violations(&crates, &["prost".to_owned()].into()),
         ["adapter-y wires an adapter to the core, which only app may"]
     );
+}
+
+// Verifies: ARC-collector-between-core-and-protocols
+#[test]
+fn a_core_crate_on_the_collector_fails() {
+    assert_eq!(
+        violations_with("core-app", "collector", DepKind::Normal),
+        ["core crate core-app depends on the collector collector"]
+    );
+    assert_eq!(
+        violations_with("mod-a", "collector", DepKind::Dev),
+        ["core crate mod-a depends on the collector collector"]
+    );
+}
+
+// Verifies: ARC-collector-between-core-and-protocols
+#[test]
+fn the_collector_on_an_adapter_or_app_fails() {
+    assert_eq!(
+        violations_with("collector", "adapter-r", DepKind::Normal),
+        ["collector collector depends on adapter-r"]
+    );
+    assert_eq!(
+        violations_with("collector", "app", DepKind::Dev),
+        ["collector collector depends on app"]
+    );
+}
+
+// Verifies: ARC-collector-between-core-and-protocols
+#[test]
+fn a_reader_with_a_normal_dependency_on_core_app_fails() {
+    assert_eq!(
+        violations_with("adapter-r", "core-app", DepKind::Normal),
+        ["reader adapter-r depends on core-app, which only its tests may"]
+    );
+    assert!(violations_with("adapter-r", "core-app", DepKind::Dev).is_empty());
 }
 
 // Verifies: ARC-synchronous-core
