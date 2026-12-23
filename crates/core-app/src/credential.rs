@@ -321,6 +321,12 @@ fn encode(credential: &Credential) -> Zeroizing<Vec<u8>> {
     plaintext
 }
 
+/// The text of the bytes, or, where they are not UTF-8, the bytes back in a holder that zeroes
+/// them on drop: the error of `String::from_utf8` would drop them unzeroed (§12).
+fn utf8(bytes: Vec<u8>) -> Result<String, Zeroizing<Vec<u8>>> {
+    String::from_utf8(bytes).map_err(|error| Zeroizing::new(error.into_bytes()))
+}
+
 /// Reads a plaintext of the format 1.
 struct Reader<'a>(&'a [u8]);
 
@@ -336,7 +342,7 @@ impl Reader<'_> {
         let len = usize::try_from(u32::from_be_bytes(len.try_into().ok()?)).ok()?;
         let text = self.0.get(4..4 + len)?;
         self.0 = &self.0[4 + len..];
-        String::from_utf8(text.to_vec()).ok()
+        utf8(text.to_vec()).ok()
     }
 
     fn secret(&mut self) -> Option<Secret> {
@@ -649,5 +655,15 @@ mod tests {
         assert!(associated("a", "b").starts_with(CREDENTIAL_TAG));
         assert!(!associated("a", "b").starts_with(CHECK_TAG));
         assert!(!CHECK_TAG.starts_with(CREDENTIAL_TAG));
+    }
+
+    // Verifies: SEC-credentials-sealed-in-sqlite
+    /// Bytes that are not UTF-8 come back in a holder that zeroes them on drop (§12), all of them.
+    #[test]
+    fn bytes_that_are_not_utf_8_are_zeroed_on_drop() {
+        fn zeroed_on_drop<T: zeroize::ZeroizeOnDrop>(_: &T) {}
+        let left = utf8(vec![b'x', 0xff, b'y']).unwrap_err();
+        zeroed_on_drop(&left);
+        assert_eq!(left.as_slice(), [b'x', 0xff, b'y']);
     }
 }
