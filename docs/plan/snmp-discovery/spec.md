@@ -176,7 +176,7 @@ The first ticket lays the golden path and its test pattern, which every later ti
 ## ADR impact
 
 Binding: ARC-ports-and-adapters, OPS-rust-toolchain, OPS-dev-container, SEC-secret-scanning,
-SEC-action-references, DEV-agent-harness, and the `NUC-` base.
+SEC-action-references, DEV-agent-harness-of-three, and the `NUC-` base.
 
 New ADRs before or within the tickets that first need them:
 
