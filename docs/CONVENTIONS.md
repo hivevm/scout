@@ -9,9 +9,11 @@ The why of an entry tells a convention from a habit. What the golden path alread
 none. Few entries that hold beat many that are skimmed; which go is
 [`AGENTS.md` §5](../AGENTS.md#5-quality-bar--definition-of-done).
 
-- **A rule changes everywhere it is stated** — a change to a rule, a step, or a name searches
-  the tree for its old wording and for every citation of its anchor, and corrects them in the
-  same change. A link check sees the anchor, never a sentence that restates it.
+- **A rule changes everywhere it is stated** — a change to a rule, a step, a name, or a behaviour
+  corrects in the same change every sentence that states it, in the docs and in the doc comments of
+  the crates, found by its old wording and by the citations of its anchor. A link check sees the
+  anchor, never a sentence that restates it, and a statement a fix left false was the reviews' most
+  frequent finding.
 - **A self-test asserts what it builds** — it takes its fixtures from the tree it copies or writes
   them itself, never from the template's own ADRs, scripts, or numbers, so it holds in a derived
   project and after a normalization.
@@ -20,9 +22,10 @@ none. Few entries that hold beat many that are skimmed; which go is
   in, such as `[docs/adr-index:twice]`, and the data of the finding, never its wording, so that
   rewording a message breaks no port. That a check has a table and its self-test reads it is the
   rule `docs/check-tables` of `scripts/check-docs.sh`.
-- **A self-test decides by what it sees, never by the clock** — a case asserts an output, a file,
-  or a process, since a case timed in seconds breaks on a loaded runner, as one of the runner's did
-  (#78). A time bound only fails a run that hangs.
+- **A test decides by what it sees, never by the clock** — a self-test or a test of the crates
+  asserts an output, a file, a value, or a process, and a pace or a timeout in the crates is tested
+  on a clock the test passes in. A case timed in seconds breaks on a loaded runner, as one of the
+  runner's did (#78); a time bound only fails a run that hangs.
 - **A skill points at the runner's sensor line** — a skill reads a sensor from its line in
   `scripts/check-all.sh --verbose`, and names its script only to pass another option, to run it on
   instruction, to read its report apart from the runner's, as the plain-rules sensor is (#104), or
@@ -33,3 +36,10 @@ none. Few entries that hold beat many that are skimmed; which go is
   `schema/` and where a test needs bytes no schema describes: a field the schema lacks, an unknown
   kind, or a payload that does not decode. Bytes by hand drift from the schema
   without a failing test, while the recorded files are the one place meant to pin the wire.
+- **A rule about a device holds for the device, not for one report of it** — a domain module
+  decides a rule that names a device, a run, or a list over all of the device's reports together,
+  and its test splits the facts across reports fed in both orders. A rule held per report came back
+  across rounds of review in four tickets of `snmp-discovery`.
+- **A fallback stands only with the test that reaches it** — a default, a guard, or a match arm a
+  change adds is reached by a test of that change, or it is not written. An arm nothing reaches
+  decides nothing and hides the case it was meant for.
