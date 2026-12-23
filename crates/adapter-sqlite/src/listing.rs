@@ -39,7 +39,8 @@ pub(crate) struct Listing {
 }
 
 impl Listing {
-    /// The parameters of [`Listing::count`]: those of the condition, without the page's.
+    /// The parameters of [`Listing::count`]: those of the condition, without the page's two,
+    /// which [`paged`] always appends.
     pub(crate) fn filter_values(&self) -> &[Value] {
         &self.values[..self.values.len() - 2]
     }
