@@ -23,7 +23,7 @@ files in a `TempDir`, which no other process can predict or share.
 ## Read first
 
 - Touches: `clippy.toml` (new), `Cargo.toml` (`[workspace.lints]`), a test of `crates/app/tests/`
-- ADRs: OPS-rust-toolchain.
+- ADRs: OPS-rust-toolchain-with-fuzzing.
 
 ## Blocked by
 

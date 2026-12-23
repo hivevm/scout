@@ -292,6 +292,8 @@ A project on another host deletes both directories, with every path in them:
 
 - `.github/workflows/checks.yml`, the CI: one job that installs `nuc` and calls
   `scripts/check-all.sh`;
+- `.github/workflows/fuzz.yml`, the weekly fuzz run: one job that runs every cargo-fuzz target
+  of `crates/fuzz` on a pinned nightly, and gates no merge;
 - `.github/CODEOWNERS`, the code owners of step 1;
 - `.github/PULL_REQUEST_TEMPLATE.md`, the form of a pull request's description;
 - `.github/ISSUE_TEMPLATE/bug_report.md` and `.github/ISSUE_TEMPLATE/template-finding.md`, the

@@ -17,7 +17,7 @@ use proto_snmp::{Client, Value, VarBind};
 
 use crate::Settings;
 use crate::mib::{self, addresses, entity, interfaces, system};
-use crate::session::{Engines, Session};
+use crate::session::{Agent, Engines, Session};
 
 /// The objects of the first request, in this order.
 const FIRST: [&[u32]; 6] = [
@@ -47,8 +47,8 @@ pub(crate) fn read(
     let mut reasons = Vec::new();
     for credential in credentials {
         let session = Session::new(client, settings, pace, engines, target, credential);
-        match session.get(&FIRST) {
-            Ok(first) => return Query::new(&session, &address, &first).observe(&first),
+        match observe(&session, &address) {
+            Ok(observations) => return observations,
             Err(reason) => reasons.push(reason),
         }
     }
@@ -65,16 +65,26 @@ pub(crate) fn read(
     vec![failure(&address, STEP_SYSTEM, &reason, false)]
 }
 
+/// The observations of one agent: its system group first, then the rest, if it answers that.
+///
+/// # Errors
+///
+/// Why the agent did not answer the first request.
+pub(crate) fn observe(agent: &dyn Agent, address: &str) -> Result<Vec<Observation>, String> {
+    let first = agent.get(&FIRST)?;
+    Ok(Query::new(agent, address, &first).observe(&first))
+}
+
 /// The query of one target with the credential it answered.
 pub(crate) struct Query<'a> {
-    session: &'a Session<'a>,
+    agent: &'a dyn Agent,
     address: &'a str,
     subject: Vec<Identifier>,
     out: Vec<Observation>,
 }
 
 impl<'a> Query<'a> {
-    fn new(session: &'a Session<'a>, address: &'a str, first: &[VarBind]) -> Self {
+    fn new(agent: &'a dyn Agent, address: &'a str, first: &[VarBind]) -> Self {
         let mut subject = vec![Identifier::of(kinds::identifier::ADDRESS, address)];
         let engine = first
             .get(5)
@@ -84,7 +94,7 @@ impl<'a> Query<'a> {
             subject.push(Identifier::of(kinds::identifier::ENGINE_ID, &engine));
         }
         Self {
-            session,
+            agent,
             address,
             subject,
             out: Vec::new(),
@@ -236,7 +246,7 @@ impl<'a> Query<'a> {
     pub(crate) fn table(&self, columns: &[&[u32]]) -> Table {
         let mut rows: BTreeMap<Vec<u32>, Vec<Option<Value>>> = BTreeMap::new();
         for (n, column) in columns.iter().enumerate() {
-            let read = self.session.column(column);
+            let read = self.agent.column(column);
             for (index, value) in read.rows {
                 rows.entry(index)
                     .or_insert_with(|| vec![None; columns.len()])[n] = Some(value);

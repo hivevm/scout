@@ -8,7 +8,7 @@
 # gitleaks checksum that differs fails, and so does a pin that is missing. A directory without
 # rust-toolchain.toml or without a Dev Container definition passes with nothing to compare.
 #
-# Verifies: OPS-rust-toolchain OPS-dev-container SEC-secret-scanning
+# Verifies: OPS-rust-toolchain-with-fuzzing OPS-dev-container SEC-secret-scanning
 # Inputs: scripts/host/github/check-pins.sh scripts/lib/ rust-toolchain.toml .devcontainer/devcontainer.json .github/workflows/checks.yml
 #
 # Usage:

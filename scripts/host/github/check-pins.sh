@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Pin check: the tool versions the Dev Container and CI install agree (OPS-rust-toolchain,
-# OPS-dev-container, SEC-secret-scanning).
+# Pin check: the tool versions the Dev Container and CI install agree
+# (OPS-rust-toolchain-with-fuzzing, OPS-dev-container, SEC-secret-scanning).
 #
 # The versions stand in several places by hand, since the CI job runs no script of its own and
 # the Dev Container installs at its creation. This check reads each and fails where two differ:

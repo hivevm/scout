@@ -367,14 +367,18 @@ run "Shell lint self-test" scripts/test-check-shell.sh
 run "Shell lint" scripts/check-shell.sh
 # The project's own: the secret scan (SEC-secret-scanning), the terms the glossary avoids in the
 # identifiers a change adds (NUC-documents-are-fixed §5), and the Rust workspace's build, tests,
-# and lints (OPS-rust-toolchain). The avoided terms check takes no range: in CI it reads the change
-# from its merge base with origin/main, which the checkout fetches, and fails if there is none.
+# and lints (OPS-rust-toolchain-with-fuzzing). The avoided terms check takes no range: in CI it
+# reads the change from its merge base with origin/main, which the checkout fetches, and fails if
+# there is none.
 run "Secret scan self-test" scripts/test-check-secrets.sh
 run "Secret scan" scripts/check-secrets.sh
 run "Avoided terms check self-test" scripts/test-check-avoided-terms.sh
 run "Avoided terms check" scripts/check-avoided-terms.sh
 run "Build check self-test" scripts/test-check-build.sh
 run "Build, tests, and lints" scripts/check-build.sh
+# The fuzz workflow runs the cargo-fuzz targets weekly on a nightly and gates no merge; the build
+# above builds and lints the targets on every push (OPS-rust-toolchain-with-fuzzing §13).
+# Not a gate: .github/workflows/fuzz.yml
 # The adapter of each host (NUC-host-is-an-adapter §3): every self-test, check, and sensor of a
 # subdirectory of scripts/host/, found by its name, but a sensor whose header says it runs on
 # instruction. Deleting a host's subdirectory deletes its checks.
