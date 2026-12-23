@@ -1,7 +1,7 @@
 //! The architecture test: reads the workspace's dependency graph and the sources of the core,
 //! and fails on each violation of the shape of the code.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -23,6 +23,8 @@ struct Dep {
     source: Option<String>,
     /// Its version requirement, such as `=0.18.1`.
     req: String,
+    /// Whether only a feature of the crate that names it enables it.
+    optional: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -30,8 +32,8 @@ struct Krate {
     name: String,
     manifest: PathBuf,
     deps: Vec<Dep>,
-    /// Every value its own features list, such as `adapter-snmp/fuzzing`.
-    features: Vec<String>,
+    /// Its own features by name, each with the values it lists, such as `adapter-snmp/fuzzing`.
+    features: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,12 +275,65 @@ fn fuzzing_violations(crates: &[Krate]) -> Vec<String> {
             .any(|d| d.name == "adapter-snmp" && d.features.iter().any(|f| f == "fuzzing"));
         let by_feature = krate
             .features
-            .iter()
+            .values()
+            .flatten()
             .any(|f| matches!(f.as_str(), "adapter-snmp/fuzzing" | "adapter-snmp?/fuzzing"));
         if by_dep || by_feature {
             found.push(format!(
                 "{} enables the feature fuzzing of adapter-snmp, which only fuzz may",
                 krate.name
+            ));
+        }
+    }
+    found
+}
+
+/// Each sign in the manifests that `core-app` could decode a payload outside its contract tests
+/// (ARC-protobuf-schemas §5): prost as a normal dependency of `core-app` that is not optional, a
+/// feature of `core-app` other than `contract` that enables prost (`dep:prost`, `prost`, or
+/// `prost/...`), and a crate that enables the feature `contract` of `core-app` through a dependency
+/// of any kind but dev, by the dependency or by a feature of its own. Whether a function decodes
+/// stays with review.
+fn payload_violations(crates: &[Krate]) -> Vec<String> {
+    let mut found = Vec::new();
+    for krate in crates {
+        let from = krate.name.as_str();
+        if from == "core-app" {
+            if krate
+                .deps
+                .iter()
+                .any(|d| d.name == "prost" && d.kind == DepKind::Normal && !d.optional)
+            {
+                found.push(
+                    "core-app depends on prost, which only its feature contract may enable"
+                        .to_owned(),
+                );
+            }
+            for (name, values) in krate.features.iter().filter(|(n, _)| *n != "contract") {
+                if values
+                    .iter()
+                    .any(|v| matches!(v.as_str(), "dep:prost" | "prost") || v.starts_with("prost/"))
+                {
+                    found.push(format!(
+                        "core-app enables prost through the feature {name}, which only contract may enable"
+                    ));
+                }
+            }
+            continue;
+        }
+        let by_dep = krate.deps.iter().any(|d| {
+            d.name == "core-app"
+                && d.kind != DepKind::Dev
+                && d.features.iter().any(|f| f == "contract")
+        });
+        let by_feature = krate
+            .features
+            .values()
+            .flatten()
+            .any(|f| matches!(f.as_str(), "core-app/contract" | "core-app?/contract"));
+        if by_dep || by_feature {
+            found.push(format!(
+                "{from} enables the feature contract of core-app, which only a dev-dependency may"
             ));
         }
     }
@@ -383,9 +438,12 @@ fn workspace() -> Vec<Krate> {
             features: package["features"]
                 .as_object()
                 .unwrap()
-                .values()
-                .flat_map(|values| values.as_array().unwrap())
-                .map(|value| value.as_str().unwrap().to_owned())
+                .iter()
+                .map(|(name, values)| {
+                    let values = values.as_array().unwrap().iter();
+                    let values = values.map(|value| value.as_str().unwrap().to_owned());
+                    (name.clone(), values.collect())
+                })
                 .collect(),
             deps: package["dependencies"]
                 .as_array()
@@ -406,6 +464,7 @@ fn workspace() -> Vec<Krate> {
                     },
                     source: dep["source"].as_str().map(str::to_owned),
                     req: dep["req"].as_str().unwrap_or_default().to_owned(),
+                    optional: dep["optional"].as_bool().unwrap_or_default(),
                 })
                 .collect(),
         })
@@ -484,7 +543,7 @@ fn krate(name: &str, deps: &[(&str, DepKind)]) -> Krate {
     Krate {
         name: name.into(),
         manifest: PathBuf::from(format!("/w/crates/{name}/Cargo.toml")),
-        features: Vec::new(),
+        features: BTreeMap::new(),
         deps: deps
             .iter()
             .map(|(n, k)| Dep {
@@ -982,7 +1041,9 @@ fn a_crate_but_fuzz_that_enables_the_seam_fails() {
     let expected = ["app enables the feature fuzzing of adapter-snmp, which only fuzz may"];
     assert_eq!(fuzzing_violations(&[on_seam("app")]), expected);
     let mut by_feature = krate("app", &[("adapter-snmp", DepKind::Normal)]);
-    by_feature.features.push("adapter-snmp/fuzzing".into());
+    by_feature
+        .features
+        .insert("seam".into(), vec!["adapter-snmp/fuzzing".into()]);
     assert_eq!(fuzzing_violations(&[by_feature]), expected);
 }
 
@@ -1030,5 +1091,110 @@ fn the_cipher_outside_adapter_secrets_file_fails_in_any_kind() {
                 "{kind:?}"
             );
         }
+    }
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn the_workspace_keeps_the_decoding_of_payloads_out_of_core_app() {
+    let crates = workspace();
+    assert!(
+        crates.iter().any(|c| c
+            .deps
+            .iter()
+            .any(|d| d.name == "core-app" && d.features.iter().any(|f| f == "contract"))),
+        "an adapter enables the contract tests of core-app"
+    );
+    assert_eq!(payload_violations(&crates), Vec::<String>::new());
+}
+
+/// `core-app` with prost optional behind `contract`, and an adapter whose tests enable it.
+fn sound_contract() -> Vec<Krate> {
+    let mut core_app = krate("core-app", &[("core-model", DepKind::Normal)]);
+    core_app.deps.push(Dep {
+        name: "prost".into(),
+        optional: true,
+        ..Dep::default()
+    });
+    core_app
+        .features
+        .insert("contract".into(), vec!["dep:prost".into()]);
+    let mut adapter = krate("adapter-m", &[("core-app", DepKind::Normal)]);
+    adapter.deps.push(Dep {
+        name: "core-app".into(),
+        kind: DepKind::Dev,
+        features: vec!["contract".into()],
+        ..Dep::default()
+    });
+    vec![
+        krate("core-model", &[("prost", DepKind::Normal)]),
+        core_app,
+        adapter,
+    ]
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn the_sound_contract_workspace_passes() {
+    assert_eq!(payload_violations(&sound_contract()), Vec::<String>::new());
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn prost_as_a_normal_dependency_of_core_app_fails() {
+    let mut crates = sound_contract();
+    crates[1].deps.push(Dep {
+        name: "prost".into(),
+        ..Dep::default()
+    });
+    assert_eq!(
+        payload_violations(&crates),
+        ["core-app depends on prost, which only its feature contract may enable"]
+    );
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn an_adapter_that_enables_the_contract_but_as_a_dev_dependency_fails() {
+    let expected =
+        ["adapter-m enables the feature contract of core-app, which only a dev-dependency may"];
+    for kind in [DepKind::Normal, DepKind::Build] {
+        let mut crates = sound_contract();
+        crates[2].deps.push(Dep {
+            name: "core-app".into(),
+            kind,
+            features: vec!["contract".into()],
+            ..Dep::default()
+        });
+        assert_eq!(payload_violations(&crates), expected, "{kind:?}");
+    }
+    for feature in ["core-app/contract", "core-app?/contract"] {
+        let mut crates = sound_contract();
+        crates[2]
+            .features
+            .insert("tests".into(), vec![feature.into()]);
+        assert_eq!(payload_violations(&crates), expected, "{feature}");
+    }
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn prost_enabled_by_another_feature_of_core_app_fails() {
+    for (feature, value) in [
+        ("default", "dep:prost"),
+        ("default", "prost"),
+        ("wire", "prost/std"),
+    ] {
+        let mut crates = sound_contract();
+        crates[1]
+            .features
+            .insert(feature.into(), vec![value.into()]);
+        assert_eq!(
+            payload_violations(&crates),
+            [format!(
+                "core-app enables prost through the feature {feature}, which only contract may enable"
+            )],
+            "{feature} = [{value}]"
+        );
     }
 }
