@@ -161,6 +161,12 @@ impl Pace<'_> {
     /// it waits two intervals after the last request, and the next request waits two intervals
     /// after it, so that the slot of the library's request stays free on both sides. The reader
     /// holds the slot it returns as for `wait`.
+    ///
+    /// At a rate of one per second the pair is itself two requests in one second; the rate per
+    /// target holds for such a request from two per second on. A device whose agent restarted
+    /// since its last answer gets one request more than the rate, once: the library repeats a
+    /// request that the device reports as outside its time window, and the adapter cannot see
+    /// that coming.
     pub fn wait_pair(&self) -> Slot<'_> {
         self.pacer.wait(self.target, 2);
         Slot {
@@ -194,8 +200,14 @@ const MARGIN: Duration = Duration::from_millis(1020);
 /// The time of the last request, in all and per target. A request goes once a whole interval of
 /// each rate has passed since the last one it counts against. The interval is 2% longer than the
 /// rate asks, so that the jitter of the network does not push a device that receives them over
-/// the rate: no window of one second holds more requests than the rate at the collector, and
-/// none at a device whose path delays two requests by less than 20 ms against each other.
+/// the rate: no window of one second holds more requests than the rate at the collector, but for
+/// a pair at a rate of one, and none at a device whose path delays two requests by less than
+/// 20 ms against each other.
+///
+/// At a rate of one per second the pair is itself two requests in one second; the rate per target
+/// holds for such a request from two per second on. A device whose agent restarted since its last
+/// answer gets one request more than the rate, once: the library repeats a request that the
+/// device reports as outside its time window, and the adapter cannot see that coming.
 struct Pacer {
     all: Option<Duration>,
     each: Option<Duration>,
