@@ -579,7 +579,7 @@ async fn start_run(State(services): State<Services>, bytes: Bytes) -> Answer {
     let runs = services.runs.clone();
     let status = blocking(move || {
         runs.start(&scope, start).map_err(|error| match error {
-            RunError::UnknownScope(_) | RunError::TooLarge { .. } => {
+            RunError::UnknownScope(_) | RunError::TooLarge { .. } | RunError::Outside { .. } => {
                 unprocessable(error.to_string())
             }
             RunError::NoCollector => Failure(StatusCode::SERVICE_UNAVAILABLE, error.to_string()),
