@@ -18,3 +18,11 @@ longer holds the asked address, as another subject's complete address list shows
 **Where:** `crates/mod-inventory/src/output.rs` (the lists per subject); the test
 `a_complete_list_replaces_only_the_list_of_its_own_subject` in `crates/mod-inventory/tests/lists.rs`
 pins today's behaviour and changes with the fix.
+
+**Since ticket 17**, the same holds for silence
+([API-failures-are-complete-lists](../adr/API-failures-are-complete-lists.md)). `mod-topology`
+counts a device silent where the latest failure list of every one of its addresses says the target
+did not answer. An address no longer asked keeps its last list, so a device that once answered
+there never turns silent, and its links never turn stale. The remedy that ends a subject's lists
+ends this one too. The failure lists now store each change of a subject between answering and
+silence, which the remedy may read. The place is `silent` in `crates/mod-topology/src/lib.rs`.

@@ -12,6 +12,7 @@ use core_app::{
     Repository,
 };
 use core_model::kinds::{self, identifier, port_id};
+use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
@@ -132,6 +133,34 @@ impl Run {
         };
         self.add(kinds::NEIGHBOR, true, neighbor.encode_to_vec());
         self
+    }
+
+    /// The query answered without a failure: the complete, empty failure list the collector adds.
+    fn answers(mut self) -> Self {
+        let empty = Failure {
+            target: self.address.clone(),
+            answered: true,
+            ..Failure::default()
+        };
+        self.add(kinds::FAILURE, true, empty.encode_to_vec());
+        self
+    }
+
+    /// A device at `address` that did not answer in `run`: its failure list alone.
+    fn fails(run: &str, address: &str) -> Self {
+        let mut this = Self {
+            run: run.into(),
+            address: address.into(),
+            observations: Vec::new(),
+        };
+        let failure = Failure {
+            target: address.into(),
+            step: "system".into(),
+            reason: "timeout".into(),
+            answered: false,
+        };
+        this.add(kinds::FAILURE, true, failure.encode_to_vec());
+        this
     }
 
     /// The identifier of its last observation, a neighbour it reports.
@@ -500,4 +529,77 @@ fn both_adapters_store_the_same_topology() {
     assert_eq!(sqlite.topology(), topology);
     assert_eq!(sqlite.all_links(), memory.all_links());
     assert_eq!(memory.all_links(), topology.links);
+}
+
+/// A and B report each other and answer in `r1`: one confirmed link.
+fn linked_and_answering(wired: &Wired) {
+    let a = Run::of("r1", A)
+        .sees("lldp", "ge1", B, "ge1", true)
+        .answers();
+    let b = Run::of("r1", B)
+        .sees("lldp", "ge1", A, "ge1", true)
+        .answers();
+    wired.submit(&[&a, &b]);
+    assert_eq!(wired.between(A, B)[0].state, State::Confirmed);
+}
+
+/// B answers in `run` with the facts of `r1`, unchanged.
+fn b_answers_unchanged(run: &str) -> Run {
+    Run::of(run, B)
+        .sees("lldp", "ge1", A, "ge1", true)
+        .answers()
+}
+
+/// B fails, answers unchanged, and fails again with the same step and reason: its links are
+/// stale after each failure, the second stored though it equals the first.
+fn a_repeated_failure_turns_the_links_stale(wired: &Wired) {
+    linked_and_answering(wired);
+    wired.submit(&[&Run::fails("r2", B)]);
+    assert_eq!(wired.between(A, B)[0].state, State::Stale);
+    wired.submit(&[&b_answers_unchanged("r3")]);
+    assert_ne!(wired.between(A, B)[0].state, State::Stale);
+
+    let again = wired.core.submit(Run::fails("r4", B).batch()).unwrap();
+    assert_eq!(again.stored.len(), 1, "the failure list changed: {again:?}");
+    let links = wired.between(A, B);
+    assert_eq!(links.len(), 1, "the link is kept: {:#?}", wired.all_links());
+    assert_eq!(links[0].state, State::Stale);
+}
+
+// Verifies: API-failures-are-complete-lists G-17 Q-3
+#[test]
+fn in_memory_a_device_that_fails_answers_and_fails_again_has_stale_links() {
+    a_repeated_failure_turns_the_links_stale(&in_memory());
+}
+
+// Verifies: API-failures-are-complete-lists G-17 Q-3
+#[test]
+fn on_sqlite_a_device_that_fails_answers_and_fails_again_has_stale_links() {
+    a_repeated_failure_turns_the_links_stale(&on_sqlite());
+}
+
+/// B answers, fails, and answers again with unchanged facts: of its answer only the empty failure
+/// list is stored, and its links are no longer stale.
+fn an_answer_after_a_failure_ends_the_staleness(wired: &Wired) {
+    linked_and_answering(wired);
+    wired.submit(&[&Run::fails("r2", B)]);
+    assert_eq!(wired.between(A, B)[0].state, State::Stale);
+
+    let again = b_answers_unchanged("r3");
+    let empty = again.last();
+    let stored = wired.core.submit(again.batch()).unwrap();
+    assert_eq!(stored.stored, [empty], "the unchanged facts are dropped");
+    assert_eq!(wired.between(A, B)[0].state, State::Confirmed);
+}
+
+// Verifies: API-failures-are-complete-lists G-17 Q-3
+#[test]
+fn in_memory_a_device_that_answers_fails_and_answers_again_has_links_no_longer_stale() {
+    an_answer_after_a_failure_ends_the_staleness(&in_memory());
+}
+
+// Verifies: API-failures-are-complete-lists G-17 Q-3
+#[test]
+fn on_sqlite_a_device_that_answers_fails_and_answers_again_has_links_no_longer_stale() {
+    an_answer_after_a_failure_ends_the_staleness(&on_sqlite());
 }

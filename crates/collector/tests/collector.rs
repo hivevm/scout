@@ -157,7 +157,8 @@ fn each_observation_names_its_source_run_and_scope_and_an_id_of_its_own() {
         .iter()
         .chain(&second.observations)
         .collect();
-    assert_eq!(observations.len(), 2);
+    // Each query sends its fact and its empty failure list.
+    assert_eq!(observations.len(), 4);
     for o in &observations {
         let source = o.source.as_ref().unwrap();
         assert_eq!(
@@ -168,7 +169,8 @@ fn each_observation_names_its_source_run_and_scope_and_an_id_of_its_own() {
         assert_eq!(o.scope, "lab");
         assert!(o.observed_at_ms > 0);
     }
-    assert_ne!(observations[0].id, observations[1].id);
+    let ids: std::collections::BTreeSet<_> = observations.iter().map(|o| &o.id).collect();
+    assert_eq!(ids.len(), observations.len());
 }
 
 #[test]
@@ -248,4 +250,103 @@ fn a_collector_started_again_in_the_same_run_repeats_no_id() {
     };
     let (first, again) = (ids(1), ids(2));
     assert_ne!(first, again);
+}
+
+/// A reader that fails a query: it sends `failures` of a target that did not answer, under a
+/// subject of its own that names more than the asked address.
+struct Failing {
+    failures: Vec<(&'static str, &'static str)>,
+}
+
+impl Reader for Failing {
+    fn adapter(&self) -> &str {
+        "failing"
+    }
+
+    fn read(&self, target: IpAddr, _: &[Credential], _: &Pace<'_>) -> Vec<Observation> {
+        self.failures
+            .iter()
+            .map(|&(step, reason)| Observation {
+                subject: vec![
+                    Identifier::of("address", &target.to_string()),
+                    Identifier::of("engine-id", "8000"),
+                ],
+                kind: Some(Kind::of("collect.failure", 1)),
+                complete: true,
+                payload: Failure {
+                    target: target.to_string(),
+                    step: step.into(),
+                    reason: reason.into(),
+                    answered: false,
+                }
+                .encode_to_vec(),
+                ..Observation::default()
+            })
+            .collect()
+    }
+}
+
+/// The failures of a batch with their subjects and whether each is complete.
+fn failure_list(batch: &core_model::Batch) -> Vec<(Vec<Identifier>, bool, Failure)> {
+    batch
+        .observations
+        .iter()
+        .filter(|o| o.kind == Some(Kind::of("collect.failure", 1)))
+        .map(|o| {
+            let failure = Failure::decode(o.payload.as_slice()).unwrap();
+            (o.subject.clone(), o.complete, failure)
+        })
+        .collect()
+}
+
+// Verifies: API-failures-are-complete-lists
+#[test]
+fn a_query_that_answered_without_a_failure_sends_the_complete_empty_list() {
+    let (reader, _) = counting(0);
+    let collector = Collector::new("c1", reader, Rates::default());
+    let batch = collector.dispatch(&job("192.0.2.1"), &[]);
+    let [(subject, complete, failure)] = failure_list(&batch).try_into().unwrap();
+    assert_eq!(subject, [Identifier::of("address", "192.0.2.1")]);
+    assert!(complete);
+    assert_eq!(
+        failure,
+        Failure {
+            target: "192.0.2.1".into(),
+            answered: true,
+            ..Failure::default()
+        }
+    );
+    let others = batch.observations.len() - 1;
+    assert_eq!(others, 1, "the reader's observation is kept: {batch:?}");
+}
+
+// Verifies: API-failures-are-complete-lists
+#[test]
+fn a_query_that_did_not_answer_sends_its_failures_under_the_asked_address_alone() {
+    let reader = Failing {
+        failures: vec![("system", "timeout"), ("interfaces", "timeout")],
+    };
+    let collector = Collector::new("c1", reader, Rates::default());
+    let batch = collector.dispatch(&job("192.0.2.1"), &[]);
+    let list = failure_list(&batch);
+    assert_eq!(list.len(), 2, "no empty list beside failures: {batch:?}");
+    for (subject, complete, failure) in list {
+        assert_eq!(subject, [Identifier::of("address", "192.0.2.1")]);
+        assert!(complete);
+        assert!(!failure.answered);
+        assert_eq!(failure.target, "192.0.2.1");
+    }
+}
+
+// Verifies: API-failures-are-complete-lists
+#[test]
+fn a_target_that_is_no_address_sends_its_failure_under_that_target() {
+    let (reader, _) = counting(1);
+    let collector = Collector::new("c1", reader, Rates::default());
+    let batch = collector.dispatch(&job("not-an-address"), &[]);
+    let [(subject, complete, failure)] = failure_list(&batch).try_into().unwrap();
+    assert_eq!(subject, [Identifier::of("address", "not-an-address")]);
+    assert!(complete);
+    assert!(!failure.answered);
+    assert_eq!(failure.step, "target");
 }

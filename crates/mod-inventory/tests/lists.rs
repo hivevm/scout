@@ -110,6 +110,7 @@ impl Run {
             target: A.into(),
             step: step.into(),
             reason: "timeout".into(),
+            answered: true,
         };
         self.with(kinds::FAILURE, true, failure.encode_to_vec())
     }

@@ -1,4 +1,6 @@
-// collect.failure/1: a query of a target that failed (ARC-protobuf-schemas).
+// collect.failure/1: one failure of a query of a target (ARC-protobuf-schemas). The failures of one
+// query form one complete list under the asked address; a query without a failure sends the empty
+// list, which sets target and answered alone (API-failures-are-complete-lists).
 // A failure is no proof that a device is gone. It names no secret.
 // Within this version, fields are only added; a removed field reserves its number and name.
 syntax = "proto3";
@@ -12,4 +14,7 @@ message Failure {
   string step = 2;
   // Why it failed, such as a timeout or credentials the device refused.
   string reason = 3;
+  // Whether the target answered the query that sent the failure. Every failure of one query's
+  // list carries the same value. Unset, the target did not answer (API-failures-are-complete-lists).
+  bool answered = 4;
 }

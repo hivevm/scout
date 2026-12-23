@@ -54,7 +54,8 @@ pub enum State {
     OneSided,
     /// The other end reports something else at its port, or the reporting device at another.
     Conflict,
-    /// A device at one end is silent in its latest run; the link is kept.
+    /// A device at one end is silent: the latest failure list of each of its addresses says it did
+    /// not answer. The link is kept.
     Stale,
 }
 

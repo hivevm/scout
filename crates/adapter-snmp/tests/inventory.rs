@@ -136,8 +136,13 @@ fn decoded<M: Message + Default>(batch: &Batch, name: &str) -> Vec<M> {
         .collect()
 }
 
+/// The failures of the batch's failure list; the complete, empty list of a query without a failure
+/// names none.
 fn failures(batch: &Batch) -> Vec<Failure> {
-    decoded(batch, "collect.failure")
+    decoded::<Failure>(batch, "collect.failure")
+        .into_iter()
+        .filter(|f| !f.step.is_empty())
+        .collect()
 }
 
 fn components(batch: &Batch) -> Vec<Component> {
@@ -184,8 +189,13 @@ fn assert_switch(batch: &Batch) {
         Identifier::of("address", TARGET),
         Identifier::of("engine-id", support::ENGINE_HEX),
     ];
+    // The failure list names the asked address alone (API-failures-are-complete-lists §2).
+    let [list] = of_kind(batch, "collect.failure").try_into().unwrap();
+    assert_eq!(list.subject, [Identifier::of("address", TARGET)]);
     for o in &batch.observations {
-        assert_eq!(o.subject, subject, "{o:?}");
+        if !std::ptr::eq(o, list) {
+            assert_eq!(o.subject, subject, "{o:?}");
+        }
         assert!(o.complete, "{o:?}");
     }
     assert_eq!(
@@ -366,6 +376,7 @@ fn wrong_credentials_are_a_failure_that_names_target_step_and_reason_and_no_secr
     let [failure] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.target, TARGET);
     assert_eq!(failure.step, "system");
+    assert!(!failure.answered, "the target did not answer: {failure:?}");
     // The agent of the tests answers a wrong digest with no report, so its refusal reads as
     // silence.
     assert!(failure.reason.contains("timeout"), "{failure:?}");
@@ -390,10 +401,9 @@ fn a_wrong_community_is_a_timeout_and_the_next_credential_is_tried() {
     assert_switch(&batch);
 }
 
-// Verifies: G-17
-#[test]
-fn a_table_cut_off_by_a_timeout_is_marked_incomplete() {
-    // The agent answers the first two rows of each column of ifTable, then nothing in time.
+/// A query whose ifTable is cut off: the agent answers the first two rows of each column, then
+/// nothing in time.
+fn cut_off_interfaces() -> Batch {
     let stalled = |oid: &[u32]| {
         oid.starts_with(&IF_TABLE)
             && oid.len() == IF_TABLE.len() + 2
@@ -406,7 +416,13 @@ fn a_table_cut_off_by_a_timeout_is_marked_incomplete() {
         s.timeout = Duration::from_millis(300);
         s.retries = 0;
     });
-    let batch = collector.dispatch(&job(), &[support::community()]);
+    collector.dispatch(&job(), &[support::community()])
+}
+
+// Verifies: G-17
+#[test]
+fn a_table_cut_off_by_a_timeout_is_marked_incomplete() {
+    let batch = cut_off_interfaces();
     let interfaces = of_kind(&batch, "inventory.interface");
     assert!(!interfaces.is_empty(), "{batch:?}");
     assert!(interfaces.iter().all(|o| !o.complete), "{interfaces:?}");
@@ -418,6 +434,20 @@ fn a_table_cut_off_by_a_timeout_is_marked_incomplete() {
     let [failure] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "interfaces");
     assert!(failure.reason.contains("timeout"), "{failure:?}");
+}
+
+// Verifies: API-failures-are-complete-lists
+/// The failure of a table cut off in a query that answered names the asked address alone, as
+/// every failure of the list does, and says that the target answered.
+#[test]
+fn a_table_cut_off_in_a_query_that_answered_is_a_failure_of_a_target_that_answered() {
+    let batch = cut_off_interfaces();
+    let [observation] = of_kind(&batch, "collect.failure").try_into().unwrap();
+    assert_eq!(observation.subject, [Identifier::of("address", TARGET)]);
+    assert!(observation.complete);
+    let failure = Failure::decode(observation.payload.as_slice()).unwrap();
+    assert_eq!(failure.step, "interfaces");
+    assert!(failure.answered, "{failure:?}");
 }
 
 // Verifies: G-17

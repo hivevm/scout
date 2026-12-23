@@ -319,11 +319,16 @@ fn des_and_3des_answers_padded_with_a_whole_block_are_read_into_observations() {
             !system.description.is_empty() && system.description.bytes().all(|b| b == b'd'),
             "{user}: {system:?}"
         );
+        // The failure list is the empty one of a query without a failure.
         assert!(
             batch
                 .observations
                 .iter()
-                .all(|o| o.kind != Some(Kind::of("collect.failure", 1))),
+                .filter(|o| o.kind == Some(Kind::of("collect.failure", 1)))
+                .all(|o| Failure::decode(o.payload.as_slice())
+                    .unwrap()
+                    .step
+                    .is_empty()),
             "{user}: {batch:?}"
         );
     }

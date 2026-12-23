@@ -10,9 +10,8 @@
 //! - one-sided, where one end reports it and the other does not contradict it;
 //! - conflict, where the other end is a device that reports something else at that port, or
 //!   reports the reporting device at another port;
-//! - stale, where a device at one end is silent in its latest run, the run of its last answer or
-//!   failure: it has a failure there and no observation a query of it delivers
-//!   (`discovery.reachable/1` and a correction by hand are none). The link is kept.
+//! - stale, where a device at one end is silent: the latest failure list of each of its addresses
+//!   says the target did not answer. The link is kept.
 //!
 //! Only a port that resolves to an interface contradicts. A link at a port that resolves to no
 //! interface is folded into the one link compatible with it that names the interface at the same
@@ -35,6 +34,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use core_app::{DeriveInput, Derived, Deriver};
 use core_model::kinds::{self, identifier};
+use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::topology::{
     End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
@@ -210,37 +210,30 @@ fn current<'a>(reports: Vec<Report<'a>>) -> Vec<Report<'a>> {
     in_force
 }
 
-/// The kinds a query of a device delivers: its answers.
-const ANSWERS: [(&str, u32); 5] = [
-    kinds::SYSTEM,
-    kinds::COMPONENT,
-    kinds::INTERFACE,
-    kinds::NET_ADDRESS,
-    kinds::NEIGHBOR,
-];
-
-/// The devices silent in their latest run. A device is silent in a run where it has a failure and
-/// no observation a query of it delivers; a failure of one step in a run in which it answered does
-/// not count. A device's latest run is the run of its last answer or failure in the order stored.
-/// An observation not produced by querying the device neither answers nor makes a run latest:
-/// `discovery.reachable/1` (N7) and a correction by hand whose subject names it (N8).
+/// The devices silent by their failure lists (API-failures-are-complete-lists §6). Each query
+/// sends one complete list of failures under the asked address, empty where it failed in nothing,
+/// and each failure of the list says whether the target answered. For each address that resolves
+/// to a device, its latest list in the order stored counts. A device is silent where the latest
+/// list of every one of its addresses says the target did not answer. An observation of another kind,
+/// `discovery.reachable/1` (N7) and a correction by hand (N8) among them, decides nothing.
 fn silent(observations: &[Observation], devices: &Devices<'_>) -> HashSet<usize> {
-    let mut answered: HashMap<(usize, &str), bool> = HashMap::new();
-    let mut latest: HashMap<usize, &str> = HashMap::new();
-    for observation in observations {
-        let answer = ANSWERS.iter().any(|&kind| is_kind(observation, kind));
-        if !answer && !is_kind(observation, kinds::FAILURE) {
+    let mut seen: HashSet<&[Identifier]> = HashSet::new();
+    let mut answered: HashMap<usize, bool> = HashMap::new();
+    let failures = observations.iter().filter(|o| is_kind(o, kinds::FAILURE));
+    // The last stored list of an address comes first.
+    for observation in failures.rev() {
+        if !seen.insert(&observation.subject) {
             continue;
         }
         let Some(device) = devices.find(&observation.subject) else {
             continue;
         };
-        *answered.entry((device, run(observation))).or_default() |= answer;
-        latest.insert(device, run(observation));
+        let answer = Failure::decode(observation.payload.as_slice()).is_ok_and(|f| f.answered);
+        *answered.entry(device).or_default() |= answer;
     }
-    latest
+    answered
         .into_iter()
-        .filter(|&(device, run)| answered.get(&(device, run)) != Some(&true))
+        .filter(|&(_, answer)| !answer)
         .map(|(device, _)| device)
         .collect()
 }
