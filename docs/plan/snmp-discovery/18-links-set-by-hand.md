@@ -77,5 +77,9 @@ Questions for the maintainer, each with the recommendation the *Decision* follow
    403. The adapter refuses with 422 a scope not defined and two equal ends. It does not check that
    an end exists, as for a merge.
 
-Next: on acceptance, the ADR's *Enforcement* lists the tests to write first; then the schema, the
-rule in `mod-topology`, the state in both stores, and the endpoint.
+Answers (2026-12-23): the maintainer answered all six questions as recommended (1a, 2a, 3a, 4a,
+5a, 6a) and accepts the text of the ADR. Its status stays proposed in this branch; the dispatcher
+flips it at the merge.
+
+Next: the ADR's *Enforcement* lists the tests to write first; then the schema, the rule in
+`mod-topology`, the state in both stores, and the endpoint.
