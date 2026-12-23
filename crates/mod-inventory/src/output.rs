@@ -2,7 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use core_model::kinds::identifier::{self, Strength, strength};
+use core_model::kinds::{
+    self,
+    identifier::{self, Strength, strength},
+};
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{AddressSeen, Conflict, Device, DeviceId, Identifier, Merge};
@@ -123,17 +126,10 @@ fn device(
     let seen: Vec<&Sighting> = group.sightings.iter().map(|&s| &sightings[s]).collect();
     let system = seen.iter().rev().find_map(|s| s.system.as_ref());
 
-    let mut components: BTreeMap<(String, String, String), Component> = BTreeMap::new();
-    let mut interfaces: BTreeMap<u32, Interface> = BTreeMap::new();
+    let mut lists: BTreeMap<&[Id], Lists> = BTreeMap::new();
     let mut history: BTreeMap<String, AddressSeen> = BTreeMap::new();
-    for s in &seen {
-        for c in &s.components {
-            let key = (c.name.clone(), c.class.clone(), c.serial_number.clone());
-            components.insert(key, c.clone());
-        }
-        for i in &s.interfaces {
-            interfaces.insert(i.index, i.clone());
-        }
+    for (n, s) in seen.iter().enumerate() {
+        lists.entry(&s.subject).or_default().read(n, s);
         for address in &s.asked {
             let entry = history.entry(address.clone()).or_insert(AddressSeen {
                 address: address.clone(),
@@ -144,7 +140,8 @@ fn device(
             entry.last_seen_ms = entry.last_seen_ms.max(s.last_ms);
         }
     }
-    let components: Vec<Component> = components.into_values().collect();
+    let lists = Lists::union(lists.into_values());
+    let components: Vec<Component> = lists.components.into_values().map(|(_, c)| c).collect();
     let chassis: Vec<&Component> = components.iter().filter(|c| is_chassis(c)).collect();
     let held: Vec<String> = history
         .keys()
@@ -152,9 +149,7 @@ fn device(
         .cloned()
         .collect();
     let mut addresses: BTreeSet<String> = held.iter().cloned().collect();
-    if let Some(latest) = seen.iter().rev().find(|s| !s.listed.is_empty()) {
-        addresses.extend(latest.listed.iter().cloned());
-    }
+    addresses.extend(lists.listed.into_keys());
     let addresses: Vec<String> = addresses.into_iter().collect();
 
     let mut identifiers: Vec<Identifier> = group
@@ -189,7 +184,7 @@ fn device(
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect(),
-        interfaces: interfaces.into_values().collect(),
+        interfaces: lists.interfaces.into_values().map(|(_, i)| i).collect(),
         components,
         addresses,
         address_history: history.into_values().collect(),
@@ -204,6 +199,60 @@ fn device(
                 evidence: evidence.iter().cloned().collect(),
             })
             .collect(),
+    }
+}
+
+/// The components, interfaces, and listed addresses of one subject, or of a device, each by its
+/// key with the position of the sighting that last named it.
+#[derive(Default)]
+struct Lists {
+    components: BTreeMap<(String, String, String), (usize, Component)>,
+    interfaces: BTreeMap<u32, (usize, Interface)>,
+    listed: BTreeMap<String, usize>,
+}
+
+impl Lists {
+    /// Reads the `n`th sighting of a device into the lists of its subject: a list it read to its
+    /// end replaces the earlier one of its kind, and an incomplete one only adds.
+    fn read(&mut self, n: usize, s: &Sighting) {
+        if s.complete.contains(&kinds::COMPONENT) {
+            self.components.clear();
+        }
+        if s.complete.contains(&kinds::INTERFACE) {
+            self.interfaces.clear();
+        }
+        if s.complete.contains(&kinds::NET_ADDRESS) {
+            self.listed.clear();
+        }
+        for c in &s.components {
+            let key = (c.name.clone(), c.class.clone(), c.serial_number.clone());
+            self.components.insert(key, (n, c.clone()));
+        }
+        for i in &s.interfaces {
+            self.interfaces.insert(i.index, (n, i.clone()));
+        }
+        for address in &s.listed {
+            self.listed.insert(address.clone(), n);
+        }
+    }
+
+    /// The lists of a device: those of its subjects together, each entry as its latest sighting
+    /// named it.
+    fn union(subjects: impl Iterator<Item = Self>) -> Self {
+        fn later<K: Ord, V>(into: &mut BTreeMap<K, (usize, V)>, from: BTreeMap<K, (usize, V)>) {
+            for (key, (n, value)) in from {
+                if into.get(&key).is_none_or(|(m, _)| *m < n) {
+                    into.insert(key, (n, value));
+                }
+            }
+        }
+        let mut all = Self::default();
+        for lists in subjects {
+            later(&mut all.components, lists.components);
+            later(&mut all.interfaces, lists.interfaces);
+            all.listed.extend(lists.listed);
+        }
+        all
     }
 }
 

@@ -58,7 +58,9 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   alias of the earlier devices whose evidence it shares. A device merged into it leaves its
   identifier as an alias with the evidence it came with, which a split by hand hands back to that
   side. Each device holds the time it was first seen, which decides which identifier a merge
-  keeps.
+  keeps. Its components, interfaces, and listed addresses it keeps per subject: a complete list
+  replaces the earlier one of its subject and kind, an incomplete one only adds, and a device
+  lists those of all its subjects together.
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
@@ -93,7 +95,9 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
   of the job that the target answers, it reads the system group and the engine ID, then the
   ENTITY-MIB, IF-MIB, and IP-MIB tables, column by column with GetBulk; it sends no Set. A table
-  read to its end is a complete list; one cut off is marked incomplete, with a
+  read to its end is a complete list, and its component table read with no row is one complete
+  observation of an empty payload, a complete list with no entries; one cut off is marked
+  incomplete, with a
   `collect.failure/1` that names the step. A v3 request whose engine proto-snmp may not know
   takes two slots of the pace, one for the engine discovery. At a rate of one per second the pair
   is itself two requests in one second; the rate per target holds for such a request from two per
@@ -129,8 +133,10 @@ lives between them. Only what a newcomer would otherwise reconstruct from code.
 An observation travels from a source through `ObservationIntake::submit` into the core. The core
 checks that each observation carries an identifier, a scope, a subject, and a kind with a
 version, and hands the repository the batch with its derivation. In one unit of work, the
-repository stores an observation only when its payload or completeness differs from the last
-stored state of the same subject and kind in the same scope. Then, for each scope that changed,
+repository stores only what differs from the last stored state of the same subject and kind in
+the same scope: a complete list, the complete observations of one subject, kind, and run, it
+compares as a whole with the last complete list and stores whole or not at all; an incomplete
+entry it compares alone with the last observation stored. Then, for each scope that changed,
 the core reads inside the unit that scope's observations and each module's results committed
 there before, has each domain module derive from both, and the repository replaces the results
 of one module for one scope. The repository commits both or neither, so a failed derivation
@@ -139,4 +145,4 @@ by an identifier or an alias. State lives in the repository alone: in SQLite, a 
 whose schema version stands in `PRAGMA user_version`. The results are state as well, since a
 later derivation reads them back; they cannot be derived anew from the observations alone.
 `App::prune` deletes the changes older than the retention, keeping the latest state of each
-subject and kind; nothing calls it on a schedule yet.
+subject and kind, a complete list whole; nothing calls it on a schedule yet.

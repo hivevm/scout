@@ -134,6 +134,11 @@ impl<'a> Query<'a> {
             };
             self.push(kinds::COMPONENT, table.cut.is_none(), &component);
         }
+        // A table read to its end with no row is a complete list with no entries: one complete
+        // observation of its kind with an empty payload, which `()` encodes to.
+        if table.rows.is_empty() && table.cut.is_none() {
+            self.push(kinds::COMPONENT, true, &());
+        }
         self.cut(STEP_COMPONENTS, table.cut);
     }
 

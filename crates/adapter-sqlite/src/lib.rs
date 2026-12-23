@@ -32,7 +32,7 @@ pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 /// The version of the schema, kept in `PRAGMA user_version` (§8): one more than the steps of
 /// [`MIGRATIONS`].
-const SCHEMA_VERSION: u32 = 2;
+const SCHEMA_VERSION: u32 = 3;
 
 /// The tables of schema version 1.
 ///
@@ -72,7 +72,12 @@ CREATE INDEX devices_by_id ON devices (id);
 ///   alias by the device that holds it and its position among that device's aliases, and its
 ///   time first seen and evidence encoded as one [`StoredAlias`]. A device filter finds a device by
 ///   it. Version 1 knew no aliases, so the step adds no row.
-const MIGRATIONS: [&str; 1] = ["
+/// - Version 3 adds `list` to `observations`: of a complete observation, the `seq` of the first
+///   entry of its complete list, by which the last complete list of a key is found; of an
+///   incomplete one, `NULL`. Version 2 stored the entries of a list one by one, so the step takes
+///   the complete observations of one key stored in one transaction as one list.
+const MIGRATIONS: [&str; 2] = [
+    "
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
     derive_scope TEXT NOT NULL,
@@ -83,7 +88,16 @@ CREATE TABLE device_aliases (
     PRIMARY KEY (module, derive_scope, id, position)
 );
 CREATE INDEX device_aliases_by_alias ON device_aliases (alias);
-"];
+",
+    "
+ALTER TABLE observations ADD COLUMN list INTEGER;
+UPDATE observations SET list = (
+    SELECT MIN(o.seq) FROM observations o
+    WHERE o.key = observations.key AND o.stored_at_ms = observations.stored_at_ms AND o.complete
+) WHERE complete;
+CREATE INDEX observations_by_list ON observations (list);
+",
+];
 
 /// Where the adapter takes the time from.
 pub trait Clock: Send + Sync {
@@ -145,7 +159,8 @@ impl SqliteRepository {
     }
 
     /// Deletes each stored observation older than `retention`, except the latest state of each
-    /// subject and kind in each scope, and returns how many it deleted.
+    /// subject and kind in each scope: its last stored observation, and every entry of the complete
+    /// list that observation belongs to. It returns how many it deleted.
     ///
     /// # Errors
     ///
@@ -159,7 +174,10 @@ impl SqliteRepository {
         self.lock()?
             .execute(
                 "DELETE FROM observations WHERE stored_at_ms < ?1
-                 AND seq NOT IN (SELECT MAX(seq) FROM observations GROUP BY key)",
+                 AND seq NOT IN (SELECT MAX(seq) FROM observations GROUP BY key)
+                 AND (list IS NULL OR list NOT IN (
+                     SELECT list FROM observations WHERE list IS NOT NULL
+                     AND seq IN (SELECT MAX(seq) FROM observations GROUP BY key)))",
                 params![oldest_kept],
             )
             .map_err(failed)
@@ -231,31 +249,100 @@ fn observations(
     Ok(found)
 }
 
-/// Stores each observation of the batch whose state differs from the last stored one.
+fn run(observation: &Observation) -> String {
+    observation
+        .source
+        .as_ref()
+        .map(|s| s.run.clone())
+        .unwrap_or_default()
+}
+
+/// The complete lists of a batch: the complete observations of one key and run, by their sorted
+/// payloads.
+fn lists(batch: &Batch) -> BTreeMap<(Vec<u8>, String), Vec<Vec<u8>>> {
+    let mut lists: BTreeMap<(Vec<u8>, String), Vec<Vec<u8>>> = BTreeMap::new();
+    for observation in batch.observations.iter().filter(|o| o.complete) {
+        lists
+            .entry((key(observation), run(observation)))
+            .or_default()
+            .push(observation.payload.clone());
+    }
+    for payloads in lists.values_mut() {
+        payloads.sort();
+    }
+    lists
+}
+
+/// The last stored observation of a key: its payload, whether it is complete, and its `list`.
+type LastRow = (Vec<u8>, bool, Option<i64>);
+
+/// Stores each observation of the batch whose state differs from the last stored state of its
+/// key. A complete list is compared as a whole with the last complete list of its key, and stored
+/// whole or not at all; an incomplete entry is compared with the last stored entry alone.
 fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, StoreError> {
     let mut last = tx
         .prepare_cached(
-            "SELECT payload, complete FROM observations WHERE key = ?1 ORDER BY seq DESC LIMIT 1",
+            "SELECT payload, complete, list FROM observations WHERE key = ?1
+             ORDER BY seq DESC LIMIT 1",
         )
+        .map_err(failed)?;
+    let mut list_of = tx
+        .prepare_cached("SELECT payload FROM observations WHERE list = ?1 ORDER BY payload")
         .map_err(failed)?;
     let mut insert = tx
         .prepare_cached(
-            "INSERT INTO observations (scope, key, payload, complete, stored_at_ms, envelope)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO observations (scope, key, payload, complete, stored_at_ms, envelope, list)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         )
         .map_err(failed)?;
+    let mut first_of_list = tx
+        .prepare_cached("UPDATE observations SET list = seq WHERE seq = ?1")
+        .map_err(failed)?;
+    let lists = lists(batch);
+    // Of each complete list once its first entry was compared: whether it is stored, and the
+    // `list` of its entries once one is.
+    let mut decided: BTreeMap<(Vec<u8>, String), (bool, Option<i64>)> = BTreeMap::new();
     let mut changes = Changes::default();
     for observation in &batch.observations {
         let key = key(observation);
-        let last_state: Option<(Vec<u8>, bool)> = last
-            .query_row(params![key], |row| Ok((row.get(0)?, row.get(1)?)))
+        let group = (key.clone(), run(observation));
+        let mut last_state = |key: &[u8]| -> Result<Option<LastRow>, StoreError> {
+            last.query_row(params![key], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
             .optional()
-            .map_err(failed)?;
-        if last_state.is_some_and(|(payload, complete)| {
-            payload == observation.payload && complete == observation.complete
-        }) {
-            continue;
-        }
+            .map_err(failed)
+        };
+        let list = if observation.complete {
+            let (store, list) = if let Some(&decision) = decided.get(&group) {
+                decision
+            } else {
+                let last_list = match last_state(&key)? {
+                    Some((_, true, Some(list))) => Some(
+                        list_of
+                            .query_map(params![list], |row| row.get::<_, Vec<u8>>(0))
+                            .map_err(failed)?
+                            .collect::<Result<Vec<_>, _>>()
+                            .map_err(failed)?,
+                    ),
+                    _ => None,
+                };
+                let store = last_list.as_ref() != lists.get(&group);
+                decided.insert(group.clone(), (store, None));
+                (store, None)
+            };
+            if !store {
+                continue;
+            }
+            list
+        } else {
+            let unchanged = last_state(&key)?
+                .is_some_and(|(payload, complete, _)| payload == observation.payload && !complete);
+            if unchanged {
+                continue;
+            }
+            None
+        };
         let envelope = Observation {
             payload: Vec::new(),
             ..observation.clone()
@@ -268,9 +355,15 @@ fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, St
                 observation.payload,
                 observation.complete,
                 now_ms,
-                envelope
+                envelope,
+                list
             ])
             .map_err(failed)?;
+        if observation.complete && list.is_none() {
+            let seq = tx.last_insert_rowid();
+            first_of_list.execute(params![seq]).map_err(failed)?;
+            decided.insert(group, (true, Some(seq)));
+        }
         changes.stored.push(observation.id.clone());
         if !changes.scopes.contains(&observation.scope) {
             changes.scopes.push(observation.scope.clone());

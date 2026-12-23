@@ -12,10 +12,17 @@ use core_model::{Batch, Device, Observation};
 /// What makes two observations about the same thing: scope, subject, and kind.
 type Key = (String, Vec<(String, String)>, String, u32);
 
+/// The last stored state of a key: an incomplete entry, or a complete list by its sorted payloads.
+#[derive(Clone, PartialEq, Eq)]
+enum Last {
+    Entry(Vec<u8>),
+    List(Vec<Vec<u8>>),
+}
+
 #[derive(Default, Clone)]
 struct State {
     observations: Vec<Observation>,
-    last: HashMap<Key, (Vec<u8>, bool)>,
+    last: HashMap<Key, Last>,
     derived: BTreeMap<DeriveScope, Derived>,
 }
 
@@ -53,6 +60,33 @@ fn key(observation: &Observation) -> Key {
     (observation.scope.clone(), subject, name, version)
 }
 
+fn run(observation: &Observation) -> String {
+    observation
+        .source
+        .as_ref()
+        .map(|s| s.run.clone())
+        .unwrap_or_default()
+}
+
+/// The complete lists of a batch: the complete observations of one key and run, by their sorted
+/// payloads, each with whether it is stored, once decided.
+fn lists(batch: &Batch) -> HashMap<(Key, String), (Last, Option<bool>)> {
+    let mut payloads: HashMap<(Key, String), Vec<Vec<u8>>> = HashMap::new();
+    for observation in batch.observations.iter().filter(|o| o.complete) {
+        payloads
+            .entry((key(observation), run(observation)))
+            .or_default()
+            .push(observation.payload.clone());
+    }
+    payloads
+        .into_iter()
+        .map(|(list, mut payloads)| {
+            payloads.sort();
+            (list, (Last::List(payloads), None))
+        })
+        .collect()
+}
+
 impl Stored for State {
     fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError> {
         Ok(self
@@ -85,10 +119,23 @@ impl Repository for MemoryRepository {
         // (API-sqlite-transaction-per-batch §5).
         let mut state = committed.clone();
         let mut changes = Changes::default();
+        let mut lists = lists(batch);
         for observation in &batch.observations {
-            let state_now = (observation.payload.clone(), observation.complete);
-            let last = state.last.insert(key(observation), state_now.clone());
-            if last.as_ref() == Some(&state_now) {
+            let key = key(observation);
+            // A complete list is compared once, with its first entry, and stored whole or not at
+            // all; an incomplete entry is compared alone.
+            let store = match lists.get_mut(&(key.clone(), run(observation))) {
+                Some((list, decided)) if observation.complete => {
+                    *decided.get_or_insert_with(|| {
+                        state.last.insert(key, list.clone()).as_ref() != Some(list)
+                    })
+                }
+                _ => {
+                    let entry = Last::Entry(observation.payload.clone());
+                    state.last.insert(key, entry.clone()) != Some(entry)
+                }
+            };
+            if !store {
                 continue;
             }
             changes.stored.push(observation.id.clone());

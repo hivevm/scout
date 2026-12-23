@@ -12,7 +12,7 @@ use core_app::{
     Stored,
 };
 use core_model::schema::discovery::reachable::v1::Reachable;
-use core_model::{Batch, Device, DeviceId, Identifier, Kind, Observation};
+use core_model::{Batch, Device, DeviceId, Identifier, Kind, Observation, Source};
 use prost::Message;
 use tempfile::TempDir;
 
@@ -331,4 +331,89 @@ fn a_database_of_schema_version_1_opens_with_its_results() {
     drop(repository);
     let reopened = open(&path, TestClock::new());
     assert_eq!(reopened.devices(&by_id, Page::default()).unwrap().total, 1);
+}
+
+/// One entry of a complete list of the subject at `192.0.2.10`, sent in `run`, whose payload names
+/// `address`.
+fn listed(id: &str, run: &str, address: &str) -> Observation {
+    Observation {
+        source: Some(Source {
+            run: run.into(),
+            ..Source::default()
+        }),
+        complete: true,
+        ..reachable(id, "192.0.2.10", address)
+    }
+}
+
+fn store_all(repository: &SqliteRepository, observations: Vec<Observation>) -> Changes {
+    let nothing = |_: &Changes, _: &dyn Stored| Ok(Vec::new());
+    repository
+        .append(&Batch { observations }, &nothing)
+        .unwrap()
+}
+
+// Verifies: API-sqlite-transaction-per-batch G-17
+/// Pruning keeps every entry of the last complete list of a key, which is its latest state, and
+/// the same list sent again is still found unchanged.
+#[test]
+fn pruning_keeps_the_whole_last_complete_list() {
+    let dir = TempDir::new().unwrap();
+    let clock = TestClock::new();
+    let repository = open(&dir.path().join("scout.db"), clock.clone());
+    store_all(&repository, vec![listed("o1", "r1", "192.0.2.1")]);
+    store_all(
+        &repository,
+        vec![
+            listed("o2", "r2", "192.0.2.1"),
+            listed("o3", "r2", "192.0.2.2"),
+        ],
+    );
+    clock.advance(91 * DAY);
+
+    assert_eq!(repository.prune(DEFAULT_RETENTION).unwrap(), 1);
+
+    assert_eq!(ids(&repository), ["o2", "o3"]);
+    let same = vec![
+        listed("o4", "r3", "192.0.2.2"),
+        listed("o5", "r3", "192.0.2.1"),
+    ];
+    assert_eq!(store_all(&repository, same), Changes::default());
+}
+
+// Verifies: API-sqlite-transaction-per-batch G-17
+/// A database of schema version 2 opens with each complete list it stored in one batch as one
+/// list, so the same list sent again is not stored.
+#[test]
+fn a_database_of_schema_version_2_keeps_its_complete_lists() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    let list = |run: &str, first: &str, second: &str| {
+        vec![
+            listed(first, run, "192.0.2.1"),
+            listed(second, run, "192.0.2.2"),
+        ]
+    };
+    {
+        let repository = open(&path, TestClock::new());
+        store_all(&repository, list("r1", "o1", "o2"));
+    }
+    // What version 2 held: the same rows without the column of their list.
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute_batch(
+            "DROP INDEX observations_by_list;
+             ALTER TABLE observations DROP COLUMN list;
+             PRAGMA user_version = 2;",
+        )
+        .unwrap();
+    drop(connection);
+
+    let repository = open(&path, TestClock::new());
+
+    assert_eq!(
+        store_all(&repository, list("r2", "o3", "o4")),
+        Changes::default()
+    );
+    assert_eq!(ids(&repository), ["o1", "o2"]);
 }

@@ -281,12 +281,39 @@ fn each_interface_carries_its_if_alias_as_its_description_or_none() {
     assert_eq!(descriptions, ["uplink to core", ""]);
 }
 
+// Verifies: G-17
+#[test]
+fn a_component_table_read_to_its_end_with_no_row_is_one_complete_empty_list() {
+    let agent = Agent::start(switch(&[(5, 9, "Slot 2", "TM-4", "M1")]));
+    let before = dispatch(&agent, Rates::default(), &[support::community()]);
+    assert_eq!(components(&before).len(), 1);
+
+    // The module is removed, and the table holds no row.
+    agent
+        .objects
+        .lock()
+        .unwrap()
+        .retain(|o, _| !o.starts_with(&ENTITY));
+    let after = dispatch(&agent, Rates::default(), &[support::community()]);
+    let listed = of_kind(&after, "inventory.component");
+    assert_eq!(listed.len(), 1, "{after:?}");
+    assert!(listed[0].complete, "{listed:?}");
+    assert!(listed[0].payload.is_empty(), "{listed:?}");
+    assert_eq!(failures(&after), []);
+}
+
 #[test]
 fn an_agent_without_entity_mib_records_no_failure_and_no_component() {
     let agent = Agent::start(switch(&[]));
     let batch = dispatch(&agent, Rates::default(), &[support::community()]);
     assert_eq!(failures(&batch), []);
-    assert!(components(&batch).is_empty(), "{batch:?}");
+    // Its empty table is a complete list with no entries, which names no component.
+    assert!(
+        components(&batch)
+            .iter()
+            .all(|c| *c == Component::default()),
+        "{batch:?}"
+    );
     assert_eq!(of_kind(&batch, "inventory.system").len(), 1);
 }
 
