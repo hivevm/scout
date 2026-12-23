@@ -725,8 +725,10 @@ fn t8_of_two_runs_ending_at_one_time_the_one_stored_last_is_the_latest() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
         .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .answered("r1", "192.0.2.2")
         .failure("r2", "192.0.2.2");
-    seen.0[2].observed_at_ms = seen.0[1].observed_at_ms;
+    // Two failure lists of one address at one time: the one stored last decides.
+    seen.0[3].observed_at_ms = seen.0[2].observed_at_ms;
     for _ in 0..200 {
         let topology = seen.derive(&[a(), b()]);
         assert_eq!(topology.links[0].state, State::Stale);
