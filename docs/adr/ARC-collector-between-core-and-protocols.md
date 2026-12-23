@@ -1,6 +1,6 @@
 # ARC-collector-between-core-and-protocols: The collector is a role of its own between the core and the protocol adapters, behind a synchronous scan dispatch that cannot fail and takes the credentials beside the job
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/collector/`, the scan dispatch port of `crates/core-app/`, `Job` and the doc of `Credential` in `crates/core-model/`, `schema/scout/job/`, the protocol adapters that implement the reader, now `crates/adapter-snmp/`, the wiring of the collector in `crates/app/`, the roles of the architecture test in `crates/app/tests/`
