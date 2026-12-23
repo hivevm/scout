@@ -111,7 +111,7 @@ impl<'a> Query<'a> {
             description: text(value(0)),
             object_id: dotted(value(1)),
             uptime_centiseconds: u64::from(unsigned(value(2))),
-            name: text(value(3)),
+            name: text_or_hex(&octets(value(3))),
             services: u32::try_from(integer(value(4))).unwrap_or(0),
         };
         self.push(kinds::SYSTEM, true, &system);
@@ -140,7 +140,7 @@ impl<'a> Query<'a> {
                     .into(),
                 name: row_text(row, 1),
                 firmware: row_text(row, 2),
-                serial_number: row_text(row, 3),
+                serial_number: row_identifier(row, 3),
                 model: row_text(row, 4),
             });
         }
@@ -170,11 +170,11 @@ impl<'a> Query<'a> {
                 (interfaces::SPEED_OVERFLOW, Some(high)) => u64::from(unsigned(high)) * 1_000_000,
                 _ => u64::from(speed),
             };
-            let name = row_text(row, 6);
+            let name = row_identifier(row, 6);
             found.push(Interface {
                 index: *index,
                 name: if name.is_empty() {
-                    row_text(row, 0)
+                    row_identifier(row, 0)
                 } else {
                     name
                 },
@@ -338,10 +338,30 @@ pub(crate) fn octets(value: &Value) -> Vec<u8> {
     }
 }
 
+/// The identifier of one column of a row, by [`text_or_hex`].
+pub(crate) fn row_identifier(row: &[Option<Value>], n: usize) -> String {
+    row[n]
+        .as_ref()
+        .map(|v| text_or_hex(&octets(v)))
+        .unwrap_or_default()
+}
+
+/// Free text, such as a description: octets that are no UTF-8 are replaced. An identifier goes
+/// through [`text_or_hex`] instead.
 fn text(value: &Value) -> String {
     String::from_utf8_lossy(&octets(value))
         .trim_end_matches('\0')
         .to_owned()
+}
+
+/// An identifier of octets as text, as `SnmpAdminString` and the display strings of the MIBs hold
+/// it; in hexadecimal if the octets are no UTF-8, so that two binary identifiers stay two. It is the
+/// one function that decides between text and hexadecimal for each identifier the adapter sends.
+pub(crate) fn text_or_hex(bytes: &[u8]) -> String {
+    std::str::from_utf8(bytes).map_or_else(
+        |_| hex(bytes),
+        |text| text.trim_end_matches('\0').to_owned(),
+    )
 }
 
 pub(crate) fn integer(value: &Value) -> i32 {

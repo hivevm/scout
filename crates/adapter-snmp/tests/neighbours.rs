@@ -750,3 +750,50 @@ fn a_chassis_or_port_id_of_octets_that_are_no_text_is_hexadecimal() {
         .map(|(chassis, port)| (chassis.to_owned(), port.to_owned()));
     assert_eq!(ids, expected);
 }
+
+// Verifies: G-8
+#[test]
+fn a_cdp_device_id_and_port_of_octets_that_are_no_text_are_hexadecimal_and_stay_two() {
+    let mut objects = device();
+    // Two device IDs that differ in one octet that is no UTF-8, which `from_utf8_lossy` would
+    // make one name, and a device port likewise.
+    for (own, id, port) in [
+        (1, [0xff, 0x01], [0xfd, 0x03]),
+        (2, [0xfe, 0x01], [0xfc, 0x03]),
+    ] {
+        let column = |n: u32| oid(&CDP_CACHE, &[n, 3, own]);
+        objects.insert(column(6), octets(&id));
+        objects.insert(column(7), octets(&port));
+    }
+    let batch = dispatch(&Agent::start(objects));
+    let ids: Vec<(String, String)> = complete(&batch, "cdp")
+        .into_iter()
+        .map(|n| (n.name, n.port.unwrap().id))
+        .collect();
+    let expected =
+        [("ff01", "fd03"), ("fe01", "fc03")].map(|(name, port)| (name.to_owned(), port.to_owned()));
+    assert_eq!(ids, expected);
+}
+
+// Verifies: G-8
+#[test]
+fn an_lldp_system_name_of_octets_that_are_no_text_is_hexadecimal() {
+    let mut objects = device();
+    for (own, name) in [(1, [0xff, 0x01]), (2, [0xfe, 0x01])] {
+        let index = [0, 2, own];
+        with_neighbour(
+            &mut objects,
+            index,
+            (7, text("chassis")),
+            (5, text("ge0/1")),
+        );
+        // `lldpRemSysName`.
+        objects.insert(oid(&LLDP_REM, &oid(&[9], &index)), octets(&name));
+    }
+    let batch = dispatch(&Agent::start(objects));
+    let names: Vec<String> = complete(&batch, "lldp")
+        .into_iter()
+        .map(|n| n.name)
+        .collect();
+    assert_eq!(names, ["ff01", "fe01"]);
+}
