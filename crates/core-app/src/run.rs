@@ -104,7 +104,10 @@ impl fmt::Display for RunError {
                 if range.first() != range.last() {
                     write!(f, "-{}", range.last())?;
                 }
-                write!(f, " lies outside the allowed ranges of the scope {scope}")
+                write!(
+                    f,
+                    " does not lie within the allowed ranges of the scope {scope}"
+                )
             }
             Self::NoCollector => write!(f, "this server has no collector to run jobs"),
             Self::Store(error) => error.fmt(f),
@@ -286,7 +289,8 @@ impl Runner {
                 limit: SCOPE_LIMIT,
             });
         }
-        // A start range lies within where adding it to the allowed ranges adds no address.
+        // A start range lies within where adding it to the allowed ranges adds no address. The local
+        // `size` shadows the function, hence its path.
         let allowed = crate::core::size(&found.ranges);
         let mut with = found.ranges.clone();
         for range in &start {
