@@ -11,7 +11,7 @@ use core_app::ScanDispatch;
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::topology::neighbor::v1::Neighbor;
-use core_model::{Batch, Credential, Job, Secret, kinds};
+use core_model::{Batch, Credential, Job, Kind, Observation, Secret, kinds};
 use prost::Message;
 
 const FAKE_COMMUNITY: &str = "fake-community-simulator";
@@ -50,7 +50,7 @@ fn of_kind<M: Message + Default>(batch: &Batch, kind: (&str, u32)) -> Vec<M> {
     batch
         .observations
         .iter()
-        .filter(|o| o.kind.as_ref().is_some_and(|k| k.name == kind.0))
+        .filter(|o| o.kind == Some(Kind::of(kind.0, kind.1)))
         .map(|o| M::decode(o.payload.as_slice()).unwrap())
         .collect()
 }
@@ -98,4 +98,25 @@ fn a_silent_agent_or_another_community_is_not_answered() {
     let failures: Vec<Failure> = of_kind(&silent, kinds::FAILURE);
     assert!(!failures[0].answered, "{failures:?}");
     assert!(agent.requests() > seen);
+}
+
+#[test]
+fn of_kind_leaves_an_observation_of_another_version_out() {
+    let system = System {
+        name: "sim-1".into(),
+        ..System::default()
+    };
+    let observation = |version| Observation {
+        kind: Some(Kind::of(kinds::SYSTEM.0, version)),
+        payload: system.encode_to_vec(),
+        ..Observation::default()
+    };
+    let batch = Batch {
+        observations: vec![observation(kinds::SYSTEM.1 + 1)],
+    };
+    assert!(of_kind::<System>(&batch, kinds::SYSTEM).is_empty());
+    let batch = Batch {
+        observations: vec![observation(kinds::SYSTEM.1)],
+    };
+    assert_eq!(of_kind::<System>(&batch, kinds::SYSTEM), [system]);
 }
