@@ -22,7 +22,9 @@ pub trait Reader: Send + Sync {
 
     /// Queries the target with the credentials of its scope, and returns its observations with
     /// their subject, kind, completeness, and payload. It waits for `pace` before each request it
-    /// sends. It must not store, log, or return a credential.
+    /// sends. It must not write the credentials anywhere, log them, or return them, nor name one
+    /// in an observation. It may keep them and the keys derived from them in memory, for later
+    /// queries of the same target, until the process ends.
     fn read(&self, target: IpAddr, credentials: &[Credential], pace: &Pace<'_>)
     -> Vec<Observation>;
 }

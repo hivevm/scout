@@ -29,8 +29,9 @@ pub trait ScanDispatch: Send + Sync {
     /// observations of the query. A query that fails returns `collect.failure/1` observations,
     /// which prove no device gone.
     ///
-    /// The dispatch uses the credentials for this query alone. It must not store, log, or return
-    /// them, nor name one in an observation.
+    /// The dispatch must not write the credentials anywhere, log them, or return them, nor name
+    /// one in an observation. Its adapter may keep them and the keys derived from them in memory,
+    /// for later queries of the same target, until the process ends.
     fn dispatch(&self, job: &Job, credentials: &[Credential]) -> Batch;
 }
 

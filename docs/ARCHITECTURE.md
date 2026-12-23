@@ -91,8 +91,11 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   of the job that the target answers, it reads the system group and the engine ID, then the
   ENTITY-MIB, IF-MIB, and IP-MIB tables, column by column with GetBulk; it sends no Set. A table
   read to its end is a complete list; one cut off is marked incomplete, with a
-  `collect.failure/1` that names the step. Its tests query an agent of async-snmp in the test
-  process, and a responder of their own that pads DES and 3DES with a whole block.
+  `collect.failure/1` that names the step. It must not write the credentials anywhere, log them,
+  or return them, nor name one in an observation. It may keep them and the keys derived from them
+  in memory, for later queries of the same target, until the process ends; proto-snmp does so.
+  Its tests query an agent of async-snmp in the test process, and a responder of their own that
+  pads DES and 3DES with a whole block.
 - **`adapter-memory`** — the repository in memory, for tests and the golden path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored

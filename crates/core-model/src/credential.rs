@@ -26,7 +26,9 @@ impl fmt::Debug for Secret {
 }
 
 /// A credential by which a collector reads a device. A job carries the credentials of its scope;
-/// nobody stores, logs, or returns them.
+/// nobody writes them anywhere, logs them, or returns them. The adapter of a collector may keep
+/// them and the keys derived from them in memory, for later queries of the same target, until the
+/// process ends.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Credential {
     /// A community, which a device takes as its only check.
