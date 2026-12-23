@@ -12,17 +12,10 @@ pub(crate) enum PortKey {
     Name(String),
 }
 
-/// The key of a port.
-pub(crate) trait Keyed {
-    /// What tells it apart from the other ports of its device.
-    fn key(&self) -> PortKey;
-}
-
-impl Keyed for PortRef {
-    fn key(&self) -> PortKey {
-        self.interface
-            .map_or_else(|| PortKey::Name(self.name.clone()), PortKey::Interface)
-    }
+/// The key of a port: what tells it apart from the other ports of its device.
+pub(crate) fn key(port: &PortRef) -> PortKey {
+    port.interface
+        .map_or_else(|| PortKey::Name(port.name.clone()), PortKey::Interface)
 }
 
 /// Resolves a reported port against the interfaces of its device, by the type of its identifier.

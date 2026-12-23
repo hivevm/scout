@@ -42,7 +42,7 @@ use core_model::topology::{
 use core_model::{Device, DeviceId, Identifier, Observation};
 use prost::Message;
 
-use port::{Keyed, PortKey, resolve};
+use port::{PortKey, key, resolve};
 
 /// The topology module.
 #[derive(Debug, Default, Clone, Copy)]
@@ -293,7 +293,7 @@ impl Building {
         self.between_two()
             && self.ends.iter().all(|end| {
                 other.port_at(&end.device).is_some_and(|theirs| {
-                    theirs.key() == end.port.key()
+                    key(theirs) == key(&end.port)
                         || theirs.interface.is_none()
                         || end.port.interface.is_none()
                 })
@@ -332,7 +332,7 @@ impl Building {
                 end.port = port.clone();
             }
         }
-        let keys = ends.each_ref().map(|e| (e.device.clone(), e.port.key()));
+        let keys = ends.each_ref().map(|e| (e.device.clone(), key(&e.port)));
         let mut united = Self {
             ends,
             keys,
@@ -344,7 +344,7 @@ impl Building {
             for end in &member.ends {
                 let differs = united
                     .port_at(&end.device)
-                    .is_some_and(|port| port.key() != end.port.key());
+                    .is_some_and(|port| key(port) != key(&end.port));
                 if let (EndDevice::Known(device), true) = (&end.device, differs) {
                     let hint = PortHint {
                         device: device.clone(),
@@ -457,8 +457,8 @@ impl Built {
         let EndDevice::Known(device) = &local.device else {
             return;
         };
-        let key = (local.device.clone(), local.port.key());
-        let index = *self.by_port.entry(key).or_insert_with(|| {
+        let at = (local.device.clone(), key(&local.port));
+        let index = *self.by_port.entry(at).or_insert_with(|| {
             self.ports.push(PortBuilding {
                 port: Port {
                     device: device.clone(),
@@ -478,8 +478,8 @@ impl Built {
     }
 
     fn link(&mut self, local: End, remote: End, order: usize, observation: &str) {
-        let local_key = (local.device.clone(), local.port.key());
-        let remote_key = (remote.device.clone(), remote.port.key());
+        let local_key = (local.device.clone(), key(&local.port));
+        let remote_key = (remote.device.clone(), key(&remote.port));
         let mut ends = [local_key.clone(), remote_key.clone()];
         ends.sort();
         let index = *self.by_ends.entry(ends).or_insert_with(|| {
@@ -524,7 +524,7 @@ impl Built {
             .filter(|&j| {
                 self.links[j]
                     .port_at(&at.device)
-                    .is_some_and(|p| p.key() == at.port.key())
+                    .is_some_and(|p| key(p) == key(&at.port))
             })
             .collect();
         match at_port.as_slice() {
