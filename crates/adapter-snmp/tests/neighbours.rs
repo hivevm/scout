@@ -684,6 +684,25 @@ fn a_neighbour_table_with_a_row_of_an_unreadable_index_is_incomplete_and_a_failu
 }
 
 // Verifies: G-17
+/// A table whose every row has an unreadable index is cut off with no entry: it sends no complete
+/// empty list, which would replace the device's earlier list with nothing.
+#[test]
+fn a_neighbour_table_with_only_rows_of_an_unreadable_index_is_a_failure_and_no_empty_list() {
+    let mut objects = device();
+    // An LLDP row lacks the time mark; a CDP row carries one arc too many.
+    let lldp = |n: u32| oid(&LLDP_REM, &[n, 2, 1]);
+    objects.insert(lldp(4), Value::Integer(7));
+    objects.insert(lldp(5), text("AP-0042"));
+    let cdp = |n: u32| oid(&CDP_CACHE, &[n, 4, 1, 1]);
+    objects.insert(cdp(6), text("edge-3"));
+    let batch = dispatch(&Agent::start(objects));
+    assert_eq!(neighbours(&batch, "lldp"), [], "{batch:?}");
+    assert_eq!(neighbours(&batch, "cdp"), [], "{batch:?}");
+    let steps: Vec<String> = failures(&batch).into_iter().map(|f| f.step).collect();
+    assert_eq!(steps, ["lldp", "cdp"]);
+}
+
+// Verifies: G-17
 #[test]
 fn an_lldp_neighbour_table_cut_off_leaves_the_local_port_and_address_tables_unasked() {
     let mut objects = device();
