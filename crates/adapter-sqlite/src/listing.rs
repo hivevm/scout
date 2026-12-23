@@ -1,8 +1,11 @@
 //! The filter and the page of a listed table: the condition of the rows a filter matches, and the
 //! two statements that count those rows and select one page of them.
 
-use core_app::Page;
+use core_app::{Page, Paged, StoreError};
 use rusqlite::types::Value;
+use rusqlite::{Connection, Row, params_from_iter};
+
+use crate::failed;
 
 /// The condition of the rows a filter matches, and its parameters: the term of each field the
 /// filter sets, in which `?n` stands for the field's value, joined by `AND`; `TRUE` where it sets
@@ -40,6 +43,30 @@ impl Listing {
     pub(crate) fn filter_values(&self) -> &[Value] {
         &self.values[..self.values.len() - 2]
     }
+
+    /// Runs the count and then the page on `connection`, and reads each row of the page by `read`.
+    pub(crate) fn run<T>(
+        &self,
+        connection: &Connection,
+        read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Paged<T>, StoreError> {
+        let total: i64 = connection
+            .query_row(&self.count, params_from_iter(self.filter_values()), |row| {
+                row.get(0)
+            })
+            .map_err(failed)?;
+        let items = connection
+            .prepare_cached(&self.select)
+            .map_err(failed)?
+            .query_map(params_from_iter(&self.values), read)
+            .map_err(failed)?
+            .collect::<rusqlite::Result<Vec<T>>>()
+            .map_err(failed)?;
+        Ok(Paged {
+            items,
+            total: usize::try_from(total).map_err(failed)?,
+        })
+    }
 }
 
 /// The two statements of a paged list and their parameters: the count of the rows of `table` that
@@ -66,5 +93,41 @@ pub(crate) fn paged(
         count,
         select,
         values,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core_app::{Page, Paged};
+    use rusqlite::Connection;
+
+    use super::{matches, paged};
+
+    /// A count and its page run together: the total counts every row the filter matches, and the
+    /// items are the rows of the page alone.
+    #[test]
+    fn a_listing_runs_its_count_and_its_page() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE rows (scope TEXT, n INTEGER);
+                 INSERT INTO rows VALUES ('a', 1), ('a', 2), ('a', 3), ('b', 4);",
+            )
+            .unwrap();
+        let listing = paged(
+            "rows",
+            "n",
+            "n",
+            matches(&[(Some("a"), "scope = ?n")]),
+            Page {
+                limit: 1,
+                offset: 1,
+            },
+        );
+        let Paged { items, total } = listing
+            .run(&connection, |row| row.get::<_, i64>(0))
+            .unwrap();
+        assert_eq!(items, vec![2_i64]);
+        assert_eq!(total, 3);
     }
 }

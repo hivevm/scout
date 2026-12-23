@@ -9,7 +9,7 @@ use core_model::topology::{
 use core_model::{DeviceId, Identifier};
 use prost::Message;
 use rusqlite::types::Value;
-use rusqlite::{Connection, Transaction, params, params_from_iter};
+use rusqlite::{Connection, Transaction, params};
 
 use crate::failed;
 use crate::listing::{self, Listing};
@@ -186,23 +186,9 @@ pub(crate) fn links(
     filter: &LinkFilter,
     page: Page,
 ) -> Result<Paged<ScopedLink>, StoreError> {
-    let listing = statements(filter, page);
-    let total: i64 = connection
-        .query_row(
-            &listing.count,
-            params_from_iter(listing.filter_values()),
-            |row| row.get(0),
-        )
-        .map_err(failed)?;
-    let rows = connection
-        .prepare_cached(&listing.select)
-        .map_err(failed)?
-        .query_map(params_from_iter(&listing.values), |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
-        .map_err(failed)?
-        .collect::<rusqlite::Result<Vec<(String, Vec<u8>)>>>()
-        .map_err(failed)?;
+    let Paged { items: rows, total } = statements(filter, page).run(connection, |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
+    })?;
     let items = rows
         .into_iter()
         .map(|(scope, body)| {
@@ -213,10 +199,7 @@ pub(crate) fn links(
             })
         })
         .collect::<Result<_, StoreError>>()?;
-    Ok(Paged {
-        items,
-        total: usize::try_from(total).map_err(failed)?,
-    })
+    Ok(Paged { items, total })
 }
 
 /// A [`Link`], the `body` of its row in `topology_links`.

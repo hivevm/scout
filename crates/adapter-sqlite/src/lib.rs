@@ -880,21 +880,8 @@ impl Repository for SqliteRepository {
 
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError> {
         let connection = self.lock()?;
-        let listing = device_statements(filter, page);
-        let total: i64 = connection
-            .query_row(
-                &listing.count,
-                params_from_iter(listing.filter_values()),
-                |row| row.get(0),
-            )
-            .map_err(failed)?;
-        let mut statement = connection.prepare_cached(&listing.select).map_err(failed)?;
-        let rows = statement
-            .query_map(params_from_iter(&listing.values), DeviceRow::read)
-            .map_err(failed)?;
-        let rows = rows
-            .collect::<rusqlite::Result<Vec<DeviceRow>>>()
-            .map_err(failed)?;
+        let Paged { items: rows, total } =
+            device_statements(filter, page).run(&connection, DeviceRow::read)?;
         // The aliases of each derive scope on the page, read once.
         let mut by_scope: BTreeMap<(String, String), BTreeMap<String, Vec<Alias>>> =
             BTreeMap::new();
@@ -910,10 +897,7 @@ impl Repository for SqliteRepository {
             };
             items.push(row.into_device(aliases)?);
         }
-        Ok(Paged {
-            items,
-            total: usize::try_from(total).map_err(failed)?,
-        })
+        Ok(Paged { items, total })
     }
 
     fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, StoreError> {
