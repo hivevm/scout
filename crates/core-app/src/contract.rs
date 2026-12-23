@@ -13,6 +13,7 @@ use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{
     AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge, Observation,
+    Source,
 };
 use prost::Message;
 
@@ -41,6 +42,9 @@ macro_rules! repository_contract {
             the_derivation_reads_the_results_last_committed,
             a_failed_unit_of_work_leaves_the_earlier_results_as_they_were,
             a_device_is_found_by_its_identifier_or_an_alias,
+            a_complete_list_that_differs_is_stored_whole,
+            an_unchanged_complete_list_is_not_stored_again,
+            a_complete_list_with_no_entries_is_stored,
         );
     };
     (@cases $fresh:expr; $($case:ident),* $(,)?) => {
@@ -594,4 +598,92 @@ pub fn a_device_is_found_by_its_identifier_or_an_alias(repository: &dyn Reposito
             .total,
         0
     );
+}
+
+/// One entry of a complete list of components of the subject at `192.0.2.10`, sent in `run`; an
+/// empty `serial` gives the complete list with no entries, one observation of an empty payload.
+fn listed(id: &str, run: &str, serial: &str) -> Observation {
+    let payload = if serial.is_empty() {
+        Vec::new()
+    } else {
+        Component {
+            name: format!("Unit {serial}"),
+            class: "chassis".into(),
+            serial_number: serial.into(),
+            ..Component::default()
+        }
+        .encode_to_vec()
+    };
+    Observation {
+        source: Some(Source {
+            run: run.into(),
+            ..Source::default()
+        }),
+        complete: true,
+        ..observation(id, Kind::of("inventory.component", 1), payload)
+    }
+}
+
+// Verifies: G-17
+/// A complete list that differs from the last complete list of its key is stored whole, also where
+/// each of its entries equals one stored before.
+pub fn a_complete_list_that_differs_is_stored_whole(repository: &dyn Repository) {
+    let first = vec![listed("o1", "r1", "X"), listed("o2", "r1", "M")];
+    let stored = repository.append(&batch(first), &nothing).unwrap();
+    assert_eq!(stored.stored, ["o1", "o2"]);
+    let shorter = repository
+        .append(&batch(vec![listed("o3", "r2", "M")]), &nothing)
+        .unwrap();
+    assert_eq!(shorter.stored, ["o3"]);
+    assert_eq!(shorter.scopes, ["lab"]);
+    let longer = vec![listed("o4", "r3", "M"), listed("o5", "r3", "X")];
+    let stored = repository.append(&batch(longer), &nothing).unwrap();
+    assert_eq!(stored.stored, ["o4", "o5"]);
+}
+
+// Verifies: G-17
+/// A complete list equal to the last complete list of its key, in any order, is not stored, and
+/// the change list of its batch is empty; after an incomplete entry of that key it is stored again.
+pub fn an_unchanged_complete_list_is_not_stored_again(repository: &dyn Repository) {
+    let first = vec![listed("o1", "r1", "X"), listed("o2", "r1", "M")];
+    repository.append(&batch(first), &nothing).unwrap();
+    let same = vec![listed("o3", "r2", "M"), listed("o4", "r2", "X")];
+    let unchanged = repository.append(&batch(same), &nothing).unwrap();
+    assert_eq!(unchanged, Changes::default());
+    assert_eq!(all(repository), ["o1", "o2"]);
+
+    let added = Observation {
+        complete: false,
+        ..listed("o5", "r3", "N")
+    };
+    let stored = repository.append(&batch(vec![added]), &nothing).unwrap();
+    assert_eq!(stored.stored, ["o5"]);
+    let same = vec![listed("o6", "r4", "X"), listed("o7", "r4", "M")];
+    let stored = repository.append(&batch(same), &nothing).unwrap();
+    assert_eq!(stored.stored, ["o6", "o7"]);
+}
+
+// Verifies: G-17
+/// A complete list with no entries after a stored complete list is stored, and the derivation
+/// reads it as one complete observation of an empty payload; the same empty list again is not.
+pub fn a_complete_list_with_no_entries_is_stored(repository: &dyn Repository) {
+    let first = vec![listed("o1", "r1", "X"), listed("o2", "r1", "M")];
+    repository.append(&batch(first), &nothing).unwrap();
+    let derive = |changes: &Changes, stored: &dyn Stored| {
+        assert_eq!(changes.stored, ["o3"]);
+        let last = stored.observations(&ObservationQuery::default())?.pop();
+        let last = last.expect("the empty list is stored");
+        assert_eq!(last.id, "o3");
+        assert!(last.complete);
+        assert!(last.payload.is_empty());
+        Ok(Vec::new())
+    };
+    let empty = repository
+        .append(&batch(vec![listed("o3", "r2", "")]), &derive)
+        .unwrap();
+    assert_eq!(empty.stored, ["o3"]);
+    let again = repository
+        .append(&batch(vec![listed("o4", "r3", "")]), &nothing)
+        .unwrap();
+    assert_eq!(again, Changes::default());
 }

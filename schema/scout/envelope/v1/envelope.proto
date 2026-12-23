@@ -32,7 +32,8 @@ message Observation {
   string scope = 4;
   repeated Identifier subject = 5;
   Kind kind = 6;
-  // Whether a list was read to its end; only a complete list may mark entries as gone.
+  // Whether a list was read to its end; only a complete list may mark entries as gone. A complete
+  // list with no entries is one complete observation of its kind that names no entry.
   bool complete = 7;
   bytes payload = 8;
 }

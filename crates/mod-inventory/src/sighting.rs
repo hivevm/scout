@@ -21,6 +21,11 @@ const CHASSIS: &str = "chassis";
 /// The prefix of an object identifier under which the enterprise number follows.
 const ENTERPRISES: &str = "1.3.6.1.4.1.";
 
+/// The kinds read as lists of a device. A complete one replaces the earlier list of its subject and
+/// kind; an incomplete one only adds. A complete list with no entries is one complete observation
+/// of its kind with an empty payload.
+const LISTS: [(&str, u32); 3] = [kinds::COMPONENT, kinds::INTERFACE, kinds::NET_ADDRESS];
+
 /// What the observations of one subject in one run say about a device.
 #[derive(Debug, Default)]
 pub(crate) struct Sighting {
@@ -33,6 +38,9 @@ pub(crate) struct Sighting {
     pub system: Option<System>,
     pub components: Vec<Component>,
     pub interfaces: Vec<Interface>,
+    /// The kinds of list this sighting read to its end, of [`LISTS`]: each replaces the earlier
+    /// list of its subject and kind.
+    pub complete: BTreeSet<(&'static str, u32)>,
     /// What recognizes the device, except its addresses.
     pub identifiers: BTreeSet<Id>,
     /// The addresses the source asked, which recognize the device as weak identifiers.
@@ -141,10 +149,15 @@ enum Fact {
     Interface(Interface),
     Address(Address),
     Correction(Payload),
+    /// A complete list of its kind that names no entry.
+    NoEntry,
 }
 
 fn fact(observation: &Observation) -> Option<Fact> {
     let bytes = observation.payload.as_slice();
+    if bytes.is_empty() && list_kind(observation).is_some() {
+        return Some(Fact::NoEntry);
+    }
     let fact = if is_kind(observation, kinds::REACHABLE) {
         Fact::Reachable(Reachable::decode(bytes).ok()?)
     } else if is_kind(observation, kinds::SYSTEM) {
@@ -161,6 +174,11 @@ fn fact(observation: &Observation) -> Option<Fact> {
         return None;
     };
     Some(fact)
+}
+
+/// The kind of list of an observation, if it is one of [`LISTS`].
+fn list_kind(observation: &Observation) -> Option<(&'static str, u32)> {
+    LISTS.into_iter().find(|&kind| is_kind(observation, kind))
 }
 
 /// Reads the observations of one scope into sightings and corrections.
@@ -218,6 +236,9 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
         sighting.first_ms = sighting.first_ms.min(observation.observed_at_ms);
         sighting.last_ms = sighting.last_ms.max(observation.observed_at_ms);
         sighting.observations.push(observation.id.clone());
+        if let Some(kind) = list_kind(observation).filter(|_| observation.complete) {
+            sighting.complete.insert(kind);
+        }
         match fact {
             Fact::Reachable(reachable) if !reachable.address.is_empty() => {
                 sighting.asked.insert(reachable.address);

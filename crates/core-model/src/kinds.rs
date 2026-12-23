@@ -6,6 +6,13 @@
 //! one query share that subject and the run of their source. An address the device lists of its own
 //! goes into `net.address/1`, never into the subject: it recognizes no device.
 //!
+//! A list, such as the components, interfaces, addresses, or neighbours of a device, is one
+//! observation per entry. A list read to its end is complete: each of its observations is marked
+//! complete, and it replaces the earlier list of its subject and kind. One cut off is incomplete
+//! and only adds. A complete list with no entries is one complete observation of its kind that
+//! names no entry: an empty payload, or, where a list is also kept apart by a field of its
+//! payload, such as the protocol of a neighbour, a payload that sets that field alone.
+//!
 //! A kind added here that a query of a device delivers must also be added to `ANSWERS` in
 //! `crates/mod-topology/src/lib.rs`. A device that fails one step of a run and answers in it only
 //! with kinds missing there counts as silent, and its links are stale.

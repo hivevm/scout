@@ -41,8 +41,19 @@ pub trait Repository: Stored + Send + Sync {
     /// Stores a batch and the results derived from it as one unit of work
     /// (API-sqlite-transaction-per-batch §4).
     ///
-    /// The repository stores each observation whose state differs from the last stored state of
-    /// the same subject and kind in the same scope. It then calls `derive` once, with what it
+    /// The repository stores what differs from the last stored state of the same subject and kind
+    /// in the same scope, its key:
+    ///
+    /// - a complete list, the complete observations of one key and run in the batch, it compares
+    ///   as a whole with the last complete list of its key, in any order, and stores it whole or
+    ///   not at all. After an incomplete entry of its key, it stores it whole.
+    /// - an incomplete entry it compares alone with the last observation stored of its key, and
+    ///   stores it unless that one is incomplete and of the same payload.
+    ///
+    /// A complete list with no entries is one complete observation of its kind that names no
+    /// entry, as `core_model::kinds` says. The repository stores and compares it as any list.
+    ///
+    /// It then calls `derive` once, with what it
     /// stored and a view of the store that holds it, and replaces the results of each derive
     /// scope that `derive` returns. It commits both together, or neither.
     ///
