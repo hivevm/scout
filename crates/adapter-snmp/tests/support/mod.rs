@@ -1,8 +1,9 @@
 //! An SNMP agent in the test process, on the agent of async-snmp, which serves the objects a test
 //! gives it and records each request it sees; and the collector that queries it.
 //!
-//! The objects are this project's own test data. Their identifiers come from the MIBs the adapter
-//! names in `src/mib.rs`.
+//! The objects are this project's own test data. The tests that build on this module write their
+//! identifiers as literals of their own, read from the MIBs and RFCs themselves, never through the
+//! constants of `src/mib.rs`: a wrong identifier of the adapter then fails them.
 
 #![allow(dead_code, clippy::missing_panics_doc)]
 

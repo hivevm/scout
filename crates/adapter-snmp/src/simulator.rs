@@ -15,7 +15,45 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use crate::mib::{ENGINE_ID, interfaces, lldp, system};
+/// The objects a device serves, read from their MIBs. They are the simulator's own and not the
+/// adapter's, so that a wrong identifier of the adapter fails the tests that query the simulator.
+mod oid {
+    /// SNMPv2-MIB, RFC 3418: `sysDescr.0`, `sysObjectID.0`, `sysUpTime.0`, `sysName.0`, and
+    /// `sysServices.0` of the system group `1.3.6.1.2.1.1`.
+    pub const SYS_DESCR: &[u32] = &[1, 3, 6, 1, 2, 1, 1, 1, 0];
+    pub const SYS_OBJECT_ID: &[u32] = &[1, 3, 6, 1, 2, 1, 1, 2, 0];
+    pub const SYS_UP_TIME: &[u32] = &[1, 3, 6, 1, 2, 1, 1, 3, 0];
+    pub const SYS_NAME: &[u32] = &[1, 3, 6, 1, 2, 1, 1, 5, 0];
+    pub const SYS_SERVICES: &[u32] = &[1, 3, 6, 1, 2, 1, 1, 7, 0];
+
+    /// SNMP-FRAMEWORK-MIB, RFC 3411: `snmpEngineID.0`.
+    pub const SNMP_ENGINE_ID: &[u32] = &[1, 3, 6, 1, 6, 3, 10, 2, 1, 1, 0];
+
+    /// IF-MIB, RFC 2863: `ifDescr` and `ifType` of `ifEntry` `1.3.6.1.2.1.2.2.1`, and `ifName` of
+    /// `ifXEntry` `1.3.6.1.2.1.31.1.1.1`.
+    pub const IF_DESCR: &[u32] = &[1, 3, 6, 1, 2, 1, 2, 2, 1, 2];
+    pub const IF_TYPE: &[u32] = &[1, 3, 6, 1, 2, 1, 2, 2, 1, 3];
+    pub const IF_NAME: &[u32] = &[1, 3, 6, 1, 2, 1, 31, 1, 1, 1, 1];
+
+    /// LLDP-MIB of IEEE 802.1AB-2005, `lldpMIB` `1.0.8802.1.1.2`: columns of `lldpLocPortEntry`
+    /// `1.0.8802.1.1.2.1.3.7.1`, of `lldpRemEntry` `1.0.8802.1.1.2.1.4.1.1`, and of
+    /// `lldpRemManAddrEntry` `1.0.8802.1.1.2.1.4.2.1`.
+    pub const LLDP_LOC_PORT_ID_SUBTYPE: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 3, 7, 1, 2];
+    pub const LLDP_LOC_PORT_ID: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 3, 7, 1, 3];
+    pub const LLDP_REM_CHASSIS_ID_SUBTYPE: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 4];
+    pub const LLDP_REM_CHASSIS_ID: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 5];
+    pub const LLDP_REM_PORT_ID_SUBTYPE: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 6];
+    pub const LLDP_REM_PORT_ID: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 7];
+    pub const LLDP_REM_SYS_NAME: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 9];
+    pub const LLDP_REM_MAN_ADDR_IF_SUBTYPE: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 2, 1, 3];
+
+    /// `networkAddress(5)` of `LldpChassisIdSubtype`.
+    pub const CHASSIS_NETWORK_ADDRESS: i64 = 5;
+    /// `interfaceName(5)` of `LldpPortIdSubtype`.
+    pub const PORT_INTERFACE_NAME: i64 = 5;
+    /// `ipV4(1)` of IANA's `AddressFamilyNumbers`.
+    pub const FAMILY_IPV4: u32 = 1;
+}
 
 /// A value an agent serves.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -400,52 +438,58 @@ impl Device {
     #[must_use]
     pub fn objects(&self) -> Objects {
         let mut objects = Objects::new();
-        objects.insert(system::DESCR.to_vec(), Value::text("Simulated switch"));
+        objects.insert(oid::SYS_DESCR.to_vec(), Value::text("Simulated switch"));
         objects.insert(
-            system::OBJECT_ID.to_vec(),
+            oid::SYS_OBJECT_ID.to_vec(),
             Value::Oid(vec![1, 3, 6, 1, 4, 1, 99_999, 1]),
         );
-        objects.insert(system::UP_TIME.to_vec(), Value::TimeTicks(100));
-        objects.insert(system::NAME.to_vec(), Value::text(&self.name));
-        objects.insert(system::SERVICES.to_vec(), Value::Integer(6));
-        objects.insert(ENGINE_ID.to_vec(), Value::Octets(self.engine_id.clone()));
+        objects.insert(oid::SYS_UP_TIME.to_vec(), Value::TimeTicks(100));
+        objects.insert(oid::SYS_NAME.to_vec(), Value::text(&self.name));
+        objects.insert(oid::SYS_SERVICES.to_vec(), Value::Integer(6));
+        objects.insert(
+            oid::SNMP_ENGINE_ID.to_vec(),
+            Value::Octets(self.engine_id.clone()),
+        );
         let column = |column: &[u32], index: &[u32]| [column, index].concat();
         for (index, name) in &self.interfaces {
-            objects.insert(column(interfaces::DESCR, &[*index]), Value::text(name));
-            objects.insert(column(interfaces::TYPE, &[*index]), Value::Integer(6));
-            objects.insert(column(interfaces::NAME, &[*index]), Value::text(name));
+            objects.insert(column(oid::IF_DESCR, &[*index]), Value::text(name));
+            objects.insert(column(oid::IF_TYPE, &[*index]), Value::Integer(6));
+            objects.insert(column(oid::IF_NAME, &[*index]), Value::text(name));
             objects.insert(
-                column(lldp::LOC_PORT_ID_SUBTYPE, &[*index]),
-                Value::Integer(i64::from(lldp::PORT_INTERFACE_NAME)),
+                column(oid::LLDP_LOC_PORT_ID_SUBTYPE, &[*index]),
+                Value::Integer(oid::PORT_INTERFACE_NAME),
             );
-            objects.insert(column(lldp::LOC_PORT_ID, &[*index]), Value::text(name));
+            objects.insert(column(oid::LLDP_LOC_PORT_ID, &[*index]), Value::text(name));
         }
         for (n, neighbour) in (1u32..).zip(&self.neighbours) {
             let index = [0, neighbour.local_port, n];
             objects.insert(
-                column(lldp::REM_CHASSIS_ID_SUBTYPE, &index),
-                Value::Integer(i64::from(lldp::CHASSIS_NETWORK_ADDRESS)),
+                column(oid::LLDP_REM_CHASSIS_ID_SUBTYPE, &index),
+                Value::Integer(oid::CHASSIS_NETWORK_ADDRESS),
             );
             let mut chassis = vec![1];
             chassis.extend(neighbour.address.octets());
-            objects.insert(column(lldp::REM_CHASSIS_ID, &index), Value::Octets(chassis));
             objects.insert(
-                column(lldp::REM_PORT_ID_SUBTYPE, &index),
-                Value::Integer(i64::from(lldp::PORT_INTERFACE_NAME)),
+                column(oid::LLDP_REM_CHASSIS_ID, &index),
+                Value::Octets(chassis),
             );
             objects.insert(
-                column(lldp::REM_PORT_ID, &index),
+                column(oid::LLDP_REM_PORT_ID_SUBTYPE, &index),
+                Value::Integer(oid::PORT_INTERFACE_NAME),
+            );
+            objects.insert(
+                column(oid::LLDP_REM_PORT_ID, &index),
                 Value::text(&neighbour.port),
             );
             objects.insert(
-                column(lldp::REM_SYS_NAME, &index),
+                column(oid::LLDP_REM_SYS_NAME, &index),
                 Value::text(&neighbour.name),
             );
             let mut address = index.to_vec();
-            address.extend([lldp::FAMILY_IPV4, 4]);
+            address.extend([oid::FAMILY_IPV4, 4]);
             address.extend(neighbour.address.octets().map(u32::from));
             objects.insert(
-                column(lldp::REM_MAN_ADDR_IF_SUBTYPE, &address),
+                column(oid::LLDP_REM_MAN_ADDR_IF_SUBTYPE, &address),
                 Value::Integer(2),
             );
         }
