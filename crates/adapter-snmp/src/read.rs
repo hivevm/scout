@@ -1,5 +1,5 @@
 //! One query of a target: its system group first, with each credential in turn until one is
-//! answered, then its components, interfaces, and addresses with that credential.
+//! answered, then its components, interfaces, addresses, and neighbours with that credential.
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -67,7 +67,7 @@ pub(crate) fn read(
 }
 
 /// The query of one target with the credential it answered.
-struct Query<'a> {
+pub(crate) struct Query<'a> {
     session: &'a Session<'a>,
     address: &'a str,
     subject: Vec<Identifier>,
@@ -109,6 +109,7 @@ impl<'a> Query<'a> {
         self.components();
         self.interfaces();
         self.addresses();
+        self.neighbours();
         self.out
     }
 
@@ -233,7 +234,7 @@ impl<'a> Query<'a> {
 
     /// The columns of one table, joined by their index. It stops at the first column cut off,
     /// and keeps the rows read before.
-    fn table(&self, columns: &[&[u32]]) -> Table {
+    pub(crate) fn table(&self, columns: &[&[u32]]) -> Table {
         let mut rows: BTreeMap<Vec<u32>, Vec<Option<Value>>> = BTreeMap::new();
         for (n, column) in columns.iter().enumerate() {
             let read = self.session.column(column);
@@ -251,7 +252,7 @@ impl<'a> Query<'a> {
         Table { rows, cut: None }
     }
 
-    fn push(&mut self, kind: (&str, u32), complete: bool, payload: &impl Message) {
+    pub(crate) fn push(&mut self, kind: (&str, u32), complete: bool, payload: &impl Message) {
         self.out.push(Observation {
             subject: self.subject.clone(),
             kind: Some(Kind::of(kind.0, kind.1)),
@@ -264,7 +265,7 @@ impl<'a> Query<'a> {
     /// A table cut off is also a failure of its step, besides its rows marked incomplete, so that
     /// the run shows where the query stopped and why. No criterion asks for it; the maintainer
     /// keeps it.
-    fn cut(&mut self, step: &str, cut: Option<String>) {
+    pub(crate) fn cut(&mut self, step: &str, cut: Option<String>) {
         if let Some(reason) = cut {
             let failure = failure(&self.subject, self.address, step, &reason);
             self.out.push(failure);
@@ -274,9 +275,9 @@ impl<'a> Query<'a> {
 
 /// The rows of a table by their index, each with one value per column, and why it was cut off,
 /// if it was.
-struct Table {
-    rows: BTreeMap<Vec<u32>, Vec<Option<Value>>>,
-    cut: Option<String>,
+pub(crate) struct Table {
+    pub(crate) rows: BTreeMap<Vec<u32>, Vec<Option<Value>>>,
+    pub(crate) cut: Option<String>,
 }
 
 fn failure(subject: &[Identifier], target: &str, step: &str, reason: &str) -> Observation {
@@ -294,7 +295,7 @@ fn failure(subject: &[Identifier], target: &str, step: &str, reason: &str) -> Ob
     }
 }
 
-fn row_text(row: &[Option<Value>], n: usize) -> String {
+pub(crate) fn row_text(row: &[Option<Value>], n: usize) -> String {
     row[n].as_ref().map(text).unwrap_or_default()
 }
 
@@ -305,7 +306,7 @@ fn row_status(row: &[Option<Value>], n: usize) -> String {
         .unwrap_or_default()
 }
 
-fn octets(value: &Value) -> Vec<u8> {
+pub(crate) fn octets(value: &Value) -> Vec<u8> {
     match value {
         Value::OctetString(bytes) | Value::Opaque(bytes) => bytes.clone(),
         _ => Vec::new(),
@@ -318,7 +319,7 @@ fn text(value: &Value) -> String {
         .to_owned()
 }
 
-fn integer(value: &Value) -> i32 {
+pub(crate) fn integer(value: &Value) -> i32 {
     match value {
         Value::Integer(n) => *n,
         _ => 0,
@@ -345,13 +346,13 @@ fn dotted(value: &Value) -> String {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// A MAC address as six lowercase hexadecimal pairs separated by colons; empty unless it has six
 /// octets.
-fn mac(bytes: &[u8]) -> String {
+pub(crate) fn mac(bytes: &[u8]) -> String {
     if bytes.len() != 6 {
         return String::new();
     }

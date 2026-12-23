@@ -44,6 +44,13 @@ pub const USERS: [(&str, Digest, Cipher); 6] = [
     ("sha512-aes256", Digest::Sha512, Cipher::Aes256),
 ];
 
+/// The subtrees the agent serves its objects in: MIB-2, LLDP-MIB, and CISCO-CDP-MIB.
+pub const SUBTREES: [&[u32]; 3] = [
+    &[1, 3, 6, 1, 2, 1],
+    &[1, 0, 8802, 1, 1, 2],
+    &[1, 3, 6, 1, 4, 1, 9, 9, 23],
+];
+
 /// The objects an agent serves, by their identifier.
 pub type Objects = BTreeMap<Vec<u32>, Value>;
 
@@ -58,7 +65,9 @@ pub struct Seen {
 /// Whether the agent leaves the GetNext after an object unanswered for a while.
 type Stall = dyn Fn(&[u32]) -> bool + Send + Sync;
 
+/// The handler of one subtree; the handlers of an agent share its objects.
 struct Handler {
+    prefix: Vec<u32>,
     objects: Arc<Mutex<Objects>>,
     seen: Arc<Mutex<Vec<Seen>>>,
     stall: Arc<Stall>,
@@ -100,7 +109,7 @@ impl MibHandler for Handler {
             .lock()
             .unwrap()
             .range::<[u32], _>((Bound::Excluded(oid.arcs()), Bound::Unbounded))
-            .next()
+            .find(|(oid, _)| oid.starts_with(&self.prefix))
             .map(|(oid, value)| VarBind::new(Oid::from_slice(oid), value.clone()));
         Box::pin(async move {
             if stall {
@@ -148,11 +157,15 @@ impl Agent {
             .unwrap();
         let objects = Arc::new(Mutex::new(objects));
         let seen = Arc::new(Mutex::new(Vec::new()));
-        let handler = Arc::new(Handler {
-            objects: Arc::clone(&objects),
-            seen: Arc::clone(&seen),
-            stall: Arc::new(stall),
-        });
+        let stall: Arc<Stall> = Arc::new(stall);
+        let handler = |prefix: &[u32]| -> Arc<dyn MibHandler> {
+            Arc::new(Handler {
+                prefix: prefix.to_vec(),
+                objects: Arc::clone(&objects),
+                seen: Arc::clone(&seen),
+                stall: Arc::clone(&stall),
+            })
+        };
         let agent = runtime.block_on(async {
             let mut builder = SnmpAgent::builder()
                 .bind("127.0.0.1:0")
@@ -162,8 +175,10 @@ impl Agent {
                         .unwrap(),
                 )
                 .des_salt_state(DesSaltState::install(|_| Ok::<(), Infallible>(())).unwrap())
-                .handler(Oid::from_slice(&[1, 3, 6, 1, 2, 1]), handler)
                 .allow_all_access();
+            for prefix in SUBTREES {
+                builder = builder.handler(Oid::from_slice(prefix), handler(prefix));
+            }
             for (user, digest, cipher) in USERS {
                 builder = builder
                     .usm_user(user, |u| {

@@ -1,0 +1,358 @@
+//! The SNMP adapter at the scan dispatch port, against an agent in the test process: the
+//! neighbours a device reports by LLDP and by CDP.
+//!
+//! The tables are this project's own test data, in the layout of LLDP-MIB (IEEE 802.1AB-2005) and
+//! CISCO-CDP-MIB, which `src/mib.rs` names with their origin. The addresses are those of RFC 5737,
+//! RFC 3849, and RFC 7042 for documentation.
+
+mod support;
+
+use std::time::Duration;
+
+use async_snmp::Value;
+use collector::Rates;
+use core_app::ScanDispatch;
+use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
+use core_model::{Batch, Identifier, Job, Kind, Observation};
+use prost::Message;
+use support::{Agent, Objects};
+
+const TARGET: &str = "127.0.0.1";
+
+const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
+const LLDP_LOC_PORT: [u32; 10] = [1, 0, 8802, 1, 1, 2, 1, 3, 7, 1];
+const LLDP_REM: [u32; 10] = [1, 0, 8802, 1, 1, 2, 1, 4, 1, 1];
+const LLDP_REM_MAN_ADDR: [u32; 10] = [1, 0, 8802, 1, 1, 2, 1, 4, 2, 1];
+const CDP_CACHE: [u32; 13] = [1, 3, 6, 1, 4, 1, 9, 9, 23, 1, 2, 1, 1];
+
+fn oid(prefix: &[u32], rest: &[u32]) -> Vec<u32> {
+    prefix.iter().chain(rest).copied().collect()
+}
+
+fn text(s: &str) -> Value {
+    Value::OctetString(s.as_bytes().to_vec().into())
+}
+
+fn octets(bytes: &[u8]) -> Value {
+    Value::OctetString(bytes.to_vec().into())
+}
+
+/// A device with its system group alone.
+fn device() -> Objects {
+    let mut objects = Objects::new();
+    objects.insert(oid(&SYSTEM, &[1, 0]), text("Test switch"));
+    objects.insert(oid(&SYSTEM, &[5, 0]), text("sw-lab-2"));
+    objects
+}
+
+/// LLDP-MIB `LldpPortIdSubtype`: `macAddress` and `interfaceName`.
+const PORT_MAC: i32 = 3;
+const PORT_NAME: i32 = 5;
+
+/// The local ports: number 49 is the port `xe1`, whose interface index is not 49; number 2 is
+/// `ge2`.
+fn with_local_ports(objects: &mut Objects) {
+    for (number, name, description) in [(2, "ge2", "Port 2"), (49, "xe1", "Uplink 1")] {
+        objects.insert(oid(&LLDP_LOC_PORT, &[2, number]), Value::Integer(PORT_NAME));
+        objects.insert(oid(&LLDP_LOC_PORT, &[3, number]), text(name));
+        objects.insert(oid(&LLDP_LOC_PORT, &[4, number]), text(description));
+    }
+}
+
+/// Two LLDP neighbours, each indexed by time mark, local port number, and its own index:
+/// - at port 49, a switch by its MAC chassis ID and its port name, with an IPv4 and an IPv6
+///   management address;
+/// - at port 2, an access point by a local chassis ID and its port's MAC address, with a
+///   description.
+fn with_lldp_neighbours(objects: &mut Objects) {
+    let core = [0, 49, 1];
+    let ap = [0, 2, 3];
+    for (index, chassis_subtype, chassis, port_subtype, port, description, name) in [
+        (
+            core,
+            4,
+            octets(&[0x00, 0x00, 0x5e, 0x00, 0x53, 0xaa]),
+            PORT_NAME,
+            text("ge0/1"),
+            "",
+            "core-1",
+        ),
+        (
+            ap,
+            7,
+            text("AP-0042"),
+            PORT_MAC,
+            octets(&[0x00, 0x00, 0x5e, 0x00, 0x53, 0xbb]),
+            "eth0",
+            "ap-1",
+        ),
+    ] {
+        let column = |n: u32| oid(&LLDP_REM, &oid(&[n], &index));
+        objects.insert(column(4), Value::Integer(chassis_subtype));
+        objects.insert(column(5), chassis);
+        objects.insert(column(6), Value::Integer(port_subtype));
+        objects.insert(column(7), port);
+        objects.insert(column(8), text(description));
+        objects.insert(column(9), text(name));
+    }
+    // The management addresses of the switch: family, length, and octets in the index.
+    let v4 = [1, 4, 192, 0, 2, 1];
+    let v6 = [
+        2, 16, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01,
+    ];
+    for address in [&v4[..], &v6[..]] {
+        let index = oid(&core, address);
+        // `lldpRemManAddrIfSubtype` ifIndex(2).
+        objects.insert(
+            oid(&LLDP_REM_MAN_ADDR, &oid(&[3], &index)),
+            Value::Integer(2),
+        );
+    }
+}
+
+/// One CDP neighbour at the local interface of index 3.
+fn with_cdp_neighbour(objects: &mut Objects) {
+    let column = |n: u32| oid(&CDP_CACHE, &[n, 3, 1]);
+    // `CiscoNetworkProtocol` ip(1).
+    objects.insert(column(3), Value::Integer(1));
+    objects.insert(column(4), octets(&[198, 51, 100, 7]));
+    objects.insert(column(6), text("edge-2"));
+    objects.insert(column(7), text("GigabitEthernet0/2"));
+}
+
+fn job() -> Job {
+    Job {
+        run: "run-1".into(),
+        scope: "lab".into(),
+        target: TARGET.into(),
+        hop: 0,
+    }
+}
+
+fn dispatch(agent: &Agent) -> Batch {
+    let state = tempfile::tempdir().unwrap();
+    agent
+        .collector(&state, Rates::default())
+        .dispatch(&job(), &[support::community()])
+}
+
+fn of_kind<'a>(batch: &'a Batch, name: &str) -> Vec<&'a Observation> {
+    batch
+        .observations
+        .iter()
+        .filter(|o| o.kind == Some(Kind::of(name, 1)))
+        .collect()
+}
+
+fn failures(batch: &Batch) -> Vec<Failure> {
+    of_kind(batch, "collect.failure")
+        .iter()
+        .map(|o| Failure::decode(o.payload.as_slice()).unwrap())
+        .collect()
+}
+
+/// The neighbour observations of a protocol, each decoded with whether it is complete.
+fn neighbours(batch: &Batch, protocol: &str) -> Vec<(Neighbor, bool)> {
+    of_kind(batch, "topology.neighbor")
+        .iter()
+        .map(|o| (Neighbor::decode(o.payload.as_slice()).unwrap(), o.complete))
+        .filter(|(n, _)| n.protocol == protocol)
+        .collect()
+}
+
+/// The neighbours of a protocol, asserting that their list is complete.
+fn complete(batch: &Batch, protocol: &str) -> Vec<Neighbor> {
+    neighbours(batch, protocol)
+        .into_iter()
+        .map(|(n, complete)| {
+            assert!(complete, "{n:?}");
+            n
+        })
+        .collect()
+}
+
+fn port(id: &str, id_type: &str, description: &str, number: u32) -> Option<Port> {
+    Some(Port {
+        id: id.into(),
+        id_type: id_type.into(),
+        description: description.into(),
+        number,
+    })
+}
+
+/// The complete, empty list of a protocol: one complete observation that sets the protocol alone.
+fn assert_empty_list(batch: &Batch, protocol: &str) {
+    let listed = neighbours(batch, protocol);
+    let marker = Neighbor {
+        protocol: protocol.into(),
+        ..Neighbor::default()
+    };
+    assert_eq!(listed, [(marker, true)], "{batch:?}");
+}
+
+// Verifies: G-8
+#[test]
+fn each_lldp_neighbour_arrives_with_its_local_port_identifiers_and_addresses() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_lldp_neighbours(&mut objects);
+    with_cdp_neighbour(&mut objects);
+    let batch = dispatch(&Agent::start(objects));
+    assert_eq!(failures(&batch), []);
+    assert_eq!(
+        complete(&batch, "lldp"),
+        [
+            Neighbor {
+                management_addresses: vec![],
+                protocol: "lldp".into(),
+                local_port: port("ge2", "interface-name", "Port 2", 2),
+                chassis_id: "AP-0042".into(),
+                port: port("00:00:5e:00:53:bb", "mac", "eth0", 0),
+                name: "ap-1".into(),
+            },
+            Neighbor {
+                management_addresses: vec!["192.0.2.1".into(), "2001:db8::1".into()],
+                protocol: "lldp".into(),
+                local_port: port("xe1", "interface-name", "Uplink 1", 49),
+                chassis_id: "00:00:5e:00:53:aa".into(),
+                port: port("ge0/1", "interface-name", "", 0),
+                name: "core-1".into(),
+            },
+        ]
+    );
+    // Both protocols' neighbours of one subject arrive in one batch.
+    let subject = vec![
+        Identifier::of("address", TARGET),
+        Identifier::of("engine-id", support::ENGINE_HEX),
+    ];
+    let reported = of_kind(&batch, "topology.neighbor");
+    assert_eq!(reported.len(), 3, "{batch:?}");
+    assert!(
+        reported.iter().all(|o| o.subject == subject),
+        "{reported:?}"
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn each_cdp_neighbour_arrives_with_its_device_id_port_and_address() {
+    let mut objects = device();
+    with_cdp_neighbour(&mut objects);
+    let batch = dispatch(&Agent::start(objects));
+    assert_eq!(failures(&batch), []);
+    assert_eq!(
+        complete(&batch, "cdp"),
+        [Neighbor {
+            management_addresses: vec!["198.51.100.7".into()],
+            protocol: "cdp".into(),
+            local_port: port("3", "interface-index", "", 0),
+            chassis_id: String::new(),
+            port: port("GigabitEthernet0/2", "interface-name", "", 0),
+            name: "edge-2".into(),
+        }]
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn a_local_lldp_port_number_is_named_as_the_local_port_table_names_it() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_lldp_neighbours(&mut objects);
+    let batch = dispatch(&Agent::start(objects));
+    let at_49: Vec<Port> = complete(&batch, "lldp")
+        .into_iter()
+        .filter_map(|n| n.local_port)
+        .filter(|p| p.number == 49)
+        .collect();
+    assert_eq!(
+        at_49,
+        [port("xe1", "interface-name", "Uplink 1", 49).unwrap()]
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn a_neighbour_port_id_of_a_mac_address_comes_with_its_description() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_lldp_neighbours(&mut objects);
+    let batch = dispatch(&Agent::start(objects));
+    let by_mac: Vec<Port> = complete(&batch, "lldp")
+        .into_iter()
+        .filter_map(|n| n.port)
+        .filter(|p| p.id_type == "mac")
+        .collect();
+    assert_eq!(
+        by_mac,
+        [port("00:00:5e:00:53:bb", "mac", "eth0", 0).unwrap()]
+    );
+}
+
+// Verifies: G-17
+#[test]
+fn an_lldp_table_read_to_its_end_with_no_rows_is_one_complete_empty_list() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_lldp_neighbours(&mut objects);
+    let agent = Agent::start(objects);
+    let before = dispatch(&agent);
+    assert_eq!(complete(&before, "lldp").len(), 2);
+
+    // Both neighbours are gone, and the table holds no row.
+    agent
+        .objects
+        .lock()
+        .unwrap()
+        .retain(|o, _| !o.starts_with(&LLDP_REM) && !o.starts_with(&LLDP_REM_MAN_ADDR));
+    let after = dispatch(&agent);
+    assert_empty_list(&after, "lldp");
+    let [listed] = of_kind(&after, "topology.neighbor")
+        .into_iter()
+        .filter(|o| Neighbor::decode(o.payload.as_slice()).unwrap().protocol == "lldp")
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    // Its payload is not empty: it names the protocol, so that it replaces the list of LLDP
+    // alone.
+    assert!(!listed.payload.is_empty(), "{listed:?}");
+    assert_eq!(failures(&after), []);
+}
+
+// Verifies: G-17
+#[test]
+fn an_agent_without_lldp_or_cdp_records_no_failure_and_two_empty_lists() {
+    let batch = dispatch(&Agent::start(device()));
+    assert_eq!(failures(&batch), []);
+    assert_empty_list(&batch, "lldp");
+    assert_empty_list(&batch, "cdp");
+    assert_eq!(of_kind(&batch, "topology.neighbor").len(), 2, "{batch:?}");
+}
+
+// Verifies: G-17
+#[test]
+fn an_lldp_table_cut_off_is_incomplete_and_a_failure_of_its_step() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_lldp_neighbours(&mut objects);
+    with_cdp_neighbour(&mut objects);
+    // The agent answers the first row of each column of the neighbours, then nothing in time.
+    let stalled = |oid: &[u32]| oid.starts_with(&LLDP_REM) && oid.len() > LLDP_REM.len() + 1;
+    let agent = Agent::stalling(objects, stalled);
+    let state = tempfile::tempdir().unwrap();
+    let batch = agent
+        .collector_with(&state, Rates::default(), |s| {
+            s.repetitions = 1;
+            s.timeout = Duration::from_millis(300);
+            s.retries = 0;
+        })
+        .dispatch(&job(), &[support::community()]);
+    let lldp = neighbours(&batch, "lldp");
+    assert!(!lldp.is_empty(), "{batch:?}");
+    assert!(lldp.iter().all(|(_, complete)| !complete), "{lldp:?}");
+    assert_eq!(complete(&batch, "cdp").len(), 1);
+    let [failure] = failures(&batch).try_into().unwrap();
+    assert_eq!(failure.step, "lldp");
+    assert!(failure.reason.contains("timeout"), "{failure:?}");
+}

@@ -94,10 +94,13 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   by rev, with IMEdge's copy of async-snmp as the workspace's patch
   ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
   of the job that the target answers, it reads the system group and the engine ID, then the
-  ENTITY-MIB, IF-MIB, and IP-MIB tables, column by column with GetBulk; it sends no Set. A table
-  read to its end is a complete list, and its component table read with no row is one complete
-  observation of an empty payload, a complete list with no entries; one cut off is marked
-  incomplete, with a
+  ENTITY-MIB, IF-MIB, and IP-MIB tables, then the neighbour tables of LLDP-MIB and CISCO-CDP-MIB,
+  column by column with GetBulk; it sends no Set. A table read to its end is a complete list, and
+  its component table read with no row is one complete observation of an empty payload, a
+  complete list with no entries. A neighbour table read with no row is one complete
+  `topology.neighbor/1` that sets its protocol alone, so that it replaces the list of that
+  protocol and names no neighbour. The local LLDP port comes from the local port table, with its
+  number beside it. A table cut off is marked incomplete, with a
   `collect.failure/1` that names the step. A v3 request whose engine proto-snmp may not know
   takes two slots of the pace, one for the engine discovery. At a rate of one per second the pair
   is itself two requests in one second; the rate per target holds for such a request from two per

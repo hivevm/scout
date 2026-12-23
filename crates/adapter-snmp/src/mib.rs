@@ -85,3 +85,59 @@ pub(crate) mod addresses {
     pub const IPV4: u32 = 1;
     pub const IPV6: u32 = 2;
 }
+
+/// LLDP-MIB of IEEE 802.1AB-2005, revision 200505060000Z, `lldpMIB` `1.0.8802.1.1.2`: the columns of `lldpLocPortEntry`
+/// `1.0.8802.1.1.2.1.3.7.1`, of `lldpRemEntry` `1.0.8802.1.1.2.1.4.1.1`, and of
+/// `lldpRemManAddrEntry` `1.0.8802.1.1.2.1.4.2.1`.
+pub(crate) mod lldp {
+    pub const LOC_PORT_ID_SUBTYPE: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 3, 7, 1, 2];
+    pub const LOC_PORT_ID: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 3, 7, 1, 3];
+    pub const LOC_PORT_DESC: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 3, 7, 1, 4];
+    pub const REM_CHASSIS_ID_SUBTYPE: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 4];
+    pub const REM_CHASSIS_ID: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 5];
+    pub const REM_PORT_ID_SUBTYPE: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 6];
+    pub const REM_PORT_ID: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 7];
+    pub const REM_PORT_DESC: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 8];
+    pub const REM_SYS_NAME: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 9];
+    /// `lldpRemManAddrIfSubtype`, the first column of the table that its index does not hold;
+    /// the adapter reads the management address from the index.
+    pub const REM_MAN_ADDR_IF_SUBTYPE: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 2, 1, 3];
+
+    /// `LldpChassisIdSubtype`: the chassis ID is a MAC address, or a network address.
+    pub const CHASSIS_MAC: i32 = 4;
+    pub const CHASSIS_NETWORK_ADDRESS: i32 = 5;
+
+    /// `LldpPortIdSubtype`, by its number: the type of the port ID as `topology.neighbor/1`
+    /// names it.
+    pub fn port_id_type(number: i32) -> &'static str {
+        match number {
+            1 => "interface-alias",
+            2 => "port-component",
+            3 => "mac",
+            4 => "network-address",
+            5 => "interface-name",
+            6 => "agent-circuit-id",
+            7 => "local",
+            _ => "",
+        }
+    }
+
+    /// The `AddressFamilyNumbers` of IANA that a network address of LLDP begins with, and that a
+    /// management address is typed by: IPv4 and IPv6.
+    pub const FAMILY_IPV4: u32 = 1;
+    pub const FAMILY_IPV6: u32 = 2;
+}
+
+/// CISCO-CDP-MIB of Cisco's MIB documentation, revision 200503210000Z, `ciscoCdpMIB` `1.3.6.1.4.1.9.9.23`: the columns
+/// of `cdpCacheEntry` `1.3.6.1.4.1.9.9.23.1.2.1.1`, indexed by `cdpCacheIfIndex`, the interface
+/// index of the local port, and `cdpCacheDeviceIndex`.
+pub(crate) mod cdp {
+    pub const ADDRESS_TYPE: &[u32] = &[1, 3, 6, 1, 4, 1, 9, 9, 23, 1, 2, 1, 1, 3];
+    pub const ADDRESS: &[u32] = &[1, 3, 6, 1, 4, 1, 9, 9, 23, 1, 2, 1, 1, 4];
+    pub const DEVICE_ID: &[u32] = &[1, 3, 6, 1, 4, 1, 9, 9, 23, 1, 2, 1, 1, 6];
+    pub const DEVICE_PORT: &[u32] = &[1, 3, 6, 1, 4, 1, 9, 9, 23, 1, 2, 1, 1, 7];
+
+    /// `CiscoNetworkProtocol` of CISCO-TC, revision 201506090000Z: IPv4 of 4 octets, IPv6 of 16.
+    pub const IP: i32 = 1;
+    pub const IPV6: i32 = 20;
+}

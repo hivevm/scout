@@ -1,0 +1,217 @@
+//! The neighbours a device reports by LLDP and by CDP, each a `topology.neighbor/1` observation.
+//!
+//! Each protocol's table read to its end is a complete list. One read to its end with no rows is a
+//! complete list with no entries: one complete observation that sets the protocol alone, so that
+//! it replaces the device's earlier list of that protocol and names no neighbour.
+
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+use core_model::kinds::{self, port_id};
+use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
+use proto_snmp::Value;
+
+use crate::mib::{cdp, lldp};
+use crate::read::{Query, hex, integer, mac, octets, row_text};
+
+/// The protocols as `topology.neighbor/1` names them, and the steps of a query a failure names.
+const LLDP: &str = "lldp";
+const CDP: &str = "cdp";
+
+impl Query<'_> {
+    pub(crate) fn neighbours(&mut self) {
+        self.lldp();
+        self.cdp();
+    }
+
+    fn lldp(&mut self) {
+        let remote = self.table(&[
+            lldp::REM_CHASSIS_ID_SUBTYPE,
+            lldp::REM_CHASSIS_ID,
+            lldp::REM_PORT_ID_SUBTYPE,
+            lldp::REM_PORT_ID,
+            lldp::REM_PORT_DESC,
+            lldp::REM_SYS_NAME,
+        ]);
+        let mut cut = remote.cut;
+        // The local ports and the management addresses serve only the rows of the neighbours;
+        // without one, they are not asked for.
+        let (ports, addresses) = if remote.rows.is_empty() {
+            Default::default()
+        } else {
+            let ports = self.table(&[
+                lldp::LOC_PORT_ID_SUBTYPE,
+                lldp::LOC_PORT_ID,
+                lldp::LOC_PORT_DESC,
+            ]);
+            let addresses = self.table(&[lldp::REM_MAN_ADDR_IF_SUBTYPE]);
+            cut = cut.or(ports.cut).or(addresses.cut);
+            (ports.rows, addresses.rows)
+        };
+        for (index, row) in &remote.rows {
+            // The index of a neighbour: its time mark, its local port number, and its own index.
+            let [_, number, _] = index.as_slice() else {
+                continue;
+            };
+            let local_port = ports.get([*number].as_slice()).map_or_else(
+                || Port {
+                    number: *number,
+                    ..Port::default()
+                },
+                |port| Port {
+                    number: *number,
+                    ..lldp_port(port.as_slice(), 0, 1, 2)
+                },
+            );
+            let neighbor = Neighbor {
+                management_addresses: addresses
+                    .keys()
+                    .filter_map(|key| management_address(key.strip_prefix(index.as_slice())?))
+                    .collect(),
+                protocol: LLDP.into(),
+                local_port: Some(local_port),
+                chassis_id: chassis_id(row[0].as_ref(), row[1].as_ref()),
+                port: Some(lldp_port(row, 2, 3, 4)),
+                name: row_text(row, 5),
+            };
+            self.push(kinds::NEIGHBOR, cut.is_none(), &neighbor);
+        }
+        self.close(LLDP, remote.rows.is_empty(), cut);
+    }
+
+    fn cdp(&mut self) {
+        let table = self.table(&[
+            cdp::ADDRESS_TYPE,
+            cdp::ADDRESS,
+            cdp::DEVICE_ID,
+            cdp::DEVICE_PORT,
+        ]);
+        for (index, row) in &table.rows {
+            // The index of a neighbour: the interface index of its local port, and its own index.
+            let [interface, _] = index.as_slice() else {
+                continue;
+            };
+            let address = match (&row[0], &row[1]) {
+                (Some(kind), Some(address)) => cdp_address(integer(kind), &octets(address)),
+                _ => None,
+            };
+            let neighbor = Neighbor {
+                management_addresses: address.iter().map(IpAddr::to_string).collect(),
+                protocol: CDP.into(),
+                local_port: Some(Port {
+                    id: interface.to_string(),
+                    id_type: port_id::INTERFACE_INDEX.into(),
+                    ..Port::default()
+                }),
+                chassis_id: String::new(),
+                port: Some(Port {
+                    id: row_text(row, 3),
+                    id_type: port_id::INTERFACE_NAME.into(),
+                    ..Port::default()
+                }),
+                name: row_text(row, 2),
+            };
+            self.push(kinds::NEIGHBOR, table.cut.is_none(), &neighbor);
+        }
+        self.close(CDP, table.rows.is_empty(), table.cut);
+    }
+
+    /// Ends the list of a protocol: with no rows and read to its end, the complete empty list,
+    /// which sets the protocol alone; cut off, the failure of its step.
+    fn close(&mut self, protocol: &str, empty: bool, cut: Option<String>) {
+        if empty && cut.is_none() {
+            let marker = Neighbor {
+                protocol: protocol.into(),
+                ..Neighbor::default()
+            };
+            self.push(kinds::NEIGHBOR, true, &marker);
+        }
+        self.cut(protocol, cut);
+    }
+}
+
+/// A port of LLDP from the columns of its subtype, its identifier, and its description.
+fn lldp_port(row: &[Option<Value>], subtype: usize, id: usize, description: usize) -> Port {
+    let subtype = row[subtype].as_ref().map_or(0, integer);
+    let id = row[id].as_ref().map(octets).unwrap_or_default();
+    let id = match subtype {
+        3 => mac_or_hex(&id),
+        4 => network_address(&id),
+        6 => hex(&id),
+        _ => utf8(&id),
+    };
+    Port {
+        id,
+        id_type: lldp::port_id_type(subtype).into(),
+        description: row_text(row, description),
+        number: 0,
+    }
+}
+
+/// The chassis ID of LLDP by its subtype: a MAC address in its colon form, a network address in
+/// its textual form, and any other as text.
+fn chassis_id(subtype: Option<&Value>, id: Option<&Value>) -> String {
+    let id = id.map(octets).unwrap_or_default();
+    match subtype.map_or(0, integer) {
+        lldp::CHASSIS_MAC => mac_or_hex(&id),
+        lldp::CHASSIS_NETWORK_ADDRESS => network_address(&id),
+        _ => utf8(&id),
+    }
+}
+
+fn mac_or_hex(bytes: &[u8]) -> String {
+    let mac = mac(bytes);
+    if mac.is_empty() { hex(bytes) } else { mac }
+}
+
+/// A network address of LLDP, its family first, in its textual form; in hexadecimal if it is not
+/// an IP address.
+fn network_address(bytes: &[u8]) -> String {
+    bytes
+        .split_first()
+        .and_then(|(family, address)| ip(u32::from(*family), address))
+        .map_or_else(|| hex(bytes), |ip| ip.to_string())
+}
+
+/// The management address of the rest of an index of `lldpRemManAddrTable` after the neighbour's:
+/// its family, its length, and its octets.
+fn management_address(rest: &[u32]) -> Option<String> {
+    let (family, rest) = rest.split_first()?;
+    let (length, octets) = rest.split_first()?;
+    let octets: Vec<u8> = octets
+        .iter()
+        .map(|n| u8::try_from(*n).ok())
+        .collect::<Option<_>>()?;
+    if usize::try_from(*length).ok()? != octets.len() {
+        return None;
+    }
+    Some(ip(*family, &octets)?.to_string())
+}
+
+/// An IP address of an address family of IANA.
+fn ip(family: u32, octets: &[u8]) -> Option<IpAddr> {
+    match family {
+        lldp::FAMILY_IPV4 => Some(IpAddr::V4(Ipv4Addr::from(
+            <[u8; 4]>::try_from(octets).ok()?,
+        ))),
+        lldp::FAMILY_IPV6 => Some(IpAddr::V6(Ipv6Addr::from(
+            <[u8; 16]>::try_from(octets).ok()?,
+        ))),
+        _ => None,
+    }
+}
+
+/// The address of a CDP neighbour by its `CiscoNetworkProtocol`.
+fn cdp_address(kind: i32, octets: &[u8]) -> Option<IpAddr> {
+    match kind {
+        cdp::IP => ip(lldp::FAMILY_IPV4, octets),
+        cdp::IPV6 => ip(lldp::FAMILY_IPV6, octets),
+        _ => None,
+    }
+}
+
+/// Octets as text, as `SnmpAdminString` and the display strings of these tables hold it.
+fn utf8(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .trim_end_matches('\0')
+        .to_owned()
+}
