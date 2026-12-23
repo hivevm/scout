@@ -382,6 +382,31 @@ fn pruning_keeps_the_whole_last_complete_list() {
 }
 
 // Verifies: API-sqlite-transaction-per-batch G-17
+/// Pruning keeps the last complete list of a key whole also when an incomplete entry was stored
+/// after it: the latest state of the key is that list and every entry stored after it.
+#[test]
+fn pruning_keeps_the_last_complete_list_when_an_incomplete_entry_follows_it() {
+    let dir = TempDir::new().unwrap();
+    let clock = TestClock::new();
+    let repository = open(&dir.path().join("scout.db"), clock.clone());
+    store_all(&repository, vec![listed("o1", "r1", "192.0.2.9")]);
+    store_all(
+        &repository,
+        vec![
+            listed("o2", "r2", "192.0.2.1"),
+            listed("o3", "r2", "192.0.2.2"),
+            listed("o4", "r2", "192.0.2.3"),
+        ],
+    );
+    store(&repository, reachable("o5", "192.0.2.10", "192.0.2.1"));
+    clock.advance(91 * DAY);
+
+    assert_eq!(repository.prune(DEFAULT_RETENTION).unwrap(), 1);
+
+    assert_eq!(ids(&repository), ["o2", "o3", "o4", "o5"]);
+}
+
+// Verifies: API-sqlite-transaction-per-batch G-17
 /// A database of schema version 2 opens with each complete list it stored in one batch as one
 /// list, so the same list sent again is not stored.
 #[test]

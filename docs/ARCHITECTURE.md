@@ -145,4 +145,5 @@ by an identifier or an alias. State lives in the repository alone: in SQLite, a 
 whose schema version stands in `PRAGMA user_version`. The results are state as well, since a
 later derivation reads them back; they cannot be derived anew from the observations alone.
 `App::prune` deletes the changes older than the retention, keeping the latest state of each
-subject and kind, a complete list whole; nothing calls it on a schedule yet.
+subject and kind: its last complete list whole, and what was stored after it; nothing calls it on a
+schedule yet.

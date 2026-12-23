@@ -159,8 +159,9 @@ impl SqliteRepository {
     }
 
     /// Deletes each stored observation older than `retention`, except the latest state of each
-    /// subject and kind in each scope: its last stored observation, and every entry of the complete
-    /// list that observation belongs to. It returns how many it deleted.
+    /// subject and kind in each scope: the last complete list of its key, whole, and every
+    /// observation stored after it; of a key without a complete list, its last stored observation.
+    /// It returns how many it deleted.
     ///
     /// # Errors
     ///
@@ -173,11 +174,13 @@ impl SqliteRepository {
             .map_or(i64::MIN, millis);
         self.lock()?
             .execute(
-                "DELETE FROM observations WHERE stored_at_ms < ?1
-                 AND seq NOT IN (SELECT MAX(seq) FROM observations GROUP BY key)
-                 AND (list IS NULL OR list NOT IN (
-                     SELECT list FROM observations WHERE list IS NOT NULL
-                     AND seq IN (SELECT MAX(seq) FROM observations GROUP BY key)))",
+                // Per key, the first kept row: the first entry of its last complete list, or
+                // its last row where it has no complete list.
+                "WITH kept AS (
+                     SELECT key, COALESCE(MAX(list), MAX(seq)) AS first FROM observations
+                     GROUP BY key)
+                 DELETE FROM observations WHERE stored_at_ms < ?1
+                 AND seq < (SELECT first FROM kept WHERE kept.key = observations.key)",
                 params![oldest_kept],
             )
             .map_err(failed)
