@@ -12,6 +12,7 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, Transaction, params, params_from_iter};
 
 use crate::failed;
+use crate::listing::{self, Listing};
 
 /// The tables of the topology.
 const TABLES: [&str; 4] = [
@@ -157,66 +158,20 @@ pub(crate) fn read(connection: &Connection, target: &DeriveScope) -> Result<Topo
     })
 }
 
-/// The condition of the rows a filter matches, and its parameters: the term of each field the
-/// filter sets, in which `?n` stands for the field's value, joined by `AND`; `TRUE` where it sets
-/// none.
-///
-/// It names only the fields the filter sets, so SQLite reads the index of each
-/// (ARC-topology-derives-after-the-inventory §5). A term
-/// `?n IS NULL OR column = ?n` would make it read every row.
-pub(crate) fn matches(fields: &[(Option<&str>, &str)]) -> (String, Vec<Value>) {
-    let mut terms = Vec::new();
-    let mut values = Vec::new();
-    for (value, term) in fields {
-        if let Some(value) = value {
-            values.push(Value::Text((*value).to_owned()));
-            terms.push(term.replace("?n", &format!("?{}", values.len())));
-        }
-    }
-    if terms.is_empty() {
-        terms.push("TRUE".into());
-    }
-    (terms.join(" AND "), values)
-}
-
 /// The condition of the links a filter matches, and its parameters: of the scope, and with the end
 /// at either end, each where set. SQLite reads `topology_links_by_scope` for a scope and both end
-/// indexes for an end.
+/// indexes for an end (ARC-topology-derives-after-the-inventory §5).
 fn link_matches(filter: &LinkFilter) -> (String, Vec<Value>) {
     let end = filter.end.as_ref().map(end_column);
-    matches(&[
+    listing::matches(&[
         (filter.scope.as_deref(), "derive_scope = ?n"),
         (end.as_deref(), "(first_end = ?n OR second_end = ?n)"),
     ])
 }
 
-/// The two statements of a paged list and their parameters: the count of the rows of `table` that
-/// `condition` matches, and one page of their `columns` in `order`, whose limit and offset are the
-/// last two parameters.
-pub(crate) fn paged(
-    table: &str,
-    columns: &str,
-    order: &str,
-    (condition, mut values): (String, Vec<Value>),
-    page: Page,
-) -> (String, String, Vec<Value>) {
-    let limit = values.len() + 1;
-    let offset = values.len() + 2;
-    let count = format!("SELECT COUNT(*) FROM {table} WHERE {condition}");
-    let select = format!(
-        "SELECT {columns} FROM {table} WHERE {condition}
-         ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
-    );
-    values.extend([
-        Value::Integer(i64::try_from(page.limit).unwrap_or(i64::MAX)),
-        Value::Integer(i64::try_from(page.offset).unwrap_or(i64::MAX)),
-    ]);
-    (count, select, values)
-}
-
-/// The two statements of [`links`] and their parameters, as [`paged`] gives them.
-fn statements(filter: &LinkFilter, page: Page) -> (String, String, Vec<Value>) {
-    paged(
+/// The two statements of [`links`] and their parameters, as [`listing::paged`] gives them.
+fn statements(filter: &LinkFilter, page: Page) -> Listing {
+    listing::paged(
         "topology_links",
         "derive_scope, body",
         "derive_scope, module, position",
@@ -231,15 +186,18 @@ pub(crate) fn links(
     filter: &LinkFilter,
     page: Page,
 ) -> Result<Paged<ScopedLink>, StoreError> {
-    let (count, select, values) = statements(filter, page);
-    let filter_values = &values[..values.len() - 2];
+    let listing = statements(filter, page);
     let total: i64 = connection
-        .query_row(&count, params_from_iter(filter_values), |row| row.get(0))
+        .query_row(
+            &listing.count,
+            params_from_iter(listing.filter_values()),
+            |row| row.get(0),
+        )
         .map_err(failed)?;
     let rows = connection
-        .prepare_cached(&select)
+        .prepare_cached(&listing.select)
         .map_err(failed)?
-        .query_map(params_from_iter(&values), |row| {
+        .query_map(params_from_iter(&listing.values), |row| {
             Ok((row.get(0)?, row.get(1)?))
         })
         .map_err(failed)?
@@ -542,10 +500,10 @@ mod tests {
     /// step.
     fn plans(filter: &LinkFilter) -> [String; 2] {
         let (_dir, connection) = database();
-        let (count, select, values) = statements(filter, Page::default());
+        let listing = statements(filter, Page::default());
         [
-            plan(&connection, &count, &values[..values.len() - 2]),
-            plan(&connection, &select, &values),
+            plan(&connection, &listing.count, listing.filter_values()),
+            plan(&connection, &listing.select, &listing.values),
         ]
     }
 
