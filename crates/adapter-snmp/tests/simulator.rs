@@ -1,0 +1,101 @@
+//! The agents of the simulator, which other crates reach an SNMP agent through
+//! (API-snmp-through-proto-snmp §1), queried by the adapter itself at the scan dispatch port.
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::time::Duration;
+
+use adapter_snmp::simulator::{Agent, Device, Neighbour};
+use adapter_snmp::{Settings, Snmp};
+use collector::{Collector, Rates};
+use core_app::ScanDispatch;
+use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::inventory::system::v1::System;
+use core_model::schema::topology::neighbor::v1::Neighbor;
+use core_model::{Batch, Credential, Job, Secret, kinds};
+use prost::Message;
+
+const FAKE_COMMUNITY: &str = "fake-community-simulator";
+
+fn device() -> Device {
+    Device {
+        name: "sim-1".into(),
+        engine_id: b"\x80\x00\x1f\x88\x04sim-1".to_vec(),
+        interfaces: vec![(1, "ge1".into()), (2, "ge2".into())],
+        neighbours: vec![Neighbour {
+            local_port: 2,
+            port: "ge1".into(),
+            name: "sim-2".into(),
+            address: Ipv4Addr::new(127, 0, 0, 3),
+        }],
+    }
+}
+
+fn query(agent: &Agent, community: &str) -> Batch {
+    let state = tempfile::tempdir().unwrap();
+    let mut settings = Settings::new(state.path().to_path_buf());
+    settings.port = agent.address().port();
+    settings.timeout = Duration::from_millis(300);
+    settings.retries = 0;
+    let collector = Collector::new("c1", Snmp::open(settings).unwrap(), Rates::default());
+    let job = Job {
+        run: "r1".into(),
+        scope: "lab".into(),
+        target: agent.address().ip().to_string(),
+        hop: 0,
+    };
+    collector.dispatch(&job, &[Credential::Community(Secret::new(community))])
+}
+
+fn of_kind<M: Message + Default>(batch: &Batch, kind: (&str, u32)) -> Vec<M> {
+    batch
+        .observations
+        .iter()
+        .filter(|o| o.kind.as_ref().is_some_and(|k| k.name == kind.0))
+        .map(|o| M::decode(o.payload.as_slice()).unwrap())
+        .collect()
+}
+
+// Verifies: API-snmp-through-proto-snmp
+#[test]
+fn the_adapter_reads_a_simulated_device_and_its_lldp_neighbour() {
+    let address: SocketAddr = "127.0.0.2:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, device().objects()).unwrap();
+    let batch = query(&agent, FAKE_COMMUNITY);
+
+    let failures: Vec<Failure> = of_kind(&batch, kinds::FAILURE);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].step.is_empty(), "{failures:?}");
+    let system: Vec<System> = of_kind(&batch, kinds::SYSTEM);
+    assert_eq!(system[0].name, "sim-1");
+    let subject = &batch.observations[0].subject;
+    assert!(
+        subject
+            .iter()
+            .any(|i| i.kind == kinds::identifier::ENGINE_ID),
+        "{subject:?}"
+    );
+    let neighbours: Vec<Neighbor> = of_kind(&batch, kinds::NEIGHBOR);
+    let lldp: Vec<_> = neighbours.iter().filter(|n| n.name == "sim-2").collect();
+    assert_eq!(lldp.len(), 1, "{neighbours:?}");
+    assert_eq!(lldp[0].management_addresses, ["127.0.0.3"]);
+    assert_eq!(lldp[0].local_port.as_ref().unwrap().id, "ge2");
+    assert_eq!(lldp[0].port.as_ref().unwrap().id, "ge1");
+    assert!(agent.requests() > 0);
+}
+
+// Verifies: API-snmp-through-proto-snmp
+#[test]
+fn a_silent_agent_or_another_community_is_not_answered() {
+    let address: SocketAddr = "127.0.0.2:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, device().objects()).unwrap();
+    let other = query(&agent, "fake-community-other");
+    let failures: Vec<Failure> = of_kind(&other, kinds::FAILURE);
+    assert!(!failures[0].answered, "{failures:?}");
+
+    agent.set_silent(true);
+    let seen = agent.requests();
+    let silent = query(&agent, FAKE_COMMUNITY);
+    let failures: Vec<Failure> = of_kind(&silent, kinds::FAILURE);
+    assert!(!failures[0].answered, "{failures:?}");
+    assert!(agent.requests() > seen);
+}

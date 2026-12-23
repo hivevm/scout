@@ -12,6 +12,8 @@ mod mib;
 mod neighbours;
 mod read;
 mod session;
+#[cfg(feature = "simulator")]
+pub mod simulator;
 
 use std::io;
 use std::net::IpAddr;

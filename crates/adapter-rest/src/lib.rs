@@ -1,4 +1,4 @@
-//! The REST API: the inquiry, the scopes, the corrections, the tokens, and the credentials, served
+//! The REST API: the inquiry, the scopes, the corrections, the tokens, the credentials, and the runs, served
 //! on axum over rustls TLS, or on loopback alone, to bearer tokens of one role each
 //! (API-rest-on-axum-with-tokens).
 //!
@@ -17,7 +17,7 @@ mod server;
 
 use std::sync::Arc;
 
-use core_app::{Credentials, Inquiry, ObservationIntake, ScopeDefinition, Tokens};
+use core_app::{Credentials, Inquiry, ObservationIntake, Runs, ScopeDefinition, Tokens};
 
 pub use routes::routes;
 pub use secret::{PREFIX, Secret, TokenError, create_token, hash};
@@ -36,4 +36,6 @@ pub struct Services {
     pub tokens: Arc<dyn Tokens>,
     /// Writes, lists, and deletes the credentials, and returns none.
     pub credentials: Arc<dyn Credentials>,
+    /// Starts runs and tells how far each has come.
+    pub runs: Arc<dyn Runs>,
 }

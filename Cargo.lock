@@ -107,10 +107,12 @@ dependencies = [
  "adapter-memory",
  "adapter-rest",
  "adapter-secrets-file",
+ "adapter-snmp",
  "adapter-sqlite",
  "collector",
  "core-app",
  "core-model",
+ "mod-discovery",
  "mod-inventory",
  "mod-topology",
  "prost",
@@ -1054,6 +1056,7 @@ dependencies = [
 name = "mod-discovery"
 version = "0.1.0"
 dependencies = [
+ "core-app",
  "core-model",
  "prost",
 ]

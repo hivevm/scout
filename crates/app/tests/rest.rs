@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use adapter_rest::{Listen, ListenError};
 use app::{App, Config};
 use collector::{Collector, Pace, Rates, Reader};
-use core_app::{ObservationIntake, Role, ScanDispatch};
+use core_app::{ObservationIntake, Role, ScanDispatch, ScopeDefinition};
 use core_model::kinds::{self, identifier, port_id};
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
@@ -30,6 +30,8 @@ struct Api {
     dir: TempDir,
     /// Every response the API gave, its headers and its body, to search for secrets.
     seen: std::cell::RefCell<Vec<String>>,
+    /// A run of the scope `probe`, started where a test first needs one.
+    run: std::cell::RefCell<Option<String>>,
     _runtime: Runtime,
 }
 
@@ -42,17 +44,18 @@ struct Answer {
 
 impl Api {
     fn start() -> Self {
-        Self::start_with(None)
+        Self::opened(|config| App::open_with_collector(config, Arc::new(quiet())).unwrap())
     }
 
-    /// The API of an application that has the scan dispatch, where one is given, discard what it
-    /// keeps.
-    fn start_with(dispatch: Option<Arc<dyn ScanDispatch>>) -> Self {
+    /// The API of an application that has the scan dispatch discard what it keeps.
+    fn start_with(dispatch: Arc<dyn ScanDispatch>) -> Self {
+        Self::opened(|config| App::open_with_dispatch(config, dispatch).unwrap())
+    }
+
+    /// The API of an application opened by `open` on the configuration of a new directory.
+    fn opened(open: impl FnOnce(&Config) -> App) -> Self {
         let dir = TempDir::new().unwrap();
-        let app = match dispatch {
-            Some(dispatch) => App::open_with_dispatch(&config(&dir), dispatch).unwrap(),
-            None => App::open(&config(&dir)).unwrap(),
-        };
+        let app = open(&config(&dir));
         let admin = app
             .create_token("admin", Role::Administer)
             .unwrap()
@@ -72,6 +75,7 @@ impl Api {
             admin,
             dir,
             seen: std::cell::RefCell::default(),
+            run: std::cell::RefCell::default(),
             _runtime: runtime,
         }
     }
@@ -134,6 +138,28 @@ impl Api {
         );
         assert_eq!(made.status, 201, "{}", made.body);
         made.body["secret"].as_str().unwrap().to_owned()
+    }
+
+    /// The identifier of a run of the scope `probe`, which it defines and starts once.
+    fn run(&self) -> String {
+        self.run
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let probe = core_model::Scope {
+                    name: "probe".into(),
+                    ranges: vec![
+                        core_model::AddressRange::new(
+                            "192.0.2.1".parse().unwrap(),
+                            "192.0.2.1".parse().unwrap(),
+                        )
+                        .unwrap(),
+                    ],
+                    ..core_model::Scope::default()
+                };
+                self.app.core().define_scope(&probe).unwrap();
+                self.app.services().runs.start("probe", None).unwrap().id
+            })
+            .clone()
     }
 
     fn submit(&self, batch: Batch) {
@@ -425,7 +451,7 @@ fn two_administrators_who_revoke_each_other_at_once_leave_one_of_them() {
 
 /// Sends a request of every route with `token`, or without a token, and asserts 401 for each.
 fn refused_on_every_route(api: &Api, token: Option<&str>, what: &str) {
-    for (_, method, path, body) in actions() {
+    for (_, method, path, body) in actions(api) {
         let answer = api.send(method, &path, token, body.as_ref());
         assert_eq!(
             answer.status, 401,
@@ -531,11 +557,16 @@ fn the_token_is_checked_before_the_path_the_method_and_the_body() {
 
 /// A request of each route of the API, with the least role that may take it, as the adapter's
 /// table of routes names them. The role must be the one clause 7 gives the route.
-fn actions() -> Vec<(Role, &'static str, String, Option<Value>)> {
+fn actions(api: &Api) -> Vec<(Role, &'static str, String, Option<Value>)> {
     adapter_rest::routes()
         .into_iter()
         .map(|(role, method, route)| {
             let (clause_7, path, body) = request_of(method, route);
+            let path = if path.contains("{run}") {
+                path.replace("{run}", &api.run())
+            } else {
+                path
+            };
             assert_eq!(role, clause_7, "{method} {route}");
             (role, method, path, body)
         })
@@ -568,6 +599,8 @@ fn request_of(method: &str, route: &str) -> (Role, String, Option<Value>) {
         ("PUT", "/api/v1/scopes/{name}") => (Role::Operate, "/api/v1/scopes/lab", Some(scope)),
         ("POST", "/api/v1/corrections") => (Role::Operate, route, Some(correction)),
         ("POST", "/api/v1/links") => (Role::Operate, route, Some(link)),
+        ("POST", "/api/v1/runs") => (Role::Operate, route, Some(json!({ "scope": "lab" }))),
+        ("GET", "/api/v1/runs/{id}") => (Role::Read, "/api/v1/runs/{run}", None),
         ("GET", "/api/v1/credentials") => (Role::Operate, route, None),
         ("POST", "/api/v1/credentials") => (Role::Administer, route, Some(credential.clone())),
         ("PUT", "/api/v1/credentials/{name}") => (
@@ -599,7 +632,7 @@ fn each_role_is_refused_with_403_above_it_and_passes_its_own() {
         (Role::Administer, api.admin.clone()),
     ];
     for (role, token) in &tokens {
-        for (needed, method, path, body) in actions() {
+        for (needed, method, path, body) in actions(&api) {
             let answer = api.send(method, &path, Some(token), body.as_ref());
             if *role < needed {
                 assert_eq!(
@@ -859,7 +892,7 @@ fn no_response_after_the_creation_holds_a_secret() {
     let operator = api.token("operator", "operate");
     api.seen.borrow_mut().clear();
     for token in [operator.as_str(), api.admin.as_str()] {
-        for (_, method, path, body) in actions() {
+        for (_, method, path, body) in actions(&api) {
             api.send(method, &path, Some(token), body.as_ref());
         }
         api.get("/api/v1/tokens", token);
@@ -949,6 +982,7 @@ fn the_command_creates_a_token_that_the_api_accepts() {
         admin: secret.to_owned(),
         dir,
         seen: std::cell::RefCell::default(),
+        run: std::cell::RefCell::default(),
         _runtime: runtime,
     };
     assert_eq!(api.get("/api/v1/tokens", secret).status, 200);
@@ -1431,7 +1465,7 @@ fn a_replacement_and_a_deletion_each_discard_what_the_scan_dispatch_keeps() {
         Discards(discards.clone()),
         Rates::default(),
     );
-    let api = Api::start_with(Some(Arc::new(collector)));
+    let api = Api::start_with(Arc::new(collector));
     define_scopes(&api, &api.admin, &["lab"]);
     let count = || discards.load(Ordering::SeqCst);
     let send = |method: &str, path: &str, body: Option<Value>| {
@@ -1457,4 +1491,46 @@ fn a_replacement_and_a_deletion_each_discard_what_the_scan_dispatch_keeps() {
     assert_eq!(count(), 2, "after the deletion");
     assert_eq!(send("DELETE", "/api/v1/credentials/lab-v2c", None), 404);
     assert_eq!(count(), 2);
+}
+
+/// A collector over a reader that answers nothing and keeps nothing, so that a run of the API's
+/// tests completes at once.
+fn quiet() -> Collector<Discards> {
+    Collector::new(
+        "quiet",
+        Discards(Arc::new(AtomicUsize::new(0))),
+        Rates::default(),
+    )
+}
+
+#[test]
+fn a_server_opened_without_a_collector_starts_no_run_with_503() {
+    let api = Api::opened(|config| App::open(config).unwrap());
+    let operator = api.token("operator", "operate");
+    let scope = json!({ "ranges": ["192.0.2.1"] });
+    let defined = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
+    assert_eq!(defined.status, 200, "{}", defined.body);
+
+    let refused = api.send(
+        "POST",
+        "/api/v1/runs",
+        Some(&operator),
+        Some(&json!({ "scope": "lab" })),
+    );
+
+    assert_eq!(refused.status, 503, "{}", refused.body);
+    let message = refused.body["error"].as_str().unwrap();
+    assert!(message.contains("no collector"), "{message}");
+}
+
+#[test]
+fn the_status_of_a_run_that_does_not_exist_is_not_found_with_404() {
+    let api = Api::start();
+    let reader = api.token("reader", "read");
+
+    let missing = api.get("/api/v1/runs/run-0-0", &reader);
+
+    assert_eq!(missing.status, 404, "{}", missing.body);
+    let message = missing.body["error"].as_str().unwrap();
+    assert!(message.contains("run-0-0"), "{message}");
 }

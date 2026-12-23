@@ -61,6 +61,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   of a scope only the credentials of that scope, each opened under it, and names one that does not
   open; and after each replacement or deletion it has the scan dispatch discard
   ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)).
+  The `Runner` offers the steps of a run, which `app` drives in threads of its own
+  ([ARC-synchronous-core](adr/ARC-synchronous-core.md)): it begins a run over a defined scope from
+  start ranges of 65,536 addresses at most, its hop limit bounded by 16; asks its `Planner` for
+  the jobs not yet dispatched and for the failures of what a job returned, since it decodes no
+  payload; runs a job by opening the credentials of its scope anew and dispatching it through the
+  `Gate`, whose discard waits for every job that holds credentials it opened; hands what came back
+  to the intake, unless a failure of it is the server's, such as the step `client`, which it does
+  not store; and keeps each run's targets done, open, and failed, and the credentials that did not
+  open, in memory, and of a finished run its status alone.
   The `Core` takes a batch in, stores what changed, and has every domain module derive anew for
   each scope that changed, from its observations and the module's own earlier results there
   ([ARC-derivers-read-their-earlier-results](adr/ARC-derivers-read-their-earlier-results.md)).
@@ -90,7 +99,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
   the allowed ranges, within the hop limit. Reports that share an address name one device; it
   gets one job per run, and none while any of its addresses lies in an exclusion. It names each
-  neighbour it does not follow, with the reason. It is not yet wired into a run.
+  neighbour it does not follow, with the reason. It is the `Planner` of a run, which `app` wires,
+  and reads the `collect.failure/1` of a job for it: the step `client` is the server's fault.
 - **`mod-topology`** — a domain module: derives links from the `topology.neighbor/1` reports of a
   scope and the devices of the inventory. A complete list of a device's neighbours by one protocol
   replaces its earlier one of that protocol; an incomplete list only adds. Each end is a device or
@@ -124,8 +134,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   each protocol adapter implements its trait `Reader`, not the port, with `core-app` for its tests
   alone
   ([ARC-collector-between-core-and-protocols](adr/ARC-collector-between-core-and-protocols.md)).
-  Whoever builds it hands it its reader; nothing wires it into a run yet. In this spec it runs in
-  the server's process.
+  `app` builds it with the SNMP reader and puts it behind the `Gate` of the runs. In this spec it
+  runs in the server's process.
 - **`adapter-snmp`** — the SNMP reader of the collector, on `proto-snmp` of IMEdge by git, pinned
   by rev, with IMEdge's copy of async-snmp as the workspace's patch
   ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
@@ -153,7 +163,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   Its tests query an agent of async-snmp in the test process, and a responder of their own that
   pads DES and 3DES with a whole block. Its cargo feature `fuzzing` opens a hidden seam, the
   decoding of a query fed with answers a script of bytes makes up, one path per part of the query;
-  `app` does not enable it.
+  `app` does not enable it. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
+  standard library alone, which the end-to-end tests of `app` query.
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
   `adapter-snmp`, built and linted on stable with the workspace and run weekly on a pinned nightly
   by `.github/workflows/fuzz.yml`
@@ -174,8 +185,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   of the secret it received. It lists devices, links, and scopes, defines scopes, writes a merge or
   a split by hand as one `inventory.correction/1` whose subject is the same for a merge and a
   split of the same two sides, writes a link set by hand as one `topology.correction/1` whose
-  subject is the same for its two ends in either order, and creates, revokes, and deletes
-  tokens. It writes, replaces, and deletes credentials for administer, and lists them for operate
+  subject is the same for its two ends in either order, starts a run for operate and
+  shows its status for read, and creates, revokes, and deletes tokens. It writes, replaces, and
+  deletes credentials for administer, and lists them for operate
   and administer, each by its name, scope, kind, and user name, never a secret; it answers 422 to
   a credential of a scope not defined, and quotes no part of a malformed body. A secret is
   `scout_` and 256 random bits in base64url; only the response that creates
@@ -198,8 +210,12 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
   a SQLite file from a `Config` of the database, the key file, and the retention. It reads the key
   file first and refuses to start on one the group or others may use, or on a key that does not
-  open the database's check value, and says why. `App::server` binds the REST API on it. Its
-  binary `scout` does not serve yet. It has two commands:
+  open the database's check value, and says why. `App::server` binds the REST API on it.
+  `App::open_with_collector` wires the runs with a collector behind a `Gate`, through which the
+  keyring discards; `App::open` starts no run. Its binary `scout` has three commands:
+  `serve --config <path>`, which serves the API from a file of `name = value` lines with the
+  collector of SNMP, and refuses to start on another listen address than loopback without a
+  certificate, and says why, before it opens anything;
   `token create <role> <name> --database <path>`, which prints the secret of a new token once, the
   way to the first administrator token, and `key create <path>`, which makes the key file.
 - **The golden path** — a source submits a batch with a `discovery.reachable/1` observation
@@ -211,9 +227,12 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `core_app::tokens_contract!` or `core_app::credentials_contract!` the same way; a new domain
   module is tested through its
   entry point from generated observations: its deriver, as `mod-inventory` and `mod-topology` are,
-  or its function where it is not yet a deriver, as `mod-discovery` (`targets`) is.
+  or its function where it is not yet a deriver, as `mod-discovery` (`targets`, `failures`) is.
   The REST API is tested by HTTP requests against the application on a SQLite file, in
-  `crates/app/tests/rest.rs`.
+  `crates/app/tests/rest.rs`. A run end to end is tested the same way, over agents of the
+  simulator of `adapter-snmp` in the test process, in `crates/app/tests/run.rs`; the binary in
+  `crates/app/tests/serve.rs`; the steps of the core's `Runner` with a planner that records what
+  it is asked, in `crates/app/tests/runner.rs`.
 
 ## How it runs
 
@@ -246,3 +265,14 @@ credential.
 `App::prune` deletes the changes older than the retention, keeping the latest state of each
 subject and kind in each scope: its last complete list whole and what was stored after it, or, of
 a key without a complete list, its last observation. Nothing calls it on a schedule yet.
+
+A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start ranges. The
+`Runner` of `core-app` begins it, and `app` drives it in a thread of its own, wave by wave: it asks
+`mod-discovery` for the jobs not yet dispatched, works them in up to 32 threads, each through
+`Runner::run_job`, which opens the credentials of the job's scope, dispatches the job through the
+`Gate` to the collector, and submits what came back to the intake, which stores it and derives
+the inventory and the topology. The neighbours each target reported feed the next wave; the run
+completes when the planner yields no job. `GET /api/v1/runs/{id}` shows its targets done, open,
+and failed, each failure as the target's or the server's, and the credentials that did not open.
+A run's status lives in memory alone and is gone when the server stops; what it observed stays in
+the repository.

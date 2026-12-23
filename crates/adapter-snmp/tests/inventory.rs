@@ -598,8 +598,8 @@ fn a_discard_makes_the_next_query_open_a_new_client() {
 }
 
 // Verifies: SEC-credentials-sealed-in-sqlite API-failures-are-complete-lists
-/// A client that does not open anew after a discard fails the query at its first step, unanswered,
-/// and the target is not asked (§13).
+/// A client that does not open anew after a discard fails the query at the step of the client,
+/// unanswered, and the target is not asked (§13): a fault of the server, which a run tells apart.
 #[test]
 fn a_client_that_does_not_open_after_a_discard_fails_the_query() {
     let agent = Agent::start(switch(&STACK));
@@ -610,7 +610,7 @@ fn a_client_that_does_not_open_after_a_discard_fails_the_query() {
     let batch = collector.dispatch(&job(), &[support::community()]);
     let failures = failures(&batch);
     assert_eq!(failures.len(), 1, "{failures:?}");
-    assert_eq!(failures[0].step, "system");
+    assert_eq!(failures[0].step, core_model::kinds::step::CLIENT);
     assert!(
         failures[0]
             .reason

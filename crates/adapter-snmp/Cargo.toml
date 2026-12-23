@@ -32,7 +32,14 @@ workspace = true
 # The seam of the fuzz targets of crates/fuzz, and of the replay test of their inputs
 # (OPS-rust-toolchain-with-fuzzing §10, §14). A build of app alone leaves it out.
 fuzzing = []
+# SNMPv2c agents on the standard library alone, for the tests of other crates, which reach an SNMP
+# agent through this crate (API-snmp-through-proto-snmp §1). A build of app alone leaves it out.
+simulator = []
 
 [[test]]
 name = "fuzz_replay"
 required-features = ["fuzzing"]
+
+[[test]]
+name = "simulator"
+required-features = ["simulator"]

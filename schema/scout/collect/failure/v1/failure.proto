@@ -10,7 +10,9 @@ package scout.collect.failure.v1;
 message Failure {
   // The address the job queried, in its textual form.
   string target = 1;
-  // The step of the query that failed, such as reading the system group.
+  // The step of the query that failed, such as reading the system group. The step `client` says
+  // the collector's own client did not open: the target was not asked, and the core stores nothing
+  // of that query.
   string step = 2;
   // Why it failed, such as a timeout or credentials the device refused.
   string reason = 3;

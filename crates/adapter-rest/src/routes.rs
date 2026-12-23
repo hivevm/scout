@@ -35,7 +35,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, MethodRouter, on};
 use core_app::{
     CredentialError, DefineError, DeviceFilter, IntakeError, LinkFilter, Page, Paged, QueryError,
-    Role, StoreError, Token, TokenChange,
+    Role, RunError, StoreError, Token, TokenChange,
 };
 use core_model::topology::EndDevice;
 use core_model::{Batch, DeviceId};
@@ -54,10 +54,13 @@ const BODY_LIMIT: usize = 64 * 1024;
 type Handler = fn(MethodFilter) -> MethodRouter<Services>;
 
 /// Each route: the least role that may take it, its method, its path, and its handler.
-const ROUTES: [(Role, &str, &str, Handler); 14] = [
+const ROUTES: [(Role, &str, &str, Handler); 16] = [
     (Role::Read, "GET", "/api/v1/devices", |m| on(m, devices)),
     (Role::Read, "GET", "/api/v1/links", |m| on(m, links)),
     (Role::Read, "GET", "/api/v1/scopes", |m| on(m, scopes)),
+    (Role::Read, "GET", "/api/v1/runs/{id}", |m| {
+        on(m, run_status)
+    }),
     (Role::Operate, "PUT", "/api/v1/scopes/{name}", |m| {
         on(m, define_scope)
     }),
@@ -65,6 +68,7 @@ const ROUTES: [(Role, &str, &str, Handler); 14] = [
         on(m, correct)
     }),
     (Role::Operate, "POST", "/api/v1/links", |m| on(m, set_link)),
+    (Role::Operate, "POST", "/api/v1/runs", |m| on(m, start_run)),
     (Role::Operate, "GET", "/api/v1/credentials", |m| {
         on(m, credentials)
     }),
@@ -565,4 +569,34 @@ async fn delete_credential(State(services): State<Services>, Path(name): Path<St
     })
     .await?;
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// Starts a run over a scope from `{"scope": s, "start": [..]}`: 202 with its status as it begins.
+/// A scope not defined and start ranges over the limit get 422, the second with their size and the
+/// limit; a server without a collector gets 503.
+async fn start_run(State(services): State<Services>, bytes: Bytes) -> Answer {
+    let (scope, start) = json::parse_run(&body(&bytes)?).map_err(bad)?;
+    let runs = services.runs.clone();
+    let status = blocking(move || {
+        runs.start(&scope, start).map_err(|error| match error {
+            RunError::UnknownScope(_) | RunError::TooLarge { .. } => {
+                unprocessable(error.to_string())
+            }
+            RunError::NoCollector => Failure(StatusCode::SERVICE_UNAVAILABLE, error.to_string()),
+            RunError::Store(error) => error.into(),
+        })
+    })
+    .await?;
+    Ok((StatusCode::ACCEPTED, axum::Json(json::run(&status))).into_response())
+}
+
+/// The status of a run: its targets done, open, and failed, and the credentials of its scope
+/// that did not open.
+async fn run_status(State(services): State<Services>, Path(id): Path<String>) -> Answer {
+    let runs = services.runs.clone();
+    let wanted = id.clone();
+    let status = blocking(move || Ok(runs.status(&wanted))).await?;
+    let status =
+        status.ok_or_else(|| Failure(StatusCode::NOT_FOUND, format!("no run is named {id}")))?;
+    Ok(axum::Json(json::run(&status)).into_response())
 }
