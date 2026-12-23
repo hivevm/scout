@@ -12,27 +12,16 @@ use std::time::Duration;
 use async_snmp::Value;
 use collector::Rates;
 use core_app::ScanDispatch;
-use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
-use core_model::{Batch, Identifier, Job, Kind, Observation};
+use core_model::{Batch, Identifier};
 use prost::Message;
-use support::{Agent, Objects};
-
-const TARGET: &str = "127.0.0.1";
+use support::{Agent, Objects, TARGET, dispatch, failures, job, of_kind, oid, text};
 
 const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
 const LLDP_LOC_PORT: [u32; 10] = [1, 0, 8802, 1, 1, 2, 1, 3, 7, 1];
 const LLDP_REM: [u32; 10] = [1, 0, 8802, 1, 1, 2, 1, 4, 1, 1];
 const LLDP_REM_MAN_ADDR: [u32; 10] = [1, 0, 8802, 1, 1, 2, 1, 4, 2, 1];
 const CDP_CACHE: [u32; 13] = [1, 3, 6, 1, 4, 1, 9, 9, 23, 1, 2, 1, 1];
-
-fn oid(prefix: &[u32], rest: &[u32]) -> Vec<u32> {
-    prefix.iter().chain(rest).copied().collect()
-}
-
-fn text(s: &str) -> Value {
-    Value::OctetString(s.as_bytes().to_vec().into())
-}
 
 fn octets(bytes: &[u8]) -> Value {
     Value::OctetString(bytes.to_vec().into())
@@ -119,40 +108,6 @@ fn with_cdp_neighbour(objects: &mut Objects) {
     objects.insert(column(4), octets(&[198, 51, 100, 7]));
     objects.insert(column(6), text("edge-2"));
     objects.insert(column(7), text("GigabitEthernet0/2"));
-}
-
-fn job() -> Job {
-    Job {
-        run: "run-1".into(),
-        scope: "lab".into(),
-        target: TARGET.into(),
-        hop: 0,
-    }
-}
-
-fn dispatch(agent: &Agent) -> Batch {
-    let state = tempfile::tempdir().unwrap();
-    agent
-        .collector(&state, Rates::default())
-        .dispatch(&job(), &[support::community()])
-}
-
-fn of_kind<'a>(batch: &'a Batch, name: &str) -> Vec<&'a Observation> {
-    batch
-        .observations
-        .iter()
-        .filter(|o| o.kind == Some(Kind::of(name, 1)))
-        .collect()
-}
-
-/// The failures of the batch's failure list; the complete, empty list of a query without a failure
-/// names none.
-fn failures(batch: &Batch) -> Vec<Failure> {
-    of_kind(batch, "collect.failure")
-        .iter()
-        .map(|o| Failure::decode(o.payload.as_slice()).unwrap())
-        .filter(|f| !f.step.is_empty())
-        .collect()
 }
 
 /// The neighbour observations of a protocol, each decoded with whether it is complete.

@@ -16,11 +16,12 @@ use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
-use core_model::{Batch, Cipher, Credential, Digest, Identifier, Job, Kind, Observation, Secret};
+use core_model::{Batch, Cipher, Credential, Digest, Identifier, Secret};
 use prost::Message;
-use support::{Agent, Objects, Relay};
-
-const TARGET: &str = "127.0.0.1";
+use support::{
+    Agent, Objects, Relay, TARGET, decoded, dispatch, dispatch_with, failures, job, of_kind, oid,
+    text,
+};
 
 const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
 const ENTITY: [u32; 11] = [1, 3, 6, 1, 2, 1, 47, 1, 1, 1, 1];
@@ -28,14 +29,6 @@ const IF_TABLE: [u32; 9] = [1, 3, 6, 1, 2, 1, 2, 2, 1];
 const IFX_TABLE: [u32; 10] = [1, 3, 6, 1, 2, 1, 31, 1, 1, 1];
 const IP_ADDRESS: [u32; 9] = [1, 3, 6, 1, 2, 1, 4, 34, 1];
 const IP_ADDR: [u32; 9] = [1, 3, 6, 1, 2, 1, 4, 20, 1];
-
-fn oid(prefix: &[u32], rest: &[u32]) -> Vec<u32> {
-    prefix.iter().chain(rest).copied().collect()
-}
-
-fn text(s: &str) -> Value {
-    Value::OctetString(s.as_bytes().to_vec().into())
-}
 
 /// A unit of a stack or a module of the agent's ENTITY-MIB: index, class, name, model, serial.
 type Entity = (u32, i32, &'static str, &'static str, &'static str);
@@ -105,44 +98,6 @@ fn switch(entities: &[Entity]) -> Objects {
         );
     }
     objects
-}
-
-fn job() -> Job {
-    Job {
-        run: "run-1".into(),
-        scope: "lab".into(),
-        target: TARGET.into(),
-        hop: 0,
-    }
-}
-
-fn dispatch(agent: &Agent, rates: Rates, credentials: &[Credential]) -> Batch {
-    let state = tempfile::tempdir().unwrap();
-    agent.collector(&state, rates).dispatch(&job(), credentials)
-}
-
-fn of_kind<'a>(batch: &'a Batch, name: &str) -> Vec<&'a Observation> {
-    batch
-        .observations
-        .iter()
-        .filter(|o| o.kind == Some(Kind::of(name, 1)))
-        .collect()
-}
-
-fn decoded<M: Message + Default>(batch: &Batch, name: &str) -> Vec<M> {
-    of_kind(batch, name)
-        .iter()
-        .map(|o| M::decode(o.payload.as_slice()).unwrap())
-        .collect()
-}
-
-/// The failures of the batch's failure list; the complete, empty list of a query without a failure
-/// names none.
-fn failures(batch: &Batch) -> Vec<Failure> {
-    decoded::<Failure>(batch, "collect.failure")
-        .into_iter()
-        .filter(|f| !f.step.is_empty())
-        .collect()
 }
 
 fn components(batch: &Batch) -> Vec<Component> {
@@ -266,7 +221,7 @@ fn assert_switch(batch: &Batch) {
 #[test]
 fn a_v2c_job_observes_what_the_agent_serves() {
     let agent = Agent::start(switch(&STACK));
-    assert_switch(&dispatch(&agent, Rates::default(), &[support::community()]));
+    assert_switch(&dispatch(&agent));
 }
 
 // Verifies: G-4
@@ -274,7 +229,7 @@ fn a_v2c_job_observes_what_the_agent_serves() {
 fn a_v3_job_with_authentication_and_privacy_observes_the_same() {
     let agent = Agent::start(switch(&STACK));
     for (user, ..) in support::USERS {
-        let batch = dispatch(&agent, Rates::default(), &[support::user(user)]);
+        let batch = dispatch_with(&agent, Rates::default(), &[support::user(user)]);
         assert_switch(&batch);
     }
 }
@@ -283,7 +238,7 @@ fn a_v3_job_with_authentication_and_privacy_observes_the_same() {
 #[test]
 fn each_interface_carries_its_if_alias_as_its_description_or_none() {
     let agent = Agent::start(switch(&STACK));
-    let batch = dispatch(&agent, Rates::default(), &[support::community()]);
+    let batch = dispatch(&agent);
     let descriptions: Vec<String> = decoded::<Interface>(&batch, "inventory.interface")
         .into_iter()
         .map(|i| i.description)
@@ -304,7 +259,7 @@ fn a_system_name_serial_and_interface_name_of_octets_that_are_no_text_are_hexade
     // Pin: a description is no identifier and stays text, with what is no UTF-8 replaced.
     objects.insert(oid(&SYSTEM, &[1, 0]), octets(b"Test \xff switch"));
     let agent = Agent::start(objects);
-    let batch = dispatch(&agent, Rates::default(), &[support::community()]);
+    let batch = dispatch(&agent);
     let [system] = decoded::<System>(&batch, "inventory.system")
         .try_into()
         .unwrap();
@@ -322,7 +277,7 @@ fn a_system_name_serial_and_interface_name_of_octets_that_are_no_text_are_hexade
 #[test]
 fn a_component_table_read_to_its_end_with_no_row_is_one_complete_empty_list() {
     let agent = Agent::start(switch(&[(5, 9, "Slot 2", "TM-4", "M1")]));
-    let before = dispatch(&agent, Rates::default(), &[support::community()]);
+    let before = dispatch(&agent);
     assert_eq!(components(&before).len(), 1);
 
     // The module is removed, and the table holds no row.
@@ -331,7 +286,7 @@ fn a_component_table_read_to_its_end_with_no_row_is_one_complete_empty_list() {
         .lock()
         .unwrap()
         .retain(|o, _| !o.starts_with(&ENTITY));
-    let after = dispatch(&agent, Rates::default(), &[support::community()]);
+    let after = dispatch(&agent);
     let listed = of_kind(&after, "inventory.component");
     assert_eq!(listed.len(), 1, "{after:?}");
     assert!(listed[0].complete, "{listed:?}");
@@ -342,7 +297,7 @@ fn a_component_table_read_to_its_end_with_no_row_is_one_complete_empty_list() {
 #[test]
 fn an_agent_without_entity_mib_records_no_failure_and_one_empty_component_list() {
     let agent = Agent::start(switch(&[]));
-    let batch = dispatch(&agent, Rates::default(), &[support::community()]);
+    let batch = dispatch(&agent);
     assert_eq!(failures(&batch), []);
     // Its empty table is a complete list with no entries: one complete observation that names no
     // component.
@@ -365,7 +320,7 @@ fn an_agent_with_only_the_deprecated_address_table_lists_its_addresses() {
         Value::IpAddress([255, 255, 255, 0]),
     );
     let agent = Agent::start(objects);
-    let batch = dispatch(&agent, Rates::default(), &[support::community()]);
+    let batch = dispatch(&agent);
     assert_eq!(
         decoded::<Address>(&batch, "net.address"),
         [Address {
@@ -399,7 +354,7 @@ fn wrong_credentials_are_a_failure_that_names_target_step_and_reason_and_no_secr
         Cipher::Aes128,
         "wrong-auth-secret",
     );
-    let batch = dispatch(&agent, Rates::default(), &[wrong]);
+    let batch = dispatch_with(&agent, Rates::default(), &[wrong]);
     let [failure] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.target, TARGET);
     assert_eq!(failure.step, "system");
@@ -415,7 +370,7 @@ fn wrong_credentials_are_a_failure_that_names_target_step_and_reason_and_no_secr
 fn a_wrong_community_is_a_timeout_and_the_next_credential_is_tried() {
     let agent = Agent::start(switch(&STACK));
     let wrong = Credential::Community(Secret::new("wrong-community"));
-    let batch = dispatch(&agent, Rates::default(), std::slice::from_ref(&wrong));
+    let batch = dispatch_with(&agent, Rates::default(), std::slice::from_ref(&wrong));
     let [failure] = failures(&batch).try_into().unwrap();
     assert_eq!(
         (failure.target.as_str(), failure.step.as_str()),
@@ -424,7 +379,7 @@ fn a_wrong_community_is_a_timeout_and_the_next_credential_is_tried() {
     assert!(failure.reason.contains("timeout"), "{failure:?}");
     assert_names_no_secret(&batch, &["wrong-community"]);
 
-    let batch = dispatch(&agent, Rates::default(), &[wrong, support::community()]);
+    let batch = dispatch_with(&agent, Rates::default(), &[wrong, support::community()]);
     assert_switch(&batch);
 }
 
@@ -481,7 +436,7 @@ fn a_table_cut_off_in_a_query_that_answered_is_a_failure_of_a_target_that_answer
 #[test]
 fn a_component_list_read_to_its_end_is_complete_and_one_cut_off_is_not() {
     let agent = Agent::start(switch(&STACK));
-    let before = dispatch(&agent, Rates::default(), &[support::community()]);
+    let before = dispatch(&agent);
     assert_eq!(serials(&before), ["S1", "S2", "S3"]);
 
     // The third unit is replaced by one of serial S4.
@@ -490,7 +445,7 @@ fn a_component_list_read_to_its_end_is_complete_and_one_cut_off_is_not() {
         .lock()
         .unwrap()
         .insert(oid(&ENTITY, &[11, 4]), text("S4"));
-    let after = dispatch(&agent, Rates::default(), &[support::community()]);
+    let after = dispatch(&agent);
     assert_eq!(serials(&after), ["S1", "S2", "S4"]);
     let listed = of_kind(&after, "inventory.component");
     assert!(listed.iter().all(|o| o.complete), "{listed:?}");
@@ -553,7 +508,7 @@ fn the_agent_sees_no_more_requests_per_second_than_the_rate_per_target() {
         per_collector: None,
         per_target: NonZeroU32::new(8),
     };
-    let batch = dispatch(&agent, rates, &[support::community()]);
+    let batch = dispatch_with(&agent, rates, &[support::community()]);
     assert_switch(&batch);
     let seen: Vec<_> = agent.seen().into_iter().map(|s| s.at).collect();
     assert!(
@@ -598,8 +553,8 @@ fn a_v3_job_keeps_the_rate_per_target_with_its_engine_discovery() {
 #[test]
 fn a_job_sends_no_set_request() {
     let agent = Agent::start(switch(&STACK));
-    dispatch(&agent, Rates::default(), &[support::community()]);
-    dispatch(&agent, Rates::default(), &[support::user("md5-des")]);
+    dispatch(&agent);
+    dispatch_with(&agent, Rates::default(), &[support::user("md5-des")]);
     let kinds: BTreeSet<u8> = agent.seen().iter().map(|s| s.pdu as u8).collect();
     assert!(!kinds.is_empty());
     assert!(!kinds.contains(&(PduType::SetRequest as u8)), "{kinds:?}");
