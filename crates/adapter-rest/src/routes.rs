@@ -318,7 +318,9 @@ async fn define_scope(
         definition
             .define_scope(&defined)
             .map_err(|error| match error {
-                DefineError::InvalidName => bad(error.to_string()),
+                DefineError::InvalidName | DefineError::HopLimitOver { .. } => {
+                    bad(error.to_string())
+                }
                 DefineError::TooLarge { size, limit } => Failure(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     format!("the scope holds {size} addresses, more than the limit of {limit}"),

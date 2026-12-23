@@ -79,6 +79,13 @@ pub enum DefineError {
         /// How many they may hold at most.
         limit: u128,
     },
+    /// Its hop limit lies over the bound a run follows at most.
+    HopLimitOver {
+        /// The hop limit it names.
+        hop_limit: u32,
+        /// The most neighbour steps a run follows.
+        bound: u32,
+    },
     /// The repository failed.
     Store(StoreError),
 }
@@ -93,6 +100,10 @@ impl fmt::Display for DefineError {
             Self::TooLarge { size, limit } => write!(
                 f,
                 "the allowed ranges hold {size} addresses, more than the limit of {limit}"
+            ),
+            Self::HopLimitOver { hop_limit, bound } => write!(
+                f,
+                "the hop limit {hop_limit} lies over the bound of {bound}"
             ),
             Self::Store(error) => error.fmt(f),
         }

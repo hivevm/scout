@@ -718,6 +718,29 @@ fn a_scope_is_defined_listed_and_refused_over_the_limit() {
 
 // Verifies: API-rest-on-axum-with-tokens
 #[test]
+fn a_hop_limit_over_its_bound_is_refused_with_400_naming_it_and_the_bound() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    let over = json!({ "ranges": ["192.0.2.0/24"], "hop_limit": 17 });
+    let refused = api.send("PUT", "/api/v1/scopes/far", Some(&operator), Some(&over));
+    assert_eq!(refused.status, 400, "{}", refused.body);
+    let message = refused.body["error"].as_str().unwrap();
+    assert!(
+        message.contains("17") && message.contains("16"),
+        "{message}"
+    );
+
+    let at = json!({ "ranges": ["192.0.2.0/24"], "hop_limit": 16 });
+    let defined = api.send("PUT", "/api/v1/scopes/near", Some(&operator), Some(&at));
+    assert_eq!(defined.status, 200, "{}", defined.body);
+    let items = api.get("/api/v1/scopes", &operator).body["items"].clone();
+    assert_eq!(items.as_array().unwrap().len(), 1, "{items}");
+    assert_eq!(items[0]["name"], "near");
+    assert_eq!(items[0]["hop_limit"], 16);
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
 fn a_scope_s_name_follows_the_rule_of_a_token_s_name() {
     // A device identifier holds its scope before a '/', so a scope named a/b would make
     // identifiers that read two ways.
