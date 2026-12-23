@@ -24,6 +24,8 @@ prost-build = "0.14.6"
 protox = "0.10.0"
 serde_json = "1"
 tempfile = "3.27.0"
+# SEC-credentials-sealed-in-sqlite §12: zeroes every secret of a credential on drop.
+zeroize = "1.9.2"
 
 # OPS-rust-toolchain-with-fuzzing §5: clippy -D warnings turns these into failures.
 [workspace.lints.clippy]

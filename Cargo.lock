@@ -399,6 +399,7 @@ dependencies = [
  "prost",
  "prost-build",
  "protox",
+ "zeroize",
 ]
 
 [[package]]

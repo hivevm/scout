@@ -1,10 +1,22 @@
 use std::fmt;
 
+use zeroize::{Zeroize, ZeroizeOnDrop};
+
 /// A secret of a credential, such as a community or a password. It shows itself to no formatter,
-/// so no log line can carry it; only `expose` hands it out, to the request that sends it.
+/// so no log line can carry it; only `expose` hands it out, to the request that sends it. It zeroes
+/// its memory on drop (SEC-credentials-sealed-in-sqlite §12); a copy made of what `expose` gives is
+/// the caller's to zero.
 ///
 /// After `Secret` of proto-snmp of IMEdge, MIT, see NOTICE.
 pub struct Secret(String);
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for Secret {}
 
 impl Secret {
     /// A secret of the given text.
@@ -107,6 +119,14 @@ pub enum Cipher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Verifies: SEC-credentials-sealed-in-sqlite
+    /// A secret zeroes its memory on drop (§12): a bound the compiler checks.
+    #[test]
+    fn a_secret_is_zeroed_on_drop() {
+        fn zeroed_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+        zeroed_on_drop::<Secret>();
+    }
 
     #[test]
     fn a_credential_shows_no_secret_to_a_formatter() {
