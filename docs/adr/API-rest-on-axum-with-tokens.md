@@ -1,6 +1,6 @@
 # API-rest-on-axum-with-tokens: The REST adapter serves the inquiry and the corrections through axum, over rustls TLS or on loopback alone, to bearer tokens of one role each, stored as SHA-256 hashes
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/adapter-rest/`, the Inquiry port, the token port, and the `links` of the Repository port of `crates/core-app/`, the stores of tokens and scopes in `crates/adapter-memory/` and `crates/adapter-sqlite/`, the wiring of the server and the token command in `crates/app/`, `Cargo.toml`, `deny.toml`, the architecture test in `crates/app/tests/`, every crate that adds axum, axum-server, hyper, tower, rustls, or tokio-rustls
