@@ -94,9 +94,7 @@ fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<
             if OTHER_RUNTIMES.contains(&to) {
                 found.push(format!("{from} depends on the async runtime {to}"));
             }
-            if role(from) == Role::Collector
-                && matches!(role(to), Role::Adapter | Role::Wiring)
-            {
+            if role(from) == Role::Collector && matches!(role(to), Role::Adapter | Role::Wiring) {
                 found.push(format!("collector {from} depends on {to}"));
             }
             if !is_core(from) {
