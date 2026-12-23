@@ -1008,7 +1008,7 @@ pub(crate) mod tests {
         Some(DeviceId("d1".into()))
     }
 
-    // Verifies: API-sqlite-transaction-per-batch
+    // Verifies: Q-5
     /// The devices of one scope are found by the scope index, with an identifier set or without
     /// one, and no statement reads every device.
     #[test]
@@ -1021,11 +1021,15 @@ pub(crate) mod tests {
             for plan in device_plans(&filter) {
                 assert!(plan.contains("devices_by_scope (scope=?)"), "{plan}");
                 assert!(!plan.contains("SCAN devices"), "{plan}");
+                if filter.id.is_some() {
+                    assert!(plan.contains("device_aliases_by_alias (alias=?)"), "{plan}");
+                    assert!(!plan.contains("CORRELATED"), "{plan}");
+                }
             }
         }
     }
 
-    // Verifies: API-sqlite-transaction-per-batch
+    // Verifies: Q-5
     /// The device of an identifier is found by the identifier index, and the device of an alias by
     /// the alias index and then the identifier index, not by reading every device.
     #[test]
@@ -1035,14 +1039,14 @@ pub(crate) mod tests {
             id: id(),
         };
         for plan in device_plans(&filter) {
-            assert!(plan.contains("devices_by_id (id=?)"), "{plan}");
+            assert_eq!(plan.matches("devices_by_id (id=?)").count(), 2, "{plan}");
             assert!(plan.contains("device_aliases_by_alias (alias=?)"), "{plan}");
             assert!(!plan.contains("SCAN"), "{plan}");
             assert!(!plan.contains("derive_scope=?"), "{plan}");
         }
     }
 
-    // Verifies: API-sqlite-transaction-per-batch
+    // Verifies: Q-5
     /// The observations of one scope are found by the scope index, in the order they were stored.
     #[test]
     fn an_observation_query_by_a_scope_reads_the_scope_index() {
