@@ -47,9 +47,9 @@ read to its end with no rows; ticket 14 gives that a form as a complete, empty l
 09 sends it. `mod-topology` reads it as a complete list of that device and protocol that names no
 neighbour, so it replaces the earlier list of that protocol and leaves the other protocol's.
 
-The form in which the links are stored, the types of the topology in `core-model`, the
-repository port, and the SQLite schema, is decided by an ADR before the code, as ticket 15 did
-and ticket 06 does.
+The form in which the links are stored, the types of the topology in `core-model`, the derive
+input that carries the devices, the repository port, and the SQLite schema, is decided by an ADR
+before the code, as ticket 15 did and ticket 06 does.
 
 ## Acceptance criteria
 
