@@ -276,7 +276,7 @@ fn pruning_leaves_the_results() {
     let repository = open(&dir.path().join("scout.db"), clock.clone());
     let results = Derived {
         devices: vec![core_app::contract::device("d1", "lab")],
-        ..Derived::default()
+        topology: core_app::contract::topology(""),
     };
     let derive = |_: &Changes, _: &dyn Stored| Ok(vec![(inventory(), results.clone())]);
     let batch = Batch {
