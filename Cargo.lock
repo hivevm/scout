@@ -106,7 +106,9 @@ version = "0.1.0"
 dependencies = [
  "adapter-memory",
  "adapter-rest",
+ "adapter-secrets-file",
  "adapter-sqlite",
+ "collector",
  "core-app",
  "core-model",
  "mod-inventory",

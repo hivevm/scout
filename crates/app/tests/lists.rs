@@ -106,6 +106,16 @@ fn in_memory_the_inventory_lists_what_the_last_complete_list_names() {
 #[test]
 fn on_sqlite_the_inventory_lists_what_the_last_complete_list_names() {
     let dir = TempDir::new().unwrap();
-    let app = App::open(&Config::new(dir.path().join("scout.db"))).unwrap();
+    let app = App::open(&config(&dir)).unwrap();
     lists_follow_the_last_complete_list(app.core());
+}
+
+/// The configuration of the database `scout.db` in the directory, and of a key file beside it,
+/// made where none is.
+fn config(dir: &TempDir) -> Config {
+    let key = dir.path().join("scout.key");
+    if !key.exists() {
+        app::create_key(&key).unwrap();
+    }
+    Config::new(dir.path().join("scout.db"), key)
 }

@@ -20,10 +20,12 @@ mod-topology.workspace = true
 adapter-memory.workspace = true
 adapter-sqlite.workspace = true
 adapter-rest.workspace = true
+adapter-secrets-file.workspace = true
 
 [dev-dependencies]
 prost.workspace = true
 serde_json.workspace = true
+collector.workspace = true
 tempfile.workspace = true
 # API-rest-on-axum-with-tokens §1: app may run tokio; the HTTP tests serve the API on it.
 tokio = { version = "1.55.0", features = ["rt-multi-thread"] }

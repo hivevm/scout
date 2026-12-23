@@ -19,6 +19,7 @@ mod-topology = { path = "crates/mod-topology" }
 adapter-memory = { path = "crates/adapter-memory" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 adapter-rest = { path = "crates/adapter-rest" }
+adapter-secrets-file = { path = "crates/adapter-secrets-file" }
 prost = "0.14.6"
 prost-build = "0.14.6"
 protox = "0.10.0"

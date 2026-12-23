@@ -3,16 +3,19 @@
 //! tests hold the bytes on the wire, and no crate but `adapter-rest` names an HTTP library.
 
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpStream};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use adapter_rest::{Listen, ListenError};
 use app::{App, Config};
-use core_app::{ObservationIntake, Role};
+use collector::{Collector, Pace, Rates, Reader};
+use core_app::{ObservationIntake, Role, ScanDispatch};
 use core_model::kinds::{self, identifier, port_id};
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
-use core_model::{Batch, Identifier, Kind, Observation, Source};
+use core_model::{Batch, Credential, Identifier, Kind, Observation, Source};
 use prost::Message;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -39,8 +42,17 @@ struct Answer {
 
 impl Api {
     fn start() -> Self {
+        Self::start_with(None)
+    }
+
+    /// The API of an application that has the scan dispatch, where one is given, discard what it
+    /// keeps.
+    fn start_with(dispatch: Option<Arc<dyn ScanDispatch>>) -> Self {
         let dir = TempDir::new().unwrap();
-        let app = App::open(&Config::new(dir.path().join("scout.db"))).unwrap();
+        let app = match dispatch {
+            Some(dispatch) => App::open_with_dispatch(&config(&dir), dispatch).unwrap(),
+            None => App::open(&config(&dir)).unwrap(),
+        };
         let admin = app
             .create_token("admin", Role::Administer)
             .unwrap()
@@ -548,6 +560,7 @@ fn request_of(method: &str, route: &str) -> (Role, String, Option<Value>) {
         ],
     });
     let made = json!({ "name": "made", "role": "read" });
+    let credential = json!({ "name": "made", "scope": "lab", "community": FAKE_COMMUNITY });
     let (role, path, body) = match (method, route) {
         ("GET", "/api/v1/devices" | "/api/v1/links" | "/api/v1/scopes") => {
             (Role::Read, route, None)
@@ -555,6 +568,16 @@ fn request_of(method: &str, route: &str) -> (Role, String, Option<Value>) {
         ("PUT", "/api/v1/scopes/{name}") => (Role::Operate, "/api/v1/scopes/lab", Some(scope)),
         ("POST", "/api/v1/corrections") => (Role::Operate, route, Some(correction)),
         ("POST", "/api/v1/links") => (Role::Operate, route, Some(link)),
+        ("GET", "/api/v1/credentials") => (Role::Operate, route, None),
+        ("POST", "/api/v1/credentials") => (Role::Administer, route, Some(credential.clone())),
+        ("PUT", "/api/v1/credentials/{name}") => (
+            Role::Administer,
+            "/api/v1/credentials/made",
+            Some(credential),
+        ),
+        ("DELETE", "/api/v1/credentials/{name}") => {
+            (Role::Administer, "/api/v1/credentials/made", None)
+        }
         ("GET", "/api/v1/tokens") => (Role::Administer, route, None),
         ("POST", "/api/v1/tokens") => (Role::Administer, route, Some(made)),
         ("POST", "/api/v1/tokens/{name}/revoke") => {
@@ -868,7 +891,7 @@ fn no_response_after_the_creation_holds_a_secret() {
 #[test]
 fn an_address_other_than_loopback_without_a_certificate_is_refused() {
     let dir = TempDir::new().unwrap();
-    let app = App::open(&Config::new(dir.path().join("scout.db"))).unwrap();
+    let app = App::open(&config(&dir)).unwrap();
     for address in ["0.0.0.0:0", "192.0.2.1:8443", "[::]:0"] {
         let listen = Listen {
             address: address.parse().unwrap(),
@@ -911,7 +934,7 @@ fn the_command_creates_a_token_that_the_api_accepts() {
         "{secret}"
     );
 
-    let app = App::open(&Config::new(database)).unwrap();
+    let app = App::open(&config(&dir)).unwrap();
     let listen = Listen {
         address: "127.0.0.1:0".parse().unwrap(),
         tls: None,
@@ -1073,4 +1096,365 @@ fn a_link_by_hand_in_a_scope_not_defined_or_between_equal_ends_is_refused_with_4
     }
     let taken = set_link(&api, &operator, "lab", one(), other());
     assert_eq!(taken.status, 201, "{}", taken.body);
+}
+
+/// The configuration of the database `scout.db` in the directory, and of a key file beside it,
+/// made where none is.
+fn config(dir: &TempDir) -> Config {
+    let key = dir.path().join("scout.key");
+    if !key.exists() {
+        app::create_key(&key).unwrap();
+    }
+    Config::new(dir.path().join("scout.db"), key)
+}
+
+/// The secrets of the credentials of these tests, obvious fakes.
+const FAKE_COMMUNITY: &str = "fake-community-rest-1";
+const FAKE_AUTH: &str = "fake-auth-password-rest-2";
+const FAKE_PRIV: &str = "fake-priv-password-rest-3";
+const FAKE_ROTATED: &str = "fake-community-rest-rotated-4";
+const SECRETS: [&str; 4] = [FAKE_COMMUNITY, FAKE_AUTH, FAKE_PRIV, FAKE_ROTATED];
+
+fn community_body(name: &str, scope: &str, community: &str) -> Value {
+    json!({ "name": name, "scope": scope, "community": community })
+}
+
+fn user_body(name: &str, scope: &str) -> Value {
+    json!({
+        "name": name,
+        "scope": scope,
+        "user": {
+            "name": "fake-user",
+            "auth": { "digest": "sha256", "password": FAKE_AUTH },
+            "privacy": { "cipher": "aes128", "password": FAKE_PRIV },
+        },
+    })
+}
+
+/// Defines the scopes of the names, each over a range of its own, with the token.
+fn define_scopes(api: &Api, token: &str, names: &[&str]) {
+    for (n, name) in names.iter().enumerate() {
+        let scope = json!({ "ranges": [format!("192.0.{n}.0/24")] });
+        let defined = api.send(
+            "PUT",
+            &format!("/api/v1/scopes/{name}"),
+            Some(token),
+            Some(&scope),
+        );
+        assert_eq!(defined.status, 200, "{}", defined.body);
+    }
+}
+
+/// Whether any response the API gave holds a secret of a credential.
+fn assert_no_response_holds_a_secret(api: &Api) {
+    let seen = api.seen.borrow();
+    for response in seen.iter() {
+        for secret in SECRETS {
+            assert!(!response.contains(secret), "{response}");
+        }
+    }
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite Q-1 G-16
+/// An administrator writes a community and a user. Each response names the credential, its
+/// scope, its kind, and its user name, and holds no secret; the listing shows the same. The
+/// database file holds no secret either (§7, §10, §11).
+#[test]
+fn an_administrator_writes_a_credential_and_the_response_names_it_and_its_scope_alone() {
+    let api = Api::start();
+    define_scopes(&api, &api.admin, &["lab"]);
+    let community = api.send(
+        "POST",
+        "/api/v1/credentials",
+        Some(&api.admin),
+        Some(&community_body("lab-v2c", "lab", FAKE_COMMUNITY)),
+    );
+    assert_eq!(community.status, 201, "{}", community.body);
+    assert_eq!(
+        community.body,
+        json!({ "name": "lab-v2c", "scope": "lab", "kind": "community", "user": null })
+    );
+    let user = api.send(
+        "POST",
+        "/api/v1/credentials",
+        Some(&api.admin),
+        Some(&user_body("lab-v3", "lab")),
+    );
+    assert_eq!(user.status, 201, "{}", user.body);
+    assert_eq!(
+        user.body,
+        json!({ "name": "lab-v3", "scope": "lab", "kind": "user", "user": "fake-user" })
+    );
+    let again = api.send(
+        "POST",
+        "/api/v1/credentials",
+        Some(&api.admin),
+        Some(&community_body("lab-v2c", "lab", FAKE_ROTATED)),
+    );
+    assert_eq!(again.status, 409, "{}", again.body);
+    let listed = api.get("/api/v1/credentials", &api.admin);
+    assert_eq!(listed.status, 200);
+    assert_eq!(listed.body["items"], json!([community.body, user.body]));
+    assert_no_response_holds_a_secret(&api);
+
+    let database = std::fs::read(api.dir.path().join("scout.db")).unwrap();
+    let holds = |text: &str| database.windows(text.len()).any(|w| w == text.as_bytes());
+    assert!(
+        holds("lab-v2c") && holds("fake-user"),
+        "the database was read"
+    );
+    for secret in SECRETS {
+        assert!(!holds(secret), "the database file holds {secret}");
+    }
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite Q-1 G-16
+/// No response to an operator or an administrator that lists, writes, replaces, or deletes
+/// credentials holds a secret, nor an answer to a malformed body, which quotes no part of it
+/// (§11).
+#[test]
+fn no_response_that_lists_writes_or_replaces_credentials_holds_a_secret() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    define_scopes(&api, &api.admin, &["lab"]);
+    api.seen.borrow_mut().clear();
+    let admin = api.admin.clone();
+    let writes = [
+        (
+            "POST",
+            "/api/v1/credentials",
+            community_body("a", "lab", FAKE_COMMUNITY),
+        ),
+        ("POST", "/api/v1/credentials", user_body("b", "lab")),
+        (
+            "PUT",
+            "/api/v1/credentials/a",
+            community_body("a", "lab", FAKE_ROTATED),
+        ),
+        ("PUT", "/api/v1/credentials/b", user_body("b", "lab")),
+    ];
+    for token in [&operator, &admin] {
+        for (method, path, body) in &writes {
+            api.send(method, path, Some(token), Some(body));
+        }
+        assert_eq!(api.get("/api/v1/credentials", token).status, 200);
+    }
+    let malformed = [
+        json!({ "name": "c", "scope": "lab", "community": FAKE_COMMUNITY, "user": {} }),
+        json!({ "name": "c", "scope": FAKE_COMMUNITY, "community": "" }),
+        json!({ "name": 42, "scope": "lab", "community": FAKE_AUTH }),
+        json!({ "name": "c", "scope": "lab", "user": { "name": "u", "auth": { "digest": FAKE_AUTH, "password": FAKE_PRIV } } }),
+        json!({ "name": "c", "scope": "lab", "user": { "name": "u", "auth": { "digest": "md5", "password": FAKE_AUTH }, "privacy": { "cipher": FAKE_PRIV, "password": FAKE_PRIV } } }),
+        json!({ "name": "c", "scope": "lab", "user": { "name": "u", "privacy": { "cipher": "des", "password": FAKE_PRIV } } }),
+        json!({ "name": "c", "scope": "lab", "user": FAKE_AUTH }),
+        json!([FAKE_COMMUNITY]),
+    ];
+    for body in &malformed {
+        let answer = api.send("POST", "/api/v1/credentials", Some(&admin), Some(body));
+        assert!(
+            matches!(answer.status, 400 | 422),
+            "{body}: {} {}",
+            answer.status,
+            answer.body
+        );
+        let replaced = api.send("PUT", "/api/v1/credentials/a", Some(&admin), Some(body));
+        assert!(
+            matches!(replaced.status, 400 | 422),
+            "{body}: {}",
+            replaced.status
+        );
+    }
+    let not_json = format!("{{\"name\": \"c\", \"community\": \"{FAKE_COMMUNITY}\"");
+    let mut stream = TcpStream::connect(api.address).unwrap();
+    let request = format!(
+        "POST /api/v1/credentials HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+         Authorization: Bearer {admin}\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\n\r\n{not_json}",
+        not_json.len()
+    );
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    assert!(response.starts_with("HTTP/1.1 400 "), "{response}");
+    api.seen.borrow_mut().push(response);
+    assert_eq!(
+        api.send("DELETE", "/api/v1/credentials/a", Some(&admin), None)
+            .status,
+        204
+    );
+    assert!(api.seen.borrow().len() > 20);
+    assert_no_response_holds_a_secret(&api);
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// A credential of a scope not defined is refused with 422, written or replaced; a replacement
+/// or a deletion of a credential no one wrote with 404 (§10).
+#[test]
+fn a_credential_of_a_scope_not_defined_is_refused_with_422() {
+    let api = Api::start();
+    define_scopes(&api, &api.admin, &["lab"]);
+    let refused = api.send(
+        "POST",
+        "/api/v1/credentials",
+        Some(&api.admin),
+        Some(&community_body("x", "nowhere", FAKE_COMMUNITY)),
+    );
+    assert_eq!(refused.status, 422, "{}", refused.body);
+    let written = api.send(
+        "POST",
+        "/api/v1/credentials",
+        Some(&api.admin),
+        Some(&community_body("x", "lab", FAKE_COMMUNITY)),
+    );
+    assert_eq!(written.status, 201);
+    let moved = api.send(
+        "PUT",
+        "/api/v1/credentials/x",
+        Some(&api.admin),
+        Some(&community_body("x", "nowhere", FAKE_ROTATED)),
+    );
+    assert_eq!(moved.status, 422, "{}", moved.body);
+    let unknown = api.send(
+        "PUT",
+        "/api/v1/credentials/y",
+        Some(&api.admin),
+        Some(&community_body("y", "lab", FAKE_ROTATED)),
+    );
+    assert_eq!(unknown.status, 404, "{}", unknown.body);
+    let other = api.send(
+        "PUT",
+        "/api/v1/credentials/x",
+        Some(&api.admin),
+        Some(&community_body("y", "lab", FAKE_ROTATED)),
+    );
+    assert_eq!(other.status, 400, "{}", other.body);
+    assert_eq!(
+        api.send("DELETE", "/api/v1/credentials/y", Some(&api.admin), None)
+            .status,
+        404
+    );
+    let bad_name = api.send(
+        "POST",
+        "/api/v1/credentials",
+        Some(&api.admin),
+        Some(&community_body("a/b", "lab", FAKE_COMMUNITY)),
+    );
+    assert_eq!(bad_name.status, 400, "{}", bad_name.body);
+    assert_no_response_holds_a_secret(&api);
+}
+
+/// The secret a credential of the keyring shows to the request that sends it, or its user name.
+fn exposed(credential: &Credential) -> String {
+    match credential {
+        Credential::Community(secret) => secret.expose().to_owned(),
+        Credential::User { name, .. } => name.clone(),
+    }
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite Q-1
+/// A job for a target in scope `a` receives only the credentials assigned to `a`, opened by the
+/// key file of the wired application, and a replacement is what it receives next (§8).
+#[test]
+fn a_job_of_scope_a_receives_only_the_credentials_assigned_to_a() {
+    let api = Api::start();
+    define_scopes(&api, &api.admin, &["a", "b"]);
+    for (name, scope, body) in [
+        ("a-v2c", "a", community_body("a-v2c", "a", FAKE_COMMUNITY)),
+        ("a-v3", "a", user_body("a-v3", "a")),
+        ("b-v2c", "b", community_body("b-v2c", "b", FAKE_ROTATED)),
+    ] {
+        let written = api.send("POST", "/api/v1/credentials", Some(&api.admin), Some(&body));
+        assert_eq!(written.status, 201, "{name} {scope}: {}", written.body);
+    }
+    let of_a = api.app.keyring().for_scope("a").unwrap();
+    assert!(of_a.unopened.is_empty());
+    let shown: Vec<_> = of_a.credentials.iter().map(exposed).collect();
+    assert_eq!(shown, [FAKE_COMMUNITY, "fake-user"]);
+    let of_b = api.app.keyring().for_scope("b").unwrap();
+    assert_eq!(
+        of_b.credentials.iter().map(exposed).collect::<Vec<_>>(),
+        [FAKE_ROTATED]
+    );
+    assert!(
+        api.app
+            .keyring()
+            .for_scope("c")
+            .unwrap()
+            .credentials
+            .is_empty()
+    );
+
+    let replaced = api.send(
+        "PUT",
+        "/api/v1/credentials/a-v2c",
+        Some(&api.admin),
+        Some(&community_body("a-v2c", "b", FAKE_AUTH)),
+    );
+    assert_eq!(replaced.status, 200, "{}", replaced.body);
+    let of_a = api.app.keyring().for_scope("a").unwrap();
+    assert_eq!(
+        of_a.credentials.iter().map(exposed).collect::<Vec<_>>(),
+        ["fake-user"]
+    );
+    let of_b = api.app.keyring().for_scope("b").unwrap();
+    let mut shown: Vec<_> = of_b.credentials.iter().map(exposed).collect();
+    shown.sort();
+    assert_eq!(shown, [FAKE_AUTH, FAKE_ROTATED]);
+}
+
+/// A reader that keeps nothing and counts the discards it is asked for.
+struct Discards(Arc<AtomicUsize>);
+
+impl Reader for Discards {
+    fn adapter(&self) -> &str {
+        "discards"
+    }
+
+    fn read(&self, _: IpAddr, _: &[Credential], _: &Pace<'_>) -> Vec<Observation> {
+        Vec::new()
+    }
+
+    fn discard(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// The scan dispatch of the wired application discards what it keeps once after a replacement and
+/// once after a deletion of a credential, before the response; writing a new one or a refused
+/// change discards nothing (§13).
+#[test]
+fn a_replacement_and_a_deletion_each_discard_what_the_scan_dispatch_keeps() {
+    let discards = Arc::new(AtomicUsize::new(0));
+    let collector = Collector::new(
+        "test-collector",
+        Discards(discards.clone()),
+        Rates::default(),
+    );
+    let api = Api::start_with(Some(Arc::new(collector)));
+    define_scopes(&api, &api.admin, &["lab"]);
+    let count = || discards.load(Ordering::SeqCst);
+    let send = |method: &str, path: &str, body: Option<Value>| {
+        api.send(method, path, Some(&api.admin), body.as_ref())
+            .status
+    };
+    let body = community_body("lab-v2c", "lab", FAKE_COMMUNITY);
+    assert_eq!(send("POST", "/api/v1/credentials", Some(body)), 201);
+    assert_eq!(count(), 0);
+    let rotated = community_body("lab-v2c", "lab", FAKE_ROTATED);
+    assert_eq!(
+        send("PUT", "/api/v1/credentials/lab-v2c", Some(rotated)),
+        200
+    );
+    assert_eq!(count(), 1, "after the replacement");
+    let unknown = community_body("nobody", "lab", FAKE_ROTATED);
+    assert_eq!(
+        send("PUT", "/api/v1/credentials/nobody", Some(unknown)),
+        404
+    );
+    assert_eq!(count(), 1);
+    assert_eq!(send("DELETE", "/api/v1/credentials/lab-v2c", None), 204);
+    assert_eq!(count(), 2, "after the deletion");
+    assert_eq!(send("DELETE", "/api/v1/credentials/lab-v2c", None), 404);
+    assert_eq!(count(), 2);
 }
