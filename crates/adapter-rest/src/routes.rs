@@ -349,7 +349,8 @@ async fn correct(State(services): State<Services>, bytes: Bytes) -> Answer {
 }
 
 /// Sets a link by hand as one `topology.correction/1` (ARC-hand-set-links-are-corrections §7). Two
-/// ends of the same device and port are refused with 422.
+/// ends of the same device and port are refused with 422. Two ends that name one port in different
+/// words are stored and derive no link.
 async fn set_link(State(services): State<Services>, bytes: Bytes) -> Answer {
     let parsed = json::parse_link(&body(&bytes)?).map_err(bad)?;
     defined(&services, &parsed.scope).await?;
