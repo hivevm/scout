@@ -36,6 +36,7 @@ this spec into one binary.
 - docs/plan/snmp-discovery/07-credential-store.md
 - docs/plan/snmp-discovery/09-snmp-neighbours.md
 - docs/plan/snmp-discovery/16-topology-links-stored.md
+- docs/plan/snmp-discovery/17-failures-as-complete-lists.md
 
 ## Mode
 

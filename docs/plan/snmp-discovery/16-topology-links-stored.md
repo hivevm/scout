@@ -26,7 +26,9 @@ the batch. It needs:
   `adapter-sqlite`, with the shared repository tests;
 - `crates/app/` handing the topology to the core with the inventory.
 
-The topology rests on three facts of the repository, all of which this ticket keeps true:
+The topology rests on three facts of the repository. This ticket keeps the first true. Ticket 17
+(`docs/plan/snmp-discovery/17-failures-as-complete-lists.md`) takes the other two, by the
+maintainer's answer of 2026-12-23:
 
 - **The list of neighbours must not mix LLDP and CDP.** Ticket 14 makes the repository compare a
   complete list whole with the last complete list of its scope, subject, kind, and run.
@@ -67,10 +69,6 @@ before the code, as ticket 15 did and ticket 06 does.
 - [ ] Given a device with a stored link from its LLDP list and one from its CDP list, when a later
       run reads its LLDP neighbour table to its end with no rows, then the complete, empty list
       is recorded, the link from LLDP is no longer listed, and the link from CDP is still listed.
-- [ ] Given a device that fails, answers, and fails again with the same step and reason, then its
-      links are listed as stale.
-- [ ] Given a device that answers, fails, and answers again with unchanged facts, then its links
-      are no longer listed as stale.
 - [ ] Given a neighbour no device matches, then the link ends at a placeholder; when a later batch
       makes it a device, then the stored link ends at that device and the placeholder is gone.
 - [ ] Given the same batches stored in `adapter-memory` and in `adapter-sqlite`, then both list the
@@ -152,5 +150,15 @@ ADR's *Context* gives the reasons.
    derives every batch. Recommended: (a), as an ADR and a ticket of their own, which take criteria
    6 and 7 from this ticket. Ticket 16 then changes neither the collector nor a schema.
 
-Next session: once the ADR is accepted, or revised by the answers, turn the criteria into failing
-tests through the shared repository tests, against both adapters.
+2026-12-23, the maintainer's answers:
+
+- 1a, 2a, 3b, 4a, and 5a, as recommended: no protocol in the list key; one batch per device
+  carries LLDP and CDP.
+- The text of `docs/adr/ARC-topology-derives-after-the-inventory.md` is accepted as it stands.
+  Its status stays proposed on this branch; the dispatcher flips it with the hand-off.
+- 6a: each query sends its failures as a complete `collect.failure/1` list with a field whether
+  the target answered, under an ADR and a ticket of their own. Criteria 6 and 7 moved to
+  `docs/plan/snmp-discovery/17-failures-as-complete-lists.md`, which ticket 10 now waits for too.
+
+Next session: turn the criteria into failing tests through the shared repository tests, against
+both adapters, and implement the ADR.
