@@ -27,7 +27,8 @@ The system is one server process, `scout serve`. Across its boundary:
 - the server queries the SNMP agents of the devices in the allowed ranges of a scope, and only
   reads them;
 - the server keeps its state on its own disk: the SQLite database, the key file that opens the
-  credentials in it, and the configuration file `serve` reads.
+  credentials in it, the state directory of the SNMP adapter, and the configuration file `serve`
+  reads, with the certificate and its key where it serves TLS.
 
 ## Building blocks
 
