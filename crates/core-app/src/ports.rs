@@ -81,7 +81,8 @@ pub trait ScanDispatch: Send + Sync {
     /// Drops every credential and every key derived from one that the adapter keeps, so that the
     /// next dispatch opens anew and derives its keys again. The core calls it after each
     /// replacement or deletion of a credential commits, before the next dispatch
-    /// (SEC-credentials-sealed-in-sqlite §13).
+    /// (SEC-credentials-sealed-in-sqlite §13). Behind the gate of the runs, the discard may block
+    /// until the jobs in flight end, so the replacement or deletion that calls it waits as long.
     fn discard(&self);
 }
 

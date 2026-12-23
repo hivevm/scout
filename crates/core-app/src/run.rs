@@ -167,6 +167,7 @@ impl Gate {
 }
 
 impl ScanDispatch for Gate {
+    /// Not called under `hold`: a thread that reads the lock twice deadlocks once a discard waits.
     fn dispatch(&self, job: &Job, credentials: &[Credential]) -> Batch {
         let _held = self.hold();
         self.dispatch.dispatch(job, credentials)
