@@ -8,7 +8,7 @@
 ## Context
 
 Ticket 06 of snmp-discovery gives the inquiry port its REST adapter. An operator lists devices
-and links with filters and pages, defines scopes, and sets a link, a merge, or a split by hand.
+and links with filters and pages, defines scopes, and sets a merge or a split by hand.
 Its *Mode* stops at this ADR before the code. The spec's *ADR impact* names "the HTTP framework
 and the token scheme — the API ticket".
 
@@ -169,8 +169,8 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
    - The store must keep a revoked token until an administrator deletes it, and must refuse it.
 7. A token must have exactly one role: read, operate, or administer.
    - Read may list devices, links, and scopes.
-   - Operate may do what read may, and may define scopes and set a link, a merge, or a split.
-   - Administer may do what operate may, and may create, list, and revoke tokens.
+   - Operate may do what read may, and may define scopes and set a merge or a split.
+   - Administer may do what operate may, and may create, list, revoke, and delete tokens.
    - The adapter must refuse with 409 to revoke or to delete the last unrevoked administrator
      token.
 8. Every request must carry a header `Authorization: Bearer <secret>`.
@@ -183,8 +183,8 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
 9. The response that creates a token must show its secret once.
    - No other response may hold a secret.
    - The adapter must not write a request header to a log.
-10. The command `token create <role>` of the binary of `app` must create a token in the database
-    of a given path.
+10. The command `token create <role> <name>` of the binary of `app` must create a token in the
+    database of a given path.
     - It must print the secret once to standard output.
     - It is the way to the first administrator token.
 11. The Repository port and the Inquiry port must list each link with its scope.
@@ -202,8 +202,9 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
 
 - starting a run and its status, which ticket 10 decides;
 - the credential endpoints, which ticket 07 decides;
-- a link set by hand. Question 6 sketches its form. An ADR and a ticket of its own decide it, as
-  question 7 recommends;
+- a link set by hand. Question 6 sketches its form. Ticket 18 and the ADR it brings decide it,
+  as question 7 recommends; that ADR may add the setting of a link to the operate role of
+  clause 7;
 - token expiry, and the rotation of a certificate while the server runs;
 - the logging framework of the server;
 - a user interface, and API versions beyond the first.
@@ -239,7 +240,8 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
 - The feature spec of snmp-discovery, its sections *API*, *Ports*, and *ADR impact*, and its
   tickets 06, 07, 10, and 16; the review of ticket 16 on the scope of a listed link.
 - axum 0.8.9 on docs.rs, MIT, of tokio-rs: <https://docs.rs/crate/axum/latest>.
-- axum-server 0.8.0, MIT, with its feature `tls-rustls` and its example `rustls_server`:
+- axum-server, MIT, with its example `rustls_server`; the version and the feature are in the
+  entry of 2026-12-23 below:
   <https://docs.rs/crate/axum-server/latest>.
 - rustls 0.23 and its crypto providers, aws-lc-rs by default and ring by a feature:
   <https://docs.rs/crate/rustls/latest>; Google's guide to switching the provider:
