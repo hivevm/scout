@@ -2,8 +2,8 @@
 //! collector and per target, and stamps what the reader observed into observations.
 //!
 //! It speaks to the core through jobs and observations, and takes the credentials of a job beside
-//! it as a parameter that has no serialized form yet (ticket 07). It sits behind the scan dispatch
-//! port; in this spec it runs in the server's process.
+//! it as a parameter that has no serialized form (ARC-collector-between-core-and-protocols §5).
+//! It sits behind the scan dispatch port; in this spec it runs in the server's process.
 
 use std::collections::HashMap;
 use std::net::IpAddr;

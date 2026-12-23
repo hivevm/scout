@@ -1,7 +1,7 @@
 //! The model the core shares: the envelope of an observation, the kinds the core knows, the
 //! devices derived from observations and the lookup of one among them by its identifiers, the
-//! scopes discovery is bound to, the jobs of a run, the credentials a job carries, and the
-//! topology derived from the neighbours devices report.
+//! scopes discovery is bound to, the jobs of a run, the credentials the scan dispatch takes
+//! beside a job, and the topology derived from the neighbours devices report.
 //!
 //! The envelope and the payloads are generated from `schema/` (ARC-protobuf-schemas). A payload
 //! stays the bytes its source sent; only a domain module decodes it, to derive.

@@ -95,7 +95,6 @@ fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<
                 found.push(format!("{from} depends on the async runtime {to}"));
             }
             if role(from) == Role::Collector
-                && members.contains(to)
                 && matches!(role(to), Role::Adapter | Role::Wiring)
             {
                 found.push(format!("collector {from} depends on {to}"));
@@ -450,6 +449,10 @@ fn the_workspace_keeps_the_dependency_rules() {
     assert!(
         crates.iter().any(|c| c.name == "core-model"),
         "the workspace was read"
+    );
+    assert!(
+        crates.iter().any(|c| role(&c.name) == Role::Collector),
+        "the workspace holds a crate of the role collector"
     );
     let mut found = dependency_violations(&crates, &allowlist());
     found.extend(placement_violations(&crates, &workspace_root()));
