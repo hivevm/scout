@@ -117,6 +117,8 @@ answers revise it.
    - **Recommended: (a).** It keeps the endpoint as thin as the one of a merge, and question 1
      gives a link to an unknown end a defined result.
 
+Answers (2026-12-23): 1a, 2a, 3a, 4a, 5a, 6a.
+
 ## Decision
 
 We will keep a link set by hand, written as one `topology.correction/1` observation, over the
