@@ -18,7 +18,7 @@ use crate::error::StoreError;
 use crate::ports::{ObservationIntake, Repository, SCOPE_LIMIT, ScanDispatch};
 
 /// How many neighbour steps a run follows at most, whatever hop limit its scope names. A scope's
-/// larger hop limit counts as this bound.
+/// larger hop limit counts as this bound (the maintainer, 2026-12-23).
 pub const HOP_LIMIT_BOUND: u32 = 16;
 
 /// The planner of a run, a domain module: it yields the jobs a run has not dispatched yet, and

@@ -64,11 +64,12 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   The `Runner` offers the steps of a run, which `app` drives in threads of its own
   ([ARC-synchronous-core](adr/ARC-synchronous-core.md)): it begins a run over a defined scope from
   start ranges of 65,536 addresses at most, its hop limit bounded by 16; asks its `Planner` for
-  the jobs not yet dispatched; runs a job by opening the credentials of its scope anew and
-  dispatching it through the `Gate`, whose discard waits for every job that holds credentials it
-  opened; hands what came back to the intake, unless a failure of it names the step `client`, a
-  fault of the server, which it does not store; and keeps each run's targets done, open, and
-  failed, and the credentials that did not open, in memory.
+  the jobs not yet dispatched and for the failures of what a job returned, since it decodes no
+  payload; runs a job by opening the credentials of its scope anew and dispatching it through the
+  `Gate`, whose discard waits for every job that holds credentials it opened; hands what came back
+  to the intake, unless a failure of it is the server's, such as the step `client`, which it does
+  not store; and keeps each run's targets done, open, and failed, and the credentials that did not
+  open, in memory, and of a finished run its status alone.
   The `Core` takes a batch in, stores what changed, and has every domain module derive anew for
   each scope that changed, from its observations and the module's own earlier results there
   ([ARC-derivers-read-their-earlier-results](adr/ARC-derivers-read-their-earlier-results.md)).
@@ -98,7 +99,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
   the allowed ranges, within the hop limit. Reports that share an address name one device; it
   gets one job per run, and none while any of its addresses lies in an exclusion. It names each
-  neighbour it does not follow, with the reason. It is the `Planner` of a run, which `app` wires.
+  neighbour it does not follow, with the reason. It is the `Planner` of a run, which `app` wires,
+  and reads the `collect.failure/1` of a job for it: the step `client` is the server's fault.
 - **`mod-topology`** — a domain module: derives links from the `topology.neighbor/1` reports of a
   scope and the devices of the inventory. A complete list of a device's neighbours by one protocol
   replaces its earlier one of that protocol; an incomplete list only adds. Each end is a device or
@@ -210,9 +212,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   file first and refuses to start on one the group or others may use, or on a key that does not
   open the database's check value, and says why. `App::server` binds the REST API on it.
   `App::open_with_collector` wires the runs with a collector behind a `Gate`, through which the
-  keyring discards. Its binary `scout` has three commands: `serve --config <path>`, which serves
-  the API from a file of `name = value` lines with the collector of SNMP, and refuses to start on
-  another listen address than loopback without a certificate, and says why;
+  keyring discards; `App::open` starts no run. Its binary `scout` has three commands:
+  `serve --config <path>`, which serves the API from a file of `name = value` lines with the
+  collector of SNMP, and refuses to start on another listen address than loopback without a
+  certificate, and says why, before it opens anything;
   `token create <role> <name> --database <path>`, which prints the secret of a new token once, the
   way to the first administrator token, and `key create <path>`, which makes the key file.
 - **The golden path** — a source submits a batch with a `discovery.reachable/1` observation
@@ -224,11 +227,12 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `core_app::tokens_contract!` or `core_app::credentials_contract!` the same way; a new domain
   module is tested through its
   entry point from generated observations: its deriver, as `mod-inventory` and `mod-topology` are,
-  or its function where it is not yet a deriver, as `mod-discovery` (`targets`) is.
+  or its function where it is not yet a deriver, as `mod-discovery` (`targets`, `failures`) is.
   The REST API is tested by HTTP requests against the application on a SQLite file, in
   `crates/app/tests/rest.rs`. A run end to end is tested the same way, over agents of the
   simulator of `adapter-snmp` in the test process, in `crates/app/tests/run.rs`; the binary in
-  `crates/app/tests/serve.rs`.
+  `crates/app/tests/serve.rs`; the steps of the core's `Runner` with a planner that records what
+  it is asked, in `crates/app/tests/runner.rs`.
 
 ## How it runs
 

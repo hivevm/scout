@@ -8,7 +8,8 @@ it, so a scope may name a hop limit no run follows. The core refuses a scope who
 over the bound, and the API answers that refusal with 400, naming the hop limit and the bound.
 
 Found by the review of ticket 06 (lesser finding 13); the maintainer decided on 2026-12-23 that
-ticket 10 decides the bound and a small ticket then makes the API refuse a value over it.
+ticket 10 decides the bound and a small ticket then makes the API refuse a value over it. On
+2026-12-23 the maintainer decided the bound: 16.
 
 ## Acceptance criteria
 
