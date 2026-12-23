@@ -515,7 +515,7 @@ fn credential_failure(error: CredentialError, name: &str) -> Failure {
 
 /// Creates a credential: 201 with its entry, no secret (§10, §11).
 async fn add_credential(State(services): State<Services>, bytes: Bytes) -> Answer {
-    let written = credential::parse(&body(&bytes)?).map_err(bad)?;
+    let written = credential::parse(body(&bytes)?).map_err(bad)?;
     let name = written
         .name
         .clone()
@@ -539,7 +539,7 @@ async fn replace_credential(
     Path(name): Path<String>,
     bytes: Bytes,
 ) -> Answer {
-    let written = credential::parse(&body(&bytes)?).map_err(bad)?;
+    let written = credential::parse(body(&bytes)?).map_err(bad)?;
     if written.name.as_ref().is_some_and(|named| *named != name) {
         return Err(bad("the body names another credential than the path"));
     }
