@@ -438,12 +438,12 @@ fn a_request_without_a_valid_token_is_refused_with_401() {
     refused_on_every_route(&api, None, "no token");
     let unknown = format!("scout_{}", "A".repeat(43));
     refused_on_every_route(&api, Some(&unknown), "an unknown token");
-    // Another scheme, also with a valid secret, and the scheme Bearer with an empty secret.
+    // Another scheme, also with a valid secret, and the scheme Bearer without a secret. A blank
+    // after the scheme is no other request: a header's value ends before its trailing blanks.
     let basic = format!("Basic {}", api.admin);
     for (what, header) in [
         ("Basic with the secret", basic.as_str()),
         ("Basic", "Basic YWRtaW46YWRtaW4="),
-        ("an empty secret", "Bearer "),
         ("no secret", "Bearer"),
     ] {
         let answer = api.send_with("GET", "/api/v1/scopes", Some(header), None);
