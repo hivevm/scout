@@ -42,7 +42,6 @@ impl fmt::Debug for Secret {
 /// (SEC-credentials-sealed-in-sqlite). The adapter of a collector may keep them and the keys
 /// derived from them in memory, for later queries of the same target, until the core has it
 /// discard them after a credential is replaced or deleted.
-/// process ends.
 #[derive(Debug)]
 pub enum Credential {
     /// A community, which a device takes as its only check.
