@@ -21,6 +21,7 @@ fn ids(identifiers: &[(&str, &str)]) -> Vec<Identifier> {
         .collect()
 }
 
+// Verifies: G-5 G-8
 #[test]
 fn a_weaker_identifier_names_no_device_whose_stronger_one_differs() {
     let devices = [
@@ -31,6 +32,7 @@ fn a_weaker_identifier_names_no_device_whose_stronger_one_differs() {
     assert_eq!(lookup.device(&ids(&[(CHASSIS_ID, "Z"), (NAME, "c")])), None);
 }
 
+// Verifies: G-5 G-8
 #[test]
 fn an_identifier_two_devices_hold_names_none() {
     let devices = [
@@ -41,6 +43,7 @@ fn an_identifier_two_devices_hold_names_none() {
     assert_eq!(lookup.index_of(&ids(&[(NAME, "same")])), None);
 }
 
+// Verifies: G-5 G-8
 #[test]
 fn the_strongest_identifier_names_the_device() {
     let devices = [
@@ -52,6 +55,7 @@ fn the_strongest_identifier_names_the_device() {
     assert_eq!(found.map(|d| d.id.0.as_str()), Some("A"));
 }
 
+// Verifies: G-5 G-8
 #[test]
 fn a_weaker_identifier_names_a_device_that_holds_none_of_the_stronger_kind() {
     let devices = [device("C", &[(NAME, "c")])];
