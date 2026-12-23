@@ -27,8 +27,10 @@ pub trait Inquiry {
 /// Outbound: a collector queries the target of a job and returns what it observed.
 pub trait ScanDispatch: Send + Sync {
     /// Queries the target of the job with the credentials of its scope, and returns the
-    /// observations of the query. A query that fails returns `collect.failure/1` observations,
-    /// which prove no device gone.
+    /// observations of the query. Each query returns its failures as one complete list of
+    /// `collect.failure/1` under the asked target alone, the empty list where it failed in nothing;
+    /// each failure says whether the target answered (API-failures-are-complete-lists). A failure
+    /// proves no device gone.
     ///
     /// The dispatch must not write the credentials anywhere, log them, or return them, nor name
     /// one in an observation. Its adapter may keep them and the keys derived from them in memory,
