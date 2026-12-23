@@ -660,6 +660,29 @@ fn t8_a_device_that_is_reachable_but_answers_no_query_is_silent() {
 
 // Verifies: G-8
 #[test]
+fn t8_a_device_only_reachable_in_a_later_run_without_a_failure_is_not_silent() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .reachable("r2", "192.0.2.2");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Confirmed);
+}
+
+// Verifies: G-8
+#[test]
+fn t8_reachability_after_a_failure_is_no_answer() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .failure("r2", "192.0.2.2")
+        .reachable("r3", "192.0.2.2");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Stale);
+}
+
+// Verifies: G-8
+#[test]
 fn t8_a_correction_by_hand_after_a_failure_is_no_answer() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
