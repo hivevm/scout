@@ -158,10 +158,20 @@ const C: &str = "192.0.2.3";
 const D: &str = "192.0.2.4";
 
 impl Wired {
+    /// Each run in a batch of its own.
     fn submit(&self, runs: &[&Run]) {
         for run in runs {
             self.core.submit(run.batch()).unwrap();
         }
+    }
+
+    /// All runs in one batch.
+    fn submit_together(&self, runs: &[&Run]) {
+        let observations = runs
+            .iter()
+            .flat_map(|run| run.batch().observations)
+            .collect();
+        self.core.submit(Batch { observations }).unwrap();
     }
 
     /// The identifier of the device asked at `address`.
@@ -215,11 +225,11 @@ impl Wired {
     }
 }
 
-/// Both ends report each other: one confirmed link, with both reports as its evidence.
+/// Both ends report each other in one batch: one confirmed link, with both reports as its evidence.
 fn two_devices_reporting_each_other(wired: &Wired) {
     let a = Run::of("r1", A).sees("lldp", "ge1", B, "ge1", true);
     let b = Run::of("r1", B).sees("lldp", "ge1", A, "ge1", true);
-    wired.submit(&[&a, &b]);
+    wired.submit_together(&[&a, &b]);
 
     let links = wired.all_links();
     assert_eq!(links.len(), 1, "{links:#?}");
