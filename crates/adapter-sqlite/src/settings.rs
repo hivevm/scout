@@ -93,6 +93,8 @@ pub(crate) fn scopes(connection: &Connection) -> Result<Vec<Scope>, StoreError> 
     rows.into_iter()
         .map(|(name, body)| {
             let stored = StoredScope::decode(body.as_slice()).map_err(failed)?;
+            // Only an edit outside the program stores such a name; a scope that cannot be named is
+            // refused like a range that cannot be read.
             let name = Name::new(&name)
                 .map_err(|e| StoreError(format!("the stored name {name:?} of a scope {e}")))?;
             Ok(Scope {
