@@ -8,10 +8,10 @@
 `ServeConfig::parse` in `crates/app/src/serve.rs` reads `name = value` lines into a map:
 
 - a setting named twice keeps its last value, and nothing says so;
-- `snmp_timeout_ms = 0`, `snmp_port = 0`, and `snmp_retries = 0` are taken as given, while the two
-  rates refuse zero;
+- `snmp_timeout_ms = 0` and `snmp_port = 0` are taken as given, while the two rates refuse zero;
+  `snmp_retries = 0` stays allowed, one attempt without a repeat;
 - `retention_days = 0` is taken as given, so `App::prune` would delete every change not in force;
-- a `retention_days` too large saturates instead of being refused.
+- a `retention_days` whose seconds overflow saturates instead of being refused.
 
 The file refuses each of these by the name of the setting and why, before anything opens, as it
 refuses a wrong or missing setting today. The maintainer decided on 2026-12-23 that a retention of
@@ -26,6 +26,8 @@ zero is refused, likelier a typo than a wish to keep no history.
 - [ ] Given `retention_days = 0`, when `scout serve` starts, then it refuses with the name
       `retention_days` and that it must not be zero, and opens neither the database nor the
       collector.
+- [ ] Given `retention_days = 18446744073709551615`, when `scout serve` starts, then it refuses
+      with the name `retention_days`; given `snmp_retries = 0`, then it starts.
 - [ ] Given `a_configuration_with_a_wrong_or_missing_setting_is_refused_by_name`, when it runs,
       then it passes unchanged.
 
