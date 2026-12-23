@@ -66,3 +66,43 @@ unattended —
 - a wrong answer shows in the HTTP tests; the role matrix of the criteria proves it right;
 - stop: the ADR is written and waits for the maintainer before the code; past three failing
   attempts at one criterion, the session writes its state here and hands off.
+
+## State
+
+2026-12-23: stopped at the ADR, as the *Mode* says. No production code is written.
+
+- Proposed: `docs/adr/API-rest-on-axum-with-tokens.md`, in commit 62a85eb, which waits for the
+  maintainer. It records the choices of 2026-12-22. Its *Decision* follows the recommendations
+  below, and the answers revise it before the code.
+- The tree lacks four things the ticket assumes: a store of scopes, a store of tokens, a form of a
+  link set by hand, and the paths those touch in *Read first*. Questions 4 to 7 take them up.
+
+Questions for the maintainer, one batch. Each names the alternatives and the recommendation; the
+ADR's *Context* gives the reasons.
+
+1. **How a listed link names its scope** (review of ticket 16): (a) the port lists each link with
+   its scope, and a filter by an end without a scope matches in every scope; (b) a filter by an
+   end requires a scope; (c) both. Recommended: (a).
+2. **The crypto provider of rustls:** (a) ring, default features off; (b) aws-lc-rs, the default,
+   which needs the OpenSSL license in `deny.toml`; (c) RustCrypto's provider, not ready for
+   production. Recommended: (a).
+3. **How TLS joins axum:** (a) axum-server with `tls-rustls`; (b) tokio-rustls with an accept
+   loop of our own. Recommended: (a).
+4. **Where tokens are stored:** (a) a token port of `core-app`, kept by `adapter-sqlite` in the
+   same database and by `adapter-memory`; (b) a file of its own. Recommended: (a).
+5. **Where scopes are stored:** (a) `define_scope` and `scopes` on the Repository port, in the
+   same schema version, keyed by name, the size limit checked in the core; (b) scopes as
+   observations; (c) scopes in the configuration file. Recommended: (a).
+6. **How a link is set by hand:** (a) a new kind `topology.correction/1` that `mod-topology` reads
+   and keeps over the derivation, marked as set by hand; (b) the store keeps manual links beside
+   the derived ones. Recommended: (a), removing a link by hand to the backlog.
+7. **How the ticket is cut:** (a) ticket 06 keeps all and widens its *Touches*; (b) a new ticket
+   takes the link set by hand, and the refusal of a run over 65,536 addresses moves to ticket 10.
+   Recommended: (b).
+8. **The form of a token's secret:** (a) `scout_` and 43 base64url characters, found by a gitleaks
+   rule of its own; (b) 64 hexadecimal characters. Recommended: (a).
+9. **The first administrator token:** (a) `app` gains its binary now with `token create <role>`
+   on a database path; (b) a function of `app` now, the command with ticket 10. Recommended: (a).
+
+Next session: once the ADR is accepted, or revised by the answers, cut the ticket as question 7
+decides, then turn the criteria into failing HTTP tests against the wired application.
