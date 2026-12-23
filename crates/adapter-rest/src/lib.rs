@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use core_app::{Inquiry, ObservationIntake, ScopeDefinition, Tokens};
 
+pub use routes::routes;
 pub use secret::{PREFIX, Secret, TokenError, create_token, hash};
 pub use server::{Listen, ListenError, Server, Tls};
 

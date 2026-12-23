@@ -315,6 +315,23 @@ fn a_filter_of_links_by_an_end_without_a_scope_matches_in_every_scope() {
     assert_eq!(only_lab.body["total"], 1);
 }
 
+/// Sends a request of every route with `token`, or without a token, and asserts 401 for each.
+fn refused_on_every_route(api: &Api, token: Option<&str>, what: &str) {
+    for (_, method, path, body) in actions() {
+        let answer = api.send(method, &path, token, body.as_ref());
+        assert_eq!(
+            answer.status, 401,
+            "{what}: {method} {path}: {}",
+            answer.body
+        );
+        assert!(
+            answer.headers.contains("www-authenticate: Bearer"),
+            "{what}: {method} {path}: {}",
+            answer.headers
+        );
+    }
+}
+
 // Verifies: API-rest-on-axum-with-tokens Q-7
 #[test]
 fn a_request_without_a_valid_token_is_refused_with_401() {
@@ -322,15 +339,9 @@ fn a_request_without_a_valid_token_is_refused_with_401() {
     let reader = api.token("dashboard", "read");
     assert_eq!(api.get("/api/v1/devices", &reader).status, 200);
 
-    let none = api.send("GET", "/api/v1/devices", None, None);
-    assert_eq!(none.status, 401);
-    assert!(
-        none.headers.contains("www-authenticate: Bearer"),
-        "{}",
-        none.headers
-    );
+    refused_on_every_route(&api, None, "no token");
     let unknown = format!("scout_{}", "A".repeat(43));
-    assert_eq!(api.get("/api/v1/devices", &unknown).status, 401);
+    refused_on_every_route(&api, Some(&unknown), "an unknown token");
     let basic = api.send("GET", "/api/v1/scopes", None, None);
     assert_eq!(basic.status, 401);
 
@@ -341,7 +352,7 @@ fn a_request_without_a_valid_token_is_refused_with_401() {
         None,
     );
     assert_eq!(revoked.status, 204);
-    assert_eq!(api.get("/api/v1/devices", &reader).status, 401);
+    refused_on_every_route(&api, Some(&reader), "a revoked token");
     let listed = api.get("/api/v1/tokens", &api.admin);
     assert_eq!(
         listed.body["items"],
@@ -373,7 +384,11 @@ fn the_token_is_checked_before_the_path_the_method_and_the_body() {
     assert_eq!(with.status, 413, "{}", with.body);
     let small = json!({ "name": "x".repeat(60 * 1024), "role": "read" });
     let under = api.send("POST", "/api/v1/tokens", Some(&api.admin), Some(&small));
-    assert_eq!(under.status, 400, "a body under the limit is read: {}", under.body);
+    assert_eq!(
+        under.status, 400,
+        "a body under the limit is read: {}",
+        under.body
+    );
 
     for (method, path) in [
         ("GET", "/api/v1/nowhere"),
@@ -397,8 +412,22 @@ fn the_token_is_checked_before_the_path_the_method_and_the_body() {
     );
 }
 
-/// Each action of the API, the least role that may do it, and a request of it.
-fn actions() -> Vec<(Role, &'static str, &'static str, Option<Value>)> {
+/// A request of each route of the API, with the least role that may take it, as the adapter's
+/// table of routes names them. The role must be the one clause 7 gives the route.
+fn actions() -> Vec<(Role, &'static str, String, Option<Value>)> {
+    adapter_rest::routes()
+        .into_iter()
+        .map(|(role, method, route)| {
+            let (clause_7, path, body) = request_of(method, route);
+            assert_eq!(role, clause_7, "{method} {route}");
+            (role, method, path, body)
+        })
+        .collect()
+}
+
+/// A request of the route `method route`: the least role clause 7 gives it, its path, and its
+/// body.
+fn request_of(method: &str, route: &str) -> (Role, String, Option<Value>) {
     let scope = json!({ "ranges": ["192.0.2.0/24"] });
     let correction = json!({
         "scope": "lab",
@@ -406,27 +435,22 @@ fn actions() -> Vec<(Role, &'static str, &'static str, Option<Value>)> {
         "first": { "identifiers": [{ "kind": "address", "value": A }] },
         "second": { "identifiers": [{ "kind": "address", "value": B }] },
     });
-    vec![
-        (Role::Read, "GET", "/api/v1/devices", None),
-        (Role::Read, "GET", "/api/v1/links", None),
-        (Role::Read, "GET", "/api/v1/scopes", None),
-        (Role::Operate, "PUT", "/api/v1/scopes/lab", Some(scope)),
-        (
-            Role::Operate,
-            "POST",
-            "/api/v1/corrections",
-            Some(correction),
-        ),
-        (Role::Administer, "GET", "/api/v1/tokens", None),
-        (
-            Role::Administer,
-            "POST",
-            "/api/v1/tokens",
-            Some(json!({ "name": "made", "role": "read" })),
-        ),
-        (Role::Administer, "POST", "/api/v1/tokens/made/revoke", None),
-        (Role::Administer, "DELETE", "/api/v1/tokens/made", None),
-    ]
+    let made = json!({ "name": "made", "role": "read" });
+    let (role, path, body) = match (method, route) {
+        ("GET", "/api/v1/devices" | "/api/v1/links" | "/api/v1/scopes") => {
+            (Role::Read, route, None)
+        }
+        ("PUT", "/api/v1/scopes/{name}") => (Role::Operate, "/api/v1/scopes/lab", Some(scope)),
+        ("POST", "/api/v1/corrections") => (Role::Operate, route, Some(correction)),
+        ("GET", "/api/v1/tokens") => (Role::Administer, route, None),
+        ("POST", "/api/v1/tokens") => (Role::Administer, route, Some(made)),
+        ("POST", "/api/v1/tokens/{name}/revoke") => {
+            (Role::Administer, "/api/v1/tokens/made/revoke", None)
+        }
+        ("DELETE", "/api/v1/tokens/{name}") => (Role::Administer, "/api/v1/tokens/made", None),
+        _ => panic!("{method} {route}: a route this test has no request of; add one"),
+    };
+    (role, path.to_owned(), body)
 }
 
 // Verifies: API-rest-on-axum-with-tokens Q-7
@@ -440,7 +464,7 @@ fn each_role_is_refused_with_403_above_it_and_passes_its_own() {
     ];
     for (role, token) in &tokens {
         for (needed, method, path, body) in actions() {
-            let answer = api.send(method, path, Some(token), body.as_ref());
+            let answer = api.send(method, &path, Some(token), body.as_ref());
             if *role < needed {
                 assert_eq!(
                     answer.status, 403,
@@ -623,7 +647,7 @@ fn no_response_after_the_creation_holds_a_secret() {
     api.seen.borrow_mut().clear();
     for token in [operator.as_str(), api.admin.as_str()] {
         for (_, method, path, body) in actions() {
-            api.send(method, path, Some(token), body.as_ref());
+            api.send(method, &path, Some(token), body.as_ref());
         }
         api.get("/api/v1/tokens", token);
         api.get("/api/v1/nowhere", token);

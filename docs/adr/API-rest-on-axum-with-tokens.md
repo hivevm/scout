@@ -279,7 +279,9 @@ loopback alone, only to bearer tokens of one role each, stored as SHA-256 hashes
   repository, and the TLS test of `adapter-rest` cite this ADR:
   - a request without a token, or with an unknown or a revoked one, gets 401, also to an unknown
     path, with a wrong method, or with a body over the limit (clauses 6, 8);
-  - each role gets 403 for each action above it and passes each action of its own (clause 7);
+  - each role gets 403 for each route above it and passes each route of its own, for every route
+    of the table the router is built from, and a request of each route without a token, with an
+    unknown one, and with a revoked one gets 401 (clauses 7, 8);
   - a token created by an administrator shows its secret once; the database file holds its hash
     and not its secret (clauses 5, 6, 9);
   - a TLS request with a certificate generated in the test succeeds (clause 3);

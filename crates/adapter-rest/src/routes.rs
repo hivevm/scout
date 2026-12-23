@@ -73,6 +73,16 @@ const ROUTES: [(Role, &str, &str, Handler); 9] = [
     }),
 ];
 
+/// Each route of the API: the least role that may take it, its method, and its path, as the
+/// router is built from them. The tests drive their matrix of roles from it.
+#[must_use]
+pub fn routes() -> Vec<(Role, &'static str, &'static str)> {
+    ROUTES
+        .iter()
+        .map(|(role, method, path, _)| (*role, *method, *path))
+        .collect()
+}
+
 pub(crate) fn router(services: Services) -> Router {
     let mut api = Router::new();
     for role in [Role::Read, Role::Operate, Role::Administer] {
