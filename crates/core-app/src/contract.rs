@@ -872,8 +872,8 @@ pub fn a_list_with_one_incomplete_entry_is_stored_whole_or_not_at_all(repository
 // Verifies: API-lists-in-force-by-order
 /// Pruning everything older than now keeps the lists in force of each key: the last complete list
 /// whole, an incomplete entry stored after it, every list of a key with no complete list, and the
-/// later of two complete lists interleaved in one batch, though the earlier list's last entry was
-/// stored after the later list's first.
+/// later of two complete lists interleaved in one batch, of which the repository stored the later
+/// alone.
 pub fn pruning_keeps_the_lists_in_force(
     repository: &dyn Repository,
     prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
