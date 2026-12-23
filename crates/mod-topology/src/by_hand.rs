@@ -23,8 +23,9 @@ pub(crate) struct ByHand {
 /// The links set by hand that count, in the order of time (§3).
 ///
 /// Of the corrections of one subject, the latest by time, then by identifier, counts; one whose
-/// action is unspecified counts for nothing. Of two that count and share a port, the later counts.
-/// A correction whose two ends resolve to the same port names no link.
+/// action is unspecified counts for nothing. Of two that count and share a port, the later counts,
+/// and the earlier does not, even where a still later one overrules the later in turn. A correction
+/// whose two ends resolve to the same port names no link.
 pub(crate) fn read(observations: &[Observation], devices: &Lookup<'_>) -> Vec<ByHand> {
     let mut latest: HashMap<&[Identifier], (i64, &str, Correction)> = HashMap::new();
     for observation in observations
@@ -57,10 +58,11 @@ pub(crate) fn read(observations: &[Observation], devices: &Lookup<'_>) -> Vec<By
             continue;
         };
         let keys = [&first, &second].map(|e| (e.device.clone(), key(&e.port)));
-        if keys[0] == keys[1] || keys.iter().any(|k| taken.contains(k)) {
+        let shared = keys.iter().any(|k| taken.contains(k));
+        taken.extend(keys.iter().cloned());
+        if keys[0] == keys[1] || shared {
             continue;
         }
-        taken.extend(keys.iter().cloned());
         links.push(ByHand {
             ends: [first, second],
             keys,

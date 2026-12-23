@@ -1327,6 +1327,20 @@ fn of_two_corrections_that_share_a_port_the_later_counts() {
     assert_eq!(topology.links[0].evidence, ["o1"]);
 }
 
+// Verifies: ARC-hand-set-links-are-corrections G-13
+#[test]
+fn a_correction_overruled_at_a_port_stays_overruled_when_its_overruler_is_overruled_in_turn() {
+    let d = device("d", "192.0.2.4", &[(1, "ge1")]);
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, "ge1"), at_device("b", 1, "ge1"))
+        .by_hand(at_device("a", 1, "ge1"), at_device("c", 1, "ge1"))
+        .by_hand(at_device("c", 1, "ge1"), at_device("d", 1, "ge1"));
+    let topology = seen.derive(&[a(), b(), c(), d]);
+    let states: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(states, [(known("c"), known("d"), State::ByHand)]);
+    assert_eq!(topology.links[0].evidence, ["o2"]);
+}
+
 // Verifies: ARC-hand-set-links-are-corrections G-8
 #[test]
 fn a_placeholder_end_goes_to_the_device_that_later_holds_its_identifier() {
