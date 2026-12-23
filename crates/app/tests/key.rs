@@ -4,9 +4,12 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::sync::Arc;
 
+use adapter_memory::MemoryRepository;
+use adapter_secrets_file::FileSealer;
 use app::{App, Config, OpenError};
-use core_app::{Credentials, KeyringError};
+use core_app::{CredentialStore, Credentials, Keyring, KeyringError};
 use core_model::{Credential, Secret};
 use tempfile::TempDir;
 
@@ -126,4 +129,41 @@ fn the_key_command_creates_a_key_file_of_mode_0600_and_refuses_an_existing_path(
     assert_eq!(fs::read(&path).unwrap(), key);
 
     assert!(App::open(&Config::new(dir.path().join("scout.db"), path)).is_ok());
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// Under the real cipher, the keyring binds a sealed credential to its name and its scope: the
+/// sealed value of one credential, moved by a write to the store into another scope or under
+/// another name, opens in neither, and is named in what did not open (§6).
+#[test]
+fn a_sealed_credential_moved_to_another_name_or_scope_does_not_open_under_the_real_cipher() {
+    let dir = TempDir::new().unwrap();
+    let sealer = FileSealer::open(&key(&dir, "scout.key")).unwrap();
+    let store: Arc<dyn CredentialStore> = Arc::new(MemoryRepository::new());
+    let keyring = Keyring::open(store.clone(), Arc::new(sealer), None).unwrap();
+    keyring
+        .add_credential(
+            "b1",
+            "b",
+            &Credential::Community(Secret::new(FAKE_COMMUNITY)),
+        )
+        .unwrap();
+    let b = keyring.for_scope("b").unwrap();
+    assert_eq!(b.credentials.len(), 1);
+    assert!(b.unopened.is_empty());
+
+    let b1 = store.sealed(Some("b")).unwrap().remove(0);
+    let mut moved = b1.clone();
+    moved.entry.scope = "a".into();
+    assert!(store.replace_sealed(&moved).unwrap());
+    let mut renamed = b1;
+    renamed.entry.name = "b2".into();
+    assert!(store.add_sealed(&renamed).unwrap());
+
+    let a = keyring.for_scope("a").unwrap();
+    assert!(a.credentials.is_empty());
+    assert_eq!(a.unopened, [("b1".to_owned(), "a".to_owned())]);
+    let b = keyring.for_scope("b").unwrap();
+    assert!(b.credentials.is_empty());
+    assert_eq!(b.unopened, [("b2".to_owned(), "b".to_owned())]);
 }
