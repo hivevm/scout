@@ -68,7 +68,9 @@ pub(crate) fn observation(link: LinkByHand, id: String, at_ms: i64) -> Observati
         scope: link.scope.into(),
         subject,
         kind: Some(Kind::of(kinds::LINK_CORRECTION.0, kinds::LINK_CORRECTION.1)),
-        complete: false,
+        // A complete list of one: it replaces the earlier correction of its two ends
+        // (API-lists-in-force-by-order §8, §10).
+        complete: true,
         payload: payload.encode_to_vec(),
     }
 }
@@ -121,6 +123,6 @@ mod tests {
         assert_eq!(payload.first.unwrap().device, "lab/a");
         assert_eq!(payload.second.unwrap().placeholder, "address:192.0.2.9");
         assert_eq!(one.kind, Some(Kind::of("topology.correction", 1)));
-        assert!(!one.complete);
+        assert!(one.complete);
     }
 }

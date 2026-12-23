@@ -832,6 +832,29 @@ fn a_merge_and_then_a_split_of_the_same_sides_leave_two_devices_in_either_order(
     }
 }
 
+// Verifies: API-lists-in-force-by-order G-13 G-5
+/// A correction replaces the earlier correction of its sides, so a merge set again after its split
+/// is stored and merges again, though a correction of the same payload was stored before.
+#[test]
+fn a_merge_set_again_after_its_split_merges_again() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    let scope = json!({ "ranges": ["198.51.100.0/24"] });
+    let defined = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
+    assert_eq!(defined.status, 200, "{}", defined.body);
+    let mut observations = switch(A, "198.51.100.1");
+    observations.extend(switch(B, "198.51.100.2"));
+    api.submit(Batch { observations });
+    let every = ids(&api.get("/api/v1/devices", &operator));
+    let (a, b) = (every[0].as_str(), every[1].as_str());
+
+    correct(&api, &operator, "merge", a, b);
+    correct(&api, &operator, "split", a, b);
+    assert_eq!(device_count(&api, &operator), 2);
+    correct(&api, &operator, "merge", a, b);
+    assert_eq!(device_count(&api, &operator), 1);
+}
+
 // Verifies: API-rest-on-axum-with-tokens
 #[test]
 fn a_correction_naming_a_scope_not_defined_is_refused_with_422() {
