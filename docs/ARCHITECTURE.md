@@ -29,7 +29,11 @@ The parts the system is made of, each with one responsibility, named in the voca
 golden path and the test pattern an agent copies from are named here.
 
 The crates follow [ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md); the arrows of their
-dependencies point inward only, which the architecture test in `crates/app/tests/` holds.
+dependencies point inward only, which the architecture test in `crates/app/tests/` holds. It
+gives each crate a role: core (`core-model`, `core-app`, `mod-*`), adapter (`adapter-*`), wiring
+(`app`), or collector (`collector`, between the core and the protocol adapters,
+[ARC-collector-between-core-and-protocols](adr/ARC-collector-between-core-and-protocols.md)); a
+crate of none of them, such as `fuzz`, has the role other, which no role rule binds.
 
 - **`core-model`** — the envelope of an observation, the observation kinds the core knows, the
   devices derived from them and the one lookup of a device among them by its identifiers, the
@@ -115,9 +119,13 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   list under the asked address, and sends the empty list, of a target that answered, where the
   reader sent no failure; it decodes no payload
   ([API-failures-are-complete-lists](adr/API-failures-are-complete-lists.md)).
-  It is neither core nor adapter: it names the port and no adapter, and whoever builds it hands
-  it its reader; nothing wires it into a run yet. In this spec
-  it runs in the server's process.
+  It has the role collector, between the core and the protocol adapters, neither core nor
+  adapter: it implements the port of `core-app`, names no adapter, and no core crate names it;
+  each protocol adapter implements its trait `Reader`, not the port, with `core-app` for its tests
+  alone
+  ([ARC-collector-between-core-and-protocols](adr/ARC-collector-between-core-and-protocols.md)).
+  Whoever builds it hands it its reader; nothing wires it into a run yet. In this spec it runs in
+  the server's process.
 - **`adapter-snmp`** — the SNMP reader of the collector, on `proto-snmp` of IMEdge by git, pinned
   by rev, with IMEdge's copy of async-snmp as the workspace's patch
   ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
