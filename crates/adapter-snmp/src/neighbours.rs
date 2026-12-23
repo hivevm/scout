@@ -164,7 +164,7 @@ fn lldp_port(row: &[Option<Value>], subtype: usize, id: usize, description: usiz
         3 => mac_or_hex(&id),
         4 => network_address(&id),
         6 => hex(&id),
-        _ => utf8(&id),
+        _ => text_or_hex(&id),
     };
     Port {
         id,
@@ -175,13 +175,13 @@ fn lldp_port(row: &[Option<Value>], subtype: usize, id: usize, description: usiz
 }
 
 /// The chassis ID of LLDP by its subtype: a MAC address in its colon form, a network address in
-/// its textual form, and any other as text.
+/// its textual form, and any other as text, or in hexadecimal if it is no UTF-8.
 fn chassis_id(subtype: Option<&Value>, id: Option<&Value>) -> String {
     let id = id.map(octets).unwrap_or_default();
     match subtype.map_or(0, integer) {
         lldp::CHASSIS_MAC => mac_or_hex(&id),
         lldp::CHASSIS_NETWORK_ADDRESS => network_address(&id),
-        _ => utf8(&id),
+        _ => text_or_hex(&id),
     }
 }
 
@@ -236,9 +236,11 @@ fn cdp_address(kind: i32, octets: &[u8]) -> Option<IpAddr> {
     }
 }
 
-/// Octets as text, as `SnmpAdminString` and the display strings of these tables hold it.
-fn utf8(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes)
-        .trim_end_matches('\0')
-        .to_owned()
+/// An identifier of octets as text, as `SnmpAdminString` and the display strings of these tables
+/// hold it; in hexadecimal if the octets are no UTF-8, so that two binary identifiers stay two.
+fn text_or_hex(bytes: &[u8]) -> String {
+    std::str::from_utf8(bytes).map_or_else(
+        |_| hex(bytes),
+        |text| text.trim_end_matches('\0').to_owned(),
+    )
 }

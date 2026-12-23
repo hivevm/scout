@@ -659,3 +659,26 @@ fn an_lldp_neighbour_table_cut_off_leaves_the_local_port_and_address_tables_unas
         .collect();
     assert_eq!(asked, Vec::<Vec<u32>>::new());
 }
+
+// Verifies: G-8
+#[test]
+fn a_chassis_or_port_id_of_octets_that_are_no_text_is_hexadecimal() {
+    let mut objects = device();
+    // A local chassis ID and a chassis component of octets that are no UTF-8, which
+    // `from_utf8_lossy` would make one string, and a local port ID likewise.
+    let ids = [
+        (7, octets(&[0xff, 0x01]), (7, octets(&[0xfe, 0x02]))),
+        (1, octets(&[0xfe, 0x01]), (2, text("module 1"))),
+    ];
+    for (own, (subtype, chassis, port)) in (1..).zip(ids) {
+        with_neighbour(&mut objects, [0, 2, own], (subtype, chassis), port);
+    }
+    let batch = dispatch(&Agent::start(objects));
+    let ids: Vec<(String, String)> = complete(&batch, "lldp")
+        .into_iter()
+        .map(|n| (n.chassis_id, n.port.unwrap().id))
+        .collect();
+    let expected = [("ff01", "fe02"), ("fe01", "module 1")]
+        .map(|(chassis, port)| (chassis.to_owned(), port.to_owned()));
+    assert_eq!(ids, expected);
+}
