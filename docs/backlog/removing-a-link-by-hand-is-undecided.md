@@ -4,7 +4,7 @@
 observation, which `mod-topology` keeps over every derivation. Nothing removes a link: neither a
 link set by hand that turned out wrong, nor a derived link the operator knows is false. The
 maintainer left removal out of tickets 06 and 18 on 2026-12-23 (question 6a of
-API-rest-on-axum-with-tokens).
+API-rest-on-axum-with-tokens), and chose later that day to decide it with ticket 18.
 
 **Where:** `topology.correction/1` of ticket 18; the rule of the link set by hand in
 `crates/mod-topology/`; the link endpoints of `crates/adapter-rest/`.

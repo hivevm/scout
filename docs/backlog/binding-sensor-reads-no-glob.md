@@ -13,4 +13,4 @@ backticks.
 **Where:** `adr_rule_paths` in `scripts/lib/adr.sh` and the match loop of
 `scripts/sensor-binding-adrs.sh`, with a row in `scripts/test-sensor-binding-adrs.sh`.
 
-Drafted: 2026-12-23
+Drafted: 2026-12-23, sent as hivevm/nuc#154

@@ -11,6 +11,12 @@ the one repeat after an agent restarted, stand in `crates/adapter-snmp/src/sessi
 `crates/collector/src/lib.rs`, and in `docs/ARCHITECTURE.md`. The doc of the `Pacer` states them
 whole; the other places name them by a link to it.
 
+The maintainer decided on 2026-12-23 (revision questions, item 2) to reword the measure of Q-2:
+"a simulated run holds the configured rate, but for the one request a library repeats after a
+device's agent restarted". The reworded Q-2 lands in a change of its own to
+`docs/SPECIFICATION.md`. The doc of the `Pacer` cites the reworded Q-2; this ticket does not edit
+the specification.
+
 ## Acceptance criteria
 
 - [ ] Given the crates and the overview, when they are searched for the restart repeat, then one
@@ -22,6 +28,7 @@ whole; the other places name them by a link to it.
 - Touches: `crates/collector/src/lib.rs`, `crates/adapter-snmp/src/session.rs`,
   `docs/ARCHITECTURE.md` (the `collector` and `adapter-snmp` entries)
 - ADRs: API-snmp-through-proto-snmp.
+- Specification: Q-2, as reworded on 2026-12-23.
 - Conventions: "A rule changes everywhere it is stated".
 
 ## Blocked by
@@ -30,5 +37,5 @@ whole; the other places name them by a link to it.
 
 ## Mode
 
-with the human: the adapter holds credentials in memory (DEV-agent-harness-of-three), and Q-2
-may still change the text (see the revision's questions for the maintainer).
+with the human: the adapter holds credentials in memory (DEV-agent-harness-of-three). If the
+reworded Q-2 has not landed on `main` when the ticket starts, the session asks before it cites it.

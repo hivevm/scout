@@ -24,10 +24,25 @@ Whether "latest" means the time observed or the order stored is decided for fail
 one function of `core-model` that the domain modules call. The two adapters keep their own
 storage, held together by new contract cases.
 
+The maintainer decided on 2026-12-23, answering the questions of the revision of 2026-12-23 (2):
+
+- Item 6: the ADR takes the order stored for every list, as API-failures-are-complete-lists
+  already chose for failures. It needs no trust in the clocks of several collectors, and the
+  repository decides it in its transaction. The order by `observed_at_ms` in `mod-topology` and
+  the order observed in `mod-inventory` give way to it.
+- Item 5: the ADR supersedes the wording of API-failures-are-complete-lists, clause 6 ("the latest
+  stored list of that address", where the code keys silence by the whole subject), and its
+  *Sources*, which still cite `Devices::find` and `unreadable_target`. No code changes for that
+  wording; whatever the ADR leaves is corrected at the next normalization.
+- Item 10: the backlog entries `an-incomplete-list-is-stored-again-each-run.md` and
+  `a-subject-no-longer-asked-keeps-its-lists.md` are decided together with this ADR.
+
 ## Acceptance criteria
 
-- [ ] Given the proposed ADR, when the maintainer accepts it, then it names the order that decides
-      "latest" for each list, and the work below starts.
+- [ ] Given the proposed ADR, when the maintainer accepts it, then it names the order stored as
+      the order that decides "latest" for each list, supersedes the wording of
+      API-failures-are-complete-lists, clause 6, and its *Sources*, settles the two backlog
+      entries or names why each stays, and the work below starts.
 - [ ] Given two runs of one key whose lists interleave in one batch, when both repository
       adapters store it, then the contract tests of `core_app::repository_contract!` see the same
       lists in force in each.

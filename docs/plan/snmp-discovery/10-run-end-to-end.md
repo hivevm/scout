@@ -8,6 +8,16 @@ The core runs a run: an operator starts it through the API for a scope; the core
 are done. The run reports its progress and its failures. The `app` crate wires every adapter of
 this spec into one binary.
 
+The maintainer decided on 2026-12-23 (questions of the revision of 2026-12-23 (2), items 4 and
+10):
+
+- The refusal of another listen address (API-rest-on-axum-with-tokens, clause 4) sits today in
+  `adapter_rest::Server::bind`, not in `app::Config`. When the binary gains its serve command
+  here, this ticket shows the refusal at start through `app`.
+- The bound of a scope's hop limit is decided with this ticket, the first to read it; a small
+  ticket then makes the API refuse a value over it
+  (`docs/backlog/a-scope-s-hop-limit-takes-any-number.md`).
+
 ## Acceptance criteria
 
 - [ ] Given a scope over a range of simulated SNMP agents in the test process, two of them LLDP
@@ -25,6 +35,8 @@ this spec into one binary.
       then it is refused with the size and the limit, a /16 of IPv4 or a /112 of IPv6; moved here
       from ticket 06 on 2026-12-23.
 - [ ] The binary starts from a configuration file and serves the API.
+- [ ] Given a configuration that names another listen address than the API's ADR allows, when the
+      binary starts, then it refuses to start and says why.
 
 ## Read first
 

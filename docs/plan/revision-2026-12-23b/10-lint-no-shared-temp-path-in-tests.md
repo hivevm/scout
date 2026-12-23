@@ -28,7 +28,7 @@ files in a `TempDir`, which no other process can predict or share.
 
 ## Mode
 
-unattended, as
+unattended, which the maintainer confirmed on 2026-12-23 (revision questions, item 9), as
 [NUC-large-work-is-planned §10](../../adr/NUC-large-work-is-planned.md) allows:
 
 - The first criterion is shown by a deliberate call that fails clippy, then removed.

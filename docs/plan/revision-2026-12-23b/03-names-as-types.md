@@ -18,8 +18,15 @@ in its constructor. `Scope`, the token port, and the parse of a correction take 
 "A name with a rule is a type that keeps it" states why.
 
 Whether the observation intake holds an observation's scope to this rule is not this ticket's: the
-backlog entry `an-observation-s-scope-is-not-checked-at-the-intake.md` keeps that decision for the
-maintainer.
+backlog entry `an-observation-s-scope-is-not-checked-at-the-intake.md` keeps it. The maintainer
+decided on 2026-12-23 (revision questions, item 10) that it becomes a ticket once this one lands:
+the intake then takes the checked type, and refuses an undefined scope with the same rule as a
+correction.
+
+API-rest-on-axum-with-tokens, clause 6, says the store must refuse a revoked token. The token port
+returns it marked revoked, and the adapter refuses it with 401, as clause 7 asks. The maintainer
+decided on 2026-12-23 (revision questions, item 3): no code change, and clause 6 is reworded at the
+next normalization ("must keep it, marked revoked"). This ticket keeps the port's behaviour.
 
 ## Acceptance criteria
 

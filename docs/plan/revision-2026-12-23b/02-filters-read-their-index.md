@@ -37,7 +37,7 @@ same builder, and each gets a test of its plan. The alias of a device filter rea
 
 ## Mode
 
-unattended, as
+unattended, which the maintainer confirmed on 2026-12-23 (revision questions, item 9), as
 [NUC-large-work-is-planned §10](../../adr/NUC-large-work-is-planned.md) allows:
 
 - Tests decide each criterion, the plan tests among them.
