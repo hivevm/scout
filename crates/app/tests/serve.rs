@@ -203,6 +203,40 @@ fn the_binary_refuses_another_listen_address_without_a_certificate() {
 }
 
 // Verifies: API-rest-on-axum-with-tokens
+/// A refused listen address is refused before the collector opens and the database is created:
+/// the state directory stays empty, and no database file appears.
+#[test]
+fn a_refused_listen_address_leaves_no_database_and_no_state() {
+    let dir = TempDir::new().unwrap();
+    prepare(&dir);
+    let config = dir.path().join("fresh.conf");
+    std::fs::write(
+        &config,
+        format!(
+            "database = {}\nkey = {}\nlisten = 0.0.0.0:0\nstate = {}\n",
+            dir.path().join("fresh.db").display(),
+            dir.path().join("scout.key").display(),
+            dir.path().join("state").display(),
+        ),
+    )
+    .unwrap();
+
+    let refused = scout(&["serve", "--config", config.to_str().unwrap()]);
+
+    assert!(!refused.status.success());
+    let said = String::from_utf8(refused.stderr).unwrap();
+    assert!(said.contains("is no loopback address"), "{said}");
+    assert!(
+        !dir.path().join("fresh.db").exists(),
+        "a database was created"
+    );
+    let state: Vec<_> = std::fs::read_dir(dir.path().join("state"))
+        .unwrap()
+        .collect();
+    assert!(state.is_empty(), "the collector wrote its state: {state:?}");
+}
+
+// Verifies: API-rest-on-axum-with-tokens
 /// A configuration that misses a setting, or names one the server does not know, is refused, and
 /// the refusal names it.
 #[test]

@@ -182,12 +182,14 @@ fn config(message: String) -> ServeError {
 
 /// Opens the application with the collector of SNMP, binds the API, tells `ready` where it
 /// listens, and serves until the server stops. It refuses an address other than loopback without
-/// a certificate, and says why (API-rest-on-axum-with-tokens §4).
+/// a certificate, and says why, before the collector or the database opens
+/// (API-rest-on-axum-with-tokens §4).
 ///
 /// # Errors
 ///
 /// As [`ServeError`].
 pub fn serve(config: &ServeConfig, ready: impl FnOnce(SocketAddr)) -> Result<(), ServeError> {
+    config.listen.check().map_err(ServeError::Listen)?;
     let collector = crate::snmp_collector("scout", config.snmp.clone(), config.rates)
         .map_err(ServeError::Collector)?;
     let app = App::open_with_collector(&config.app, collector).map_err(ServeError::Open)?;

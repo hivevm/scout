@@ -39,6 +39,20 @@ pub struct Listen {
     pub tls: Option<Tls>,
 }
 
+impl Listen {
+    /// Refuses an address other than loopback without a certificate (§4), before anything opens.
+    ///
+    /// # Errors
+    ///
+    /// [`ListenError::NotLoopback`] for such an address.
+    pub fn check(&self) -> Result<(), ListenError> {
+        if self.tls.is_none() && !self.address.ip().is_loopback() {
+            return Err(ListenError::NotLoopback(self.address));
+        }
+        Ok(())
+    }
+}
+
 /// Why the API does not listen.
 #[derive(Debug)]
 pub enum ListenError {
@@ -99,18 +113,14 @@ fn tls_config(tls: &Tls) -> Result<Arc<ServerConfig>, ListenError> {
 }
 
 impl Server {
-    /// Binds the API to the address of `listen`. It refuses an address other than loopback
-    /// without a certificate (§4).
+    /// Binds the API to the address of `listen`. It refuses what [`Listen::check`] refuses.
     ///
     /// # Errors
     ///
     /// Refuses the address, or fails to load the certificate or to bind.
     pub fn bind(listen: &Listen, services: Services) -> Result<Self, ListenError> {
-        let tls = match &listen.tls {
-            Some(tls) => Some(tls_config(tls)?),
-            None if listen.address.ip().is_loopback() => None,
-            None => return Err(ListenError::NotLoopback(listen.address)),
-        };
+        listen.check()?;
+        let tls = listen.tls.as_ref().map(tls_config).transpose()?;
         let listener = TcpListener::bind(listen.address).map_err(ListenError::Io)?;
         listener.set_nonblocking(true).map_err(ListenError::Io)?;
         Ok(Self {
