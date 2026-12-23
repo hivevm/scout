@@ -5,6 +5,10 @@
 //! it asked: the address it asked, and the engine ID once the device gave one. The observations of
 //! one query share that subject and the run of their source. An address the device lists of its own
 //! goes into `net.address/1`, never into the subject: it recognizes no device.
+//!
+//! A kind added here that a query of a device delivers must also be added to `ANSWERS` in
+//! `crates/mod-topology/src/lib.rs`. A device that fails one step of a run and answers in it only
+//! with kinds missing there counts as silent, and its links are stale.
 
 /// An address answered.
 pub const REACHABLE: (&str, u32) = ("discovery.reachable", 1);
@@ -24,7 +28,9 @@ pub const NET_ADDRESS: (&str, u32) = ("net.address", 1);
 /// A merge or a split of devices set by hand.
 pub const CORRECTION: (&str, u32) = ("inventory.correction", 1);
 
-/// One neighbour a device reports, with the management addresses it announces.
+/// One neighbour a device reports: the local port it was seen at, the identifiers and the port it
+/// announces, and the protocol that reported it. Its ports name their identifier by a type of
+/// [`port_id`].
 pub const NEIGHBOR: (&str, u32) = ("topology.neighbor", 1);
 
 /// A query of a target that failed: the target, the step, and the reason. It is no proof that a
@@ -68,4 +74,16 @@ pub mod identifier {
             _ => Strength::Weak,
         }
     }
+}
+
+/// How the identifier of a port in a `topology.neighbor/1` report names the port.
+pub mod port_id {
+    /// The index of an interface of the device, in decimal.
+    pub const INTERFACE_INDEX: &str = "interface-index";
+    /// The name of an interface.
+    pub const INTERFACE_NAME: &str = "interface-name";
+    /// The MAC address of an interface, six lowercase hexadecimal pairs separated by colons.
+    pub const MAC: &str = "mac";
+    /// A name or number the device assigns locally.
+    pub const LOCAL: &str = "local";
 }

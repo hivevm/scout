@@ -38,6 +38,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Link** — a connection between two ends, each a device and a port, with its evidence and its
   state: confirmed, one-sided, conflict, or stale.
   _Avoid:_ edge, cable.
+- **Loop hint** — the record that a device reports itself as its neighbour, with the two ports of
+  that link. It points at a loop and proves none.
 - **Network device** — a device that forwards or filters traffic, such as a switch, a router, a
   firewall, or a wireless controller, as opposed to a host or an endpoint.
 - **Observation** — one fact a source reports about a subject at a time: its source, time, scope,
@@ -48,6 +50,9 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   export.
 - **Placeholder** — a device known only from a neighbour's report. It becomes a queried device
   once the system reaches it.
+- **Port hint** — the record that a report names a port of a link's end that resolves to no
+  interface of that device, while another report of the link names the interface. The link
+  stands at that interface; the hint keeps the name that did not resolve.
 - **Reachability** — the answer whether a source may reach a destination on a service: allowed,
   denied, or unknown, with the path.
 - **Rule** — one entry that allows or denies communication: a firewall rule, NAT, an ACL, a host
@@ -58,6 +63,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   options such as OT probing.
   _Avoid:_ network area.
 - **Server** — the central program that stores observations, derives results, and offers the API.
+- **Shared port** — a port of a device at which more than one neighbour was reported, such as one
+  that leads to an unmanaged switch.
 - **Sighting** — the observations of one subject in one run, read together as one look at a
   device. The identity rules assign sightings, not single observations, to devices.
 - **Source** — what delivers observations: an adapter of a collector, a passive source, or a

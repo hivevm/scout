@@ -146,6 +146,7 @@ pub fn device(id: &str, scope: &str) -> Device {
                 speed_bps: 1_000_000_000,
                 admin_state: "up".into(),
                 oper_state: "down".into(),
+                description: String::new(),
             },
             Interface {
                 index: 2,

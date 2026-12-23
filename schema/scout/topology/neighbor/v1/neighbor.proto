@@ -8,4 +8,33 @@ package scout.topology.neighbor.v1;
 message Neighbor {
   // The management addresses the neighbour announces, in their textual form.
   repeated string management_addresses = 1;
+  // The protocol that reported the neighbour, such as `lldp` or `cdp`.
+  string protocol = 2;
+  // The port of the reporting device the neighbour was seen at, as its local port table names it.
+  Port local_port = 3;
+  // The chassis ID the neighbour announces; six lowercase hexadecimal pairs separated by colons
+  // where it is a MAC address.
+  string chassis_id = 4;
+  // The neighbour's port the reporting device was seen at.
+  Port port = 5;
+  // The name the neighbour announces for itself.
+  string name = 6;
+}
+
+// A port as a report names it.
+message Port {
+  // Its identifier, read by its type.
+  string id = 1;
+  // How `id` names the port:
+  // - `interface-index`: the index of an interface of the device, in decimal;
+  // - `interface-name`: the name of an interface;
+  // - `mac`: the MAC address of an interface, six lowercase hexadecimal pairs separated by colons;
+  // - `local`: a name or number the device assigns locally;
+  // - another or an empty type: an identifier that names no interface.
+  string id_type = 2;
+  // The description the device gives the port.
+  string description = 3;
+  // The number by which the device's table of neighbours keys its local port; 0 if none. It is
+  // not an interface index.
+  uint32 number = 4;
 }

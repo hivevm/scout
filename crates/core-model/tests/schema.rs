@@ -195,6 +195,7 @@ fn recorded_interface_v1_still_decodes() {
             speed_bps: 1_000_000_000,
             admin_state: "up".into(),
             oper_state: "down".into(),
+            description: String::new(),
         }
     );
 }

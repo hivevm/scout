@@ -17,4 +17,6 @@ message Interface {
   // The administrative and the operational state, such as `up`, `down`, or `testing`.
   string admin_state = 6;
   string oper_state = 7;
+  // The description an operator gave it, IF-MIB's ifAlias; empty if none.
+  string description = 8;
 }

@@ -92,6 +92,7 @@ impl Run {
     fn reports_in(&mut self, run: &str, reporter: &str, addresses: &[&str]) -> &mut Self {
         let payload = Neighbor {
             management_addresses: addresses.iter().map(|&a| a.into()).collect(),
+            ..Neighbor::default()
         };
         self.observations.push(observation(
             run,

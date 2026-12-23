@@ -23,8 +23,12 @@ with the last complete list of its key, by the run that sent it, and stores it w
 differs. The memory adapter and the shared repository tests change with it, and so does the
 SQLite adapter of ticket 02, which runs the same tests.
 
-A table read to its end with no rows sends no observation, so it cannot replace a list. This
-ticket does not change that.
+A table read to its end with no rows is a complete, empty list, and it must replace the earlier
+list as any complete list does. Today it sends no observation, so it cannot. This ticket gives it
+a form the adapters can send and the repository stores, within the observation as it is (for
+example, one complete observation of the list's kind that names no entry), and the derivers read
+it as a list with no entries. The SNMP adapter sends it in ticket 09; `mod-topology` reads it for
+neighbours in ticket 16.
 
 ## Acceptance criteria
 
@@ -42,6 +46,9 @@ ticket does not change that.
       complete list `[M]`, then the repository stores it, and the inventory lists `M` alone.
 - [ ] Given a stored complete list, when the next run sends the same list, then nothing is stored
       and the change list of the batch is empty.
+- [ ] Given a stored complete list of one subject and kind, when the next run sends a complete,
+      empty list of that key, then the repository stores it and hands it to the derivers as a
+      list with no entries, and the inventory lists none of the earlier list's entries.
 
 ## Read first
 
@@ -68,5 +75,6 @@ unattended —
 - it touches no credential code and fits under the cap of two;
 - a wrong list shows in the criteria's tests, which prove it right, and both adapters run the
   same repository tests;
-- stop: past three failing attempts at one criterion, the session writes its state here and hands
-  off.
+- stop: past three failing attempts at one criterion; or where the complete, empty list needs a
+  change of the observation itself, its key or its envelope, beyond an added field. The session
+  then writes its state here and hands off.

@@ -1,0 +1,1054 @@
+//! The links of the topology, through its derivation, fed with generated observations and the
+//! devices of the inventory: the cases T1–T9 of the spec, and R2–R5 of the recorded Zyxel
+//! GS1915-26HPv2.
+
+use core_model::kinds::{self, identifier, port_id};
+use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::topology::neighbor::v1::{Neighbor, Port as Reported};
+use core_model::{Device, DeviceId, Identifier, Kind, Observation, Source};
+use mod_topology::{
+    End, EndDevice, Link, PortHint, PortRef, State, Topology, TopologyInput, links,
+};
+use prost::Message;
+
+/// A device of the inventory at an address, with a chassis ID and interfaces of index and name.
+fn device(name: &str, address: &str, interfaces: &[(u32, &str)]) -> Device {
+    Device {
+        id: DeviceId(name.into()),
+        scope: "lab".into(),
+        identifiers: vec![
+            Identifier::of(identifier::ADDRESS, address),
+            Identifier::of(identifier::CHASSIS_ID, &chassis(name)),
+        ],
+        interfaces: interfaces
+            .iter()
+            .map(|&(index, name)| Interface {
+                index,
+                name: name.into(),
+                ..Interface::default()
+            })
+            .collect(),
+        ..Device::default()
+    }
+}
+
+fn chassis(name: &str) -> String {
+    format!("chassis-{name}")
+}
+
+fn a() -> Device {
+    device("a", "192.0.2.1", &[(1, "ge1"), (2, "ge2"), (3, "ge3")])
+}
+
+fn b() -> Device {
+    device("b", "192.0.2.2", &[(1, "ge1"), (2, "ge2")])
+}
+
+fn c() -> Device {
+    device("c", "192.0.2.3", &[(1, "ge1")])
+}
+
+fn port(id: &str, id_type: &str) -> Reported {
+    Reported {
+        id: id.into(),
+        id_type: id_type.into(),
+        ..Reported::default()
+    }
+}
+
+fn named(id: &str) -> Reported {
+    port(id, port_id::INTERFACE_NAME)
+}
+
+/// A neighbour seen at a local port, named by its chassis ID and seen at its port.
+fn sees(local: Reported, neighbour: &str, remote: Reported) -> Neighbor {
+    Neighbor {
+        protocol: "lldp".into(),
+        local_port: Some(local),
+        chassis_id: chassis(neighbour),
+        port: Some(remote),
+        ..Neighbor::default()
+    }
+}
+
+/// The observations of the sources, each stamped with its run and the time it was added at.
+#[derive(Default)]
+struct Observations(Vec<Observation>);
+
+impl Observations {
+    fn add(
+        &mut self,
+        run: &str,
+        address: &str,
+        kind: (&str, u32),
+        complete: bool,
+        payload: Vec<u8>,
+    ) {
+        let n = self.0.len();
+        self.0.push(Observation {
+            id: format!("o{n}"),
+            source: Some(Source {
+                collector: "c1".into(),
+                adapter: "test".into(),
+                run: run.into(),
+            }),
+            observed_at_ms: 1_000 * i64::try_from(n).unwrap(),
+            scope: "lab".into(),
+            subject: vec![Identifier::of(identifier::ADDRESS, address)],
+            kind: Some(Kind::of(kind.0, kind.1)),
+            complete,
+            payload,
+        });
+    }
+
+    /// A device at an address reports a neighbour in a list read to its end.
+    fn report(&mut self, run: &str, address: &str, neighbor: &Neighbor) -> &mut Self {
+        self.add(
+            run,
+            address,
+            kinds::NEIGHBOR,
+            true,
+            neighbor.encode_to_vec(),
+        );
+        self
+    }
+
+    /// The same, in a list not read to its end.
+    fn partial(&mut self, run: &str, address: &str, neighbor: &Neighbor) -> &mut Self {
+        self.add(
+            run,
+            address,
+            kinds::NEIGHBOR,
+            false,
+            neighbor.encode_to_vec(),
+        );
+        self
+    }
+
+    /// A device at an address answers the reachability probe.
+    fn reachable(&mut self, run: &str, address: &str) -> &mut Self {
+        let payload = Reachable {
+            address: address.into(),
+        }
+        .encode_to_vec();
+        self.add(run, address, kinds::REACHABLE, false, payload);
+        self
+    }
+
+    /// A correction by hand that merges the device at an address with a device named `other`:
+    /// its subject holds the identifiers of both sides, and it comes from no query.
+    fn correction(&mut self, address: &str, other: &str) -> &mut Self {
+        let first = vec![Identifier::of(identifier::ADDRESS, address)];
+        let second = vec![Identifier::of(identifier::NAME, other)];
+        let mut payload = Correction {
+            first: first.clone(),
+            second: second.clone(),
+            ..Correction::default()
+        };
+        payload.set_action(Action::Merge);
+        self.add(
+            "",
+            address,
+            kinds::CORRECTION,
+            true,
+            payload.encode_to_vec(),
+        );
+        let last = self.0.last_mut().expect("just added");
+        last.subject = [first, second].concat();
+        last.source = Some(Source {
+            collector: String::new(),
+            adapter: "by-hand".into(),
+            run: String::new(),
+        });
+        self
+    }
+
+    fn failure(&mut self, run: &str, address: &str) -> &mut Self {
+        let payload = Failure {
+            target: address.into(),
+            step: "system".into(),
+            reason: "timeout".into(),
+        }
+        .encode_to_vec();
+        self.add(run, address, kinds::FAILURE, false, payload);
+        self
+    }
+
+    fn derive(&self, devices: &[Device]) -> Topology {
+        links(&TopologyInput {
+            observations: &self.0,
+            devices,
+        })
+    }
+}
+
+fn end(owner: &str, interface: u32, name: &str) -> End {
+    End {
+        device: EndDevice::Known(DeviceId(owner.into())),
+        port: PortRef {
+            interface: Some(interface),
+            name: name.into(),
+        },
+    }
+}
+
+/// The two end devices of a link and its state, ends in the order of the link.
+fn summary(link: &Link) -> (EndDevice, EndDevice, State) {
+    (
+        link.ends[0].device.clone(),
+        link.ends[1].device.clone(),
+        link.state,
+    )
+}
+
+fn known(name: &str) -> EndDevice {
+    EndDevice::Known(DeviceId(name.into()))
+}
+
+// Verifies: G-8 Q-3
+#[test]
+fn t1_two_devices_reporting_each_other_have_one_confirmed_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence, ["o0", "o1"]);
+}
+
+// Verifies: G-8
+#[test]
+fn t2_a_device_reported_by_one_side_alone_has_a_one_sided_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    assert_eq!(topology.links[0].state, State::OneSided);
+    assert!(topology.placeholders.is_empty());
+}
+
+// Verifies: G-8 Q-3
+#[test]
+fn t3_two_protocols_reporting_the_same_pair_give_one_link_with_two_pieces_of_evidence() {
+    let by_index = Neighbor {
+        protocol: "cdp".into(),
+        local_port: Some(port("1", port_id::INTERFACE_INDEX)),
+        management_addresses: vec!["192.0.2.2".into()],
+        name: "b.example".into(),
+        port: Some(named("ge2")),
+        ..Neighbor::default()
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.1", &by_index);
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    assert_eq!(
+        topology.links[0].ends,
+        [end("a", 1, "ge1"), end("b", 2, "ge2")]
+    );
+    assert_eq!(topology.links[0].evidence, ["o0", "o1"]);
+}
+
+// Verifies: G-8
+#[test]
+fn t4_a_neighbour_no_device_matches_is_a_placeholder_until_one_does() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")));
+    let before = seen.derive(&[a()]);
+    let placeholder = EndDevice::Placeholder(format!("chassis-id:{}", chassis("b")));
+    assert_eq!(before.links[0].ends[1].device, placeholder);
+    assert_eq!(before.links[0].ends[1].port.interface, None);
+    assert_eq!(before.links[0].ends[1].port.name, "ge2");
+    assert_eq!(before.placeholders.len(), 1);
+    assert_eq!(
+        before.placeholders[0].id,
+        format!("chassis-id:{}", chassis("b"))
+    );
+
+    let after = seen.derive(&[a(), b()]);
+    assert_eq!(after.links[0].ends[1], end("b", 2, "ge2"));
+    assert!(after.placeholders.is_empty());
+}
+
+// Verifies: G-8
+#[test]
+fn t5_contradicting_neighbours_on_one_port_are_a_conflict() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "c", named("ge1")));
+    let topology = seen.derive(&[a(), b(), c()]);
+    let states: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(
+        states,
+        [
+            (known("a"), known("b"), State::Conflict),
+            (known("b"), known("c"), State::Conflict),
+        ]
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn t5_a_device_that_reports_the_other_at_another_port_contradicts() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge3")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 2);
+    assert!(topology.links.iter().all(|l| l.state == State::Conflict));
+}
+
+// Verifies: G-8 Q-3
+#[test]
+fn t5_a_neighbour_port_no_interface_matches_does_not_contradict() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &sees(named("ge1"), "b", named("GigabitEthernet2")),
+    )
+    .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence, ["o0", "o1"]);
+    assert_eq!(
+        link.port_hints,
+        [PortHint {
+            device: DeviceId("b".into()),
+            name: "GigabitEthernet2".into(),
+        }]
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn t5_ports_no_interface_matches_on_both_sides_confirm_no_link() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &sees(named("ge1"), "b", named("GigabitEthernet2")),
+    )
+    .report(
+        "r1",
+        "192.0.2.2",
+        &sees(named("ge2"), "a", named("GigabitEthernet1")),
+    );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 2, "{:#?}", topology.links);
+    assert!(topology.links.iter().all(|l| l.state == State::OneSided));
+    assert!(topology.links.iter().all(|l| l.port_hints.is_empty()));
+    let mut names: Vec<[&str; 2]> = topology
+        .links
+        .iter()
+        .map(|l| [l.ends[0].port.name.as_str(), l.ends[1].port.name.as_str()])
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [["ge1", "GigabitEthernet2"], ["ge2", "GigabitEthernet1"]]
+    );
+}
+
+/// The edge of N6, as the dispatcher read the maintainer's decision: two reports that name each
+/// other's ports by the same names, none resolving, agree, so nothing contradicts and the link is
+/// confirmed. Devices whose interfaces the inventory lacks can still confirm a link.
+// Verifies: G-8
+#[test]
+fn t5_ports_no_interface_matches_but_named_alike_on_both_sides_confirm_the_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("x"), "b", named("y")))
+        .report("r1", "192.0.2.2", &sees(named("y"), "a", named("x")));
+    let bare = |name, address| device(name, address, &[]);
+    let topology = seen.derive(&[bare("a", "192.0.2.1"), bare("b", "192.0.2.2")]);
+    assert_eq!(topology.links.len(), 1, "{:#?}", topology.links);
+    let link = &topology.links[0];
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence.len(), 2);
+    assert!(link.port_hints.is_empty());
+    let mut ends: Vec<(&str, Option<u32>)> = link
+        .ends
+        .iter()
+        .map(|e| (e.port.name.as_str(), e.port.interface))
+        .collect();
+    ends.sort();
+    assert_eq!(ends, [("x", None), ("y", None)]);
+}
+
+// Verifies: G-8
+#[test]
+fn t5_a_neighbour_port_no_interface_matches_names_no_link_of_two_it_could_be() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &sees(named("ge1"), "b", named("GigabitEthernet2")),
+    )
+    .report("r1", "192.0.2.2", &sees(named("ge1"), "a", named("ge1")))
+    .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 3);
+    assert!(topology.links.iter().all(|l| l.port_hints.is_empty()));
+    assert!(topology.links.iter().all(|l| l.state == State::OneSided));
+}
+
+/// The same neighbour, reported by CDP.
+fn by_cdp(neighbor: Neighbor) -> Neighbor {
+    Neighbor {
+        protocol: "cdp".into(),
+        ..neighbor
+    }
+}
+
+fn hint(device: &str, name: &str) -> PortHint {
+    PortHint {
+        device: DeviceId(device.into()),
+        name: name.into(),
+    }
+}
+
+// Verifies: G-8 Q-3
+#[test]
+fn t3_two_protocols_of_which_one_names_no_interface_give_one_confirmed_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report(
+            "r1",
+            "192.0.2.1",
+            &by_cdp(sees(named("ge1"), "b", named("GigabitEthernet2"))),
+        )
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .report(
+            "r1",
+            "192.0.2.2",
+            &by_cdp(sees(named("ge2"), "a", named("GigabitEthernet1"))),
+        );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence, ["o0", "o1", "o2", "o3"]);
+    assert_eq!(
+        link.port_hints,
+        [hint("b", "GigabitEthernet2"), hint("a", "GigabitEthernet1")]
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn t3_one_device_naming_the_neighbours_port_by_two_protocols_gives_one_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report(
+            "r1",
+            "192.0.2.1",
+            &by_cdp(sees(named("ge1"), "b", named("GigabitEthernet2"))),
+        );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::OneSided);
+    assert_eq!(link.evidence, ["o0", "o1"]);
+    assert_eq!(link.port_hints, [hint("b", "GigabitEthernet2")]);
+}
+
+// Verifies: G-8
+#[test]
+fn t3_a_second_protocol_naming_no_interface_joins_a_confirmed_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report(
+            "r1",
+            "192.0.2.1",
+            &by_cdp(sees(named("ge1"), "b", named("GigabitEthernet2"))),
+        )
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence, ["o0", "o1", "o2"]);
+    assert_eq!(link.port_hints, [hint("b", "GigabitEthernet2")]);
+}
+
+// Verifies: G-8
+#[test]
+fn t5_two_names_no_interface_matches_at_one_port_of_the_reporter_are_one_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("Gi2")))
+        .report(
+            "r1",
+            "192.0.2.1",
+            &by_cdp(sees(named("ge1"), "b", named("GigabitEthernet2"))),
+        )
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    let link = &topology.links[0];
+    assert_eq!(link.ends, [end("a", 1, "ge1"), end("b", 2, "ge2")]);
+    assert_eq!(link.state, State::Confirmed);
+    assert_eq!(link.evidence, ["o0", "o1", "o2"]);
+    assert_eq!(
+        link.port_hints,
+        [hint("b", "Gi2"), hint("b", "GigabitEthernet2")]
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn a_local_port_no_interface_matches_is_folded_into_no_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("99"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    let states: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(
+        states,
+        [
+            (known("a"), known("b"), State::OneSided),
+            (known("b"), known("a"), State::OneSided),
+        ]
+    );
+    assert!(topology.links.iter().all(|l| l.port_hints.is_empty()));
+}
+
+// Verifies: G-8
+#[test]
+fn t6_several_neighbours_behind_one_port_are_each_recorded_and_the_port_is_shared() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.1", &sees(named("ge1"), "c", named("ge1")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b(), c()]);
+    let states: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(
+        states,
+        [
+            (known("a"), known("b"), State::Confirmed),
+            (known("a"), known("c"), State::OneSided),
+        ]
+    );
+    let shared: Vec<_> = topology
+        .ports
+        .iter()
+        .map(|p| (p.device.0.as_str(), p.port.name.as_str(), p.shared))
+        .collect();
+    assert_eq!(shared, [("a", "ge1", true), ("b", "ge2", false)]);
+}
+
+// Verifies: G-8 G-17
+#[test]
+fn t7_a_neighbour_table_read_incompletely_removes_no_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.1", &sees(named("ge2"), "c", named("ge1")))
+        .partial("r2", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")));
+    let topology = seen.derive(&[a(), b(), c()]);
+    let devices: Vec<_> = topology
+        .links
+        .iter()
+        .map(|l| l.ends[1].device.clone())
+        .collect();
+    assert_eq!(devices, [known("b"), known("c")]);
+    assert_eq!(topology.links[0].evidence, ["o0", "o2"]);
+}
+
+// Verifies: G-8 G-17
+#[test]
+fn t7_a_complete_table_replaces_the_one_before() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.1", &sees(named("ge2"), "c", named("ge1")))
+        .report("r2", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")));
+    let topology = seen.derive(&[a(), b(), c()]);
+    assert_eq!(topology.links.len(), 1);
+    assert_eq!(topology.links[0].ends[1].device, known("b"));
+    assert_eq!(topology.links[0].evidence, ["o2"]);
+}
+
+// Verifies: G-8 G-17
+#[test]
+fn t7_a_complete_table_of_one_protocol_removes_no_link_of_another() {
+    let by_cdp = Neighbor {
+        protocol: "cdp".into(),
+        ..sees(named("ge2"), "c", named("ge1"))
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.1", &by_cdp)
+        .report("r2", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")));
+    let topology = seen.derive(&[a(), b(), c()]);
+    let devices: Vec<_> = topology
+        .links
+        .iter()
+        .map(|l| (l.ends[1].device.clone(), l.evidence.clone()))
+        .collect();
+    assert_eq!(
+        devices,
+        [
+            (known("c"), vec!["o1".to_owned()]),
+            (known("b"), vec!["o2".to_owned()]),
+        ]
+    );
+}
+
+// Verifies: G-8 G-17
+#[test]
+fn t8_the_links_of_a_device_that_does_not_answer_are_stale_not_deleted() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .report("r1", "192.0.2.1", &sees(named("ge2"), "c", named("ge1")))
+        .failure("r2", "192.0.2.2");
+    let topology = seen.derive(&[a(), b(), c()]);
+    let states: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(
+        states,
+        [
+            (known("a"), known("b"), State::Stale),
+            (known("a"), known("c"), State::OneSided),
+        ]
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn t8_a_device_that_answers_again_after_a_failure_is_not_silent() {
+    let mut seen = Observations::default();
+    seen.failure("r1", "192.0.2.2")
+        .report("r2", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r2", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Confirmed);
+}
+
+// Verifies: G-8
+#[test]
+fn t8_a_device_that_answered_in_the_run_of_its_failure_is_not_silent() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .failure("r1", "192.0.2.2");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Confirmed);
+}
+
+// Verifies: G-8
+#[test]
+fn t8_a_device_that_is_reachable_but_answers_no_query_is_silent() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .reachable("r2", "192.0.2.2")
+        .failure("r2", "192.0.2.2");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Stale);
+}
+
+// Verifies: G-8
+#[test]
+fn t8_a_device_only_reachable_in_a_later_run_without_a_failure_is_not_silent() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .reachable("r2", "192.0.2.2");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Confirmed);
+}
+
+// Verifies: G-8
+#[test]
+fn t8_reachability_after_a_failure_is_no_answer() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .failure("r2", "192.0.2.2")
+        .reachable("r3", "192.0.2.2");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Stale);
+}
+
+// Verifies: G-8
+#[test]
+fn t8_a_correction_by_hand_after_a_failure_is_no_answer() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .failure("r2", "192.0.2.2")
+        .correction("192.0.2.2", "elsewhere");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Stale);
+}
+
+// Verifies: G-8
+#[test]
+fn t8_of_two_runs_ending_at_one_time_the_one_stored_last_is_the_latest() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .failure("r2", "192.0.2.2");
+    seen.0[2].observed_at_ms = seen.0[1].observed_at_ms;
+    for _ in 0..200 {
+        let topology = seen.derive(&[a(), b()]);
+        assert_eq!(topology.links[0].state, State::Stale);
+    }
+}
+
+// Verifies: G-8
+#[test]
+fn t9_a_device_that_reports_itself_as_its_neighbour_records_a_loop_hint() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "a", named("ge3")));
+    let topology = seen.derive(&[a()]);
+    assert_eq!(topology.loops.len(), 1);
+    let hint = &topology.loops[0];
+    assert_eq!(hint.device, DeviceId("a".into()));
+    assert_eq!(
+        hint.ports.each_ref().map(|p| p.name.as_str()),
+        ["ge1", "ge3"]
+    );
+    assert_eq!(hint.evidence, ["o0"]);
+}
+
+/// The Zyxel GS1915-26HPv2 as recorded: ifIndex 23 is named swp22.
+fn zyxel() -> Device {
+    device(
+        "zyxel",
+        "192.0.2.50",
+        &[(22, "swp21"), (23, "swp22"), (24, "swp23")],
+    )
+}
+
+// Verifies: G-8
+#[test]
+fn r2_the_local_port_resolves_to_its_interface_and_takes_no_name_from_its_number() {
+    let local = Reported {
+        number: 23,
+        ..port("23", port_id::LOCAL)
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &sees(local, "b", named("ge2")));
+    let topology = seen.derive(&[zyxel(), b()]);
+    assert_eq!(topology.links[0].ends[0], end("zyxel", 23, "swp22"));
+}
+
+// Verifies: G-8
+#[test]
+fn r2_the_number_of_a_local_port_is_not_taken_for_an_interface_index() {
+    let local = Reported {
+        number: 22,
+        ..port("23", port_id::LOCAL)
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &sees(local, "b", named("ge2")));
+    let topology = seen.derive(&[zyxel(), b()]);
+    assert_eq!(topology.links[0].ends[0], end("zyxel", 23, "swp22"));
+}
+
+// Verifies: G-8
+#[test]
+fn r2_a_local_port_no_interface_matches_keeps_its_name_without_an_interface() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.50",
+        &sees(port("99", port_id::LOCAL), "b", named("ge2")),
+    );
+    let topology = seen.derive(&[zyxel(), b()]);
+    assert_eq!(
+        topology.links[0].ends[0].port,
+        PortRef {
+            interface: None,
+            name: "99".into(),
+        }
+    );
+}
+
+/// The FRITZ!Box the Zyxel reports at port 23, seen at its port of a MAC and a description.
+fn fritz_box() -> Neighbor {
+    Neighbor {
+        protocol: "lldp".into(),
+        local_port: Some(port("23", port_id::LOCAL)),
+        chassis_id: "00:00:5e:00:53:af".into(),
+        port: Some(Reported {
+            description: "LAN:3".into(),
+            ..port("00:00:5e:00:53:b0", port_id::MAC)
+        }),
+        name: "fritz.box".into(),
+        ..Neighbor::default()
+    }
+}
+
+// Verifies: G-8
+#[test]
+fn r3_a_neighbour_port_named_by_a_mac_is_shown_by_its_description() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &fritz_box());
+    let topology = seen.derive(&[zyxel()]);
+    assert_eq!(topology.links[0].ends[1].port.name, "LAN:3");
+    assert_eq!(topology.links[0].ends[1].port.interface, None);
+}
+
+// Verifies: G-8
+#[test]
+fn r3_a_port_identifier_that_only_looks_like_a_mac_is_shown_as_it_is() {
+    let neighbour = Neighbor {
+        port: Some(Reported {
+            description: "LAN:3".into(),
+            ..port("00:00:5e:00:53:b0", port_id::LOCAL)
+        }),
+        ..fritz_box()
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &neighbour);
+    let topology = seen.derive(&[zyxel()]);
+    assert_eq!(topology.links[0].ends[1].port.name, "00:00:5e:00:53:b0");
+}
+
+// Verifies: G-8
+#[test]
+fn r4_a_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &fritz_box());
+    let topology = seen.derive(&[zyxel()]);
+    assert_eq!(topology.links.len(), 1);
+    assert_eq!(topology.links[0].state, State::OneSided);
+    assert_eq!(
+        topology.links[0].ends[1].device,
+        EndDevice::Placeholder("chassis-id:00:00:5e:00:53:af".into())
+    );
+    assert_eq!(
+        topology.placeholders[0].identifiers,
+        [
+            Identifier::of(identifier::CHASSIS_ID, "00:00:5e:00:53:af"),
+            Identifier::of(identifier::NAME, "fritz.box"),
+        ]
+    );
+}
+
+/// The Zyxel with the descriptions its interfaces list: swp21 "Kamera Hof", swp22 "Uplink".
+fn described_zyxel() -> Device {
+    let mut zyxel = zyxel();
+    zyxel.interfaces[0].description = "Kamera Hof".into();
+    zyxel.interfaces[1].description = "Uplink".into();
+    zyxel
+}
+
+// Verifies: G-8
+#[test]
+fn r5_a_port_description_alone_derives_no_link() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.50",
+        &sees(port("23", port_id::LOCAL), "b", named("ge2")),
+    );
+    let topology = seen.derive(&[described_zyxel(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    assert_eq!(topology.links[0].ends[0].port.name, "swp22");
+    assert!(topology.placeholders.is_empty());
+    let ports: Vec<_> = topology
+        .ports
+        .iter()
+        .map(|p| (p.port.name.as_str(), p.description.as_str()))
+        .collect();
+    assert_eq!(ports, [("swp22", "Uplink")]);
+}
+
+// Verifies: G-8
+#[test]
+fn a_port_the_inventory_lists_no_interface_for_keeps_the_description_its_report_gives() {
+    let local = Reported {
+        description: "Uplink".into(),
+        ..port("99", port_id::LOCAL)
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &sees(local, "b", named("ge2")));
+    let topology = seen.derive(&[described_zyxel(), b()]);
+    assert_eq!(topology.ports[0].description, "Uplink");
+}
+
+// Verifies: G-8
+#[test]
+fn a_report_that_names_no_neighbour_is_dropped() {
+    let camera = Reported {
+        description: "Kamera Hof".into(),
+        ..port("22", port_id::LOCAL)
+    };
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.50",
+        &Neighbor {
+            protocol: "lldp".into(),
+            local_port: Some(camera),
+            ..Neighbor::default()
+        },
+    );
+    let topology = seen.derive(&[described_zyxel()]);
+    assert_eq!(topology, Topology::default());
+}
+
+// Verifies: G-5 G-8
+#[test]
+fn a_neighbour_is_the_device_its_strongest_identifier_names() {
+    let neighbour = Neighbor {
+        management_addresses: vec!["192.0.2.3".into()],
+        ..sees(named("ge1"), "b", named("ge2"))
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &neighbour);
+    let topology = seen.derive(&[a(), b(), c()]);
+    assert_eq!(topology.links[0].ends[1].device, known("b"));
+}
+
+// Verifies: G-5 G-8
+#[test]
+fn a_weaker_identifier_names_no_device_whose_stronger_one_differs() {
+    let mut named_c = c();
+    named_c
+        .identifiers
+        .push(Identifier::of(identifier::NAME, "c"));
+    let neighbour = Neighbor {
+        chassis_id: "chassis-x".into(),
+        name: "c".into(),
+        ..sees(named("ge1"), "x", named("ge1"))
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &neighbour);
+    let topology = seen.derive(&[a(), named_c]);
+    assert_eq!(
+        topology.links[0].ends[1].device,
+        EndDevice::Placeholder("chassis-id:chassis-x".into())
+    );
+}
+
+// Verifies: G-5 G-8
+#[test]
+fn a_weaker_identifier_names_a_device_that_holds_none_of_the_stronger_kind() {
+    let mut by_address = c();
+    by_address.identifiers = vec![Identifier::of(identifier::ADDRESS, "192.0.2.3")];
+    let neighbour = Neighbor {
+        chassis_id: "chassis-x".into(),
+        management_addresses: vec!["192.0.2.3".into()],
+        ..sees(named("ge1"), "x", named("ge1"))
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &neighbour);
+    let topology = seen.derive(&[a(), by_address]);
+    assert_eq!(topology.links[0].ends[1].device, known("c"));
+}
+
+/// A device whose interface named "23" is not interface 23.
+fn misnumbered() -> Device {
+    device("m", "192.0.2.60", &[(5, "23"), (23, "swp22")])
+}
+
+// Verifies: G-8
+#[test]
+fn a_local_port_resolves_by_name_before_index() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.50",
+        &sees(port("swp23", port_id::LOCAL), "b", named("ge2")),
+    )
+    .report(
+        "r1",
+        "192.0.2.60",
+        &sees(port("23", port_id::LOCAL), "b", named("ge1")),
+    );
+    let topology = seen.derive(&[zyxel(), misnumbered(), b()]);
+    assert_eq!(topology.links[0].ends[0], end("zyxel", 24, "swp23"));
+    assert_eq!(topology.links[1].ends[0], end("m", 5, "23"));
+}
+
+// Verifies: G-8
+#[test]
+fn a_neighbour_port_resolves_against_the_neighbours_interfaces() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &sees(named("ge1"), "b", port("2", port_id::LOCAL)),
+    );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].ends[1], end("b", 2, "ge2"));
+}
+
+// Verifies: G-8
+#[test]
+fn a_port_named_by_a_mac_resolves_to_the_interface_of_that_mac() {
+    let mut with_mac = b();
+    with_mac.interfaces[1].mac = "00:00:5e:00:53:02".into();
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &sees(
+            named("ge1"),
+            "b",
+            Reported {
+                description: "LAN:2".into(),
+                ..port("00:00:5e:00:53:02", port_id::MAC)
+            },
+        ),
+    );
+    let topology = seen.derive(&[a(), with_mac]);
+    assert_eq!(topology.links[0].ends[1], end("b", 2, "ge2"));
+}
+
+// Verifies: G-8
+#[test]
+fn a_port_without_an_identifier_is_shown_by_its_description() {
+    let unnamed = Reported {
+        description: "LAN:4".into(),
+        ..Reported::default()
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", unnamed));
+    let topology = seen.derive(&[a()]);
+    assert_eq!(topology.links[0].ends[1].port.name, "LAN:4");
+}
+
+// Verifies: G-5 G-8
+#[test]
+fn an_identifier_several_devices_hold_names_none() {
+    let mut twin = c();
+    twin.identifiers[0] = Identifier::of(identifier::ADDRESS, "192.0.2.2");
+    let neighbour = Neighbor {
+        chassis_id: String::new(),
+        management_addresses: vec!["192.0.2.2".into()],
+        ..sees(named("ge1"), "b", named("ge2"))
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &neighbour);
+    let topology = seen.derive(&[a(), b(), twin]);
+    assert_eq!(
+        topology.links[0].ends[1].device,
+        EndDevice::Placeholder("address:192.0.2.2".into())
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn a_report_that_does_not_decode_or_names_no_device_is_dropped() {
+    let mut seen = Observations::default();
+    seen.add("r1", "192.0.2.1", kinds::NEIGHBOR, true, vec![0xff]);
+    seen.report("r1", "192.0.2.99", &sees(named("ge1"), "b", named("ge2")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology, Topology::default());
+}
