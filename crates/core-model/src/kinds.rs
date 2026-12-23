@@ -93,4 +93,13 @@ pub mod port_id {
     pub const MAC: &str = "mac";
     /// A name or number the device assigns locally.
     pub const LOCAL: &str = "local";
+    /// The alias of an interface, as `ifAlias` holds it.
+    pub const INTERFACE_ALIAS: &str = "interface-alias";
+    /// A component of the device that is the port.
+    pub const PORT_COMPONENT: &str = "port-component";
+    /// A network address of the port, in its textual form if it is an IP address, otherwise in
+    /// hexadecimal with its address family first.
+    pub const NETWORK_ADDRESS: &str = "network-address";
+    /// An agent circuit ID of DHCP's relay agent information, in hexadecimal.
+    pub const AGENT_CIRCUIT_ID: &str = "agent-circuit-id";
 }
