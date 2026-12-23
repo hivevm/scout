@@ -31,7 +31,7 @@ follow-ups.
 - Touches: `.devcontainer/devcontainer.json`, `.github/workflows/checks.yml`,
   `scripts/check-all.sh`, `scripts/host/github/check-pins.sh`, a new sensor and its self-test
   under `scripts/`
-- ADRs: OPS-mutants-on-the-diff (proposed), OPS-dev-container, OPS-rust-toolchain,
+- ADRs: OPS-mutants-on-the-diff (proposed), OPS-dev-container, OPS-rust-toolchain-with-fuzzing,
   NUC-checks-are-bash.
 - Conventions: "A check's cases are a table", "A test decides by what it sees, never by the
   clock".

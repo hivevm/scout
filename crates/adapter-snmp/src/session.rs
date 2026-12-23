@@ -43,51 +43,29 @@ pub(crate) struct Column {
     pub cut: Option<String>,
 }
 
-impl<'a> Session<'a> {
-    pub fn new(
-        client: &'a Client,
-        settings: &'a Settings,
-        pace: &'a Pace<'a>,
-        engines: &'a Engines,
-        address: IpAddr,
-        credential: &Credential,
-    ) -> Self {
-        let v3 = match credential {
-            Credential::Community(_) => V3::No,
-            Credential::User {
-                security: Security::None,
-                ..
-            } => V3::Unauthenticated,
-            Credential::User { .. } => V3::Authenticated,
-        };
-        Self {
-            client,
-            settings,
-            pace,
-            engines,
-            v3,
-            target: Target {
-                address: SocketAddr::new(address, settings.port),
-                credential: Arc::new(credential_of(credential)),
-                timeout: None,
-            },
-        }
-    }
+/// What answers the requests of a query: a target over the network, or, for the fuzz targets, a
+/// script of answers. The decoding of a column's answers is the same for both.
+pub(crate) trait Agent {
+    /// Sends one request and returns the bindings of its answer, or why it failed.
+    fn request(&self, operation: &Operation) -> Result<Vec<VarBind>, String>;
+
+    /// How many rows of a column one GetBulk request asks for.
+    fn repetitions(&self) -> u32;
 
     /// The values of the objects, in their order.
-    pub fn get(&self, objects: &[&[u32]]) -> Result<Vec<VarBind>, String> {
+    fn get(&self, objects: &[&[u32]]) -> Result<Vec<VarBind>, String> {
         let oids = objects.iter().map(|o| Oid::new(o.to_vec())).collect();
         self.request(&Operation::Get(oids))
     }
 
     /// The rows of one column, read by GetBulk to its end or until a request fails.
-    pub fn column(&self, column: &[u32]) -> Column {
+    fn column(&self, column: &[u32]) -> Column {
         let mut rows = Vec::new();
         let mut last = Oid::new(column.to_vec());
         loop {
             let operation = Operation::GetBulk {
                 non_repeaters: 0,
-                max_repetitions: self.settings.repetitions.max(1),
+                max_repetitions: self.repetitions().max(1),
                 oids: vec![last.clone()],
             };
             let bindings = match self.request(&operation) {
@@ -127,6 +105,44 @@ impl<'a> Session<'a> {
                 last = oid;
             }
         }
+    }
+}
+
+impl<'a> Session<'a> {
+    pub fn new(
+        client: &'a Client,
+        settings: &'a Settings,
+        pace: &'a Pace<'a>,
+        engines: &'a Engines,
+        address: IpAddr,
+        credential: &Credential,
+    ) -> Self {
+        let v3 = match credential {
+            Credential::Community(_) => V3::No,
+            Credential::User {
+                security: Security::None,
+                ..
+            } => V3::Unauthenticated,
+            Credential::User { .. } => V3::Authenticated,
+        };
+        Self {
+            client,
+            settings,
+            pace,
+            engines,
+            v3,
+            target: Target {
+                address: SocketAddr::new(address, settings.port),
+                credential: Arc::new(credential_of(credential)),
+                timeout: None,
+            },
+        }
+    }
+}
+
+impl Agent for Session<'_> {
+    fn repetitions(&self) -> u32 {
+        self.settings.repetitions
     }
 
     /// Sends the operation once, and again after each timeout while retries are left, each time

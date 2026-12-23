@@ -30,6 +30,8 @@ struct Krate {
     name: String,
     manifest: PathBuf,
     deps: Vec<Dep>,
+    /// Every value its own features list, such as `adapter-snmp/fuzzing`.
+    features: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,7 +229,7 @@ fn snmp_violations(crates: &[Krate], manifest: &str) -> Vec<String> {
     found
 }
 
-/// Each crate whose manifest does not live under `crates/` (OPS-rust-toolchain §3).
+/// Each crate whose manifest does not live under `crates/` (OPS-rust-toolchain-with-fuzzing §3).
 fn placement_violations(crates: &[Krate], root: &Path) -> Vec<String> {
     let home = root.join("crates");
     crates
@@ -235,6 +237,30 @@ fn placement_violations(crates: &[Krate], root: &Path) -> Vec<String> {
         .filter(|c| c.manifest.parent().and_then(Path::parent) != Some(home.as_path()))
         .map(|c| format!("crate {} does not live under crates/", c.name))
         .collect()
+}
+
+/// Each crate but `fuzz` that enables the feature `fuzzing` of `adapter-snmp`, by a dependency or
+/// by a feature of its own, so a build of the workspace's other crates leaves the seam out
+/// (OPS-rust-toolchain-with-fuzzing §10).
+fn fuzzing_violations(crates: &[Krate]) -> Vec<String> {
+    let mut found = Vec::new();
+    for krate in crates.iter().filter(|c| c.name != "fuzz") {
+        let by_dep = krate
+            .deps
+            .iter()
+            .any(|d| d.name == "adapter-snmp" && d.features.iter().any(|f| f == "fuzzing"));
+        let by_feature = krate
+            .features
+            .iter()
+            .any(|f| matches!(f.as_str(), "adapter-snmp/fuzzing" | "adapter-snmp?/fuzzing"));
+        if by_dep || by_feature {
+            found.push(format!(
+                "{} enables the feature fuzzing of adapter-snmp, which only fuzz may",
+                krate.name
+            ));
+        }
+    }
+    found
 }
 
 /// Strips line comments, block comments, and string literals well enough to find keywords.
@@ -332,6 +358,13 @@ fn workspace() -> Vec<Krate> {
         .map(|package| Krate {
             name: package["name"].as_str().unwrap().to_owned(),
             manifest: PathBuf::from(package["manifest_path"].as_str().unwrap()),
+            features: package["features"]
+                .as_object()
+                .unwrap()
+                .values()
+                .flat_map(|values| values.as_array().unwrap())
+                .map(|value| value.as_str().unwrap().to_owned())
+                .collect(),
             deps: package["dependencies"]
                 .as_array()
                 .unwrap()
@@ -385,7 +418,7 @@ fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-// Verifies: ARC-ports-and-adapters OPS-rust-toolchain API-sqlite-transaction-per-batch
+// Verifies: ARC-ports-and-adapters OPS-rust-toolchain-with-fuzzing API-sqlite-transaction-per-batch
 #[test]
 fn the_workspace_keeps_the_dependency_rules() {
     let crates = workspace();
@@ -425,6 +458,7 @@ fn krate(name: &str, deps: &[(&str, DepKind)]) -> Krate {
     Krate {
         name: name.into(),
         manifest: PathBuf::from(format!("/w/crates/{name}/Cargo.toml")),
+        features: Vec::new(),
         deps: deps
             .iter()
             .map(|(n, k)| Dep {
@@ -572,7 +606,7 @@ fn async_code_in_the_core_is_found_but_not_in_comments_or_strings() {
     );
 }
 
-// Verifies: OPS-rust-toolchain
+// Verifies: OPS-rust-toolchain-with-fuzzing
 #[test]
 fn a_crate_outside_crates_fails() {
     let mut crates = sound();
@@ -850,4 +884,31 @@ fn an_http_library_outside_adapter_rest_or_aws_lc_in_the_graph_fails() {
             "the dependency graph holds aws-lc-sys"
         ]
     );
+}
+
+// Verifies: OPS-rust-toolchain-with-fuzzing
+#[test]
+fn only_fuzz_enables_the_seam_of_adapter_snmp() {
+    assert_eq!(fuzzing_violations(&workspace()), Vec::<String>::new());
+}
+
+// Verifies: OPS-rust-toolchain-with-fuzzing
+#[test]
+fn a_crate_but_fuzz_that_enables_the_seam_fails() {
+    let on_seam = |name: &str| {
+        let mut krate = krate(name, &[]);
+        krate.deps.push(Dep {
+            name: "adapter-snmp".into(),
+            features: vec!["fuzzing".into()],
+            ..Dep::default()
+        });
+        krate
+    };
+    assert!(fuzzing_violations(&[on_seam("fuzz")]).is_empty());
+    assert!(fuzzing_violations(&[krate("app", &[("adapter-snmp", DepKind::Normal)])]).is_empty());
+    let expected = ["app enables the feature fuzzing of adapter-snmp, which only fuzz may"];
+    assert_eq!(fuzzing_violations(&[on_seam("app")]), expected);
+    let mut by_feature = krate("app", &[("adapter-snmp", DepKind::Normal)]);
+    by_feature.features.push("adapter-snmp/fuzzing".into());
+    assert_eq!(fuzzing_violations(&[by_feature]), expected);
 }
