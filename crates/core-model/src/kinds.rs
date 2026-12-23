@@ -7,8 +7,8 @@
 //! goes into `net.address/1`, never into the subject: it recognizes no device.
 //!
 //! A kind added here that a query of a device delivers must also be added to `ANSWERS` in
-//! `crates/mod-topology/src/lib.rs`. A device that fails one step of a run and answers with a kind
-//! missing there counts as silent, and its links are stale.
+//! `crates/mod-topology/src/lib.rs`. A device that fails one step of a run and answers in it only
+//! with kinds missing there counts as silent, and its links are stale.
 
 /// An address answered.
 pub const REACHABLE: (&str, u32) = ("discovery.reachable", 1);
