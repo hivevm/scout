@@ -6,6 +6,7 @@ use std::io;
 use std::net::{SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum_server::tls_rustls::RustlsConfig;
 use rustls::ServerConfig;
@@ -14,6 +15,11 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 use crate::Services;
 use crate::routes;
+
+/// The time a client has to send the head of a request, after the TLS handshake where there is
+/// one. axum-server switches hyper's timeout off; without it, a client that never finishes its
+/// head holds its connection for ever.
+const HEADER_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// A certificate chain and its private key, each a PEM file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,14 +137,24 @@ impl Server {
     pub async fn serve(self) -> io::Result<()> {
         let service = routes::router(self.services).into_make_service();
         match self.tls {
-            None => axum_server::from_tcp(self.listener)?.serve(service).await,
+            None => {
+                let mut server = axum_server::from_tcp(self.listener)?;
+                server
+                    .http_builder()
+                    .http1()
+                    .header_read_timeout(HEADER_TIMEOUT);
+                server.serve(service).await
+            }
             Some(config) => {
-                axum_server::tls_rustls::from_tcp_rustls(
+                let mut server = axum_server::tls_rustls::from_tcp_rustls(
                     self.listener,
                     RustlsConfig::from_config(config),
-                )?
-                .serve(service)
-                .await
+                )?;
+                server
+                    .http_builder()
+                    .http1()
+                    .header_read_timeout(HEADER_TIMEOUT);
+                server.serve(service).await
             }
         }
     }

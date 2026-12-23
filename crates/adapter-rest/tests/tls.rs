@@ -2,79 +2,14 @@
 //! succeeds through the handshake (API-rest-on-axum-with-tokens §3). The ports are a stub here;
 //! the HTTP tests in `crates/app/tests/rest.rs` run against the wired application.
 
+mod common;
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use adapter_rest::{Listen, Server, Services, Tls, create_token};
-use core_app::{
-    DefineError, DeviceFilter, Inquiry, IntakeError, LinkFilter, ObservationIntake, Page, Paged,
-    QueryError, Receipt, Role, ScopeDefinition, ScopedLink, StoreError, Token, TokenHash, Tokens,
-};
-use core_model::{Batch, Device, Scope};
+use adapter_rest::{Listen, Server, Tls};
 use rustls::pki_types::{CertificateDer, ServerName};
-
-/// Ports that list nothing and keep tokens in memory.
-#[derive(Default)]
-struct Stub {
-    tokens: Mutex<Vec<Token>>,
-}
-
-impl Inquiry for Stub {
-    fn devices(&self, _: &DeviceFilter, _: Page) -> Result<Paged<Device>, QueryError> {
-        Ok(Paged {
-            items: Vec::new(),
-            total: 0,
-        })
-    }
-
-    fn links(&self, _: &LinkFilter, _: Page) -> Result<Paged<ScopedLink>, QueryError> {
-        Ok(Paged {
-            items: Vec::new(),
-            total: 0,
-        })
-    }
-
-    fn scopes(&self) -> Result<Vec<Scope>, QueryError> {
-        Ok(Vec::new())
-    }
-}
-
-impl ScopeDefinition for Stub {
-    fn define_scope(&self, _: &Scope) -> Result<(), DefineError> {
-        Ok(())
-    }
-}
-
-impl ObservationIntake for Stub {
-    fn submit(&self, _: Batch) -> Result<Receipt, IntakeError> {
-        Ok(Receipt::default())
-    }
-}
-
-impl Tokens for Stub {
-    fn add_token(&self, token: &Token) -> Result<bool, StoreError> {
-        self.tokens.lock().unwrap().push(token.clone());
-        Ok(true)
-    }
-
-    fn token(&self, hash: &TokenHash) -> Result<Option<Token>, StoreError> {
-        let tokens = self.tokens.lock().unwrap();
-        Ok(tokens.iter().find(|t| &t.hash == hash).cloned())
-    }
-
-    fn tokens(&self) -> Result<Vec<Token>, StoreError> {
-        Ok(self.tokens.lock().unwrap().clone())
-    }
-
-    fn revoke_token(&self, _: &str) -> Result<bool, StoreError> {
-        Ok(false)
-    }
-
-    fn delete_token(&self, _: &str) -> Result<bool, StoreError> {
-        Ok(false)
-    }
-}
 
 // Verifies: API-rest-on-axum-with-tokens
 #[test]
@@ -87,14 +22,7 @@ fn a_request_over_tls_with_a_generated_certificate_succeeds() {
     std::fs::write(&certificate, made.cert.pem()).unwrap();
     std::fs::write(&key, made.signing_key.serialize_pem()).unwrap();
 
-    let stub = Arc::new(Stub::default());
-    let secret = create_token(&*stub, "reader", Role::Read).unwrap();
-    let services = Services {
-        inquiry: stub.clone(),
-        scopes: stub.clone(),
-        intake: stub.clone(),
-        tokens: stub,
-    };
+    let (services, secret) = common::services();
     // With a certificate, the server may listen on an address other than loopback (§4).
     let listen = Listen {
         address: "0.0.0.0:0".parse().unwrap(),
@@ -126,7 +54,7 @@ fn a_request_over_tls_with_a_generated_certificate_succeeds() {
     let request = format!(
         "GET /api/v1/scopes HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
          Authorization: Bearer {}\r\n\r\n",
-        secret.expose()
+        secret
     );
     stream.write_all(request.as_bytes()).unwrap();
     let mut response = String::new();
