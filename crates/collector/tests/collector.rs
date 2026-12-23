@@ -117,7 +117,6 @@ fn the_rate_per_target_holds_each_target_apart() {
             per_target: rate(5),
         },
     );
-    let started = Instant::now();
     std::thread::scope(|s| {
         for target in ["192.0.2.1", "192.0.2.2"] {
             let collector = &collector;
@@ -138,12 +137,10 @@ fn the_rate_per_target_holds_each_target_apart() {
             most_per_second(&times)
         );
     }
-    // Six requests at five per second take a second; two targets side by side take no longer.
-    assert!(
-        started.elapsed() < Duration::from_millis(1900),
-        "{:?}",
-        started.elapsed()
-    );
+    // The rate of one target does not hold the other back: some second holds more requests to
+    // both than the rate of one.
+    let all: Vec<Instant> = sent.iter().map(|(_, at)| *at).collect();
+    assert!(most_per_second(&all) > 5, "{}", most_per_second(&all));
 }
 
 #[test]
