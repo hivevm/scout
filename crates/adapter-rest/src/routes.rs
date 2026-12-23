@@ -69,15 +69,24 @@ fn bad(message: impl Into<String>) -> Failure {
     Failure(StatusCode::BAD_REQUEST, message.into())
 }
 
+/// A failure of the server: 500, and nothing of its cause, which may name a table or a token
+/// (§9). The cause is dropped until the logging framework gives it a place.
+fn failed() -> Failure {
+    Failure(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "the server failed".into(),
+    )
+}
+
 impl From<StoreError> for Failure {
-    fn from(error: StoreError) -> Self {
-        Self(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+    fn from(_: StoreError) -> Self {
+        failed()
     }
 }
 
 impl From<QueryError> for Failure {
-    fn from(error: QueryError) -> Self {
-        Self(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+    fn from(_: QueryError) -> Self {
+        failed()
     }
 }
 
@@ -87,7 +96,7 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, Failure> {
     tokio::task::spawn_blocking(call)
         .await
-        .map_err(|error| Failure(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?
+        .map_err(|_| failed())?
 }
 
 /// The token of the request, if it is known, not revoked, and its role allows `needed` (§8).
@@ -232,8 +241,7 @@ async fn define_scope(
 /// A new identifier of an observation: `rest/` and 128 random bits in hexadecimal.
 fn observation_id() -> Result<String, Failure> {
     let mut bits = [0u8; 16];
-    getrandom::fill(&mut bits)
-        .map_err(|e| Failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+    getrandom::fill(&mut bits).map_err(|_| failed())?;
     Ok(bits.iter().fold("rest/".to_owned(), |mut id, b| {
         id.push_str(&format!("{b:02x}"));
         id
@@ -299,7 +307,7 @@ async fn create(State(services): State<Services>, headers: HeaderMap, bytes: Byt
         create_token(&*store, &created, role).map_err(|error| match error {
             TokenError::InvalidName => bad(error.to_string()),
             TokenError::Taken => Failure(StatusCode::CONFLICT, error.to_string()),
-            TokenError::Random(_) => Failure(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
+            TokenError::Random(_) => failed(),
             TokenError::Store(error) => error.into(),
         })
     })
