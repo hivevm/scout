@@ -1366,6 +1366,77 @@ fn of_two_corrections_that_share_a_port_the_later_by_time_counts_though_stored_f
     assert_eq!(topology.links[0].evidence, ["o0"]);
 }
 
+// Verifies: ARC-hand-set-links-are-corrections
+#[test]
+fn a_correction_whose_two_ends_resolve_to_one_port_names_no_link() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, ""), at_device("a", 0, "ge1"));
+    let topology = seen.derive(&[a()]);
+    assert_eq!(topology.links, []);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections
+#[test]
+fn a_correction_that_does_not_decode_counts_for_nothing() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, "ge1"), at_device("b", 1, "ge1"))
+        .add("", "", kinds::LINK_CORRECTION, false, vec![0xff]);
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1, "{:#?}", topology.links);
+    assert_eq!(topology.links[0].evidence, ["o0"]);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections
+#[test]
+fn a_correction_without_its_second_end_counts_for_nothing() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, "ge1"), at_device("b", 1, "ge1"));
+    let mut payload = LinkCorrection {
+        first: Some(at_device("a", 1, "ge1")),
+        ..LinkCorrection::default()
+    };
+    payload.set_action(LinkAction::Set);
+    seen.add(
+        "",
+        "",
+        kinds::LINK_CORRECTION,
+        false,
+        payload.encode_to_vec(),
+    );
+    let topology = seen.derive(&[a(), b()]);
+    let states: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(states, [(known("a"), known("b"), State::ByHand)]);
+    assert_eq!(topology.links[0].evidence, ["o0"]);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections
+#[test]
+fn a_correction_with_an_end_that_names_neither_device_nor_placeholder_names_no_link() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, "ge1"), at_device("", 1, "ge1"));
+    let topology = seen.derive(&[a()]);
+    assert_eq!(topology.links, []);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections
+#[test]
+fn a_port_that_resolves_to_nothing_and_has_no_name_is_shown_by_its_index() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, "ge1"), at_device("gone", 7, ""));
+    let topology = seen.derive(&[a()]);
+    assert_eq!(topology.links.len(), 1, "{:#?}", topology.links);
+    assert_eq!(
+        topology.links[0].ends[1],
+        End {
+            device: known("gone"),
+            port: PortRef {
+                interface: None,
+                name: "7".into(),
+            },
+        }
+    );
+}
+
 // Verifies: ARC-hand-set-links-are-corrections G-8
 #[test]
 fn a_placeholder_end_goes_to_the_device_that_later_holds_its_identifier() {
