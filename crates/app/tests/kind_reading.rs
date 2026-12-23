@@ -10,11 +10,23 @@ const THE_READING: &str = "core-model/src/lists.rs";
 
 /// The places in `text` that compare a name and a version by hand, each as the text it found.
 ///
-/// Whitespace is dropped first, so a comparison split over lines is found as one. Two forms count:
+/// Whitespace is dropped first, so a comparison split over lines is found as one, and so are the
+/// accessors `.as_str()`, `.clone()`, and `.to_string()`, so `k.name.as_str() == name` is found
+/// as `k.name == name`. Two forms count:
 /// - `.name ==` and `.version ==` (or `!=`) in one expression, in either order;
 /// - a pair `(.., ...version) ==` or `== (...name, ...version)`.
+///
+/// A text scan has limits. A copy that binds the name or the version to a local first
+/// (`let n = k.name.as_str();`) and compares the local is not found. An expression runs from
+/// `.name ==` to the next `;`, `{`, or `}`, so two unrelated comparisons joined by `&&`
+/// (`x.name == "a" && y.version == 2`) are reported as one: a false positive, none in the tree
+/// today.
 fn hand_comparisons(text: &str) -> Vec<String> {
     let flat: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let flat = flat
+        .replace(".as_str()", "")
+        .replace(".clone()", "")
+        .replace(".to_string()", "");
     let mut found = Vec::new();
     for (first, second) in [(".name", ".version"), (".version", ".name")] {
         for op in ["==", "!="] {
@@ -171,5 +183,14 @@ fn a_copy_put_back_into_mod_discovery_is_found() {
         1,
         "{:?}",
         hand_comparisons(&reversed)
+    );
+    let accessor = format!(
+        "{text}\nfn copy(o: &Observation, (name, version): (&str, u32)) -> bool {{\n    o.kind\n        .as_ref()\n        .is_some_and(|k| k.name.as_str() == name && k.version == version)\n}}\n"
+    );
+    assert_eq!(
+        hand_comparisons(&accessor).len(),
+        1,
+        "{:?}",
+        hand_comparisons(&accessor)
     );
 }
