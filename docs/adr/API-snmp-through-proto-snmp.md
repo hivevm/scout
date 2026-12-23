@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** crates/adapter-snmp/, the `[patch.crates-io]` entry of Cargo.toml, the proto-snmp and async-snmp entries of Cargo.lock, deny.toml, NOTICE, the architecture test in crates/app/tests/, every crate that adds proto-snmp or async-snmp
+- **Applies to:** `crates/adapter-snmp/`, the `[patch.crates-io]` entry of `Cargo.toml`, the proto-snmp and async-snmp entries of `Cargo.lock`, `deny.toml`, `NOTICE`, the architecture test in `crates/app/tests/`, every crate that adds proto-snmp or async-snmp
 
 ## Context
 

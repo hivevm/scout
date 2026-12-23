@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** .devcontainer/, the toolchain steps of .github/workflows/checks.yml, scripts/host/github/check-pins.sh
+- **Applies to:** `.devcontainer/`, the toolchain steps of `.github/workflows/checks.yml`, `scripts/host/github/check-pins.sh`
 - **Extends:** NUC-container-hides-host-daemon §1
 
 ## Context
