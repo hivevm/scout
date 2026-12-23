@@ -80,7 +80,8 @@ impl ServeConfig {
     ///
     /// # Errors
     ///
-    /// Names the line or the setting that is wrong or missing.
+    /// Names the line or the setting that is wrong, missing, set twice, or zero where zero cannot
+    /// be used.
     pub fn parse(text: &str) -> Result<Self, ServeError> {
         let mut settings = std::collections::BTreeMap::new();
         for (number, line) in (1..).zip(text.lines()) {
@@ -95,7 +96,12 @@ impl ServeConfig {
             if !KNOWN.contains(&name) {
                 return Err(config(format!("line {number} names no setting: {name}")));
             }
-            settings.insert(name.to_owned(), value.trim().to_owned());
+            if settings
+                .insert(name.to_owned(), value.trim().to_owned())
+                .is_some()
+            {
+                return Err(config(format!("line {number}: {name} is set twice")));
+            }
         }
         let get = |name: &str| settings.get(name).cloned();
         let required = |name: &str| get(name).ok_or_else(|| config(format!("{name} is not set")));
@@ -106,6 +112,12 @@ impl ServeConfig {
                         .map_err(|_| config(format!("{name} must be a whole number")))
                 })
                 .transpose()
+        };
+        let nonzero = |name: &str| -> Result<Option<u64>, ServeError> {
+            match number(name)? {
+                Some(0) => Err(config(format!("{name} must not be zero"))),
+                n => Ok(n),
+            }
         };
         let rate = |name: &str| -> Result<Option<NonZeroU32>, ServeError> {
             number(name)?
@@ -118,8 +130,16 @@ impl ServeConfig {
                 .transpose()
         };
         let mut app = Config::new(required("database")?.into(), required("key")?.into());
-        if let Some(days) = number("retention_days")? {
-            app.retention = Duration::from_secs(days.saturating_mul(86_400));
+        if let Some(days) = nonzero("retention_days")? {
+            app.retention = days
+                .checked_mul(DAY_SECS)
+                .map(Duration::from_secs)
+                .ok_or_else(|| {
+                    config(format!(
+                        "retention_days must lie from 1 to {}",
+                        u64::MAX / DAY_SECS
+                    ))
+                })?;
         }
         let address: SocketAddr = required("listen")?
             .parse()
@@ -137,11 +157,11 @@ impl ServeConfig {
             }
         };
         let mut snmp = adapter_snmp::Settings::new(PathBuf::from(required("state")?));
-        if let Some(port) = number("snmp_port")? {
+        if let Some(port) = nonzero("snmp_port")? {
             snmp.port =
                 u16::try_from(port).map_err(|_| config("snmp_port must be a port".into()))?;
         }
-        if let Some(ms) = number("snmp_timeout_ms")? {
+        if let Some(ms) = nonzero("snmp_timeout_ms")? {
             snmp.timeout = Duration::from_millis(ms);
         }
         if let Some(retries) = number("snmp_retries")? {
@@ -159,6 +179,9 @@ impl ServeConfig {
         })
     }
 }
+
+/// The seconds of a day of retention.
+const DAY_SECS: u64 = 86_400;
 
 /// The settings a configuration file may name.
 const KNOWN: [&str; 12] = [
