@@ -45,8 +45,21 @@ Each uses `Observation::is` or `Observation::run`. A test then fails where a cra
 
 ## Mode
 
-with the human: `crates/core-app/src/run.rs` holds the runner that opens and hands out
-credentials, and whether DEV-agent-harness-of-three clause 11 binds `take_in` in that file is the
-maintainer's to say (`.scratch/revision-questions.md`, question 1). Once he says it does not, the
-ticket may run unattended, and stops when a criterion asks to change `Runner::query`,
-`Runner::run_job`, or `Gate`.
+unattended. The maintainer decided on 2026-12-23 that DEV-agent-harness-of-three clause 11 binds
+by function. In `crates/core-app/src/run.rs` it binds `Runner::query`, `Runner::run_job`, and
+`Gate`, and the third criterion forbids any change to them. The conditions of
+NUC-large-work-is-planned §10:
+
+- Tests decide the criteria: the new test of `crates/app/tests/`, and the suites of
+  `mod-discovery` and `crates/app/tests/run.rs` unchanged. The review reads the third criterion
+  in the diff.
+- The scope is isolated: four readings replaced by calls into `core-model`, and one test. A wrong
+  result costs one revert of the pull request.
+- It touches no function that clause 11 keeps with the maintainer. From its claim it counts as
+  one of the three open tickets of clause 9.
+- A wrong result shows as a suite that fails, as a new test that passes on a copy put back, or as
+  a diff of `Runner::query`, `Runner::run_job`, or `Gate`, which the review reads for. A revert of
+  the pull request undoes it. `scripts/check-all.sh` green with the new test proves it right.
+- The stop: the session leaves its state here and hands off when a criterion or a failing test
+  asks to change `Runner::query`, `Runner::run_job`, `Gate`, or any function of `run.rs` but
+  `is_kind` and `Runner::take_in`, or after two attempts at a criterion that fail.
