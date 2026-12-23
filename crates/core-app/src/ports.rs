@@ -142,7 +142,8 @@ pub struct DeviceFilter {
 pub struct LinkFilter {
     /// Only this scope, if set.
     pub scope: Option<String>,
-    /// Only the links with this device or placeholder at either end, if set.
+    /// Only the links with this device or placeholder at either end, if set. An identifier is
+    /// unique within a scope only, so without `scope` it matches that identifier in every scope.
     pub end: Option<EndDevice>,
 }
 
