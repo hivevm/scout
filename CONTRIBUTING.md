@@ -85,7 +85,7 @@ crates/               # the crates: core-model, core-app, mod-*, adapter-*, app
                       # (ARC-ports-and-adapters); the architecture test in app/tests/
 schema/               # the Protobuf schemas of observations and jobs, and their recorded bytes
                       # (ARC-protobuf-schemas)
-rust-toolchain.toml   # the pinned Rust version and its components (OPS-rust-toolchain)
+rust-toolchain.toml   # the pinned Rust version and its components (OPS-rust-toolchain-with-fuzzing)
 deny.toml             # cargo-deny: the allowed licenses, advisories, bans, and sources
 .gitleaks.toml        # gitleaks: the default rules and those for device credentials
                       # (SEC-secret-scanning)

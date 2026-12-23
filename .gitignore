@@ -17,7 +17,7 @@ Thumbs.db
 # Session artifacts — plans, handoff notes, scratch files (AGENTS.md, section 4)
 .scratch/
 
-# Cargo build output (OPS-rust-toolchain)
+# Cargo build output (OPS-rust-toolchain-with-fuzzing)
 /target/
 
 # cargo-fuzz output: the corpus the fuzzer grows lives in the fuzz workflow's cache, and an input

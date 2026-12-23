@@ -34,7 +34,7 @@ fn lab_devices(core: &impl Inquiry) -> Vec<core_model::Device> {
     core.devices(&filter, Page::default()).unwrap().items
 }
 
-// Verifies: OPS-rust-toolchain ARC-ports-and-adapters
+// Verifies: OPS-rust-toolchain-with-fuzzing ARC-ports-and-adapters
 #[test]
 fn a_reachable_address_becomes_a_device_of_its_scope() {
     let core = app::in_memory();
@@ -52,7 +52,7 @@ fn a_reachable_address_becomes_a_device_of_its_scope() {
     );
 }
 
-// Verifies: OPS-rust-toolchain
+// Verifies: OPS-rust-toolchain-with-fuzzing
 #[test]
 fn the_same_batch_twice_is_one_device_and_no_change() {
     let core = app::in_memory();

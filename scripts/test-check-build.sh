@@ -7,12 +7,12 @@
 # what the check runs, in which order, and where it stops, without building anything:
 #
 #   - without a Cargo.toml the check passes and runs nothing;
-#   - with one it runs the five steps of OPS-rust-toolchain in their order;
+#   - with one it runs the five steps of OPS-rust-toolchain-with-fuzzing in their order;
 #   - a failing step fails the check, and no later step runs;
 #   - without cargo or cargo-deny it skips with a notice outside CI and fails in CI;
 #   - an argument it does not read exits 2.
 #
-# Verifies: OPS-rust-toolchain
+# Verifies: OPS-rust-toolchain-with-fuzzing
 # Inputs: scripts/check-build.sh scripts/lib/
 #
 # Usage:

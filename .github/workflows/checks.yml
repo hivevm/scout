@@ -84,9 +84,10 @@ jobs:
           args: --version
       # A project's toolchain is set up here, as steps before the runner.
       # The Rust toolchain rust-toolchain.toml pins, cargo-deny at the version the Dev Container
-      # builds (OPS-rust-toolchain, OPS-dev-container), and gitleaks at the version and checksum
-      # the Dev Container installs (SEC-secret-scanning). The cache holds Cargo's registry, the
-      # built cargo-deny, and the target directory, keyed by what decides their content.
+      # builds (OPS-rust-toolchain-with-fuzzing, OPS-dev-container), and gitleaks at the version
+      # and checksum the Dev Container installs (SEC-secret-scanning). The cache holds Cargo's
+      # registry, the built cargo-deny, and the target directory, keyed by what decides their
+      # content.
       - name: Cache Cargo and the build
         uses: actions/cache@v6
         with:

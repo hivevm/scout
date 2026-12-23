@@ -1,6 +1,6 @@
 # OPS-rust-toolchain-with-fuzzing: Rust 1.100 in one Cargo workspace, gated by clippy, rustfmt, the tests, and cargo-deny, and fuzzed weekly by cargo-fuzz
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `deny.toml`, `crates/`, `scripts/check-build.sh`, `.github/workflows/checks.yml`, `.github/workflows/fuzz.yml`, the `# Not a gate:` line of `scripts/check-all.sh`, the README's Build, Test & Run section, `scripts/host/github/check-pins.sh`

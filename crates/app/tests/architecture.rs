@@ -229,7 +229,7 @@ fn snmp_violations(crates: &[Krate], manifest: &str) -> Vec<String> {
     found
 }
 
-/// Each crate whose manifest does not live under `crates/` (OPS-rust-toolchain §3).
+/// Each crate whose manifest does not live under `crates/` (OPS-rust-toolchain-with-fuzzing §3).
 fn placement_violations(crates: &[Krate], root: &Path) -> Vec<String> {
     let home = root.join("crates");
     crates
@@ -418,7 +418,7 @@ fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-// Verifies: ARC-ports-and-adapters OPS-rust-toolchain API-sqlite-transaction-per-batch
+// Verifies: ARC-ports-and-adapters OPS-rust-toolchain-with-fuzzing API-sqlite-transaction-per-batch
 #[test]
 fn the_workspace_keeps_the_dependency_rules() {
     let crates = workspace();
@@ -606,7 +606,7 @@ fn async_code_in_the_core_is_found_but_not_in_comments_or_strings() {
     );
 }
 
-// Verifies: OPS-rust-toolchain
+// Verifies: OPS-rust-toolchain-with-fuzzing
 #[test]
 fn a_crate_outside_crates_fails() {
     let mut crates = sound();
