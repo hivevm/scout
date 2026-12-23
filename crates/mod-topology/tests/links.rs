@@ -1377,6 +1377,17 @@ fn a_correction_whose_two_ends_resolve_to_one_port_names_no_link() {
 
 // Verifies: ARC-hand-set-links-are-corrections
 #[test]
+fn a_correction_whose_two_ends_resolve_to_one_port_overrules_nothing() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, "ge1"), at_device("b", 1, "ge1"))
+        .by_hand(at_device("a", 1, ""), at_device("a", 0, "ge1"));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1, "{:#?}", topology.links);
+    assert_eq!(topology.links[0].evidence, ["o0"]);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections
+#[test]
 fn a_correction_that_does_not_decode_counts_for_nothing() {
     let mut seen = Observations::default();
     seen.by_hand(at_device("a", 1, "ge1"), at_device("b", 1, "ge1"))

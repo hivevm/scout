@@ -58,9 +58,12 @@ pub(crate) fn read(observations: &[Observation], devices: &Lookup<'_>) -> Vec<By
             continue;
         };
         let keys = [&first, &second].map(|e| (e.device.clone(), key(&e.port)));
+        if keys[0] == keys[1] {
+            continue;
+        }
         let shared = keys.iter().any(|k| taken.contains(k));
         taken.extend(keys.iter().cloned());
-        if keys[0] == keys[1] || shared {
+        if shared {
             continue;
         }
         links.push(ByHand {
