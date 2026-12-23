@@ -169,20 +169,38 @@ fn pruning_at_a_retention_of_30_days_removes_older_changes() {
     assert_eq!(ids(&repository), ["o2", "o3", "o4"]);
 }
 
-/// The bytes of a recorded file: hexadecimal digits, with `#` starting a comment.
-fn recorded(name: &str) -> Vec<u8> {
+/// The lines of a recorded file without their comments, which `#` starts.
+fn recorded_lines(name: &str) -> Vec<String> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/recorded")
         .join(name);
-    let text = std::fs::read_to_string(&path).unwrap();
-    let digits: String = text
+    std::fs::read_to_string(&path)
+        .unwrap()
         .lines()
-        .map(|line| line.split('#').next().unwrap_or(""))
-        .flat_map(str::split_whitespace)
-        .collect();
+        .map(|line| line.split('#').next().unwrap_or("").to_owned())
+        .collect()
+}
+
+/// The bytes of hexadecimal digits, with whitespace between them.
+fn bytes(text: &str) -> Vec<u8> {
+    let digits: String = text.split_whitespace().collect();
     (0..digits.len())
         .step_by(2)
         .map(|i| u8::from_str_radix(&digits[i..i + 2], 16).unwrap())
+        .collect()
+}
+
+/// The bytes of a recorded file: hexadecimal digits, with `#` starting a comment.
+fn recorded(name: &str) -> Vec<u8> {
+    bytes(&recorded_lines(name).concat())
+}
+
+/// The bodies of a recorded file of one body per line.
+fn recorded_bodies(name: &str) -> Vec<Vec<u8>> {
+    recorded_lines(name)
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| bytes(line))
         .collect()
 }
 
@@ -225,9 +243,14 @@ fn inventory() -> DeriveScope {
 
 /// The results of the inventory in `lab`, as the next derivation reads them.
 fn earlier(repository: &SqliteRepository) -> Derived {
+    derived_of(repository, &inventory())
+}
+
+/// The results of `target`, as the next derivation reads them.
+fn derived_of(repository: &SqliteRepository, target: &DeriveScope) -> Derived {
     let read = std::cell::RefCell::new(Derived::default());
     let derive = |_: &Changes, stored: &dyn Stored| {
-        *read.borrow_mut() = stored.derived(&inventory())?;
+        *read.borrow_mut() = stored.derived(target)?;
         Ok(Vec::new())
     };
     let batch = Batch {
@@ -510,4 +533,64 @@ fn drop_topology(connection: &rusqlite::Connection) {
             .execute_batch(&format!("DROP TABLE {table};"))
             .unwrap();
     }
+}
+
+// Verifies: ARC-topology-derives-after-the-inventory API-sqlite-transaction-per-batch
+/// The bodies of a topology as schema version 4 stored them still decode to every field, read by
+/// the next derivation and listed as links, so a changed tag or state number of a body fails here
+/// before it breaks a database.
+#[test]
+fn a_recorded_topology_of_schema_version_4_still_decodes() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    drop(open(&path, TestClock::new()));
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    let ends = [
+        ("d:a", "d:b"),
+        ("d:a", "p:chassis-id:p"),
+        ("d:b", "d:a"),
+        ("d:b", "d:a"),
+    ];
+    let links = recorded_bodies("stored-link.v4.hex");
+    assert_eq!(links.len(), ends.len());
+    for (position, (body, (first, second))) in (0_i64..).zip(links.iter().zip(ends)) {
+        connection
+            .execute(
+                "INSERT INTO topology_links
+                     (module, derive_scope, position, first_end, second_end, body)
+                 VALUES ('topology', 'lab', ?1, ?2, ?3, ?4)",
+                rusqlite::params![position, first, second, body],
+            )
+            .unwrap();
+    }
+    for (table, file) in [
+        ("topology_placeholders", "stored-placeholder.v4.hex"),
+        ("topology_ports", "stored-port.v4.hex"),
+        ("topology_loops", "stored-loop.v4.hex"),
+    ] {
+        for (position, body) in (0_i64..).zip(recorded_bodies(file)) {
+            connection
+                .execute(
+                    &format!(
+                        "INSERT INTO {table} (module, derive_scope, position, body)
+                         VALUES ('topology', 'lab', ?1, ?2)"
+                    ),
+                    rusqlite::params![position, body],
+                )
+                .unwrap();
+        }
+    }
+    drop(connection);
+    let repository = open(&path, TestClock::new());
+    let topology = core_app::contract::topology("");
+
+    let target = DeriveScope {
+        module: "topology".into(),
+        scope: "lab".into(),
+    };
+    assert_eq!(derived_of(&repository, &target).topology, topology);
+    let listed = repository
+        .links(&LinkFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.items, topology.links);
 }

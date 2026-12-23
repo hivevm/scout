@@ -1,0 +1,5 @@
+# The `body` of each row of `topology_loops` at schema version 4, one row per line in its position:
+# StoredLoop, private to the adapter, as it encodes the loop hints of core_app::contract::topology("").
+# A database holds these bytes. Never edit them: a change of StoredLoop that breaks their decoding
+# needs a new schema version and a migration (API-sqlite-transaction-per-batch §8).
+0a 01 61 12 07 08 05 12 03 67 65 35 12 05 12 03 67 65 36 1a 02 6f 35 1a 02 6f 36  # a, ge5 and ge6
