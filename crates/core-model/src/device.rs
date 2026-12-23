@@ -1,4 +1,7 @@
+use std::collections::HashMap;
+
 use crate::Identifier;
+use crate::kinds::identifier;
 use crate::schema::inventory::component::v1::Component;
 use crate::schema::inventory::interface::v1::Interface;
 
@@ -115,4 +118,91 @@ pub struct Conflict {
     pub other: DeviceId,
     /// The observations on both sides.
     pub evidence: Vec<String>,
+}
+
+/// The devices derived already, found by a set of identifiers, such as those a report names of a
+/// neighbour or the subject of an observation.
+///
+/// It names the one device the strongest of the identifiers names; an identifier several devices
+/// hold names none. A weaker identifier names a device only where the device holds no identifier of
+/// a stronger kind the identifiers name, other than the one they name. So a chassis ID no device
+/// holds and the name of a device that holds another chassis ID name no device.
+///
+/// It finds among devices derived already, and merges none. The identity rules of the inventory,
+/// which group sightings into devices, are not this lookup: they join a sighting to a device as it
+/// is being built, merge where several devices share an identifier, recognize a sighting known by
+/// weak identifiers alone by the device that holds its address now, and continue an earlier device
+/// by the observations it rests on, not by its identifiers. A module that decides which device a
+/// sighting is uses those rules; one that refers to a device derived already uses this lookup.
+#[derive(Debug)]
+pub struct Lookup<'a> {
+    devices: &'a [Device],
+    by_identifier: HashMap<(&'a str, &'a str), Vec<usize>>,
+}
+
+impl<'a> Lookup<'a> {
+    /// The lookup over the given devices.
+    #[must_use]
+    pub fn new(devices: &'a [Device]) -> Self {
+        let mut by_identifier: HashMap<_, Vec<usize>> = HashMap::new();
+        for (index, device) in devices.iter().enumerate() {
+            for id in &device.identifiers {
+                let found = by_identifier
+                    .entry((id.kind.as_str(), id.value.as_str()))
+                    .or_default();
+                if !found.contains(&index) {
+                    found.push(index);
+                }
+            }
+        }
+        Self {
+            devices,
+            by_identifier,
+        }
+    }
+
+    /// The devices it finds among, in the order given.
+    #[must_use]
+    pub fn devices(&self) -> &'a [Device] {
+        self.devices
+    }
+
+    /// The index of the one device the identifiers name, by the rule of [`Lookup`].
+    #[must_use]
+    pub fn index_of(&self, ids: &[Identifier]) -> Option<usize> {
+        let mut sorted: Vec<&Identifier> = ids.iter().collect();
+        sorted.sort_by_key(|id| std::cmp::Reverse(identifier::strength(&id.kind)));
+        sorted.iter().find_map(|id| {
+            let found = match self
+                .by_identifier
+                .get(&(id.kind.as_str(), id.value.as_str()))
+            {
+                Some(found) if found.len() == 1 => found[0],
+                _ => return None,
+            };
+            let strength = identifier::strength(&id.kind);
+            let contradicts = |kind: &str| {
+                let held: Vec<&Identifier> = self.devices[found]
+                    .identifiers
+                    .iter()
+                    .filter(|h| h.kind == kind)
+                    .collect();
+                !held.is_empty()
+                    && !held
+                        .iter()
+                        .any(|h| ids.iter().any(|i| i.kind == kind && i.value == h.value))
+            };
+            let contradicted = ids
+                .iter()
+                .filter(|stronger| identifier::strength(&stronger.kind) > strength)
+                .any(|stronger| contradicts(&stronger.kind));
+            (!contradicted).then_some(found)
+        })
+    }
+
+    /// The one device the identifiers name, by the rule of [`Lookup`].
+    #[must_use]
+    pub fn device(&self, ids: &[Identifier]) -> Option<&'a Device> {
+        self.index_of(ids).map(|i| &self.devices[i])
+    }
 }
