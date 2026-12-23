@@ -146,9 +146,9 @@ The first ticket lays the golden path and its test pattern, which every later ti
 - **API.** REST, with bearer tokens bound to one of the roles read, operate, and administer.
 - **SNMP.** The adapter uses `proto-snmp`, the SNMP crate split out of the Rust port of IMEdge,
   as a git dependency pinned to a commit, with the async-snmp patch it needs named in the
-  workspace; no code of IMEdge is copied. Get, GetNext, and GetBulk; v2c and v3. The library stays
-  inside the SNMP adapter: no other crate names it, and the adapter's tests assert observations,
-  not library calls.
+  workspace. IMEdge code is taken over only with its origin named and its notice in `NOTICE`.
+  Get, GetNext, and GetBulk; v2c and v3. The library stays inside the SNMP adapter: no other
+  crate names it, and the adapter's tests assert observations, not library calls.
 - **Rate.** The collector keeps a configurable rate per collector and per target.
 
 ## Testing decisions

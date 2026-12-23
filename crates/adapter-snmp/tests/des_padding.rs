@@ -4,8 +4,10 @@
 //! RFC 3414 §8.1.1.2 pads "as necessary" and the BER length of the scoped PDU marks its end, so
 //! such an answer is valid. async-snmp 0.18.1 accepts at most 7 octets and drops it; IMEdge's copy,
 //! which the root Cargo.toml patches in, accepts 8 (API-snmp-through-proto-snmp). The agent of
-//! async-snmp never pads so, so this responder of its own does, on the public interface of
-//! async-snmp.
+//! async-snmp never pads so, so this responder does, on the public interface of async-snmp.
+//!
+//! After `crates/proto-snmp/tests/des_padding.rs` of proto-snmp of IMEdge, MIT, see NOTICE: the
+//! global data, the signed and encrypted answer, and the search for an aligned sysDescr follow it.
 
 mod support;
 

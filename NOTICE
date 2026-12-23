@@ -13,6 +13,13 @@ proto-snmp
            8e01bff76fc28fafea54846c0938257d580d50f6
   License: MIT
 
+  This product also holds code taken from proto-snmp, under the license
+  below:
+  - crates/core-model/src/credential.rs, the type Secret, after Secret of
+    proto-snmp's src/words.rs;
+  - crates/adapter-snmp/tests/des_padding.rs, the responder that pads DES
+    and 3DES with a whole block, after proto-snmp's tests/des_padding.rs.
+
   MIT License
 
   Copyright (c) 2026 Maintainer

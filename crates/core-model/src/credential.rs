@@ -2,6 +2,8 @@ use std::fmt;
 
 /// A secret of a credential, such as a community or a password. It shows itself to no formatter,
 /// so no log line can carry it; only `expose` hands it out, to the request that sends it.
+///
+/// After `Secret` of proto-snmp of IMEdge, MIT, see NOTICE.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Secret(String);
 
