@@ -63,7 +63,6 @@ write() {
 # table_cases <prefix> — run each case of the table against $CHECK.
 table_cases() {
   local n=0 line want needle name how file before after d out rc
-  local -a args
   while IFS= read -r line; do
     table_row "$line" "^(pass|fail) \\| " || continue
     n=$((n + 1))
@@ -76,14 +75,14 @@ table_cases() {
     fi
     write "$d" "$file" "$after"
     case "$how" in
-      tree) args=() ;;
+      tree) ;;
       commit)
         git -C "$d" checkout -q -b change
         git -C "$d" add -- "$file" && commit_in "$d" change
-        args=() ;;
+        ;;
       *) echo "fixture table: unknown way '$how' in '$name'" >&2; exit 2 ;;
     esac
-    out="$(bash "$CHECK" --root "$d" "${args[@]}" 2>&1)"; rc=$?
+    out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
     table_case "$name" "$want" "$needle" "$rc" "$out"
   done < "$TABLE"
   ((n > 0)) || { echo "FAIL: no case read from $TABLE" >&2; failed=$((failed + 1)); }
@@ -103,7 +102,8 @@ git -C "$d" checkout -q main
 write "$d" README.md "main moved on"
 git -C "$d" add -- README.md && commit_in "$d" moved
 git -C "$d" checkout -q --detach main
-git -C "$d" -c user.name=fixture -c user.email=fixture@example.invalid merge -q --no-ff -m merge change
+git -C "$d" -c user.name=fixture -c user.email=fixture@example.invalid \
+  merge -q --no-ff -m merge change
 git -C "$d" update-ref refs/remotes/origin/main main
 git -C "$d" branch -q -D main change
 out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
@@ -132,10 +132,8 @@ out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
 check "a glossary without an _Avoid:_ list passes" test "$rc" -eq 0
 
 d="$(repo args)"
-out="$(bash "$CHECK" --root "$d" nothing HEAD 2>&1)"; rc=$?
-check "a base that names no commit is refused" test "$rc" -eq 2 -a -n "$out"
-out="$(bash "$CHECK" --root "$d" main HEAD extra 2>&1)"; rc=$?
-check "a third argument is refused" test "$rc" -eq 2
+out="$(bash "$CHECK" --root "$d" main 2>&1)"; rc=$?
+check "an argument is refused" test "$rc" -eq 2 -a -n "$out"
 
 # --- summary -------------------------------------------------------------------------------------
 

@@ -30,13 +30,13 @@
 #     pub node_id: u32, // allow-avoided-term: the field lldpRemNodeId of a vendor MIB
 #
 # Pure bash + git + awk. Usage:
-#     scripts/check-avoided-terms.sh [--root <dir>] [base [head]]
-# Without a base, the merge base of head with origin/main (else main) is used, which is how
-# scripts/check-all.sh runs it, in CI too; a base of zeros counts as none. Without a head, the
-# change is the working tree, untracked files included. Exit code 0 when no added identifier
-# holds an avoided word, 1 otherwise, and 2 on a base or head that does not resolve, an argument it
-# does not read, or a glossary it cannot read. With no base and neither origin/main nor main, it
-# notes that there is nothing to compare and exits 0, but 2 when the environment sets CI.
+#     scripts/check-avoided-terms.sh [--root <dir>]
+# The change is the working tree, untracked files included, against the merge base of HEAD with
+# origin/main, else main, which is how scripts/check-all.sh runs it, in CI too: on a pull request's
+# merge checkout that is the pull request's change, on a push to main it is empty. Exit code 0 when
+# no added identifier holds an avoided word, 1 otherwise, and 2 on an argument it does not read or
+# a glossary it cannot read. With neither origin/main nor main, it notes that there is nothing to
+# compare and exits 0, but 2 when the environment sets CI.
 
 set -uo pipefail
 
@@ -50,30 +50,27 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/rules.sh"
 
 # shellcheck source-path=SCRIPTDIR source=lib/root.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
-usage="scripts/check-avoided-terms.sh [--root <dir>] [base [head]]"
+usage="scripts/check-avoided-terms.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
-rest_args "${BASH_SOURCE[0]}" "$usage" 2 "${ARGS[@]}"
-set -- "${ARGS[@]}"
+rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 
 name="Avoided terms check"
-# With no main to compare with, a local run ends with the note resolve_change prints; in CI, which
-# sets CI, that would let every change through unread, as a checkout of depth 1 does, so it fails.
-if ! resolve_change "$name" "${1:-}" "${2:-}"; then
-  [[ -z "${CI:-}" ]] && exit 0
-  echo "$name: CI is set but neither origin/main nor main exists, so no change can be read; check out with fetch-depth: 0." >&2
+# With no main to compare with, a local run ends with a note; in CI, which sets CI, that would let
+# every change through unread, as a checkout of depth 1 does, so it fails.
+if ! base="$(main_merge_base HEAD)"; then
+  if [[ -z "${CI:-}" ]]; then
+    echo "$name: nothing to compare — no main to compare with."
+    exit 0
+  fi
+  echo "$name: CI is set but neither origin/main nor main exists, so no change can be read;" \
+    "check out with fetch-depth: 0." >&2
   exit 2
 fi
-base="$CHANGE_BASE" head="$CHANGE_HEAD"
-# at — the head a file is read at, empty for the working tree, as change_file takes it.
-at="$( ((CHANGE_WORKTREE)) || echo "$head")"
-range="$(git rev-parse --short "$base")..$(git rev-parse --short "$head")"
-[[ -n "$at" ]] || range="${range%..*}..working tree"
+range="$(git rev-parse --short "$base")..working tree"
 
 # The glossary as the change has it.
-glossary="$(mktemp)"
-trap 'rm -f "$glossary"' EXIT
-change_file "$at" docs/GLOSSARY.md > "$glossary" 2>/dev/null
-avoid="$(avoid_terms "$glossary")" || { echo "$name ($range): could not read docs/GLOSSARY.md." >&2; exit 2; }
+avoid="$(avoid_terms docs/GLOSSARY.md 2>/dev/null)" \
+  || { echo "$name ($range): could not read docs/GLOSSARY.md." >&2; exit 2; }
 if ! grep -q $'^A\t' <<< "$avoid"; then
   echo "$name ($range): docs/GLOSSARY.md lists no word under _Avoid:_, so nothing to look for."
   exit 0
@@ -82,11 +79,9 @@ fi
 # The lines the change adds, file by file: 'path<TAB>n n n'. A renamed file counts by the lines its
 # rename changes; an untracked file of the working tree by all its lines.
 specs=(':(glob)crates/**/*.rs' ':(glob)schema/**/*.proto')
-diff_args=("$base")
-[[ -n "$at" ]] && diff_args+=("$at")
 added="$(
   git -c core.quotePath=false diff -U0 -M --no-color --no-ext-diff --diff-filter=AMR \
-    "${diff_args[@]}" -- "${specs[@]}" \
+    "$base" -- "${specs[@]}" \
   | awk '
       function out() { if (file != "" && lines != "") printf "%s\t%s\n", file, lines; lines = "" }
       /^\+\+\+ / { out(); file = substr($0, 5); sub(/^b\//, "", file); next }
@@ -95,13 +90,11 @@ added="$(
         for (i = 0; i < n; i++) lines = lines " " (start + i)
       }
       END { out() }'
-  if [[ -z "$at" ]]; then
-    git -c core.quotePath=false ls-files --others --exclude-standard -- "${specs[@]}" \
-      | while IFS= read -r f; do
-          [[ -f "$f" ]] || continue
-          printf '%s\t%s\n' "$f" "$(awk '{ printf " %d", NR }' "$f")"
-        done
-  fi
+  git -c core.quotePath=false ls-files --others --exclude-standard -- "${specs[@]}" \
+    | while IFS= read -r f; do
+        [[ -f "$f" ]] || continue
+        printf '%s\t%s\n' "$f" "$(awk '{ printf " %d", NR }' "$f")"
+      done
 )"
 
 findings=()
@@ -112,7 +105,7 @@ while IFS=$'\t' read -r file lines; do
   # The avoided words and the glossary's terms reach awk through the environment: an awk of the
   # BWK line refuses a newline in a '-v' value.
   while IFS= read -r f; do [[ -z "$f" ]] || findings+=("$f"); done < <(
-    change_file "$at" "$file" 2>/dev/null \
+    cat -- "$file" 2>/dev/null \
     | AVOID="$avoid" LINES="$lines" LC_ALL=C awk -v file="$file" -v lang="$lang" '
       BEGIN {
         n = split(ENVIRON["LINES"], ls, " "); for (i = 1; i <= n; i++) if (ls[i] != "") wanted[ls[i]] = 1
