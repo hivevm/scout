@@ -1,9 +1,10 @@
 # Ticket: The routes of the API and their roles stand in one table
 
 <!-- Filed by the design revision of 2026-12-23 (3). A statement written a second time, already
-     false. Evidence: the module doc of `crates/adapter-rest/src/routes.rs` lacks the two routes
-     of runs that ticket 10 of snmp-discovery (#31) added to `ROUTES`, the class of finding
-     "A rule changes everywhere it is stated" names as the reviews' most frequent. -->
+     false. Evidence: the review findings of this period on a doc left false by a change
+     (must-fix 2 of the review of ticket 07 of snmp-discovery, #29; must-fix 1 of the review of
+     ticket 08 of revision-2026-12-23b, #33); this table is the next case, since it lacks the two
+     routes of runs that ticket 10 of snmp-discovery (#31) added to `ROUTES`. -->
 
 ## What to build
 
