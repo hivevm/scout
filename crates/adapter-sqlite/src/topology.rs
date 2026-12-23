@@ -157,23 +157,21 @@ pub(crate) fn read(connection: &Connection, target: &DeriveScope) -> Result<Topo
     })
 }
 
-/// The condition of the links a filter matches, and its parameters: of the scope, and with the end
-/// at either end, each where set.
+/// The condition of the rows a filter matches, and its parameters: the term of each field the
+/// filter sets, in which `?n` stands for the field's value, joined by `AND`; `TRUE` where it sets
+/// none.
 ///
-/// It names only the fields the filter sets, so SQLite reads `topology_links_by_scope` for a scope
-/// and both end indexes for an end (ARC-topology-derives-after-the-inventory §5). A term
+/// It names only the fields the filter sets, so SQLite reads the index of each
+/// (ARC-topology-derives-after-the-inventory §5). A term
 /// `?n IS NULL OR column = ?n` would make it read every row.
-fn matches(filter: &LinkFilter) -> (String, Vec<Value>) {
+pub(crate) fn matches(fields: &[(Option<&str>, &str)]) -> (String, Vec<Value>) {
     let mut terms = Vec::new();
     let mut values = Vec::new();
-    if let Some(scope) = &filter.scope {
-        values.push(Value::Text(scope.clone()));
-        terms.push(format!("derive_scope = ?{}", values.len()));
-    }
-    if let Some(end) = &filter.end {
-        values.push(Value::Text(end_column(end)));
-        let n = values.len();
-        terms.push(format!("(first_end = ?{n} OR second_end = ?{n})"));
+    for (value, term) in fields {
+        if let Some(value) = value {
+            values.push(Value::Text((*value).to_owned()));
+            terms.push(term.replace("?n", &format!("?{}", values.len())));
+        }
     }
     if terms.is_empty() {
         terms.push("TRUE".into());
@@ -181,22 +179,50 @@ fn matches(filter: &LinkFilter) -> (String, Vec<Value>) {
     (terms.join(" AND "), values)
 }
 
-/// The two statements of [`links`] and their parameters: the count of the links a filter matches,
-/// and one page of them, whose limit and offset are the last two parameters.
-fn statements(filter: &LinkFilter, page: Page) -> (String, String, Vec<Value>) {
-    let (condition, mut values) = matches(filter);
+/// The condition of the links a filter matches, and its parameters: of the scope, and with the end
+/// at either end, each where set. SQLite reads `topology_links_by_scope` for a scope and both end
+/// indexes for an end.
+fn link_matches(filter: &LinkFilter) -> (String, Vec<Value>) {
+    let end = filter.end.as_ref().map(end_column);
+    matches(&[
+        (filter.scope.as_deref(), "derive_scope = ?n"),
+        (end.as_deref(), "(first_end = ?n OR second_end = ?n)"),
+    ])
+}
+
+/// The two statements of a paged list and their parameters: the count of the rows of `table` that
+/// `condition` matches, and one page of their `columns` in `order`, whose limit and offset are the
+/// last two parameters.
+pub(crate) fn paged(
+    table: &str,
+    columns: &str,
+    order: &str,
+    (condition, mut values): (String, Vec<Value>),
+    page: Page,
+) -> (String, String, Vec<Value>) {
     let limit = values.len() + 1;
     let offset = values.len() + 2;
-    let count = format!("SELECT COUNT(*) FROM topology_links WHERE {condition}");
+    let count = format!("SELECT COUNT(*) FROM {table} WHERE {condition}");
     let select = format!(
-        "SELECT derive_scope, body FROM topology_links WHERE {condition}
-         ORDER BY derive_scope, module, position LIMIT ?{limit} OFFSET ?{offset}"
+        "SELECT {columns} FROM {table} WHERE {condition}
+         ORDER BY {order} LIMIT ?{limit} OFFSET ?{offset}"
     );
     values.extend([
         Value::Integer(i64::try_from(page.limit).unwrap_or(i64::MAX)),
         Value::Integer(i64::try_from(page.offset).unwrap_or(i64::MAX)),
     ]);
     (count, select, values)
+}
+
+/// The two statements of [`links`] and their parameters, as [`paged`] gives them.
+fn statements(filter: &LinkFilter, page: Page) -> (String, String, Vec<Value>) {
+    paged(
+        "topology_links",
+        "derive_scope, body",
+        "derive_scope, module, position",
+        link_matches(filter),
+        page,
+    )
 }
 
 /// The links that match the filter, ordered by their scope, their module, and their position.
@@ -505,37 +531,21 @@ impl StoredLoop {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use core_app::{LinkFilter, Page};
     use core_model::DeviceId;
     use core_model::topology::EndDevice;
-    use rusqlite::params_from_iter;
 
     use super::statements;
-    use crate::{SqliteRepository, SystemClock};
+    use crate::tests::{database, plan};
 
     /// The plans SQLite takes for the two statements of `links` with `filter`, each one line per
     /// step.
     fn plans(filter: &LinkFilter) -> [String; 2] {
-        let dir = tempfile::TempDir::new().unwrap();
-        let path = dir.path().join("scout.db");
-        drop(SqliteRepository::open(&path, Arc::new(SystemClock)).unwrap());
-        let connection = rusqlite::Connection::open(&path).unwrap();
+        let (_dir, connection) = database();
         let (count, select, values) = statements(filter, Page::default());
-        let plan = |sql: &str, values: &[rusqlite::types::Value]| {
-            connection
-                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
-                .unwrap()
-                .query_map(params_from_iter(values), |row| row.get::<_, String>(3))
-                .unwrap()
-                .collect::<Result<Vec<_>, _>>()
-                .unwrap()
-                .join("\n")
-        };
         [
-            plan(&count, &values[..values.len() - 2]),
-            plan(&select, &values),
+            plan(&connection, &count, &values[..values.len() - 2]),
+            plan(&connection, &select, &values),
         ]
     }
 
