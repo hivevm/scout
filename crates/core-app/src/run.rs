@@ -341,7 +341,10 @@ impl Runner {
             return Err(server(RunError::NoCollector.to_string()));
         };
         let _held = gate.hold();
-        let found = self.keyring.for_scope(&job.scope).map_err(|error| server(format!("the credentials did not load: {error}")))?;
+        let found = self
+            .keyring
+            .for_scope(&job.scope)
+            .map_err(|error| server(format!("the credentials did not load: {error}")))?;
         if let Some(state) = self.runs().get_mut(&job.run) {
             state.unopened.extend(found.unopened.iter().cloned());
         }

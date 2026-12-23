@@ -79,8 +79,10 @@ Container installs it with cargo-deny and gitleaks
 - **Test:** `cargo test --workspace --locked`
 - **Lint:** `scripts/check-build.sh`, which runs rustfmt, clippy with warnings as errors, and
   cargo-deny with the build and the tests
-- **Run:** none yet — the `app` crate, which wires the server and the collector, comes with the
-  first feature
+- **Run:** `cargo run -p app -- serve --config <file>`, after `key create <path>` and
+  `token create administer <name> --database <path>` of the same binary; the file names the
+  database, the key file, the listen address, and the state directory of the collector, as
+  `crates/app/src/serve.rs` describes
 - **Fuzz:** `cargo +<the nightly that .github/workflows/fuzz.yml pins> fuzz run --fuzz-dir
   crates/fuzz <target>`, which that weekly workflow runs for each target
   ([OPS-rust-toolchain-with-fuzzing](docs/adr/OPS-rust-toolchain-with-fuzzing.md)); the nightly
