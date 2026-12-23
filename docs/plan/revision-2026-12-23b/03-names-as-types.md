@@ -7,46 +7,45 @@
 
 ## What to build
 
-The rule of a name, 1 to 64 letters, digits, `.`, `_`, or `-`, is `core_app::is_valid_name` in a
-port file, and each caller remembers it: `Core::define_scope` (`core.rs`), `create_token`
-(`adapter-rest/src/secret.rs`), and the scope of a correction (`adapter-rest/src/json.rs`, which
-borrows `DefineError::InvalidName` for its message). The message is written twice (`error.rs`,
-`secret.rs`). `core_model::Scope` holds its name as a `String`.
+`core_model::Name` keeps the rule of a name, 1 to 64 letters, digits, `.`, `_`, or `-`, in its
+constructor. `Scope` and the parse of a scope, a correction, and a link hold it; that part
+landed (see *Where it stands*). The token port does not take it yet: `Token::name` is a
+`String`, `create_token` checks the name with `Name::new` and drops the result, and
+`revoke_token` and `delete_token` take `&str`.
 
-A type of `core-model`, one for a scope's name and one for a token's or one shared, checks the rule
-in its constructor. `Scope`, the token port, and the parse of a correction take it. The convention
-"A name with a rule is a type that keeps it" states why.
+The token port takes the `Name`. The convention "A name with a rule is a type that keeps it"
+states why.
 
-Whether the observation intake holds an observation's scope to this rule is not this ticket's: the
-backlog entry `an-observation-s-scope-is-not-checked-at-the-intake.md` keeps it. The maintainer
-decided on 2026-12-23 (revision questions, item 10) that it becomes a ticket once this one lands:
-the intake then takes the checked type, and refuses an undefined scope with the same rule as a
-correction.
+Whether the observation intake holds an observation's scope to this rule is not this ticket's:
+the backlog entry `an-observation-s-scope-is-not-checked-at-the-intake.md` keeps it. The
+maintainer decided on 2026-12-23 (revision questions, item 10) that it becomes a ticket once
+the checked type exists. It exists, so that ticket does not wait for this remainder.
 
-API-rest-on-axum-with-tokens, clause 6, says the store must refuse a revoked token. The token port
-returns it marked revoked, and the adapter refuses it with 401, as clause 8 asks. The maintainer
-decided on 2026-12-23 (revision questions, item 3): no code change, and clause 6 is reworded at the
-next normalization ("must keep it, marked revoked"). This ticket keeps the port's behaviour.
+API-rest-on-axum-with-tokens, clause 6, says the store must refuse a revoked token. The token
+port returns it marked revoked, and the adapter refuses it with 401, as clause 8 asks. The
+maintainer decided on 2026-12-23 (revision questions, item 3): no code change, and clause 6 is
+reworded at the next normalization ("must keep it, marked revoked"). This ticket keeps the
+port's behaviour.
 
 ## Acceptance criteria
 
-- [ ] Given a scope, a token, or a correction whose name breaks the rule, when the REST API
-      receives it, then it answers as it does today (the tests of `crates/app/tests/rest.rs` stay
-      green unchanged).
-- [ ] Given the crates, when `grep -rn "is_valid_name" crates/*/src` runs, then it finds the
-      constructor alone.
-- [ ] Given the message of a name that breaks the rule, when the tree is searched for it, then it
-      stands once.
+- [ ] Given `core_app::Token`, when its `name` is read, then it is a `core_model::Name`, and
+      `create_token` stores the `Name` it built.
+- [ ] Given a token whose name breaks the rule, when the REST API or `token create` receives
+      it, then it answers as it does today (the tests of `crates/app/tests/rest.rs` stay green
+      unchanged).
+- [ ] Given a stored token whose name breaks the rule, when the SQLite store reads it, then it
+      refuses the row as it refuses a hash not 32 bytes, and a test reaches that.
+- [ ] Given a path name that breaks the rule, when a token is revoked or deleted by it, then
+      the API answers 404 as it does today.
 
 ## Read first
 
-- Touches: `crates/core-model/src/scope.rs`, `crates/core-app/src/ports.rs`,
-  `crates/core-app/src/core.rs`, `crates/core-app/src/error.rs`, `crates/core-app/src/token.rs`,
-  `crates/adapter-rest/src/secret.rs`, `crates/adapter-rest/src/json.rs`,
-  `crates/adapter-memory/src/lib.rs`, `crates/adapter-sqlite/src/settings.rs`
-- ADRs: API-rest-on-axum-with-tokens (its clause 13); the name rule in the doc of `is_valid_name`;
-  ARC-ports-and-adapters,
-  ARC-protobuf-schemas.
+- Touches: `crates/core-app/src/token.rs`, `crates/adapter-rest/src/secret.rs`,
+  `crates/adapter-rest/src/routes.rs`, `crates/adapter-memory/src/lib.rs`,
+  `crates/adapter-sqlite/src/settings.rs`
+- ADRs: API-rest-on-axum-with-tokens (its clauses 6 and 8); DEV-agent-harness-of-three (its
+  clause 11); ARC-ports-and-adapters.
 - Conventions: "A name with a rule is a type that keeps it".
 
 ## Blocked by
@@ -55,8 +54,8 @@ next normalization ("must keep it, marked revoked"). This ticket keeps the port'
 
 ## Mode
 
-with the human: it changes the signatures of the token port and of `Scope`, which the reviewer
-weighs against API-rest-on-axum-with-tokens.
+with the human, attended (DEV-agent-harness-of-three §11): it changes the signatures of the
+token port, and it adds a check of the stored name to the lookup of a token by its hash.
 
 ## Where it stands (2026-12-23, worker session)
 
@@ -66,7 +65,8 @@ so `Core::define_scope` no longer checks it and `DefineError::InvalidName` is go
 of a scope, a correction, and a link builds the `Name` (message "a scope's name …" as before); the
 SQLite store fails the listing of a stored scope whose name breaks the rule, with a test.
 `create_token` and the keyring check a token's and a credential's name through `Name::new` in the
-place they checked it before. All three acceptance criteria hold.
+place they checked it before. The three acceptance criteria the ticket was filed with hold; the
+ones above are of the remainder.
 
 **Stopped at the hard limit (DEV-agent-harness-of-three §11):** the token port does not take the
 `Name` yet; `Token::name` stays a `String`, and `revoke_token` and `delete_token` keep `&str`.
