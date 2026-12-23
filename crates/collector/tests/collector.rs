@@ -183,6 +183,7 @@ fn a_target_that_is_no_address_is_a_failure_without_a_query() {
         panic!("{batch:?}");
     };
     assert_eq!(failure.kind, Some(Kind::of("collect.failure", 1)));
+    assert!(failure.complete, "a failure is one fact, complete as the adapter's are");
     let payload = Failure::decode(failure.payload.as_slice()).unwrap();
     assert_eq!(payload.target, "not-an-address");
     assert_eq!(payload.step, "target");

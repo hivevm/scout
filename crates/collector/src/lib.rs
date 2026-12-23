@@ -105,6 +105,7 @@ fn unreadable_target(target: &str) -> Observation {
     Observation {
         subject: vec![Identifier::of(kinds::identifier::ADDRESS, target)],
         kind: Some(Kind::of(kinds::FAILURE.0, kinds::FAILURE.1)),
+        complete: true,
         payload: prost::Message::encode_to_vec(&failure),
         ..Observation::default()
     }
