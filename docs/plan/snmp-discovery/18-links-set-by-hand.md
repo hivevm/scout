@@ -46,3 +46,36 @@ unattended —
   ARC-topology-derives-after-the-inventory, is written and waits for the maintainer before the
   code; past three failing attempts at one criterion, the session writes its state here and hands
   off.
+
+## State (2026-12-23, stopped at the ADR)
+
+The session wrote
+[ARC-hand-set-links-are-corrections](../../adr/ARC-hand-set-links-are-corrections.md), proposed,
+and stopped before the code, as the *Mode* says. It amends neither
+ARC-topology-derives-after-the-inventory nor the schema of `adapter-sqlite`. It adds to clause 7
+of API-rest-on-axum-with-tokens that operate may set a link, without superseding it. No code,
+schema, or test is written yet.
+
+Questions for the maintainer, each with the recommendation the *Decision* follows. The ADR's
+*Context* gives the alternatives in full.
+
+1. **How an end names its device.** Recommended: by a device's identifier or alias, or a
+   placeholder's identifier. The link ends at the device that holds it now, and a placeholder end
+   moves to the device that later holds its identifier. An end nothing holds stays as named.
+2. **How an end names its port.** Recommended: a `Port` of the kind's own, an interface index
+   (0 for none) and a name, resolved against the device's interfaces as a reported port is.
+3. **The subject and the latest correction.** Recommended: the subject holds both ends sorted, as
+   `inventory.correction/1` does. The payload carries an `Action` with `ACTION_SET` alone, so a
+   removal can be added within version 1.
+4. **How a link set by hand wins at its ports.** Recommended: a derived link with the same ends
+   joins its reports to the evidence. A derived link at either port to another end is not listed,
+   its reports stay stored. Of two links set by hand at one port, the later counts. The cost: at a
+   shared port, a link set by hand hides the other neighbours there.
+5. **How a link shows it was set by hand.** Recommended: a new state `ByHand` (number 5 in
+   SQLite, `by-hand` in the JSON), never turned stale by a silent device.
+6. **The role and the refusals.** Recommended: operate and administer may set a link, read gets
+   403. The adapter refuses with 422 a scope not defined and two equal ends. It does not check that
+   an end exists, as for a merge.
+
+Next: on acceptance, the ADR's *Enforcement* lists the tests to write first; then the schema, the
+rule in `mod-topology`, the state in both stores, and the endpoint.
