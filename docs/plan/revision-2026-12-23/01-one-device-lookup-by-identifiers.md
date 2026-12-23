@@ -54,7 +54,7 @@ unattended
 
 - A test decides it: the suites of both modules as they stand, and the criteria above.
 - Its scope is two domain modules and `core-model`; a wrong result costs one revert.
-- It touches no credential code (DEV-agent-harness).
+- It touches no credential code (DEV-agent-harness-of-three).
 - A wrong result shows as a failing test of either suite; the pinned suites prove it right.
 - Stop: when the rule of `mod-inventory` and that of `mod-topology` turn out to differ in a case
   that a test of either suite decides, the session stops, writes the case here, and hands off.

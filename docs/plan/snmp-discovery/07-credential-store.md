@@ -46,5 +46,5 @@ keep it, and the keys derived from it, in memory until the process ends.
 
 ## Mode
 
-with the human — it stores, encrypts, and hands out credentials, which DEV-agent-harness never
-leaves to unattended work.
+with the human — it stores, encrypts, and hands out credentials, which
+DEV-agent-harness-of-three never leaves to unattended work.

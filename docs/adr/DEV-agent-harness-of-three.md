@@ -1,6 +1,6 @@
 # DEV-agent-harness-of-three: Claude Code works tickets in parallel under a cap of three, Opus implements and Fable reviews, and credential code is never worked unattended
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** every change made by a coding agent, the dispatch of tickets under docs/plan/, and every review

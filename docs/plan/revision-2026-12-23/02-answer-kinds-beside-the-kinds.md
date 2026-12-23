@@ -43,7 +43,7 @@ unattended
 - A test decides it: the new test of `core-model` and the suite of `mod-topology` as it stands.
 - Its scope is `core-model`'s kinds and one function of `mod-topology`; a wrong result costs one
   revert.
-- It touches no credential code (DEV-agent-harness).
+- It touches no credential code (DEV-agent-harness-of-three).
 - A wrong result shows as a failing test of `mod-topology`.
 - Stop: when a kind is unclear, such as one a source sends of a device it did not query, the
   session stops, writes the kind here, and hands off.
