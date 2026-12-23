@@ -36,6 +36,10 @@ none. Few entries that hold beat many that are skimmed; which go is
   `schema/` and where a test needs bytes no schema describes: a field the schema lacks, an unknown
   kind, or a payload that does not decode. Bytes by hand drift from the schema
   without a failing test, while the recorded files are the one place meant to pin the wire.
+- **A test's oracle is its own** — an agent, a fixture, or a simulator that a test queries writes
+  the identifiers it serves, such as OIDs, as literals of its own, never through the constants of
+  the code under test. The simulator of `adapter-snmp` built its objects from the adapter's
+  `mib`, so a wrong OID passed end to end (review of ticket 10 of `snmp-discovery`, finding 13).
 - **A rule about a device holds for the device, not for one report of it** — a domain module
   decides a rule that names a device, a run, or a list over all of the device's reports together,
   and its test splits the facts across reports, fed in both orders where the rule does not rank by

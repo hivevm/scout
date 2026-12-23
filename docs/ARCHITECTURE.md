@@ -6,7 +6,7 @@
 > is updated in the same change as the structure it describes
 > ([NUC-documents-are-fixed](adr/NUC-documents-are-fixed.md)).
 >
-> **Last design revision:** 2026-12-23 (2), due after 50 changes. The number is this project's to
+> **Last design revision:** 2026-12-23 (3), due after 50 changes. The number is this project's to
 > set ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
 
 ## Context
@@ -20,7 +20,15 @@ scripts and their library, the git hooks, and the scripts of the skills, needs g
 ([NUC-host-is-an-adapter](adr/NUC-host-is-an-adapter.md)). Its hooks hand their work to `nuc`
 where it is installed ([NUC-hooks-run-nuc](adr/NUC-hooks-run-nuc.md)).
 
-TODO — fill in once the system has a boundary worth drawing.
+The system is one server process, `scout serve`. Across its boundary:
+
+- operators and their tools call the REST API with a bearer token, over TLS, or on a loopback
+  address without it;
+- the server queries the SNMP agents of the devices in the allowed ranges of a scope, and only
+  reads them;
+- the server keeps its state on its own disk: the SQLite database, the key file that opens the
+  credentials in it, the state directory of the SNMP adapter, and the configuration file `serve`
+  reads, with the certificate and its key where it serves TLS.
 
 ## Building blocks
 
@@ -37,17 +45,19 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
 
 - **`core-model`** — the envelope of an observation, the observation kinds the core knows, the
   devices derived from them and the one lookup of a device among them by its identifiers, the
-  topology derived from the neighbours they report, the scopes discovery is bound to, the jobs of
-  a run, and the credentials a collector reads a device with, which the scan dispatch takes beside
-  a job and whose secrets show themselves to no formatter and zero their memory on drop. Its one
-  function of the lists in force, by the order stored, serves every domain module, as does its
-  reading of the run and the kind of an observation
+  topology derived from the neighbours they report, the scopes discovery is bound to and the
+  `Name` that keeps the rule of their names, the jobs of a run, and the credentials a collector
+  reads a device with, which the scan dispatch takes beside a job and whose secrets show themselves
+  to no formatter and zero their memory on drop. Its one function of the lists in force, by the
+  order stored, serves every domain module, as does its reading of the run and the kind of an
+  observation
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its types are generated
   from the Protobuf files under `schema/` ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a
   payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
   inquiry, and the definition of scopes, which refuses allowed ranges of more than 65,536
-  addresses, a hop limit over 16, and a name that breaks the rule a token's name keeps too.
+  addresses and a hop limit over 16; a scope's name is a `Name` of `core-model`, which keeps the
+  rule a token's name keeps too.
   Outbound: the repository, which takes a batch and its derivation as one unit of work
   ([API-sqlite-transaction-per-batch](adr/API-sqlite-transaction-per-batch.md)) and keeps the
   scopes by name; the token port, which keeps each token of the API by the SHA-256 hash of its
@@ -139,8 +149,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   each protocol adapter implements its trait `Reader`, not the port, with `core-app` for its tests
   alone
   ([ARC-collector-between-core-and-protocols](adr/ARC-collector-between-core-and-protocols.md)).
-  `app` builds it with the SNMP reader and puts it behind the `Gate` of the runs. In this spec it
-  runs in the server's process.
+  `app` builds it with the SNMP reader and puts it behind the `Gate` of the runs. It runs in the
+  server's process.
 - **`adapter-snmp`** — the SNMP reader of the collector, on `proto-snmp` of IMEdge by git, pinned
   by rev, with IMEdge's copy of async-snmp as the workspace's patch
   ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
@@ -165,7 +175,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   Its tests query an agent of async-snmp in the test process, and a responder of their own that
   pads DES and 3DES with a whole block. Its cargo feature `fuzzing` opens a hidden seam, the
   decoding of a query fed with answers a script of bytes makes up, one path per part of the query;
-  `app` does not enable it. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
+  `fuzz` enables it, so a build of the workspace compiles it, and a build of `app` alone leaves it
+  out. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
   standard library alone, which the end-to-end tests of `app` query.
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
   `adapter-snmp`, built and linted on stable with the workspace and run weekly on a pinned nightly
@@ -205,9 +216,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   change with the time of its transaction and prunes changes older than the retention, never the
   results. It keeps each link, placeholder, port, and loop hint as a row of its own, each end of a
   link a column a filter finds it by. It keeps the scopes and the tokens, each token by the hash of
-  its secret, never the secret. It keeps the credentials sealed, from schema version 7, and the
-  check value of the key. It migrates a database of an earlier schema version as it
-  opens it.
+  its secret, never the secret. A filter of devices or observations names only the fields it
+  sets, so it reads by an index of each; schema version 6 adds the index of a device's scope. It
+  keeps the credentials sealed, from schema version 7, and the check value of the key. It
+  migrates a database of an earlier schema version as it opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
   a SQLite file from a `Config` of the database, the key file, and the retention. It reads the key
