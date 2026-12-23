@@ -356,3 +356,57 @@ fn an_lldp_table_cut_off_is_incomplete_and_a_failure_of_its_step() {
     assert_eq!(failure.step, "lldp");
     assert!(failure.reason.contains("timeout"), "{failure:?}");
 }
+
+/// One LLDP neighbour at local port 49 by its port name, under each time mark of `marks`, and its
+/// IPv4 management address under the time mark `address_mark`.
+fn with_marked_neighbour(objects: &mut Objects, marks: &[u32], address_mark: u32) {
+    for mark in marks {
+        let column = |n: u32| oid(&LLDP_REM, &[n, *mark, 49, 1]);
+        objects.insert(column(4), Value::Integer(7));
+        objects.insert(column(5), text("core-1"));
+        objects.insert(column(6), Value::Integer(PORT_NAME));
+        objects.insert(column(7), text("ge0/1"));
+        objects.insert(column(9), text("core-1"));
+    }
+    objects.insert(
+        oid(
+            &LLDP_REM_MAN_ADDR,
+            &[3, address_mark, 49, 1, 1, 4, 192, 0, 2, 1],
+        ),
+        Value::Integer(2),
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn a_management_address_joins_its_neighbour_under_another_time_mark() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_marked_neighbour(&mut objects, &[100], 250);
+    let batch = dispatch(&Agent::start(objects));
+    let addresses: Vec<Vec<String>> = complete(&batch, "lldp")
+        .into_iter()
+        .map(|n| n.management_addresses)
+        .collect();
+    assert_eq!(addresses, [vec!["192.0.2.1".to_owned()]]);
+}
+
+// Verifies: G-8
+#[test]
+fn one_neighbour_under_two_time_marks_is_one_observation() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_marked_neighbour(&mut objects, &[100, 200], 100);
+    let batch = dispatch(&Agent::start(objects));
+    assert_eq!(
+        complete(&batch, "lldp"),
+        [Neighbor {
+            management_addresses: vec!["192.0.2.1".into()],
+            protocol: "lldp".into(),
+            local_port: port("xe1", "interface-name", "Uplink 1", 49),
+            chassis_id: "core-1".into(),
+            port: port("ge0/1", "interface-name", "", 0),
+            name: "core-1".into(),
+        }]
+    );
+}

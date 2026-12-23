@@ -4,6 +4,7 @@
 //! complete list with no entries: one complete observation that sets the protocol alone, so that
 //! it replaces the device's earlier list of that protocol and names no neighbour.
 
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use core_model::kinds::{self, port_id};
@@ -47,26 +48,40 @@ impl Query<'_> {
             cut = cut.or(ports.cut).or(addresses.cut);
             (ports.rows, addresses.rows)
         };
+        // A neighbour by its local port number and its own index. The time mark before them in
+        // the index filters rows by their last change and is no part of the neighbour: of a
+        // neighbour served under several marks, the row of the latest mark stands for it.
+        let mut by_neighbour: BTreeMap<[u32; 2], &Vec<Option<Value>>> = BTreeMap::new();
         for (index, row) in &remote.rows {
-            // The index of a neighbour: its time mark, its local port number, and its own index.
-            let [_, number, _] = index.as_slice() else {
-                continue;
-            };
-            let local_port = ports.get([*number].as_slice()).map_or_else(
+            if let [_, number, own] = index.as_slice() {
+                by_neighbour.insert([*number, *own], row);
+            }
+        }
+        for ([number, own], row) in by_neighbour {
+            let local_port = ports.get([number].as_slice()).map_or_else(
                 || Port {
-                    number: *number,
+                    number,
                     ..Port::default()
                 },
                 |port| Port {
-                    number: *number,
+                    number,
                     ..lldp_port(port.as_slice(), 0, 1, 2)
                 },
             );
+            // The index of an address: its own time mark, the neighbour's local port number and
+            // index, and the address.
+            let mut management_addresses: Vec<String> = Vec::new();
+            for key in addresses.keys() {
+                if let [_, n, o, rest @ ..] = key.as_slice()
+                    && [*n, *o] == [number, own]
+                    && let Some(address) = management_address(rest)
+                    && !management_addresses.contains(&address)
+                {
+                    management_addresses.push(address);
+                }
+            }
             let neighbor = Neighbor {
-                management_addresses: addresses
-                    .keys()
-                    .filter_map(|key| management_address(key.strip_prefix(index.as_slice())?))
-                    .collect(),
+                management_addresses,
                 protocol: LLDP.into(),
                 local_port: Some(local_port),
                 chassis_id: chassis_id(row[0].as_ref(), row[1].as_ref()),
