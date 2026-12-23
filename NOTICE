@@ -10,7 +10,7 @@ This product depends on the following third-party code, built from source
 
 proto-snmp
   Origin:  https://github.com/mbrigl/imedge, crates/proto-snmp, at commit
-           8e01bff76fc28fafea54846c0938257d580d50f6
+           163a4edef8f5f96c8afe34b0567e0be8b697bb89
   License: MIT
 
   This product also holds code taken from proto-snmp, under the license
@@ -22,7 +22,7 @@ proto-snmp
 
   MIT License
 
-  Copyright (c) 2026 Maintainer
+  Copyright (c) 2026 Markus Brigl
 
   Permission is hereby granted, free of charge, to any person obtaining a copy
   of this software and associated documentation files (the "Software"), to deal
@@ -46,7 +46,7 @@ async-snmp 0.18.1, IMEdge's copy
   Origin:  async-snmp 0.18.1 of https://github.com/lukeod/async-snmp, as
            crates.io publishes it, in the copy under vendor/async-snmp of
            https://github.com/mbrigl/imedge at commit
-           8e01bff76fc28fafea54846c0938257d580d50f6, which the root Cargo.toml
+           163a4edef8f5f96c8afe34b0567e0be8b697bb89, which the root Cargo.toml
            names as the patch of async-snmp
   License: MIT OR Apache-2.0; the license texts stand beside the copy, in
            vendor/async-snmp/LICENSE-MIT and vendor/async-snmp/LICENSE-APACHE

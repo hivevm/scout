@@ -15,7 +15,7 @@ prost.workspace = true
 # API-snmp-through-proto-snmp §1, §2: only this crate names proto-snmp, from IMEdge by git, pinned
 # by rev to a commit of IMEdge's main. The rev moves with the patch of the root Cargo.toml and
 # NOTICE in one commit (§7).
-proto-snmp = { git = "https://github.com/mbrigl/imedge", rev = "8e01bff76fc28fafea54846c0938257d580d50f6" }
+proto-snmp = { git = "https://github.com/mbrigl/imedge", rev = "163a4edef8f5f96c8afe34b0567e0be8b697bb89" }
 
 [dev-dependencies]
 core-app.workspace = true

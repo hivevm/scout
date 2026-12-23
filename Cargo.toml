@@ -32,4 +32,4 @@ iter_over_hash_type = "warn"
 # API-snmp-through-proto-snmp §3: IMEdge's copy of async-snmp 0.18.1, which proto-snmp needs, at
 # the same rev as the proto-snmp dependency of crates/adapter-snmp, as IMEdge asks of a consumer.
 [patch.crates-io]
-async-snmp = { git = "https://github.com/mbrigl/imedge", rev = "8e01bff76fc28fafea54846c0938257d580d50f6" }
+async-snmp = { git = "https://github.com/mbrigl/imedge", rev = "163a4edef8f5f96c8afe34b0567e0be8b697bb89" }

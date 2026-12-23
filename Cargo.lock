@@ -78,7 +78,7 @@ dependencies = [
 [[package]]
 name = "async-snmp"
 version = "0.18.1"
-source = "git+https://github.com/mbrigl/imedge?rev=8e01bff76fc28fafea54846c0938257d580d50f6#8e01bff76fc28fafea54846c0938257d580d50f6"
+source = "git+https://github.com/mbrigl/imedge?rev=163a4edef8f5f96c8afe34b0567e0be8b697bb89#163a4edef8f5f96c8afe34b0567e0be8b697bb89"
 dependencies = [
  "aes",
  "bytes",
@@ -758,7 +758,7 @@ dependencies = [
 [[package]]
 name = "proto-snmp"
 version = "0.1.0"
-source = "git+https://github.com/mbrigl/imedge?rev=8e01bff76fc28fafea54846c0938257d580d50f6#8e01bff76fc28fafea54846c0938257d580d50f6"
+source = "git+https://github.com/mbrigl/imedge?rev=163a4edef8f5f96c8afe34b0567e0be8b697bb89#163a4edef8f5f96c8afe34b0567e0be8b697bb89"
 dependencies = [
  "async-snmp",
  "tokio",
