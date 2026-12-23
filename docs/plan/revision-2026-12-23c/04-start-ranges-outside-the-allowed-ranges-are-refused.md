@@ -42,7 +42,22 @@ over the limit.
 
 ## Mode
 
-with the human until question 1 of `.scratch/revision-questions.md` is answered: the file holds
-the runner that opens and hands out credentials. Once the maintainer says clause 11 binds by
-function, unattended; the stop is a criterion that asks to change `Runner::query`,
-`Runner::run_job`, or `Gate`.
+unattended. The maintainer decided on 2026-12-23 that DEV-agent-harness-of-three clause 11 binds
+by function. In `crates/core-app/src/run.rs` it binds `Runner::query`, `Runner::run_job`, and
+`Gate`, and the fourth criterion forbids any change to them. The conditions of
+NUC-large-work-is-planned §10:
+
+- Tests decide the criteria: new tests in `crates/app/tests/run.rs` for the refusal of a range
+  outside and of one in part, and the suite of that file unchanged for the rest. The review reads
+  the fourth criterion in the diff.
+- The scope is isolated: one check in `Runner::begin`, its error, and its 422 in `start_run`. A
+  wrong result costs one revert of the pull request.
+- It touches no function that clause 11 keeps with the maintainer. From its claim it counts as
+  one of the three open tickets of clause 9.
+- A wrong result shows as a test that fails, as a run within the allowed ranges that is refused,
+  or as a diff of `Runner::query`, `Runner::run_job`, or `Gate`, which the review reads for. A
+  revert of the pull request undoes it. `scripts/check-all.sh` green with the new tests proves it
+  right.
+- The stop: the session leaves its state here and hands off when a criterion or a failing test
+  asks to change `Runner::query`, `Runner::run_job`, `Gate`, or any function of `run.rs` but
+  `Runner::begin` and its error, or after two attempts at a criterion that fail.
