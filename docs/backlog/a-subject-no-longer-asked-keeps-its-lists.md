@@ -20,7 +20,7 @@ longer holds the asked address, as another subject's complete address list shows
 pins today's behaviour and changes with the fix.
 
 **Since ticket 17**, the same holds for silence
-([API-failures-are-complete-lists](../adr/API-failures-are-complete-lists.md)). `mod-topology`
+([API-lists-in-force-by-order](../adr/API-lists-in-force-by-order.md)). `mod-topology`
 counts a device silent where the latest failure list of every one of its addresses says the target
 did not answer. An address no longer asked keeps its last list, so a device that once answered
 there never turns silent, and its links never turn stale. The remedy that ends a subject's lists

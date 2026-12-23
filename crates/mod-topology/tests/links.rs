@@ -800,7 +800,7 @@ fn b_at_two_addresses() -> Device {
     b
 }
 
-// Verifies: API-failures-are-complete-lists G-17
+// Verifies: API-lists-in-force-by-order G-17
 /// One address of b stops answering while the other answers unchanged and stores nothing more: b
 /// answers, in either order of its addresses. Once both stop answering, b is silent.
 #[test]
@@ -822,7 +822,7 @@ fn t8_a_device_asked_at_two_addresses_is_silent_only_where_both_stop_answering()
     }
 }
 
-// Verifies: API-failures-are-complete-lists
+// Verifies: API-lists-in-force-by-order
 /// The failure list of an address no device of the inventory holds makes no device silent.
 #[test]
 fn t8_a_failure_of_an_address_no_device_holds_makes_none_silent() {
@@ -833,7 +833,7 @@ fn t8_a_failure_of_an_address_no_device_holds_makes_none_silent() {
     assert_eq!(topology.links[0].state, State::OneSided);
 }
 
-// Verifies: API-failures-are-complete-lists
+// Verifies: API-lists-in-force-by-order
 /// A device whose latest failure list says it did not answer stays silent, whatever other kind
 /// follows it: only a failure list decides.
 #[test]
@@ -846,7 +846,7 @@ fn t8_an_observation_of_another_kind_does_not_end_silence() {
     assert_eq!(topology.links[0].state, State::Stale);
 }
 
-// Verifies: API-failures-are-complete-lists
+// Verifies: API-lists-in-force-by-order
 /// A failure list that does not decode counts as a target that did not answer: a device that
 /// answered and then sends a corrupt list is silent, erring towards stale.
 #[test]

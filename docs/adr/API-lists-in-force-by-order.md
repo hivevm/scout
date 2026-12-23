@@ -1,6 +1,6 @@
 # API-lists-in-force-by-order: The order stored decides which list of a key is the latest, for every list, and one function of core-model selects the lists in force
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `schema/scout/collect/failure/v1/`, `crates/collector/`, `crates/adapter-snmp/`, the scan dispatch port of `crates/core-app/`, the Repository port of `crates/core-app/` and its contract tests, `crates/core-model/`, `crates/mod-inventory/`, `crates/mod-topology/`, `crates/adapter-memory/`, `crates/adapter-sqlite/`, the tests of stale links in `crates/app/tests/`

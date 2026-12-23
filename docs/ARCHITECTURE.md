@@ -109,7 +109,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `mod-*` crate depends on no other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A
   device is silent where the latest failure list stored under each of its addresses, keyed by the
   whole subject the list names, says the target did not answer
-  ([API-failures-are-complete-lists](adr/API-failures-are-complete-lists.md)). A link is
+  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A link is
   confirmed, one-sided, in conflict, stale, or set by hand, and names its evidence; only a port
   that resolves to an interface contradicts, and a port name that does not resolve is kept as a
   port hint. Two reports that name each other's port by names that resolve to no interface
@@ -128,7 +128,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   with an id that names when the collector started. It makes the failures of a query one complete
   list under the asked address, and sends the empty list, of a target that answered, where the
   reader sent no failure; it decodes no payload
-  ([API-failures-are-complete-lists](adr/API-failures-are-complete-lists.md)).
+  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
   It has the role collector, between the core and the protocol adapters, neither core nor
   adapter: it implements the port of `core-app`, names no adapter, and no core crate names it;
   each protocol adapter implements its trait `Reader`, not the port, with `core-app` for its tests

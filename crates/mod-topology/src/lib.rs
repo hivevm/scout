@@ -157,7 +157,7 @@ fn current<'a>(reports: Vec<Report<'a>>) -> Vec<Report<'a>> {
     in_force
 }
 
-/// The devices silent by their failure lists (API-failures-are-complete-lists §6). Each query
+/// The devices silent by their failure lists (API-lists-in-force-by-order §6). Each query
 /// sends one complete list of failures under the asked address, empty where it failed in nothing,
 /// and each failure of the list says whether the target answered. For each address that resolves
 /// to a device, its latest list in the order stored counts. A device is silent where the latest

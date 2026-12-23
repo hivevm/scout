@@ -19,18 +19,21 @@ written four times, with four keys and two orders:
 - `mod-topology`'s failure lists, by the whole subject, in the order stored.
 
 Whether "latest" means the time observed or the order stored is decided for failure lists alone
-(API-failures-are-complete-lists, *Latitude*). This ticket first proposes an ADR through
+(API-failures-are-complete-lists, *Latitude*, now API-lists-in-force-by-order). This ticket
+first proposes an ADR through
 `propose-adr` that decides it for every list. Then it moves the selection of the lists in force into
 one function of `core-model` that the domain modules call. The two adapters keep their own
 storage, held together by new contract cases.
 
 The maintainer decided on 2026-12-23, answering the questions of the revision of 2026-12-23 (2):
 
-- Item 6: the ADR takes the order stored for every list, as API-failures-are-complete-lists
+- Item 6: the ADR takes the order stored for every list,
+  as API-failures-are-complete-lists (now API-lists-in-force-by-order)
   already chose for failures. It needs no trust in the clocks of several collectors, and the
   repository decides it in its transaction. The order by `observed_at_ms` in `mod-topology` and
   the order observed in `mod-inventory` give way to it.
-- Item 5: the ADR supersedes the wording of API-failures-are-complete-lists, clause 6 ("the latest
+- Item 5: the ADR supersedes the wording of
+  API-failures-are-complete-lists (now API-lists-in-force-by-order), clause 6 ("the latest
   stored list of that address", where the code keys silence by the whole subject), and its
   *Sources*, which still cite `Devices::find` and `unreadable_target`. No code changes for that
   wording; whatever the ADR leaves is corrected at the next normalization.
@@ -41,7 +44,8 @@ The maintainer decided on 2026-12-23, answering the questions of the revision of
 
 - [ ] Given the proposed ADR, when the maintainer accepts it, then it names the order stored as
       the order that decides "latest" for each list, supersedes the wording of
-      API-failures-are-complete-lists, clause 6, and its *Sources*, settles the two backlog
+      API-failures-are-complete-lists (API-lists-in-force-by-order), clause 6, and its
+      *Sources*, settles the two backlog
       entries or names why each stays, and the work below starts.
 - [ ] Given two runs of one key whose lists interleave in one batch, when both repository
       adapters store it, then the contract tests of `core_app::repository_contract!` see the same
@@ -57,7 +61,7 @@ The maintainer decided on 2026-12-23, answering the questions of the revision of
 - Touches: `crates/core-model/src/`, `crates/mod-inventory/src/`, `crates/mod-topology/src/lib.rs`,
   `crates/adapter-memory/src/lib.rs`, `crates/adapter-sqlite/src/lib.rs`,
   `crates/core-app/src/contract.rs`
-- ADRs: API-failures-are-complete-lists, ARC-derivers-read-their-earlier-results,
+- ADRs: API-lists-in-force-by-order, ARC-derivers-read-their-earlier-results,
   API-sqlite-transaction-per-batch, ARC-ports-and-adapters.
 - Conventions: "A rule about a device holds for the device, not for one report of it".
 - Backlog: `docs/backlog/an-incomplete-list-is-stored-again-each-run.md` and

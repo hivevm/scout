@@ -16,7 +16,7 @@ more:
 - a link is in **conflict** where the other end is a device that reports something else at that
   port, or the reporting device at another port: neither confirmed nor one-sided;
 - a link is **stale** where a device at an end is silent: the latest failure list of every
-  address it was asked at says it did not answer (G-17, API-failures-are-complete-lists);
+  address it was asked at says it did not answer (G-17, API-lists-in-force-by-order);
 - a placeholder reached by LLDP and by CDP gives two links where the reports name it by different
   identifiers, and two reports that name each other's ports by names that resolve to no interface
   and differ give two one-sided links. The feature spec of `snmp-discovery` decided both, and

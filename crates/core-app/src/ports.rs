@@ -60,7 +60,7 @@ pub trait ScanDispatch: Send + Sync {
     /// Queries the target of the job with the credentials of its scope, and returns the
     /// observations of the query. Each query returns its failures as one complete list of
     /// `collect.failure/1` under the asked target alone, the empty list where it failed in nothing;
-    /// each failure says whether the target answered (API-failures-are-complete-lists). A failure
+    /// each failure says whether the target answered (API-lists-in-force-by-order). A failure
     /// proves no device gone.
     ///
     /// The dispatch must not write the credentials anywhere, log them, or return them, nor name

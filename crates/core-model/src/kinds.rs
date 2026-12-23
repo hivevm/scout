@@ -16,7 +16,7 @@
 //!
 //! The failures of one query are one complete list of `collect.failure/1` under the asked address
 //! alone, empty where the query failed in nothing, and each says whether the target answered
-//! (API-failures-are-complete-lists).
+//! (API-lists-in-force-by-order).
 
 /// An address answered.
 pub const REACHABLE: (&str, u32) = ("discovery.reachable", 1);

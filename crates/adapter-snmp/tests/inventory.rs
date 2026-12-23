@@ -144,7 +144,7 @@ fn assert_switch(batch: &Batch) {
         Identifier::of("address", TARGET),
         Identifier::of("engine-id", support::ENGINE_HEX),
     ];
-    // The failure list names the asked address alone (API-failures-are-complete-lists §2).
+    // The failure list names the asked address alone (API-lists-in-force-by-order §2).
     let [list] = of_kind(batch, "collect.failure").try_into().unwrap();
     assert_eq!(list.subject, [Identifier::of("address", TARGET)]);
     for o in &batch.observations {
@@ -418,7 +418,7 @@ fn a_table_cut_off_by_a_timeout_is_marked_incomplete() {
     assert!(failure.reason.contains("timeout"), "{failure:?}");
 }
 
-// Verifies: API-failures-are-complete-lists
+// Verifies: API-lists-in-force-by-order
 /// The failure of a table cut off in a query that answered names the asked address alone, as
 /// every failure of the list does, and says that the target answered.
 #[test]
@@ -601,7 +601,7 @@ fn a_discard_makes_the_next_query_open_a_new_client() {
     assert_eq!(boots(&state), opened + 1);
 }
 
-// Verifies: SEC-credentials-sealed-in-sqlite API-failures-are-complete-lists
+// Verifies: SEC-credentials-sealed-in-sqlite API-lists-in-force-by-order
 /// A client that does not open anew after a discard fails the query at the step of the client,
 /// unanswered, and the target is not asked (§13): a fault of the server, which a run tells apart.
 #[test]

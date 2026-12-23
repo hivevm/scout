@@ -569,13 +569,13 @@ fn a_repeated_failure_turns_the_links_stale(wired: &Wired) {
     assert_eq!(links[0].state, State::Stale);
 }
 
-// Verifies: API-failures-are-complete-lists G-17 Q-3
+// Verifies: API-lists-in-force-by-order G-17 Q-3
 #[test]
 fn in_memory_a_device_that_fails_answers_and_fails_again_has_stale_links() {
     a_repeated_failure_turns_the_links_stale(&in_memory());
 }
 
-// Verifies: API-failures-are-complete-lists G-17 Q-3
+// Verifies: API-lists-in-force-by-order G-17 Q-3
 #[test]
 fn on_sqlite_a_device_that_fails_answers_and_fails_again_has_stale_links() {
     a_repeated_failure_turns_the_links_stale(&on_sqlite());
@@ -595,13 +595,13 @@ fn an_answer_after_a_failure_ends_the_staleness(wired: &Wired) {
     assert_eq!(wired.between(A, B)[0].state, State::Confirmed);
 }
 
-// Verifies: API-failures-are-complete-lists G-17 Q-3
+// Verifies: API-lists-in-force-by-order G-17 Q-3
 #[test]
 fn in_memory_a_device_that_answers_fails_and_answers_again_has_links_no_longer_stale() {
     an_answer_after_a_failure_ends_the_staleness(&in_memory());
 }
 
-// Verifies: API-failures-are-complete-lists G-17 Q-3
+// Verifies: API-lists-in-force-by-order G-17 Q-3
 #[test]
 fn on_sqlite_a_device_that_answers_fails_and_answers_again_has_links_no_longer_stale() {
     an_answer_after_a_failure_ends_the_staleness(&on_sqlite());
