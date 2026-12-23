@@ -41,9 +41,9 @@ pub trait Inquiry {
 
 /// Inbound: an operator defines the scopes discovery is bound to.
 pub trait ScopeDefinition {
-    /// Defines a scope, and replaces the earlier one of its name. It refuses a scope without a
-    /// name, and one whose allowed ranges hold more than [`SCOPE_LIMIT`] addresses
-    /// (API-rest-on-axum-with-tokens §13).
+    /// Defines a scope, and replaces the earlier one of its name. It refuses a scope whose name
+    /// breaks [`is_valid_name`], and one whose allowed ranges hold more than [`SCOPE_LIMIT`]
+    /// addresses (API-rest-on-axum-with-tokens §13).
     ///
     /// # Errors
     ///
@@ -54,6 +54,16 @@ pub trait ScopeDefinition {
 /// How many addresses the allowed ranges of a scope may hold at most: a /16 of IPv4 or a /112 of
 /// IPv6 (the maintainer, 2026-12-22).
 pub const SCOPE_LIMIT: u128 = 65_536;
+
+/// Whether `name` may name a scope or a token: 1 to 64 letters, digits, `.`, `_`, or `-`. A
+/// scope's name stands before the `/` of a device identifier, so it holds no `/`.
+#[must_use]
+pub fn is_valid_name(name: &str) -> bool {
+    (1..=64).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
 
 /// Outbound: a collector queries the target of a job and returns what it observed.
 pub trait ScanDispatch: Send + Sync {

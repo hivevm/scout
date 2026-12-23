@@ -568,6 +568,36 @@ fn a_scope_is_defined_listed_and_refused_over_the_limit() {
     );
 }
 
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn a_scope_s_name_follows_the_rule_of_a_token_s_name() {
+    // A device identifier holds its scope before a '/', so a scope named a/b would make
+    // identifiers that read two ways.
+    let api = Api::start();
+    let scope = json!({ "ranges": ["192.0.2.0/24"] });
+    let longest = "s".repeat(64);
+    for name in ["lab", "lab-2.east_1", longest.as_str()] {
+        let path = format!("/api/v1/scopes/{name}");
+        let answer = api.send("PUT", &path, Some(&api.admin), Some(&scope));
+        assert_eq!(answer.status, 200, "{name}: {}", answer.body);
+    }
+    let too_long = "s".repeat(65);
+    for name in ["a%2Fb", "a%20b", "%01", "%C3%A4", too_long.as_str()] {
+        let path = format!("/api/v1/scopes/{name}");
+        let answer = api.send("PUT", &path, Some(&api.admin), Some(&scope));
+        assert_eq!(answer.status, 400, "{name}: {}", answer.body);
+        let message = answer.body["error"].as_str().unwrap();
+        assert!(message.contains("1 to 64 letters"), "{message}");
+    }
+    assert_eq!(
+        api.get("/api/v1/scopes", &api.admin).body["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+}
+
 fn device_count(api: &Api, token: &str) -> u64 {
     api.get("/api/v1/devices?scope=lab", token).body["total"]
         .as_u64()

@@ -6,7 +6,7 @@ use crate::derive::{DeriveInput, DeriveScope, Derived, Deriver};
 use crate::error::{DefineError, IntakeError, QueryError, StoreError};
 use crate::ports::{
     Changes, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery, Page, Paged,
-    Receipt, Repository, SCOPE_LIMIT, ScopeDefinition, ScopedLink, Stored,
+    Receipt, Repository, SCOPE_LIMIT, ScopeDefinition, ScopedLink, Stored, is_valid_name,
 };
 
 /// The core behind the inbound ports: it stores observations and has the domain modules derive.
@@ -110,8 +110,8 @@ impl Inquiry for Core {
 
 impl ScopeDefinition for Core {
     fn define_scope(&self, scope: &Scope) -> Result<(), DefineError> {
-        if scope.name.is_empty() {
-            return Err(DefineError::NoName);
+        if !is_valid_name(&scope.name) {
+            return Err(DefineError::InvalidName);
         }
         let size = size(&scope.ranges);
         if size > SCOPE_LIMIT {
