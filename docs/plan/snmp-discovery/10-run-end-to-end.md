@@ -28,7 +28,8 @@ store:
 - Each credential in `ScopeCredentials.unopened` is shown in the failures of the run, by its
   name and scope alone.
 - A failure "the SNMP client did not open" is a fault of the server, not of the target; the
-  run decides whether it stops or goes on (see the review of ticket 07, call 3).
+  run decides whether it stops or goes on (see the pull request of ticket 07, *Doubts*, lazy
+  reopen).
 
 ## Acceptance criteria
 
