@@ -726,7 +726,7 @@ fn a_hop_limit_over_its_bound_is_refused_with_400_naming_it_and_the_bound() {
     assert_eq!(refused.status, 400, "{}", refused.body);
     let message = refused.body["error"].as_str().unwrap();
     assert!(
-        message.contains("17") && message.contains("16"),
+        message.contains("the hop limit 17 lies over the bound of 16"),
         "{message}"
     );
 
