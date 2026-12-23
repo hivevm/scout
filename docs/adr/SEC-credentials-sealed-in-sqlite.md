@@ -1,6 +1,6 @@
 # SEC-credentials-sealed-in-sqlite: SNMP credentials are sealed by XChaCha20-Poly1305 under a key file of the server, kept in the SQLite database, written only by an administrator, and never returned
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/adapter-secrets-file/`, the Sealer port and the credential store of `crates/core-app/`, `Secret` and `Credential` of `crates/core-model/`, the stores of credentials in `crates/adapter-memory/` and `crates/adapter-sqlite/`, the credential routes of `crates/adapter-rest/`, the discarding of the client in `crates/adapter-snmp/`, the key file, the key command, and the wiring in `crates/app/`, the allowlist of the architecture test, `Cargo.toml`, `deny.toml`, every crate that adds chacha20poly1305 or zeroize
