@@ -28,7 +28,8 @@ pub trait Planner: Send + Sync {
     /// The jobs to dispatch next, from the input alone.
     fn targets(&self, input: &PlanInput<'_>) -> Vec<Job>;
 
-    /// The failures of a batch that name a step, each with where the fault lies.
+    /// The failures of a batch that name a step, and each that does not decode, each with where
+    /// the fault lies.
     fn failures(&self, batch: &Batch) -> Vec<TargetFailure>;
 }
 
