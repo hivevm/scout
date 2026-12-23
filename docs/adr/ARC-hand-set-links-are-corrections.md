@@ -215,6 +215,9 @@ links the reports derive at its ports.
 - Negative / trade-offs: a link set by hand to a device that left shows no staleness.
 - Negative / trade-offs: a mistyped device end yields a link to a device identifier that no
   device holds until a removal exists.
+- Negative / trade-offs: a binary from before this decision opens the database and fails where it
+  reads a link set by hand, since state 5 comes without a schema version. No release exists, so
+  no such binary is in the field.
 - Follow-ups: removing a link by hand; the token that wrote a correction.
 
 ## Enforcement
