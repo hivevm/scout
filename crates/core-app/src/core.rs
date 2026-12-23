@@ -126,7 +126,7 @@ impl ScopeDefinition for Core {
 
 /// How many addresses the ranges hold together, each address once where ranges overlap; saturated
 /// at `u128::MAX`.
-fn size(ranges: &[AddressRange]) -> u128 {
+pub(crate) fn size(ranges: &[AddressRange]) -> u128 {
     let mut sorted = ranges.to_vec();
     sorted.sort_by_key(|range| (range.first().is_ipv6(), range.first()));
     let mut total: u128 = 0;

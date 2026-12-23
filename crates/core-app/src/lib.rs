@@ -6,6 +6,7 @@ mod credential;
 mod derive;
 mod error;
 mod ports;
+mod run;
 mod sealer;
 mod token;
 
@@ -23,6 +24,10 @@ pub use ports::{
     Changes, Derivation, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery,
     Page, Paged, Receipt, Repository, SCOPE_LIMIT, ScanDispatch, ScopeDefinition, ScopedLink,
     Stored, is_valid_name,
+};
+pub use run::{
+    Fault, Gate, HOP_LIMIT_BOUND, PlanInput, Planner, RunError, RunStatus, Runner, Runs,
+    TargetFailure,
 };
 pub use sealer::{SealError, Sealer};
 pub use token::{Role, Token, TokenChange, TokenHash, Tokens};
