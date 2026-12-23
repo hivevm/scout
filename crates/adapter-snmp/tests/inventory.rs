@@ -18,7 +18,7 @@ use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
 use core_model::{Batch, Cipher, Credential, Digest, Identifier, Job, Kind, Observation, Secret};
 use prost::Message;
-use support::{Agent, Objects};
+use support::{Agent, Objects, Relay};
 
 const TARGET: &str = "127.0.0.1";
 
@@ -455,16 +455,36 @@ fn the_agent_sees_no_more_requests_per_second_than_the_rate_per_target() {
         seen.len() > 8,
         "the job sends more than one second's requests"
     );
-    let most = seen
-        .iter()
-        .map(|start| {
-            seen.iter()
-                .filter(|t| **t >= *start && t.duration_since(*start) < Duration::from_secs(1))
-                .count()
-        })
-        .max()
-        .unwrap();
+    let most = support::most_in_one_second(&seen);
     assert!(most <= 8, "{most} requests in one second");
+}
+
+// Verifies: Q-2
+#[test]
+fn a_v3_job_keeps_the_rate_per_target_with_its_engine_discovery() {
+    let agent = Agent::start(switch(&STACK));
+    let relay = Relay::to(agent.address);
+    let rates = Rates {
+        per_collector: None,
+        per_target: NonZeroU32::new(8),
+    };
+    let state = tempfile::tempdir().unwrap();
+    let wrong = support::user_with("sha-aes", Digest::Sha256, Cipher::Aes128, "wrong-password");
+    let batch = agent
+        .collector_with(&state, rates, |s| {
+            s.port = relay.address.port();
+            s.timeout = Duration::from_millis(300);
+            s.retries = 0;
+        })
+        .dispatch(&job(), &[wrong, support::user("sha-aes")]);
+    assert_switch(&batch);
+    let arrivals = relay.arrivals();
+    assert!(
+        arrivals.len() > agent.seen().len(),
+        "the relay sees the engine discovery, which the agent's handler does not"
+    );
+    let most = support::most_in_one_second(&arrivals);
+    assert!(most <= 8, "{most} datagrams in one second");
 }
 
 // Verifies: Q-2

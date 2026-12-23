@@ -125,9 +125,43 @@ pub struct Pace<'a> {
 }
 
 impl Pace<'_> {
-    /// Blocks until one more request to the target keeps both rates, and counts it as sent.
-    pub fn wait(&self) {
-        self.pacer.wait(self.target);
+    /// Blocks until one more request to the target keeps both rates, and counts it as sent. The
+    /// reader holds the slot it returns until the request has returned: the request to the
+    /// target is counted as sent no earlier than then, since the reader's library may send it
+    /// later than the pace allowed it.
+    pub fn wait(&self) -> Slot<'_> {
+        self.pacer.wait(self.target, 1);
+        Slot {
+            pace: self,
+            slots: 1,
+        }
+    }
+
+    /// Blocks until a request that the reader's library sends together with a request of its
+    /// own, back to back, keeps both rates, and counts the two as sent. The pair takes two slots:
+    /// it waits two intervals after the last request, and the next request waits two intervals
+    /// after it, so that the slot of the library's request stays free on both sides. The reader
+    /// holds the slot it returns as for `wait`.
+    pub fn wait_pair(&self) -> Slot<'_> {
+        self.pacer.wait(self.target, 2);
+        Slot {
+            pace: self,
+            slots: 2,
+        }
+    }
+}
+
+/// The slot of a request to one target, held until the request returned; when it is dropped,
+/// the next request to the target waits its interval from then.
+#[must_use = "a slot counts its request from when it is dropped"]
+pub struct Slot<'a> {
+    pace: &'a Pace<'a>,
+    slots: u32,
+}
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        self.pace.pacer.returned(self.pace.target, self.slots);
     }
 }
 
@@ -165,7 +199,10 @@ impl Pacer {
         }
     }
 
-    fn wait(&self, target: IpAddr) {
+    /// Waits for a request of `slots` slots: `slots` intervals after the last request, which is
+    /// then counted `slots - 1` intervals later than now.
+    fn wait(&self, target: IpAddr, slots: u32) {
+        let after = |interval: Option<Duration>| interval.map(|i| i * slots);
         loop {
             let mut last = self
                 .last
@@ -173,8 +210,8 @@ impl Pacer {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let now = Instant::now();
             let due = [
-                next(last.all, self.all),
-                next(last.each.get(&target).copied(), self.each),
+                next(last.all, after(self.all)),
+                next(last.each.get(&target).copied(), after(self.each)),
             ]
             .into_iter()
             .flatten()
@@ -185,17 +222,35 @@ impl Pacer {
                     std::thread::sleep(due - now);
                 }
                 _ => {
-                    last.all = Some(now);
+                    let later = |interval: Option<Duration>| {
+                        now + interval.map_or(Duration::ZERO, |i| i * (slots - 1))
+                    };
+                    last.all = Some(later(self.all));
                     if let Some(each) = self.each {
                         if last.each.len() >= REMEMBERED {
-                            last.each.retain(|_, at| now.duration_since(*at) < each);
+                            last.each
+                                .retain(|_, at| now.saturating_duration_since(*at) < each);
                         }
-                        last.each.insert(target, now);
+                        last.each.insert(target, later(self.each));
                     }
                     return;
                 }
             }
         }
+    }
+
+    /// Counts the request to the target that returned now as sent no earlier than now, so that
+    /// a library that sent it late does not bring the next request closer to it than the
+    /// interval.
+    fn returned(&self, target: IpAddr, slots: u32) {
+        let Some(each) = self.each else { return };
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let at = Instant::now() + each * (slots - 1);
+        let counted = last.each.entry(target).or_insert(at);
+        *counted = (*counted).max(at);
     }
 }
 

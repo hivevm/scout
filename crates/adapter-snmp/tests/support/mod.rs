@@ -8,9 +8,11 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, UdpSocket};
 use std::ops::Bound;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use adapter_snmp::{Settings, Snmp};
@@ -215,6 +217,94 @@ impl Drop for Agent {
             runtime.shutdown_background();
         }
     }
+}
+
+/// A relay on a port of 127.0.0.1 in front of an agent. It notes when each datagram reaches it
+/// on its way to the agent, engine discoveries included, which the agent's handler never sees,
+/// and passes every datagram on in both directions, for one client at a time.
+pub struct Relay {
+    pub address: SocketAddr,
+    arrivals: Arc<Mutex<Vec<Instant>>>,
+    stop: Arc<AtomicBool>,
+    threads: Vec<JoinHandle<()>>,
+}
+
+impl Relay {
+    /// A relay to the agent at the address.
+    pub fn to(agent: SocketAddr) -> Self {
+        let outer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let inner = UdpSocket::bind("127.0.0.1:0").unwrap();
+        inner.connect(agent).unwrap();
+        for socket in [&outer, &inner] {
+            socket
+                .set_read_timeout(Some(Duration::from_millis(20)))
+                .unwrap();
+        }
+        let address = outer.local_addr().unwrap();
+        let arrivals = Arc::new(Mutex::new(Vec::new()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let client: Arc<Mutex<Option<SocketAddr>>> = Arc::default();
+        let (outer_in, inner_in) = (outer.try_clone().unwrap(), inner.try_clone().unwrap());
+        let forward = {
+            let (arrivals, stop, client) = (arrivals.clone(), stop.clone(), client.clone());
+            std::thread::spawn(move || {
+                let mut buffer = vec![0; 65_535];
+                while !stop.load(Ordering::Relaxed) {
+                    if let Ok((n, from)) = outer_in.recv_from(&mut buffer) {
+                        arrivals.lock().unwrap().push(Instant::now());
+                        *client.lock().unwrap() = Some(from);
+                        let _ = inner.send(&buffer[..n]);
+                    }
+                }
+            })
+        };
+        let back = {
+            let stop = stop.clone();
+            std::thread::spawn(move || {
+                let mut buffer = vec![0; 65_535];
+                while !stop.load(Ordering::Relaxed) {
+                    if let Ok(n) = inner_in.recv(&mut buffer) {
+                        let to = *client.lock().unwrap();
+                        if let Some(to) = to {
+                            let _ = outer.send_to(&buffer[..n], to);
+                        }
+                    }
+                }
+            })
+        };
+        Self {
+            address,
+            arrivals,
+            stop,
+            threads: vec![forward, back],
+        }
+    }
+
+    /// When each datagram from the client reached the relay, in order.
+    pub fn arrivals(&self) -> Vec<Instant> {
+        self.arrivals.lock().unwrap().clone()
+    }
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        for thread in self.threads.drain(..) {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The most of the instants that one window of a second holds.
+pub fn most_in_one_second(at: &[Instant]) -> usize {
+    at.iter()
+        .map(|start| {
+            at.iter()
+                .filter(|t| **t >= *start && t.duration_since(*start) < Duration::from_secs(1))
+                .count()
+        })
+        .max()
+        .unwrap_or(0)
 }
 
 fn auth_protocol(digest: Digest) -> AuthProtocol {

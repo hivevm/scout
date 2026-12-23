@@ -24,7 +24,7 @@ impl Reader for Counting {
 
     fn read(&self, target: IpAddr, _: &[Credential], pace: &Pace<'_>) -> Vec<Observation> {
         for _ in 0..self.requests {
-            pace.wait();
+            let _slot = pace.wait();
             self.sent.lock().unwrap().push((target, Instant::now()));
         }
         vec![Observation {
@@ -196,4 +196,53 @@ fn a_target_that_is_no_address_is_a_failure_without_a_query() {
     assert_eq!(payload.target, "not-an-address");
     assert_eq!(payload.step, "target");
     assert!(collector_reader(&collector).sent.lock().unwrap().is_empty());
+}
+
+/// A reader that sends one request, which returns late, then a pair, then one request.
+struct Paired {
+    sent: std::sync::Arc<Mutex<Vec<Instant>>>,
+}
+
+impl Reader for Paired {
+    fn adapter(&self) -> &str {
+        "paired"
+    }
+
+    fn read(&self, _: IpAddr, _: &[Credential], pace: &Pace<'_>) -> Vec<Observation> {
+        let sent = || self.sent.lock().unwrap().push(Instant::now());
+        {
+            let _slot = pace.wait();
+            sent();
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        {
+            let _slot = pace.wait_pair();
+            sent();
+        }
+        let _slot = pace.wait();
+        sent();
+        Vec::new()
+    }
+}
+
+// Verifies: Q-2
+#[test]
+fn a_pair_keeps_a_free_slot_on_both_sides_and_a_slot_counts_from_its_return() {
+    let sent = std::sync::Arc::default();
+    let collector = Collector::new(
+        "c1",
+        Paired {
+            sent: std::sync::Arc::clone(&sent),
+        },
+        Rates {
+            per_collector: None,
+            per_target: rate(10),
+        },
+    );
+    collector.dispatch(&job("192.0.2.1"), &[]);
+    let [single, pair, after] = sent.lock().unwrap().clone().try_into().unwrap();
+    // An interval at ten per second is 102 ms.
+    let (returned, two) = (Duration::from_millis(150), Duration::from_millis(204));
+    assert!(pair - single >= returned + two, "{:?}", pair - single);
+    assert!(after - pair >= two, "{:?}", after - pair);
 }

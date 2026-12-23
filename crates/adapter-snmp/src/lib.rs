@@ -50,6 +50,7 @@ impl Settings {
 pub struct Snmp {
     client: proto_snmp::Client,
     settings: Settings,
+    engines: session::Engines,
 }
 
 impl Snmp {
@@ -67,6 +68,7 @@ impl Snmp {
         Ok(Self {
             client: proto_snmp::Client::open(client)?,
             settings,
+            engines: session::Engines::default(),
         })
     }
 }
@@ -88,6 +90,13 @@ impl Reader for Snmp {
         credentials: &[Credential],
         pace: &Pace<'_>,
     ) -> Vec<Observation> {
-        read::read(&self.client, &self.settings, target, credentials, pace)
+        read::read(
+            &self.client,
+            &self.settings,
+            &self.engines,
+            target,
+            credentials,
+            pace,
+        )
     }
 }

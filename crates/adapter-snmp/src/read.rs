@@ -17,7 +17,7 @@ use proto_snmp::{Client, Value, VarBind};
 
 use crate::Settings;
 use crate::mib::{self, addresses, entity, interfaces, system};
-use crate::session::Session;
+use crate::session::{Engines, Session};
 
 /// The objects of the first request, in this order.
 const FIRST: [&[u32]; 6] = [
@@ -38,6 +38,7 @@ const STEP_ADDRESSES: &str = "addresses";
 pub(crate) fn read(
     client: &Client,
     settings: &Settings,
+    engines: &Engines,
     target: IpAddr,
     credentials: &[Credential],
     pace: &Pace<'_>,
@@ -45,7 +46,7 @@ pub(crate) fn read(
     let address = target.to_string();
     let mut reasons = Vec::new();
     for credential in credentials {
-        let session = Session::new(client, settings, pace, target, credential);
+        let session = Session::new(client, settings, pace, engines, target, credential);
         match session.get(&FIRST) {
             Ok(first) => return Query::new(&session, &address, &first).observe(&first),
             Err(reason) => reasons.push(reason),

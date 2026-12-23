@@ -1,8 +1,10 @@
 //! The requests of one query of one target with one credential: Get and GetBulk, each sent after
 //! the pace allows it. There is no Set.
 
+use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use collector::Pace;
 use core_model::{Auth, Cipher, Credential, Digest, Privacy, Security};
@@ -18,7 +20,20 @@ pub(crate) struct Session<'a> {
     client: &'a Client,
     settings: &'a Settings,
     pace: &'a Pace<'a>,
+    engines: &'a Engines,
     target: Target,
+    v3: V3,
+}
+
+/// Whether a credential is of SNMPv3, and so may need the engine discovered first.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum V3 {
+    /// A community: no engine.
+    No,
+    /// A user whose answers refresh the engine in the library.
+    Authenticated,
+    /// A user without authentication.
+    Unauthenticated,
 }
 
 /// A column read by GetBulk: its rows, as the index after the column and the value, and why it
@@ -33,13 +48,24 @@ impl<'a> Session<'a> {
         client: &'a Client,
         settings: &'a Settings,
         pace: &'a Pace<'a>,
+        engines: &'a Engines,
         address: IpAddr,
         credential: &Credential,
     ) -> Self {
+        let v3 = match credential {
+            Credential::Community(_) => V3::No,
+            Credential::User {
+                security: Security::None,
+                ..
+            } => V3::Unauthenticated,
+            Credential::User { .. } => V3::Authenticated,
+        };
         Self {
             client,
             settings,
             pace,
+            engines,
+            v3,
             target: Target {
                 address: SocketAddr::new(address, settings.port),
                 credential: Arc::new(credential_of(credential)),
@@ -104,11 +130,22 @@ impl<'a> Session<'a> {
     }
 
     /// Sends the operation once, and again after each timeout while retries are left, each time
-    /// after the pace allows it.
+    /// after the pace allows it. A v3 request whose engine the library may not know takes two
+    /// slots of the pace, one for the engine discovery the library sends before it.
     fn request(&self, operation: &Operation) -> Result<Vec<VarBind>, String> {
         let mut attempt = 0;
+        let address = self.target.address.ip();
         loop {
-            self.pace.wait();
+            let discovers = match self.v3 {
+                V3::No => false,
+                V3::Authenticated => !self.engines.known(address),
+                V3::Unauthenticated => true,
+            };
+            let slot = if discovers {
+                self.pace.wait_pair()
+            } else {
+                self.pace.wait()
+            };
             let answer = self
                 .client
                 .query(operation, std::slice::from_ref(&self.target))
@@ -116,6 +153,10 @@ impl<'a> Session<'a> {
                 .unwrap_or(Err(Error::Stopped {
                     target: self.target.address,
                 }));
+            drop(slot);
+            if self.v3 == V3::Authenticated {
+                self.engines.note(address, answer.is_ok());
+            }
             match answer {
                 Err(Error::Timeout { .. }) if attempt < self.settings.retries => attempt += 1,
                 answer => return answer.map_err(|e| reason(&e)),
@@ -188,5 +229,50 @@ fn cipher_of(cipher: Cipher) -> proto_snmp::PrivProtocol {
         Cipher::Aes128 => proto_snmp::PrivProtocol::Aes128,
         Cipher::Aes192 => proto_snmp::PrivProtocol::Aes192,
         Cipher::Aes256 => proto_snmp::PrivProtocol::Aes256,
+    }
+}
+
+/// How long after a target's last authenticated v3 answer the adapter believes the library still
+/// knows its engine. The library forgets an engine 300 seconds after an authenticated answer last
+/// refreshed it; this stays below that.
+const ENGINE_KNOWN_FOR: Duration = Duration::from_secs(240);
+
+/// The most targets the adapter believes the library knows the engine of. The library keeps
+/// 100 000 engines and drops the oldest beyond that; this stays below it, since the library also
+/// keeps engines of targets whose credentials failed.
+const MOST_ENGINES: usize = 50_000;
+
+/// The targets whose SNMPv3 engine the library is believed to know, so that a v3 request to one
+/// of them sends no engine discovery before it.
+///
+/// A target is noted at each authenticated v3 answer, for `ENGINE_KNOWN_FOR`, and removed when a
+/// v3 request to it fails in any way, since the library forgets the engine on some of those
+/// failures. A user without authentication is never noted, since its answers do not refresh the
+/// engine in the library. A v3 request to a target not noted may send a discovery first, so it
+/// takes two slots of the pace.
+#[derive(Default)]
+pub(crate) struct Engines(Mutex<HashMap<IpAddr, Instant>>);
+
+impl Engines {
+    fn known(&self, target: IpAddr) -> bool {
+        self.lock()
+            .get(&target)
+            .is_some_and(|since| since.elapsed() < ENGINE_KNOWN_FOR)
+    }
+
+    fn note(&self, target: IpAddr, answered: bool) {
+        let mut known = self.lock();
+        if !answered {
+            known.remove(&target);
+            return;
+        }
+        if known.len() >= MOST_ENGINES && !known.contains_key(&target) {
+            known.clear();
+        }
+        known.insert(target, Instant::now());
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<IpAddr, Instant>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
