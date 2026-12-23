@@ -183,9 +183,10 @@ fn global(msg_id: i32, level: SecurityLevel) -> MsgGlobalData {
     .unwrap()
 }
 
-/// A report of the counter. To a user it is authenticated with the user's key, as an agent
-/// reports a failed decryption or a request out of its time window; to an engine discovery it is
-/// not. Either tells the client the engine, its boots, and its time.
+/// A report of the counter. To a user it is authenticated with the user's key, since async-snmp
+/// drops an unauthenticated reply on an authenticated session; an agent authenticates the report
+/// of a request out of its time window, while one of a failed decryption it may not. To an
+/// engine discovery it is not. Either tells the client the engine, its boots, and its time.
 fn report(message: &V3Message, user: Option<&User>, request_id: i32, counter: Oid) -> Vec<u8> {
     let counted = VarBind::new(counter, Value::Counter32(1));
     let report = ScopedPdu::new(
