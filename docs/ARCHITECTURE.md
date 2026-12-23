@@ -81,7 +81,10 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   wired: a deriver reads no devices and yields no links.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
   It waits before each request until it keeps the rate per collector and the rate per target, 2%
-  below each, and stamps what the reader observed into observations of the job's run and scope.
+  below each, and counts a request to a target from when it returned. A request the reader's
+  library sends together with one of its own, such as an SNMPv3 engine discovery, takes two
+  slots. It stamps what the reader observed into observations of the job's run and scope, each
+  with an id that names when the collector started.
   It is neither core nor adapter: it names the port and no adapter, and whoever builds it hands
   it its reader; nothing wires it into a run yet. In this spec
   it runs in the server's process.
