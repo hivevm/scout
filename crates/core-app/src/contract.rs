@@ -23,7 +23,7 @@ use prost::Message;
 
 use crate::{
     Changes, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page, Repository,
-    Role, StoreError, Stored, Token, TokenHash, Tokens,
+    Role, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
 };
 
 /// Expands to one `#[test]` for each case of the contract. `$fresh` is evaluated once per case
@@ -75,6 +75,7 @@ macro_rules! tokens_contract {
         $crate::repository_contract!(@cases $fresh;
             a_token_is_kept_by_its_hash,
             a_revoked_token_is_kept_until_deleted,
+            the_last_unrevoked_administrator_token_is_neither_revoked_nor_deleted,
         );
     };
 }
@@ -1132,8 +1133,8 @@ pub fn a_token_is_kept_by_its_hash(tokens: &dyn Tokens) {
 pub fn a_revoked_token_is_kept_until_deleted(tokens: &dyn Tokens) {
     let reader = token("dashboard", Role::Read, 2);
     assert!(tokens.add_token(&reader).unwrap());
-    assert!(tokens.revoke_token("dashboard").unwrap());
-    assert!(!tokens.revoke_token("nobody").unwrap());
+    assert_eq!(tokens.revoke_token("dashboard").unwrap(), TokenChange::Done);
+    assert_eq!(tokens.revoke_token("nobody").unwrap(), TokenChange::Unknown);
     let revoked = Token {
         revoked: true,
         ..reader
@@ -1144,8 +1145,58 @@ pub fn a_revoked_token_is_kept_until_deleted(tokens: &dyn Tokens) {
     );
     assert_eq!(tokens.tokens().unwrap(), [revoked]);
 
-    assert!(tokens.delete_token("dashboard").unwrap());
-    assert!(!tokens.delete_token("dashboard").unwrap());
+    assert_eq!(tokens.delete_token("dashboard").unwrap(), TokenChange::Done);
+    assert_eq!(
+        tokens.delete_token("dashboard").unwrap(),
+        TokenChange::Unknown
+    );
     assert_eq!(tokens.token(&TokenHash([2; 32])).unwrap(), None);
     assert_eq!(tokens.tokens().unwrap(), []);
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+/// The store refuses to revoke or to delete the last unrevoked administrator token, and decides
+/// so in the transaction of the write, so that two administrators who revoke each other at once
+/// cannot both succeed (§7).
+pub fn the_last_unrevoked_administrator_token_is_neither_revoked_nor_deleted(tokens: &dyn Tokens) {
+    let first = token("first", Role::Administer, 1);
+    assert!(tokens.add_token(&first).unwrap());
+    assert!(tokens.add_token(&token("reader", Role::Read, 2)).unwrap());
+    assert_eq!(
+        tokens.revoke_token("first").unwrap(),
+        TokenChange::LastAdministrator
+    );
+    assert_eq!(
+        tokens.delete_token("first").unwrap(),
+        TokenChange::LastAdministrator
+    );
+    assert_eq!(tokens.token(&TokenHash([1; 32])).unwrap(), Some(first));
+
+    assert!(
+        tokens
+            .add_token(&token("second", Role::Administer, 3))
+            .unwrap()
+    );
+    assert_eq!(tokens.revoke_token("first").unwrap(), TokenChange::Done);
+    assert_eq!(
+        tokens.revoke_token("second").unwrap(),
+        TokenChange::LastAdministrator
+    );
+    // A revoked administrator token is not the last unrevoked one: it may be revoked again and
+    // deleted.
+    assert_eq!(tokens.revoke_token("first").unwrap(), TokenChange::Done);
+    assert_eq!(tokens.delete_token("first").unwrap(), TokenChange::Done);
+    assert_eq!(
+        tokens.delete_token("second").unwrap(),
+        TokenChange::LastAdministrator
+    );
+    assert_eq!(tokens.revoke_token("reader").unwrap(), TokenChange::Done);
+    assert_eq!(tokens.delete_token("reader").unwrap(), TokenChange::Done);
+    let left: Vec<_> = tokens
+        .tokens()
+        .unwrap()
+        .into_iter()
+        .map(|t| t.name)
+        .collect();
+    assert_eq!(left, ["second"]);
 }

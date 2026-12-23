@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use adapter_rest::{Services, create_token};
 use core_app::{
     DefineError, DeviceFilter, Inquiry, IntakeError, LinkFilter, ObservationIntake, Page, Paged,
-    QueryError, Receipt, Role, ScopeDefinition, ScopedLink, StoreError, Token, TokenHash, Tokens,
+    QueryError, Receipt, Role, ScopeDefinition, ScopedLink, StoreError, Token, TokenChange,
+    TokenHash, Tokens,
 };
 use core_model::{Batch, Device, Scope};
 
@@ -62,12 +63,12 @@ impl Tokens for Stub {
         Ok(self.tokens.lock().unwrap().clone())
     }
 
-    fn revoke_token(&self, _: &str) -> Result<bool, StoreError> {
-        Ok(false)
+    fn revoke_token(&self, _: &str) -> Result<TokenChange, StoreError> {
+        Ok(TokenChange::Unknown)
     }
 
-    fn delete_token(&self, _: &str) -> Result<bool, StoreError> {
-        Ok(false)
+    fn delete_token(&self, _: &str) -> Result<TokenChange, StoreError> {
+        Ok(TokenChange::Unknown)
     }
 }
 

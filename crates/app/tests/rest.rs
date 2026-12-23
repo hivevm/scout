@@ -355,6 +355,62 @@ fn the_last_unrevoked_administrator_token_is_neither_revoked_nor_deleted() {
     assert_eq!(api.get("/api/v1/tokens", &second).status, 200);
 }
 
+/// The status of one request sent with the token as its bearer, from any thread.
+fn status_of(address: SocketAddr, method: &str, path: &str, token: &str) -> u16 {
+    let request = format!(
+        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+         Authorization: Bearer {token}\r\nContent-Length: 0\r\n\r\n"
+    );
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    response.split(' ').nth(1).unwrap().parse().unwrap()
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn two_administrators_who_revoke_each_other_at_once_leave_one_of_them() {
+    // Each round is fresh. Without the store's one transaction, both requests passed in about
+    // half the rounds; with it, no round can, so the test does not fail at random.
+    for round in 0..40 {
+        let api = Api::start();
+        let second = api.token("second", "administer");
+        let barrier = std::sync::Barrier::new(2);
+        let (first, other) = std::thread::scope(|scope| {
+            let send = |name: &'static str, token: &str| {
+                let barrier = &barrier;
+                let address = api.address;
+                let token = token.to_owned();
+                scope.spawn(move || {
+                    barrier.wait();
+                    status_of(
+                        address,
+                        "POST",
+                        &format!("/api/v1/tokens/{name}/revoke"),
+                        &token,
+                    )
+                })
+            };
+            let first = send("second", &api.admin);
+            let other = send("admin", &second);
+            (first.join().unwrap(), other.join().unwrap())
+        });
+        // The later request finds its own token revoked (401) or the other's the last (409).
+        let mut statuses = [first, other];
+        statuses.sort_unstable();
+        assert!(
+            statuses == [204, 401] || statuses == [204, 409],
+            "round {round}: {statuses:?}"
+        );
+        let left = [&api.admin, &second]
+            .into_iter()
+            .filter(|token| api.get("/api/v1/tokens", token).status == 200)
+            .count();
+        assert_eq!(left, 1, "round {round}");
+    }
+}
+
 /// Sends a request of every route with `token`, or without a token, and asserts 401 for each.
 fn refused_on_every_route(api: &Api, token: Option<&str>, what: &str) {
     for (_, method, path, body) in actions() {

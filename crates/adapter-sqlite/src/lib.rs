@@ -17,7 +17,7 @@ use std::time::{Duration, SystemTime};
 
 use core_app::{
     Changes, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page,
-    Paged, Repository, ScopedLink, StoreError, Stored, Token, TokenHash, Tokens,
+    Paged, Repository, ScopedLink, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
 };
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
@@ -929,11 +929,11 @@ impl Tokens for SqliteRepository {
         settings::tokens(&*self.lock()?)
     }
 
-    fn revoke_token(&self, name: &str) -> Result<bool, StoreError> {
+    fn revoke_token(&self, name: &str) -> Result<TokenChange, StoreError> {
         settings::revoke_token(&*self.lock()?, name)
     }
 
-    fn delete_token(&self, name: &str) -> Result<bool, StoreError> {
+    fn delete_token(&self, name: &str) -> Result<TokenChange, StoreError> {
         settings::delete_token(&*self.lock()?, name)
     }
 }

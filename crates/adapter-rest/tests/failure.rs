@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex};
 use adapter_rest::{Listen, Server, Services, create_token};
 use core_app::{
     DefineError, DeviceFilter, Inquiry, IntakeError, LinkFilter, ObservationIntake, Page, Paged,
-    QueryError, Receipt, Role, ScopeDefinition, ScopedLink, StoreError, Token, TokenHash, Tokens,
+    QueryError, Receipt, Role, ScopeDefinition, ScopedLink, StoreError, Token, TokenChange,
+    TokenHash, Tokens,
 };
 use core_model::{Batch, Device, Scope};
 
@@ -70,11 +71,11 @@ impl Tokens for Failing {
         Err(failed())
     }
 
-    fn revoke_token(&self, _: &str) -> Result<bool, StoreError> {
+    fn revoke_token(&self, _: &str) -> Result<TokenChange, StoreError> {
         Err(failed())
     }
 
-    fn delete_token(&self, _: &str) -> Result<bool, StoreError> {
+    fn delete_token(&self, _: &str) -> Result<TokenChange, StoreError> {
         Err(failed())
     }
 }

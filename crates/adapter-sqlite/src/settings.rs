@@ -5,10 +5,10 @@
 
 use std::net::IpAddr;
 
-use core_app::{Role, StoreError, Token, TokenHash};
+use core_app::{Role, StoreError, Token, TokenChange, TokenHash};
 use core_model::{AddressRange, Scope};
 use prost::Message;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 use crate::failed;
 
@@ -166,19 +166,50 @@ pub(crate) fn tokens(connection: &Connection) -> Result<Vec<Token>, StoreError> 
         .collect()
 }
 
-pub(crate) fn revoke_token(connection: &Connection, name: &str) -> Result<bool, StoreError> {
-    let changed = connection
-        .execute(
-            "UPDATE tokens SET revoked = 1 WHERE name = ?1",
-            params![name],
-        )
-        .map_err(failed)?;
-    Ok(changed == 1)
+pub(crate) fn revoke_token(connection: &Connection, name: &str) -> Result<TokenChange, StoreError> {
+    change_token(
+        connection,
+        name,
+        "UPDATE tokens SET revoked = 1 WHERE name = ?1",
+    )
 }
 
-pub(crate) fn delete_token(connection: &Connection, name: &str) -> Result<bool, StoreError> {
-    let deleted = connection
-        .execute("DELETE FROM tokens WHERE name = ?1", params![name])
+pub(crate) fn delete_token(connection: &Connection, name: &str) -> Result<TokenChange, StoreError> {
+    change_token(connection, name, "DELETE FROM tokens WHERE name = ?1")
+}
+
+/// Runs `write` on the token of the name unless it is the last unrevoked administrator token.
+/// The check and the write are one transaction, begun immediate, so that no other writer, also
+/// of another process, comes between them (API-rest-on-axum-with-tokens §7).
+fn change_token(
+    connection: &Connection,
+    name: &str,
+    write: &str,
+) -> Result<TokenChange, StoreError> {
+    let tx =
+        Transaction::new_unchecked(connection, TransactionBehavior::Immediate).map_err(failed)?;
+    let found: Option<bool> = tx
+        .prepare_cached("SELECT role = 'administer' AND NOT revoked FROM tokens WHERE name = ?1")
+        .map_err(failed)?
+        .query_row(params![name], |row| row.get(0))
+        .optional()
         .map_err(failed)?;
-    Ok(deleted == 1)
+    let change = match found {
+        None => TokenChange::Unknown,
+        Some(true) if unrevoked_administrators(&tx)? == 1 => TokenChange::LastAdministrator,
+        Some(_) => {
+            tx.execute(write, params![name]).map_err(failed)?;
+            TokenChange::Done
+        }
+    };
+    tx.commit().map_err(failed)?;
+    Ok(change)
+}
+
+fn unrevoked_administrators(connection: &Connection) -> Result<i64, StoreError> {
+    connection
+        .prepare_cached("SELECT count(*) FROM tokens WHERE role = 'administer' AND NOT revoked")
+        .map_err(failed)?
+        .query_row([], |row| row.get(0))
+        .map_err(failed)
 }

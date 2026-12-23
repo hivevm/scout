@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use core_app::{
     Changes, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page,
-    Paged, Repository, ScopedLink, StoreError, Stored, Token, TokenHash, Tokens,
+    Paged, Repository, Role, ScopedLink, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
 };
 use core_model::{Batch, Device, Observation, Scope};
 
@@ -255,16 +255,37 @@ impl Tokens for MemoryRepository {
         Ok(self.lock().tokens.values().cloned().collect())
     }
 
-    fn revoke_token(&self, name: &str) -> Result<bool, StoreError> {
-        Ok(self
-            .lock()
-            .tokens
-            .get_mut(name)
-            .map(|token| token.revoked = true)
-            .is_some())
+    fn revoke_token(&self, name: &str) -> Result<TokenChange, StoreError> {
+        let mut state = self.lock();
+        let outcome = change(&state.tokens, name);
+        if outcome == TokenChange::Done
+            && let Some(token) = state.tokens.get_mut(name)
+        {
+            token.revoked = true;
+        }
+        Ok(outcome)
     }
 
-    fn delete_token(&self, name: &str) -> Result<bool, StoreError> {
-        Ok(self.lock().tokens.remove(name).is_some())
+    fn delete_token(&self, name: &str) -> Result<TokenChange, StoreError> {
+        let mut state = self.lock();
+        let outcome = change(&state.tokens, name);
+        if outcome == TokenChange::Done {
+            state.tokens.remove(name);
+        }
+        Ok(outcome)
+    }
+}
+
+/// What revoking or deleting the token of the name does, decided under the one lock of the state
+/// that the write holds too (API-rest-on-axum-with-tokens §7).
+fn change(tokens: &BTreeMap<String, Token>, name: &str) -> TokenChange {
+    let Some(token) = tokens.get(name) else {
+        return TokenChange::Unknown;
+    };
+    let unrevoked = |t: &Token| t.role == Role::Administer && !t.revoked;
+    if unrevoked(token) && tokens.values().filter(|t| unrevoked(t)).count() == 1 {
+        TokenChange::LastAdministrator
+    } else {
+        TokenChange::Done
     }
 }

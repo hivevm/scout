@@ -70,6 +70,17 @@ pub struct Token {
     pub revoked: bool,
 }
 
+/// What became of a revocation or a deletion of a token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenChange {
+    /// The token was revoked or deleted.
+    Done,
+    /// No token has that name.
+    Unknown,
+    /// The token is the last unrevoked administrator token and stays as it was.
+    LastAdministrator,
+}
+
 /// Outbound: where the tokens of the API are kept.
 pub trait Tokens: Send + Sync {
     /// Stores a new token. It returns `false`, and stores nothing, where a token of the same name
@@ -94,18 +105,20 @@ pub trait Tokens: Send + Sync {
     /// Fails when the store does.
     fn tokens(&self) -> Result<Vec<Token>, StoreError>;
 
-    /// Marks the token of the given name revoked, and returns whether one has that name. The
-    /// token stays stored until it is deleted.
+    /// Marks the token of the given name revoked. The token stays stored until it is deleted. The
+    /// store must refuse, in the same transaction as the write, to revoke the last unrevoked
+    /// administrator token (API-rest-on-axum-with-tokens §7).
     ///
     /// # Errors
     ///
     /// Fails when the store does.
-    fn revoke_token(&self, name: &str) -> Result<bool, StoreError>;
+    fn revoke_token(&self, name: &str) -> Result<TokenChange, StoreError>;
 
-    /// Deletes the token of the given name, and returns whether one had that name.
+    /// Deletes the token of the given name. The store must refuse, in the same transaction as the
+    /// write, to delete the last unrevoked administrator token (§7).
     ///
     /// # Errors
     ///
     /// Fails when the store does.
-    fn delete_token(&self, name: &str) -> Result<bool, StoreError>;
+    fn delete_token(&self, name: &str) -> Result<TokenChange, StoreError>;
 }
