@@ -1,0 +1,88 @@
+# Cases of scripts/check-avoided-terms.sh, read by scripts/test-check-avoided-terms.sh.
+#
+# One case per line, seven fields separated by ' | ':
+#
+#   <pass or fail> | <what the output holds, or -> | <name> | <how> | <file> | <before> | <after>
+#
+# A run exits 0 for pass and 1 for fail. The second field is '<key>', then ' @ <subject>' for each
+# datum the line names: the file and line, the identifier, and the word in double quotes. A line
+# of the output ends in '[<key>]' and holds each subject, in that order and with no ASCII letter,
+# digit, hyphen, or underscore beside it; the rest of its wording is free. '!<key>' holds where no
+# such line is printed.
+#
+# A blank line, or one that starts with '#' after any blanks, is a comment; any other line that
+# is no case stops the self-test and names the line.
+#
+# Each case runs on a git repository on the branch main whose first commit holds the glossary of
+# the self-test, which lists under _Avoid:_ the words node (of Device), poller (of Collector),
+# edge (of Link), and network area (of Scope), and has the longer term Edge port. The file holds
+# <before> in that commit, or does not exist for '-'. The case then writes <after> into it, a
+# '\n' standing for a line break, and either leaves it in the working tree ('tree'), or commits it
+# on the branch change with main behind it and leaves the tree clean ('commit'), the way a pull
+# request reaches the check. Either way the check runs without arguments, as scripts/check-all.sh
+# runs it.
+
+# --- an avoided word in an identifier fails ------------------------------------------------------
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ Node @ "node" | a public enum Node | tree | crates/a/src/lib.rs | - | pub enum Node { A }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:2 @ node_id @ "node" | a field node_id | tree | crates/a/src/lib.rs | - | pub struct End {\n    pub node_id: u32,\n}
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ pollers @ "poller" | a variable pollers, the word with an s | tree | crates/a/src/lib.rs | - | fn f() { let pollers = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ Edges @ "edge" | a type Edges, the word with an s | tree | crates/a/src/lib.rs | - | type Edges = u8;
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ NODE_COUNT @ "node" | a constant in capitals | tree | crates/a/src/lib.rs | - | const NODE_COUNT: u8 = 1;
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ HttpNode @ "node" | a word part after a capital | tree | crates/a/src/lib.rs | - | struct HttpNode;
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ HTTPNode @ "node" | a word part after a run of capitals | tree | crates/a/src/lib.rs | - | struct HTTPNode;
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node2 @ "node" | a word part before a digit | tree | crates/a/src/lib.rs | - | fn f() { let node2 = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ NetworkArea @ "network area" | a word of two as two parts in a row | tree | crates/a/src/lib.rs | - | struct NetworkArea;
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ network_area @ "network area" | a word of two in snake case | tree | crates/a/src/lib.rs | - | fn f(network_area: u8) {}
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | a raw identifier | tree | crates/a/src/lib.rs | - | fn f() { let r#node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | a lifetime | tree | crates/a/src/lib.rs | - | fn f<'node>(x: &'node str) {}
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ Edge @ "edge" | the word alone, outside the longer term | tree | crates/a/src/lib.rs | - | struct Edge;
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:3 @ Node @ "node" | the line is counted in its file | tree | crates/a/src/lib.rs | - | // one\n// two\nstruct Node;
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:2 @ Node @ "node" | an added line in a file that held lines before | tree | crates/a/src/lib.rs | struct Device; | struct Device;\nstruct Node;
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ Node @ "node" | a change committed on a branch | commit | crates/a/src/lib.rs | - | pub enum Node { A }
+fail | code/avoided-term:listed @ schema/a.proto:1 @ Node @ "node" | a message of a schema | tree | schema/a.proto | - | message Node {}
+fail | code/avoided-term:listed @ schema/a.proto:2 @ poller_id @ "poller" | a field of a schema | tree | schema/a.proto | - | message Job {\n  string poller_id = 1;\n}
+fail | code/avoided-term:listed @ crates/a/tests/t.rs:1 @ node @ "node" | a test file under crates | tree | crates/a/tests/t.rs | - | fn f() { let node = 1; }
+
+# --- the lexer tells code from comments and literals ---------------------------------------------
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a block comment on its line | tree | crates/a/src/lib.rs | - | /* a */ fn f() { let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:2 @ node @ "node" | code after a block comment that spans lines | tree | crates/a/src/lib.rs | - | /* one\n two */ fn f() { let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a nested block comment | tree | crates/a/src/lib.rs | - | /* a /* b */ c */ fn f() { let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a string with an escaped quote | tree | crates/a/src/lib.rs | - | fn f() { let s = "a\"b"; let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a char literal of a quote | tree | crates/a/src/lib.rs | - | fn f() { let q = '"'; let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a char literal of an escape | tree | crates/a/src/lib.rs | - | fn f() { let q = '\''; let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a raw string with a quote | tree | crates/a/src/lib.rs | - | fn f() { let s = r#"a"b"#; let node = 1; }
+pass | !code/avoided-term:listed | a word in a line comment | tree | crates/a/src/lib.rs | - | // the pollers of a node
+pass | !code/avoided-term:listed | a word in a doc comment | tree | crates/a/src/lib.rs | - | /// The node.\nstruct Device;
+pass | !code/avoided-term:listed | a word in a block comment | tree | crates/a/src/lib.rs | - | /* the node */ struct Device;
+pass | !code/avoided-term:listed | a word inside a block comment that spans lines | tree | crates/a/src/lib.rs | - | /*\n node edge\n*/\nstruct Device;
+pass | !code/avoided-term:listed | a word inside a nested block comment | tree | crates/a/src/lib.rs | - | /* a /* b */\n node */\nstruct Device;
+pass | !code/avoided-term:listed | a word in a string | tree | crates/a/src/lib.rs | - | const S: &str = "node";
+pass | !code/avoided-term:listed | a word inside a string that spans lines | tree | crates/a/src/lib.rs | - | const S: &str = "a\nnode\n";
+pass | !code/avoided-term:listed | a word in a byte string | tree | crates/a/src/lib.rs | - | const S: &[u8] = b"node";
+pass | !code/avoided-term:listed | a word in a raw string | tree | crates/a/src/lib.rs | - | const S: &str = r#"node "edge""#;
+pass | !code/avoided-term:listed | a word in a schema comment | tree | schema/a.proto | - | // a node\nmessage Device {}
+pass | !code/avoided-term:listed | a word in a single-quoted schema string | tree | schema/a.proto | - | option x = 'node';
+
+# --- a word inside another word, or in a longer term of the glossary ------------------------------
+pass | !code/avoided-term:listed | the word inside a longer word | tree | crates/a/src/lib.rs | - | fn f() { let anodes = 1; let ledger = 2; let knowledge = 3; }
+pass | !code/avoided-term:listed | a part that is not the word | tree | crates/a/src/lib.rs | - | fn f() { let nodal = 1; let polling = 2; }
+pass | !code/avoided-term:listed | the word in a longer term of the glossary | tree | crates/a/src/lib.rs | - | struct EdgePort;\nfn f(edge_ports: u8) {}
+pass | !code/avoided-term:listed | one word of a word of two | tree | crates/a/src/lib.rs | - | struct Network;\nfn f(area: u8) {}
+
+# --- what the check does not read -----------------------------------------------------------------
+pass | !code/avoided-term:listed | a line the change does not add | tree | crates/a/src/lib.rs | struct Node; | struct Node;\nstruct Device;
+pass | !code/avoided-term:listed | a file outside crates and schema | tree | tools/a.rs | - | struct Node;
+pass | !code/avoided-term:listed | a file under crates that is no Rust source | tree | crates/a/Cargo.toml | - | [package]\nname = "node"
+pass | !code/avoided-term:listed | a schema outside schema | tree | crates/a/a.proto | - | message Node {}
+
+# --- the allow comment ----------------------------------------------------------------------------
+pass | !code/avoided-term:listed | a line with the allow comment and its reason | tree | crates/a/src/lib.rs | - | pub struct End {\n    pub node_id: u32, // allow-avoided-term: a field of a standard MIB\n}
+pass | !code/avoided-term:listed | the allow comment in a block comment | tree | schema/a.proto | - | message M {\n  string node = 1; /* allow-avoided-term: a name of LLDP-MIB */\n}
+pass | !code/avoided-term:listed | the allow comment with a reason that starts with a digit | tree | crates/a/src/lib.rs | - | pub struct End {\n    pub node_id: u32, // allow-avoided-term: 802.1AB names it\n}
+fail | code/avoided-term:listed @ schema/a.proto:2 @ node @ "node" | the allow comment without a reason in a block comment | tree | schema/a.proto | - | message M {\n  string node = 1; /* allow-avoided-term: */\n}
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node_id @ "node" | the allow comment without a reason | tree | crates/a/src/lib.rs | - | fn f(node_id: u8) {} // allow-avoided-term:
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:2 @ node_id @ "node" | the allow comment on another line | tree | crates/a/src/lib.rs | - | // allow-avoided-term: a field of a standard MIB\nfn f(node_id: u8) {}
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | the allow marker in a string | tree | crates/a/src/lib.rs | - | fn f() { let node = "allow-avoided-term: no"; }
+
+# --- nothing to find -----------------------------------------------------------------------------
+pass | !code/avoided-term:listed | an identifier of the glossary's terms | tree | crates/a/src/lib.rs | - | pub struct Device { pub collector: u8, pub link: u8 }
