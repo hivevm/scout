@@ -16,8 +16,7 @@
 //!
 //! Only a port that resolves to an interface contradicts. A link at a port that resolves to no
 //! interface is folded into the one link compatible with it that names the interface at the same
-//! port of its reporter, whoever reports that link; where none is at that port, into the one
-//! compatible link that names the interface. Two links that name each other's far port by
+//! port of its reporter, whoever reports that link. Two links that name each other's far port by
 //! differing names that resolve to no interface fold into none, and neither is confirmed; where the
 //! names agree, they are one link. A folded link keeps a port hint naming the port that did not
 //! resolve. A link whose reporter's own port resolves to no interface is folded with none.
@@ -590,9 +589,8 @@ impl Built {
     }
 
     /// The link a link with a port that does not resolve folds into: the one compatible link that
-    /// resolves that port, at the same port of its reporter. Where no such link is at that port,
-    /// the one compatible link that resolves it. A link with every port resolved folds into none,
-    /// nor does one whose own report names a port that resolves to no interface.
+    /// resolves that port, at the same port of its reporter. A link with every port resolved folds
+    /// into none, nor does one whose own report names a port that resolves to no interface.
     fn target(&self, index: usize) -> Option<usize> {
         let link = &self.links[index];
         if !link.may_fold() || link.resolved() {
@@ -603,7 +601,7 @@ impl Built {
         } else {
             [&link.ends[1], &link.ends[0]]
         };
-        let resolving: Vec<usize> = (0..self.links.len())
+        let at_port: Vec<usize> = (0..self.links.len())
             .filter(|&j| {
                 let other = &self.links[j];
                 j != index
@@ -612,18 +610,14 @@ impl Built {
                         .port_at(&open.device)
                         .is_some_and(|p| p.interface.is_some())
             })
-            .collect();
-        let at_port: Vec<usize> = resolving
-            .iter()
-            .copied()
             .filter(|&j| {
                 self.links[j]
                     .port_at(&at.device)
                     .is_some_and(|p| p.key() == at.port.key())
             })
             .collect();
-        match (at_port.as_slice(), resolving.as_slice()) {
-            ([j], _) | ([], [j]) => Some(*j),
+        match at_port.as_slice() {
+            [j] => Some(*j),
             _ => None,
         }
     }
