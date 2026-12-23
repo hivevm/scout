@@ -317,3 +317,20 @@ fn job(input: &RunInput<'_>, address: IpAddr, hop: u32) -> Job {
         hop,
     }
 }
+
+/// The planner of a run, wired by `app`: the jobs of [`targets`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Discovery;
+
+impl core_app::Planner for Discovery {
+    fn targets(&self, input: &core_app::PlanInput<'_>) -> Vec<Job> {
+        targets(&RunInput {
+            run: input.run,
+            scope: input.scope,
+            start: input.start,
+            observations: input.observations,
+            dispatched: input.dispatched,
+        })
+        .jobs
+    }
+}
