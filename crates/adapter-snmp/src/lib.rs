@@ -143,9 +143,41 @@ impl Reader for Snmp {
 
     /// Drops the client with its caches of clients and keys, and the engines it met.
     fn discard(&self) {
-        self.open
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        discard(&self.open);
+    }
+}
+
+/// Takes what the slot holds under its lock, and drops it after the lock is released, so that the
+/// stop of a client and of its runtime blocks no query that opens the next one.
+fn discard<T>(slot: &Mutex<Option<T>>) {
+    let discarded = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+    drop(discarded);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+
+    static SLOT: Mutex<Option<Probe>> = Mutex::new(None);
+    static UNLOCKED: AtomicBool = AtomicBool::new(false);
+
+    /// On drop, it records whether the slot it was taken from is unlocked.
+    struct Probe;
+
+    impl Drop for Probe {
+        fn drop(&mut self) {
+            UNLOCKED.store(SLOT.try_lock().is_ok(), Ordering::SeqCst);
+        }
+    }
+
+    // Verifies: SEC-credentials-sealed-in-sqlite
+    #[test]
+    fn a_discarded_client_is_dropped_after_the_lock_is_released() {
+        *SLOT.lock().unwrap() = Some(Probe);
+        discard(&SLOT);
+        assert!(SLOT.lock().unwrap().is_none());
+        assert!(UNLOCKED.load(Ordering::SeqCst), "dropped under the lock");
     }
 }
