@@ -539,7 +539,7 @@ fn each_lldp_port_id_subtype_gives_its_type_and_form() {
         (4, octets(&network_v6)),
         (4, octets(&[6, 1, 2, 3])),
         (5, text("ge0/1")),
-        (6, octets(&[0x01, 0x02, 0xab])),
+        (6, text("ab1")),
         (7, text("17")),
     ];
     for (own, port) in (1..).zip(ports) {
@@ -560,7 +560,7 @@ fn each_lldp_port_id_subtype_gives_its_type_and_form() {
         ("2001:db8::9", "network-address"),
         ("06010203", "network-address"),
         ("ge0/1", "interface-name"),
-        ("0102ab", "agent-circuit-id"),
+        ("616231", "agent-circuit-id"),
         ("17", "local"),
     ]
     .map(|(id, kind)| (id.to_owned(), kind.to_owned()));
