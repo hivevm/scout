@@ -67,7 +67,9 @@ jobs:
         run: |
           set -uo pipefail
           failed=()
-          for target in $(cargo +"$NIGHTLY" fuzz list --fuzz-dir crates/fuzz); do
+          targets="$(cargo +"$NIGHTLY" fuzz list --fuzz-dir crates/fuzz)" || exit 1
+          [[ -n "$targets" ]] || { echo "::error::cargo fuzz lists no target"; exit 1; }
+          for target in $targets; do
             mkdir -p "crates/fuzz/corpus/$target"
             seeds="crates/adapter-snmp/tests/fuzz/$target"
             [[ -d "$seeds" ]] || seeds=""
