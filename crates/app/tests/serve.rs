@@ -283,23 +283,29 @@ fn refused_before_anything_opens(extra: &str) -> String {
 
     // A server that starts says where it listens and serves on: it is stopped and fails the test,
     // where waiting for its end would wait forever.
-    let mut child = Command::new(env!("CARGO_BIN_EXE_scout"))
-        .args(["serve", "--config"])
-        .arg(&config)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut server = Server(
+        Command::new(env!("CARGO_BIN_EXE_scout"))
+            .args(["serve", "--config"])
+            .arg(&config)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
     let mut said = String::new();
-    BufReader::new(child.stdout.take().unwrap())
+    BufReader::new(server.0.stdout.take().unwrap())
         .read_line(&mut said)
         .unwrap();
-    if !said.is_empty() {
-        drop(Server(child));
-        panic!("{extra}: the server started: {said}");
-    }
-    let refused = child.wait_with_output().unwrap();
-    assert!(!refused.status.success(), "{extra}");
+    assert!(said.is_empty(), "{extra}: the server started: {said}");
+    let mut refusal = String::new();
+    server
+        .0
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut refusal)
+        .unwrap();
+    assert!(!server.0.wait().unwrap().success(), "{extra}");
     assert!(
         !dir.path().join("fresh.db").exists(),
         "{extra}: a database was created"
@@ -308,7 +314,7 @@ fn refused_before_anything_opens(extra: &str) -> String {
         .unwrap()
         .collect();
     assert!(state.is_empty(), "{extra}: the collector wrote its state");
-    String::from_utf8(refused.stderr).unwrap()
+    refusal
 }
 
 // Verifies: API-rest-on-axum-with-tokens
