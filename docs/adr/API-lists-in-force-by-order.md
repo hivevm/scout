@@ -276,7 +276,7 @@ We will rank every list by the order stored, and select the lists in force in on
 - `grep -rn "fn run\b\|fn is_kind" crates/mod-*/src` finds no copy (clause 9). Review runs it.
   The tests of `mod-inventory` and `mod-topology` that order lists cite this ADR (clause 9).
 
-**Not mechanically decidable:**
+**Not mechanically decidable:** two properties, because no test sees every way to break them.
 
 - that the collector decodes no payload a reader sent (clause 4). No test sees a decode that
   yields the same bytes. Review reads the collector.
