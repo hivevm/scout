@@ -291,6 +291,33 @@ fn each_interface_carries_its_if_alias_as_its_description_or_none() {
     assert_eq!(descriptions, ["uplink to core", ""]);
 }
 
+// Verifies: G-4
+#[test]
+fn a_system_name_serial_and_interface_name_of_octets_that_are_no_text_are_hexadecimal() {
+    let mut objects = switch(&STACK);
+    let octets = |bytes: &[u8]| Value::OctetString(bytes.to_vec().into());
+    // Identifiers of octets that are no UTF-8, which `from_utf8_lossy` would make names that two
+    // devices or two ports could share.
+    objects.insert(oid(&SYSTEM, &[5, 0]), octets(&[0xff, 0x01]));
+    objects.insert(oid(&ENTITY, &[11, 2]), octets(&[0xfe, 0x01]));
+    objects.insert(oid(&IFX_TABLE, &[1, 1]), octets(&[0xfd, 0x01]));
+    // Pin: a description is no identifier and stays text, with what is no UTF-8 replaced.
+    objects.insert(oid(&SYSTEM, &[1, 0]), octets(b"Test \xff switch"));
+    let agent = Agent::start(objects);
+    let batch = dispatch(&agent, Rates::default(), &[support::community()]);
+    let [system] = decoded::<System>(&batch, "inventory.system")
+        .try_into()
+        .unwrap();
+    assert_eq!(system.name, "ff01");
+    assert_eq!(system.description, "Test \u{fffd} switch");
+    assert_eq!(serials(&batch), ["fe01", "S2", "S3"]);
+    let names: Vec<String> = decoded::<Interface>(&batch, "inventory.interface")
+        .into_iter()
+        .map(|i| i.name)
+        .collect();
+    assert_eq!(names, ["fd01", "xe2"]);
+}
+
 // Verifies: G-17
 #[test]
 fn a_component_table_read_to_its_end_with_no_row_is_one_complete_empty_list() {

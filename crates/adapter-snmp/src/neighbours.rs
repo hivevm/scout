@@ -12,7 +12,7 @@ use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
 use proto_snmp::Value;
 
 use crate::mib::{cdp, lldp};
-use crate::read::{Query, hex, integer, mac, octets, row_text};
+use crate::read::{Query, hex, integer, mac, octets, row_identifier, row_text, text_or_hex};
 
 /// The protocols as `topology.neighbor/1` names them, and the steps of a query a failure names.
 const LLDP: &str = "lldp";
@@ -90,7 +90,7 @@ impl Query<'_> {
                 local_port: Some(local_port),
                 chassis_id: chassis_id(row[0].as_ref(), row[1].as_ref()),
                 port: Some(lldp_port(row, 2, 3, 4)),
-                name: row_text(row, 5),
+                name: row_identifier(row, 5),
             });
         }
         self.close(kinds::NEIGHBOR, LLDP, &found, Some(marker(LLDP)), cut);
@@ -124,11 +124,11 @@ impl Query<'_> {
                 }),
                 chassis_id: String::new(),
                 port: Some(Port {
-                    id: row_text(row, 3),
+                    id: row_identifier(row, 3),
                     id_type: port_id::INTERFACE_NAME.into(),
                     ..Port::default()
                 }),
-                name: row_text(row, 2),
+                name: row_identifier(row, 2),
             });
         }
         self.close(kinds::NEIGHBOR, CDP, &found, Some(marker(CDP)), cut);
@@ -230,13 +230,4 @@ fn cdp_address(kind: i32, octets: &[u8]) -> Option<IpAddr> {
         cdp::IPV6 => <[u8; 16]>::try_from(octets).ok().map(IpAddr::from),
         _ => None,
     }
-}
-
-/// An identifier of octets as text, as `SnmpAdminString` and the display strings of these tables
-/// hold it; in hexadecimal if the octets are no UTF-8, so that two binary identifiers stay two.
-fn text_or_hex(bytes: &[u8]) -> String {
-    std::str::from_utf8(bytes).map_or_else(
-        |_| hex(bytes),
-        |text| text.trim_end_matches('\0').to_owned(),
-    )
 }
