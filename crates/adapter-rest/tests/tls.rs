@@ -80,10 +80,10 @@ impl Tokens for Stub {
 #[test]
 fn a_request_over_tls_with_a_generated_certificate_succeeds() {
     let made = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
-    let dir = std::env::temp_dir().join(format!("adapter-rest-tls-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let certificate = dir.join("cert.pem");
-    let key = dir.join("key.pem");
+    // A directory of a name no other user can foresee, removed also when an assertion fails.
+    let dir = tempfile::TempDir::new().unwrap();
+    let certificate = dir.path().join("cert.pem");
+    let key = dir.path().join("key.pem");
     std::fs::write(&certificate, made.cert.pem()).unwrap();
     std::fs::write(&key, made.signing_key.serialize_pem()).unwrap();
 
@@ -132,7 +132,6 @@ fn a_request_over_tls_with_a_generated_certificate_succeeds() {
     let mut response = String::new();
     // A peer that closes without close_notify ends the stream with an error after the response.
     let _ = stream.read_to_string(&mut response);
-    std::fs::remove_dir_all(&dir).unwrap();
 
     assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
     assert!(response.ends_with(r#"{"items":[]}"#), "{response}");

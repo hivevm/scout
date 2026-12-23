@@ -25,6 +25,7 @@ getrandom = "0.4"
 sha2 = "0.11"
 
 [dev-dependencies]
+tempfile.workspace = true
 # The certificate of the TLS test, made at test time with ring (the ADR's Latitude).
 rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros"] }
