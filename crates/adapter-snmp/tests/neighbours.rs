@@ -383,12 +383,37 @@ fn a_management_address_joins_its_neighbour_under_another_time_mark() {
     let mut objects = device();
     with_local_ports(&mut objects);
     with_marked_neighbour(&mut objects, &[100], 250);
+    // A second neighbour behind port 49 and one behind port 50, each with its own address under
+    // a mark of its own: an address joins by both the port number and the neighbour index.
+    for (index, address) in [([100, 49, 2], 2), ([100, 50, 1], 3)] {
+        with_neighbour(
+            &mut objects,
+            index,
+            (7, text("AP-0042")),
+            (PORT_NAME, text("eth0")),
+        );
+        let [_, number, own] = index;
+        objects.insert(
+            oid(
+                &LLDP_REM_MAN_ADDR,
+                &[3, 300, number, own, 1, 4, 192, 0, 2, address],
+            ),
+            Value::Integer(2),
+        );
+    }
     let batch = dispatch(&Agent::start(objects));
     let addresses: Vec<Vec<String>> = complete(&batch, "lldp")
         .into_iter()
         .map(|n| n.management_addresses)
         .collect();
-    assert_eq!(addresses, [vec!["192.0.2.1".to_owned()]]);
+    assert_eq!(
+        addresses,
+        [
+            vec!["192.0.2.1".to_owned()],
+            vec!["192.0.2.2".to_owned()],
+            vec!["192.0.2.3".to_owned()],
+        ]
+    );
 }
 
 // Verifies: G-8
