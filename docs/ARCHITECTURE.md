@@ -32,9 +32,10 @@ The crates follow [ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md); the a
 dependencies point inward only, which the architecture test in `crates/app/tests/` holds.
 
 - **`core-model`** — the envelope of an observation, the observation kinds the core knows, the
-  devices derived from them, the topology derived from the neighbours they report, the scopes
-  discovery is bound to, the jobs of a run, and the credentials a job carries, whose secrets show
-  themselves to no formatter. Its types are
+  devices derived from them and the one lookup of a device among them by its identifiers, the
+  topology derived from the neighbours they report, the scopes discovery is bound to, the jobs of
+  a run, and the credentials a job carries, whose secrets show themselves to no formatter. Its
+  types are
   generated from the Protobuf files under `schema/`
   ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a payload stays the bytes its source
   sent.
