@@ -45,6 +45,7 @@ pub struct Collector<R> {
     name: String,
     reader: R,
     pacer: Pacer,
+    started: u64,
     sequence: AtomicU64,
 }
 
@@ -55,13 +56,17 @@ impl<R: Reader> Collector<R> {
             name: name.into(),
             reader,
             pacer: Pacer::new(rates),
+            started: started(),
             sequence: AtomicU64::new(0),
         }
     }
 
     fn stamp(&self, job: &Job, mut observation: Observation, now_ms: i64) -> Observation {
         let n = self.sequence.fetch_add(1, Ordering::Relaxed);
-        observation.id = format!("{}/{}/{}/{n}", self.name, job.run, job.target);
+        observation.id = format!(
+            "{}/{}/{}/{}-{n}",
+            self.name, job.run, job.target, self.started
+        );
         observation.source = Some(Source {
             collector: self.name.clone(),
             adapter: self.reader.adapter().to_owned(),
@@ -109,6 +114,21 @@ fn unreadable_target(target: &str) -> Observation {
         payload: prost::Message::encode_to_vec(&failure),
         ..Observation::default()
     }
+}
+
+/// When the collector started, in nanoseconds since the epoch, and later than any other collector
+/// of the process started, so that the ids of a collector started again in the same run differ.
+fn started() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX));
+    let last = LAST
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |last| {
+            Some(now.max(last.saturating_add(1)))
+        })
+        .unwrap_or(now);
+    now.max(last.saturating_add(1))
 }
 
 fn now_ms() -> i64 {

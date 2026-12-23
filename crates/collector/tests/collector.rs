@@ -180,7 +180,10 @@ fn a_target_that_is_no_address_is_a_failure_without_a_query() {
         panic!("{batch:?}");
     };
     assert_eq!(failure.kind, Some(Kind::of("collect.failure", 1)));
-    assert!(failure.complete, "a failure is one fact, complete as the adapter's are");
+    assert!(
+        failure.complete,
+        "a failure is one fact, complete as the adapter's are"
+    );
     let payload = Failure::decode(failure.payload.as_slice()).unwrap();
     assert_eq!(payload.target, "not-an-address");
     assert_eq!(payload.step, "target");
@@ -234,4 +237,15 @@ fn a_pair_keeps_a_free_slot_on_both_sides_and_a_slot_counts_from_its_return() {
     let (returned, two) = (Duration::from_millis(150), Duration::from_millis(204));
     assert!(pair - single >= returned + two, "{:?}", pair - single);
     assert!(after - pair >= two, "{:?}", after - pair);
+}
+
+#[test]
+fn a_collector_started_again_in_the_same_run_repeats_no_id() {
+    let ids = |_| {
+        let (reader, _) = counting(0);
+        let batch = Collector::new("c1", reader, Rates::default()).dispatch(&job("192.0.2.1"), &[]);
+        batch.observations[0].id.clone()
+    };
+    let (first, again) = (ids(1), ids(2));
+    assert_ne!(first, again);
 }
