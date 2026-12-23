@@ -34,6 +34,7 @@ fn field(line: &str, key: &str) -> String {
     value.split('"').next().unwrap_or_default().to_owned()
 }
 
+// Verifies: OPS-rust-toolchain-with-fuzzing
 #[test]
 fn clippy_disallows_the_shared_temporary_directory() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../clippy.toml");
@@ -51,6 +52,8 @@ fn clippy_disallows_the_shared_temporary_directory() {
     );
 }
 
+/// A self-test of the reader the test above relies on.
+// Verifies: OPS-rust-toolchain-with-fuzzing
 #[test]
 fn the_reader_finds_an_entry_and_its_reason() {
     let text = "disallowed-methods = [\n    { path = \"a::b\", reason = \"why\" },\n]\n";
