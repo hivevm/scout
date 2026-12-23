@@ -30,6 +30,7 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, Transaction, params, params_from_iter};
 
 mod credentials;
+mod listing;
 mod settings;
 mod topology;
 
@@ -317,7 +318,7 @@ fn key(observation: &Observation) -> Vec<u8> {
 /// The statement of [`observations`] and its parameters: the observations of the scope, if set, in
 /// the order they were stored.
 fn observation_statement(query: &ObservationQuery) -> (String, Vec<Value>) {
-    let (condition, values) = topology::matches(&[(query.scope.as_deref(), "scope = ?n")]);
+    let (condition, values) = listing::matches(&[(query.scope.as_deref(), "scope = ?n")]);
     (
         format!("SELECT envelope, payload FROM observations WHERE {condition} ORDER BY seq"),
         values,
@@ -839,14 +840,14 @@ impl Stored for SqliteRepository {
     }
 }
 
-/// The two statements of [`Repository::devices`] and their parameters, as [`topology::paged`]
+/// The two statements of [`Repository::devices`] and their parameters, as [`listing::paged`]
 /// gives them: the devices of the scope and of the identifier or alias, each where set.
-fn device_statements(filter: &DeviceFilter, page: Page) -> (String, String, Vec<Value>) {
+fn device_statements(filter: &DeviceFilter, page: Page) -> listing::Listing {
     let id = filter.id.as_ref().map(|id| id.0.as_str());
     // The alias term reads `device_aliases_by_alias`, and then `devices_by_id` for the devices it
     // names: `+` keeps SQLite from searching them by the prefix of the primary key instead, which
     // reads every device of their derive scope.
-    let condition = topology::matches(&[
+    let condition = listing::matches(&[
         (filter.scope.as_deref(), "scope = ?n"),
         (
             id,
@@ -855,7 +856,7 @@ fn device_statements(filter: &DeviceFilter, page: Page) -> (String, String, Vec<
                 WHERE alias.alias = ?n))",
         ),
     ]);
-    topology::paged(
+    listing::paged(
         "devices",
         "module, derive_scope, id, scope, body",
         "id, module, derive_scope, position",
@@ -879,21 +880,8 @@ impl Repository for SqliteRepository {
 
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError> {
         let connection = self.lock()?;
-        let (count, select, values) = device_statements(filter, page);
-        let total: i64 = connection
-            .query_row(
-                &count,
-                params_from_iter(&values[..values.len() - 2]),
-                |row| row.get(0),
-            )
-            .map_err(failed)?;
-        let mut statement = connection.prepare_cached(&select).map_err(failed)?;
-        let rows = statement
-            .query_map(params_from_iter(&values), DeviceRow::read)
-            .map_err(failed)?;
-        let rows = rows
-            .collect::<rusqlite::Result<Vec<DeviceRow>>>()
-            .map_err(failed)?;
+        let Paged { items: rows, total } =
+            device_statements(filter, page).run(&connection, DeviceRow::read)?;
         // The aliases of each derive scope on the page, read once.
         let mut by_scope: BTreeMap<(String, String), BTreeMap<String, Vec<Alias>>> =
             BTreeMap::new();
@@ -909,10 +897,7 @@ impl Repository for SqliteRepository {
             };
             items.push(row.into_device(aliases)?);
         }
-        Ok(Paged {
-            items,
-            total: usize::try_from(total).map_err(failed)?,
-        })
+        Ok(Paged { items, total })
     }
 
     fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, StoreError> {
@@ -1007,10 +992,10 @@ pub(crate) mod tests {
     /// The plans SQLite takes for the two statements of `devices` with `filter`.
     fn device_plans(filter: &DeviceFilter) -> [String; 2] {
         let (_dir, connection) = database();
-        let (count, select, values) = device_statements(filter, Page::default());
+        let listing = device_statements(filter, Page::default());
         [
-            plan(&connection, &count, &values[..values.len() - 2]),
-            plan(&connection, &select, &values),
+            plan(&connection, &listing.count, listing.filter_values()),
+            plan(&connection, &listing.select, &listing.values),
         ]
     }
 
