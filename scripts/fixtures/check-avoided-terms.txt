@@ -17,9 +17,10 @@
 # the self-test, which lists under _Avoid:_ the words node (of Device), poller (of Collector),
 # edge (of Link), and network area (of Scope), and has the longer term Edge port. The file holds
 # <before> in that commit, or does not exist for '-'. The case then writes <after> into it, a
-# '\n' standing for a line break, and either leaves it in the working tree and runs the check
-# without arguments ('tree'), or commits it on a branch and runs the check with 'main HEAD'
-# ('commit').
+# '\n' standing for a line break, and either leaves it in the working tree ('tree'), or commits it
+# on the branch change with main behind it and leaves the tree clean ('commit'), the way a pull
+# request reaches the check. Either way the check runs without arguments, as scripts/check-all.sh
+# runs it.
 
 # --- an avoided word in an identifier fails ------------------------------------------------------
 fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ Node @ "node" | a public enum Node | tree | crates/a/src/lib.rs | - | pub enum Node { A }

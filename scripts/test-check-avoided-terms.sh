@@ -6,8 +6,8 @@
 # it before and after a change, and asserts the exit code and the file, line, identifier, and
 # word of the line that names an avoided term. The cases stand in the table
 # scripts/fixtures/check-avoided-terms.txt, which says its format and what each case decides, so
-# that a port of the check is held to them. The cases below the table hold the arguments and a
-# glossary without an _Avoid:_ list.
+# that a port of the check is held to them. The cases below the table hold the checkout CI has, the
+# arguments, and a glossary without an _Avoid:_ list.
 #
 # Verifies: NUC-documents-are-fixed
 # Inputs: scripts/check-avoided-terms.sh scripts/lib/ scripts/fixtures/check-avoided-terms.txt
@@ -80,7 +80,7 @@ table_cases() {
       commit)
         git -C "$d" checkout -q -b change
         git -C "$d" add -- "$file" && commit_in "$d" change
-        args=(main HEAD) ;;
+        args=() ;;
       *) echo "fixture table: unknown way '$how' in '$name'" >&2; exit 2 ;;
     esac
     out="$(bash "$CHECK" --root "$d" "${args[@]}" 2>&1)"; rc=$?
@@ -89,6 +89,29 @@ table_cases() {
   ((n > 0)) || { echo "FAIL: no case read from $TABLE" >&2; failed=$((failed + 1)); }
 }
 table_cases table
+
+# --- the checkout CI has -------------------------------------------------------------------------
+
+# A pull request's merge checkout: a detached merge commit of the change into main, main known only
+# as origin/main, no local main, and a clean tree. Only the merge base with origin/main finds the
+# change; a check that reads the working tree against HEAD finds nothing.
+d="$(repo ci)"
+git -C "$d" checkout -q -b change
+write "$d" crates/a/src/lib.rs "pub enum Node { A }"
+git -C "$d" add -- crates/a/src/lib.rs && commit_in "$d" change
+git -C "$d" checkout -q main
+write "$d" README.md "main moved on"
+git -C "$d" add -- README.md && commit_in "$d" moved
+git -C "$d" checkout -q --detach main
+git -C "$d" -c user.name=fixture -c user.email=fixture@example.invalid merge -q --no-ff -m merge change
+git -C "$d" update-ref refs/remotes/origin/main main
+git -C "$d" branch -q -D main change
+out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "a detached merge commit with origin/main only fails on its change" \
+  test "$rc" -eq 1 -a -n "$(grep -F 'crates/a/src/lib.rs:1' <<< "$out")"
+git -C "$d" checkout -q --detach origin/main
+out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "a checkout of origin/main itself passes" test "$rc" -eq 0
 
 # --- the glossary and the arguments --------------------------------------------------------------
 
