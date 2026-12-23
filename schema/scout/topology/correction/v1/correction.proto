@@ -1,0 +1,44 @@
+// topology.correction/1: a link set by hand between two ends of one scope
+// (ARC-protobuf-schemas, ARC-hand-set-links-are-corrections).
+// It wins at its ports over the links the reports derive. The latest correction of the same two
+// ends counts. Within this version, fields are only added; a removed field reserves its number and
+// name.
+//
+// The subject of a correction holds both ends, each as two identifiers: `device` or `placeholder`
+// with the identifier its end names, then `interface` with the interface index in decimal, or,
+// where the index is 0, `port` with the port's name. The end whose two items sort first is the
+// first end, so the same two ends in either order share their subject.
+syntax = "proto3";
+
+package scout.topology.correction.v1;
+
+message Correction {
+  enum Action {
+    // Counts for nothing.
+    ACTION_UNSPECIFIED = 0;
+    // The two ends are linked.
+    ACTION_SET = 1;
+  }
+  Action action = 1;
+  End first = 2;
+  End second = 3;
+}
+
+// One end of a link set by hand: a device or a placeholder, and its port.
+message End {
+  // The identifier the inventory gave a device, or an alias of it; empty where the end is a
+  // placeholder.
+  string device = 1;
+  // The identifier of a placeholder: the kind and the value of its best identifier, joined by
+  // `:`; empty where the end is a device.
+  string placeholder = 2;
+  Port port = 3;
+}
+
+// A port of an end.
+message Port {
+  // The index of an interface of the device; 0 for none.
+  uint32 interface = 1;
+  // The name of the port, by which it resolves where the index is 0 or names no interface.
+  string name = 2;
+}

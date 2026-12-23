@@ -57,6 +57,8 @@ pub enum State {
     /// A device at one end is silent: the latest failure list of each of its addresses says it did
     /// not answer. The link is kept.
     Stale,
+    /// An operator set it by hand (ARC-hand-set-links-are-corrections). No silent device changes it.
+    ByHand,
 }
 
 /// A connection between two ends.

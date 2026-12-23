@@ -76,6 +76,13 @@ pub mod topology {
             include!(concat!(env!("OUT_DIR"), "/scout.topology.neighbor.v1.rs"));
         }
     }
+    /// `topology.correction`: a link set by hand.
+    pub mod correction {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(env!("OUT_DIR"), "/scout.topology.correction.v1.rs"));
+        }
+    }
 }
 
 /// The payloads of the observation kinds of collection.

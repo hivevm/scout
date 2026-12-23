@@ -8,6 +8,7 @@
 
 mod correction;
 mod json;
+mod link;
 mod routes;
 mod secret;
 mod server;

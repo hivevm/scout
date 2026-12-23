@@ -7,6 +7,7 @@
 //! | `GET /api/v1/scopes`                | read       |
 //! | `PUT /api/v1/scopes/{name}`         | operate    |
 //! | `POST /api/v1/corrections`          | operate    |
+//! | `POST /api/v1/links`                | operate    |
 //! | `GET /api/v1/tokens`                | administer |
 //! | `POST /api/v1/tokens`               | administer |
 //! | `POST /api/v1/tokens/{name}/revoke` | administer |
@@ -36,7 +37,7 @@ use core_model::{Batch, DeviceId};
 use serde_json::{Value, json};
 
 use crate::secret::{TokenError, create_token, hash};
-use crate::{Services, correction, json};
+use crate::{Services, correction, json, link};
 
 /// The largest page a list returns.
 const MAX_LIMIT: usize = 1000;
@@ -48,7 +49,7 @@ const BODY_LIMIT: usize = 64 * 1024;
 type Handler = fn(MethodFilter) -> MethodRouter<Services>;
 
 /// Each route: the least role that may take it, its method, its path, and its handler.
-const ROUTES: [(Role, &str, &str, Handler); 9] = [
+const ROUTES: [(Role, &str, &str, Handler); 10] = [
     (Role::Read, "GET", "/api/v1/devices", |m| on(m, devices)),
     (Role::Read, "GET", "/api/v1/links", |m| on(m, links)),
     (Role::Read, "GET", "/api/v1/scopes", |m| on(m, scopes)),
@@ -58,6 +59,7 @@ const ROUTES: [(Role, &str, &str, Handler); 9] = [
     (Role::Operate, "POST", "/api/v1/corrections", |m| {
         on(m, correct)
     }),
+    (Role::Operate, "POST", "/api/v1/links", |m| on(m, set_link)),
     (Role::Administer, "GET", "/api/v1/tokens", |m| on(m, tokens)),
     (Role::Administer, "POST", "/api/v1/tokens", |m| {
         on(m, create)
@@ -320,19 +322,50 @@ fn now_ms() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
-async fn correct(State(services): State<Services>, bytes: Bytes) -> Answer {
-    let parsed = json::parse_correction(&body(&bytes)?).map_err(bad)?;
-    // A correction holds only in a defined scope (§12). Scopes are defined or replaced, never
-    // removed, so the scope is still defined when the intake takes the correction.
+fn unprocessable(message: impl Into<String>) -> Failure {
+    Failure(StatusCode::UNPROCESSABLE_ENTITY, message.into())
+}
+
+/// Refuses with 422 a correction of a scope not defined (§12). Scopes are defined or replaced,
+/// never removed, so the scope is still defined when the intake takes the correction.
+async fn defined(services: &Services, scope: &str) -> Result<(), Failure> {
     let inquiry = services.inquiry.clone();
     let scopes = blocking(move || Ok(inquiry.scopes()?)).await?;
-    if !scopes.iter().any(|scope| scope.name == parsed.scope) {
-        return Err(Failure(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            format!("the scope {} is not defined", parsed.scope),
-        ));
+    if scopes.iter().any(|defined| defined.name == scope) {
+        Ok(())
+    } else {
+        Err(unprocessable(format!("the scope {scope} is not defined")))
     }
-    let observation = correction::observation(parsed, observation_id()?, now_ms());
+}
+
+async fn correct(State(services): State<Services>, bytes: Bytes) -> Answer {
+    let parsed = json::parse_correction(&body(&bytes)?).map_err(bad)?;
+    defined(&services, &parsed.scope).await?;
+    take_in(
+        &services,
+        correction::observation(parsed, observation_id()?, now_ms()),
+    )
+    .await
+}
+
+/// Sets a link by hand as one `topology.correction/1` (ARC-hand-set-links-are-corrections §7). Two
+/// ends of the same device and port are refused with 422.
+async fn set_link(State(services): State<Services>, bytes: Bytes) -> Answer {
+    let parsed = json::parse_link(&body(&bytes)?).map_err(bad)?;
+    defined(&services, &parsed.scope).await?;
+    if link::items(&parsed.ends[0]) == link::items(&parsed.ends[1]) {
+        return Err(unprocessable("the two ends are the same device and port"));
+    }
+    take_in(
+        &services,
+        link::observation(parsed, observation_id()?, now_ms()),
+    )
+    .await
+}
+
+/// Hands one observation written by hand to the intake: 201, with its identifier and whether it
+/// was stored.
+async fn take_in(services: &Services, observation: core_model::Observation) -> Answer {
     let id = observation.id.clone();
     let intake = services.intake.clone();
     let batch = Batch {

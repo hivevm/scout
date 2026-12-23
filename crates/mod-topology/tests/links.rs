@@ -1,6 +1,6 @@
 //! The links of the topology, through its derivation, fed with generated observations and the
 //! devices of the inventory: the cases T1–T9 of the spec, and R2–R5 of the recorded Zyxel
-//! GS1915-26HPv2.
+//! GS1915-26HPv2; and the links set by hand (ARC-hand-set-links-are-corrections).
 
 use core_app::{DeriveInput, Deriver};
 use core_model::kinds::{self, identifier, port_id};
@@ -8,9 +8,13 @@ use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::topology::correction::v1::{
+    Correction as LinkCorrection, End as HandEnd, Port as HandPort,
+    correction::Action as LinkAction,
+};
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port as Reported};
 use core_model::topology::{End, EndDevice, Link, PortHint, PortRef, State, Topology};
-use core_model::{Device, DeviceId, Identifier, Kind, Observation, Source};
+use core_model::{Alias, Device, DeviceId, Identifier, Kind, Observation, Source};
 use mod_topology::Links;
 use prost::Message;
 
@@ -164,6 +168,59 @@ impl Observations {
             run: String::new(),
         });
         self
+    }
+
+    /// A link set by hand between two ends, with the action given: its subject holds both ends,
+    /// the end whose items sort first first, and it comes from no query.
+    fn by_hand_with(&mut self, action: LinkAction, one: HandEnd, other: HandEnd) -> &mut Self {
+        let items = |end: &HandEnd| {
+            let port = end.port.clone().unwrap_or_default();
+            let device = if end.device.is_empty() {
+                ("placeholder", end.placeholder.clone())
+            } else {
+                ("device", end.device.clone())
+            };
+            let port = if port.interface == 0 {
+                ("port", port.name.clone())
+            } else {
+                ("interface", port.interface.to_string())
+            };
+            vec![device, port]
+        };
+        let mut ends = [one, other];
+        ends.sort_by_key(|end| items(end));
+        let subject = [items(&ends[0]), items(&ends[1])]
+            .concat()
+            .into_iter()
+            .map(|(kind, value)| Identifier::of(kind, &value))
+            .collect();
+        let [first, second] = ends;
+        let mut payload = LinkCorrection {
+            first: Some(first),
+            second: Some(second),
+            ..LinkCorrection::default()
+        };
+        payload.set_action(action);
+        self.add(
+            "",
+            "",
+            kinds::LINK_CORRECTION,
+            false,
+            payload.encode_to_vec(),
+        );
+        let last = self.0.last_mut().expect("just added");
+        last.subject = subject;
+        last.source = Some(Source {
+            collector: String::new(),
+            adapter: "rest".into(),
+            run: last.id.clone(),
+        });
+        self
+    }
+
+    /// A link set by hand between two ends.
+    fn by_hand(&mut self, one: HandEnd, other: HandEnd) -> &mut Self {
+        self.by_hand_with(LinkAction::Set, one, other)
     }
 
     /// A query of the address in which the target did not answer: its failure list.
@@ -1147,4 +1204,201 @@ fn a_report_that_does_not_decode_or_names_no_device_is_dropped() {
     seen.report("r1", "192.0.2.99", &sees(named("ge1"), "b", named("ge2")));
     let topology = seen.derive(&[a(), b()]);
     assert_eq!(topology, Topology::default());
+}
+
+/// An end set by hand at a device, by its identifier or an alias, and a port by its index, 0 for
+/// none, and its name.
+fn at_device(device: &str, interface: u32, name: &str) -> HandEnd {
+    HandEnd {
+        device: device.into(),
+        placeholder: String::new(),
+        port: Some(HandPort {
+            interface,
+            name: name.into(),
+        }),
+    }
+}
+
+/// An end set by hand at a placeholder, by its identifier, and a port by its name.
+fn at_placeholder(placeholder: &str, name: &str) -> HandEnd {
+    HandEnd {
+        device: String::new(),
+        placeholder: placeholder.into(),
+        port: Some(HandPort {
+            interface: 0,
+            name: name.into(),
+        }),
+    }
+}
+
+/// The links between the two devices, in either order.
+fn between<'t>(topology: &'t Topology, one: &str, other: &str) -> Vec<&'t Link> {
+    let (one, other) = (known(one), known(other));
+    topology
+        .links
+        .iter()
+        .filter(|l| {
+            let ends = [&l.ends[0].device, &l.ends[1].device];
+            ends == [&one, &other] || ends == [&other, &one]
+        })
+        .collect()
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-13 Q-3
+#[test]
+fn a_link_set_by_hand_is_listed_by_hand_with_its_correction_as_evidence() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, ""), at_device("b", 0, "ge2"));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(
+        topology.links,
+        [Link {
+            ends: [end("a", 1, "ge1"), end("b", 2, "ge2")],
+            state: State::ByHand,
+            evidence: vec!["o0".into()],
+            port_hints: Vec::new(),
+        }]
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections Q-3
+#[test]
+fn a_derived_link_with_the_same_two_ends_joins_its_reports_to_the_evidence() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .by_hand(at_device("b", 2, "ge2"), at_device("a", 1, "ge1"));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1, "{:#?}", topology.links);
+    let link = &topology.links[0];
+    assert_eq!(link.state, State::ByHand);
+    let mut evidence = link.evidence.clone();
+    evidence.sort();
+    assert_eq!(evidence, ["o0", "o1", "o2"]);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-13
+#[test]
+fn a_derived_link_at_either_port_to_another_end_is_not_listed_and_its_placeholder_is() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "z", named("ge9")))
+        .report("r1", "192.0.2.3", &sees(named("ge1"), "b", named("ge1")))
+        .by_hand(at_device("a", 1, "ge1"), at_device("b", 1, "ge1"));
+    let topology = seen.derive(&[a(), b(), c()]);
+    let states: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(states, [(known("a"), known("b"), State::ByHand)]);
+    assert_eq!(topology.links[0].evidence, ["o2"]);
+    let placeholders: Vec<_> = topology.placeholders.iter().map(|p| &p.id).collect();
+    assert_eq!(placeholders, [&format!("chassis-id:{}", chassis("z"))]);
+    let ports: Vec<_> = topology
+        .ports
+        .iter()
+        .map(|p| (p.device.0.as_str(), p.port.name.as_str()))
+        .collect();
+    assert_eq!(ports, [("a", "ge1"), ("c", "ge1")]);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-13
+#[test]
+fn of_two_corrections_of_the_same_ends_the_later_counts() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, "ge1"), at_device("b", 2, "ge2"))
+        .by_hand(at_device("b", 2, "ge2"), at_device("a", 1, "ge1"))
+        .by_hand_with(
+            LinkAction::Unspecified,
+            at_device("a", 1, "ge1"),
+            at_device("b", 2, "ge2"),
+        );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1, "{:#?}", topology.links);
+    assert_eq!(topology.links[0].evidence, ["o1"]);
+    assert_eq!(topology.links[0].state, State::ByHand);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-13
+#[test]
+fn of_two_corrections_that_share_a_port_the_later_counts() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, "ge1"), at_device("b", 1, "ge1"))
+        .by_hand(at_device("c", 1, "ge1"), at_device("a", 0, "ge1"));
+    let topology = seen.derive(&[a(), b(), c()]);
+    let states: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(states, [(known("a"), known("c"), State::ByHand)]);
+    assert_eq!(topology.links[0].evidence, ["o1"]);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
+fn a_placeholder_end_goes_to_the_device_that_later_holds_its_identifier() {
+    let placeholder = format!("chassis-id:{}", chassis("b"));
+    let mut seen = Observations::default();
+    seen.by_hand(
+        at_device("a", 1, "ge1"),
+        at_placeholder(&placeholder, "ge2"),
+    );
+    let before = seen.derive(&[a()]);
+    assert_eq!(before.links.len(), 1);
+    assert_eq!(
+        before.links[0].ends[1],
+        End {
+            device: EndDevice::Placeholder(placeholder.clone()),
+            port: PortRef {
+                interface: None,
+                name: "ge2".into(),
+            },
+        }
+    );
+    assert_eq!(before.links[0].state, State::ByHand);
+
+    let after = seen.derive(&[a(), b()]);
+    assert_eq!(
+        after.links[0].ends,
+        [end("a", 1, "ge1"), end("b", 2, "ge2")]
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
+fn a_device_end_goes_to_the_device_that_holds_it_as_an_alias_and_one_no_device_holds_stays() {
+    let mut merged = b();
+    merged.aliases.push(Alias {
+        id: DeviceId("b-old".into()),
+        ..Alias::default()
+    });
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("b-old", 2, ""), at_device("a", 0, "ge3"))
+        .by_hand(at_device("a", 2, "ge2"), at_device("gone", 7, "port 7"));
+    let topology = seen.derive(&[a(), merged]);
+    assert_eq!(between(&topology, "a", "b").len(), 1, "{topology:#?}");
+    assert_eq!(
+        between(&topology, "a", "b")[0].ends,
+        [end("a", 3, "ge3"), end("b", 2, "ge2")]
+    );
+    let gone = between(&topology, "a", "gone");
+    assert_eq!(gone.len(), 1, "{topology:#?}");
+    assert_eq!(
+        gone[0].ends,
+        [
+            end("a", 2, "ge2"),
+            End {
+                device: known("gone"),
+                port: PortRef {
+                    interface: None,
+                    name: "port 7".into(),
+                },
+            }
+        ]
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-17
+#[test]
+fn a_silent_device_leaves_a_link_set_by_hand_in_its_state() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, "ge1"), at_device("b", 1, "ge1"))
+        .failure("r1", "192.0.2.2")
+        .failure("r2", "192.0.2.2");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links.len(), 1);
+    assert_eq!(topology.links[0].state, State::ByHand);
 }

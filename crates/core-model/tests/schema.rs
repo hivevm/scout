@@ -285,3 +285,36 @@ fn recorded_job_v1_still_decodes() {
         }
     );
 }
+
+// Verifies: ARC-protobuf-schemas ARC-hand-set-links-are-corrections
+#[test]
+fn recorded_topology_correction_v1_still_decodes() {
+    use core_model::schema::topology::correction::v1::{
+        Correction as LinkCorrection, End, Port, correction::Action as LinkAction,
+    };
+    let correction =
+        LinkCorrection::decode(recorded("scout.topology.correction.v1").as_slice()).unwrap();
+    assert_eq!(correction.action(), LinkAction::Set);
+    assert_eq!(
+        correction.first,
+        Some(End {
+            device: "lab/a".into(),
+            placeholder: String::new(),
+            port: Some(Port {
+                interface: 1,
+                name: String::new(),
+            }),
+        })
+    );
+    assert_eq!(
+        correction.second,
+        Some(End {
+            device: String::new(),
+            placeholder: "address:192.0.2.3".into(),
+            port: Some(Port {
+                interface: 0,
+                name: "ge1".into(),
+            }),
+        })
+    );
+}

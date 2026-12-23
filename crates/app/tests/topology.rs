@@ -15,6 +15,9 @@ use core_model::kinds::{self, identifier, port_id};
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
+use core_model::schema::topology::correction::v1::{
+    Correction as LinkCorrection, End as HandEnd, Port as HandPort, correction::Action,
+};
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
 use core_model::topology::{EndDevice, Link, State, Topology};
 use core_model::{Batch, DeviceId, Identifier, Kind, Observation, Source};
@@ -602,4 +605,102 @@ fn in_memory_a_device_that_answers_fails_and_answers_again_has_links_no_longer_s
 #[test]
 fn on_sqlite_a_device_that_answers_fails_and_answers_again_has_links_no_longer_stale() {
     an_answer_after_a_failure_ends_the_staleness(&on_sqlite());
+}
+
+/// A link set by hand between the interface `first.1` of the device `first.0` and the interface
+/// `second.1` of `second.0`, as the REST API writes it: one `topology.correction/1` whose subject
+/// holds both ends, the one that sorts first first (ARC-hand-set-links-are-corrections §2).
+fn set_by_hand(id: &str, first: (&DeviceId, u32), second: (&DeviceId, u32)) -> Observation {
+    let mut ends = [first, second];
+    ends.sort_by_key(|(device, interface)| (device.0.clone(), interface.to_string()));
+    let named = |(device, interface): (&DeviceId, u32)| HandEnd {
+        device: device.0.clone(),
+        placeholder: String::new(),
+        port: Some(HandPort {
+            interface,
+            name: String::new(),
+        }),
+    };
+    let subject = ends
+        .iter()
+        .flat_map(|(device, interface)| {
+            [
+                Identifier::of("device", &device.0),
+                Identifier::of("interface", &interface.to_string()),
+            ]
+        })
+        .collect();
+    let mut payload = LinkCorrection {
+        first: Some(named(ends[0])),
+        second: Some(named(ends[1])),
+        ..LinkCorrection::default()
+    };
+    payload.set_action(Action::Set);
+    Observation {
+        id: id.into(),
+        source: Some(Source {
+            collector: String::new(),
+            adapter: "rest".into(),
+            run: id.into(),
+        }),
+        observed_at_ms: 1_766_400_000_001,
+        scope: "lab".into(),
+        subject,
+        kind: Some(Kind::of(kinds::LINK_CORRECTION.0, kinds::LINK_CORRECTION.1)),
+        complete: false,
+        payload: payload.encode_to_vec(),
+    }
+}
+
+/// A link set by hand stays listed, and set by hand, after a later run derives its scope anew, at
+/// ports the reports of that run name another neighbour at.
+fn a_link_set_by_hand_outlasts_a_later_run(wired: &Wired) {
+    let a = Run::of("r1", A).sees("lldp", "ge1", B, "ge1", true);
+    let b = Run::of("r1", B).sees("lldp", "ge1", A, "ge1", true);
+    wired.submit(&[&a, &b, &Run::of("r1", C)]);
+    let (at_a, at_c) = (wired.id(A), wired.id(C));
+    let correction = set_by_hand("rest/1", (&at_c, 1), (&at_a, 2));
+    wired
+        .core
+        .submit(Batch {
+            observations: vec![correction],
+        })
+        .unwrap();
+    let set = |wired: &Wired| {
+        let links = wired.between(A, C);
+        assert_eq!(links.len(), 1, "{:#?}", wired.all_links());
+        assert_eq!(links[0].state, State::ByHand);
+        assert_eq!(links[0].evidence, ["rest/1"]);
+    };
+    set(wired);
+
+    let a = Run::of("r2", A)
+        .sees("lldp", "ge1", B, "ge1", true)
+        .sees("lldp", "ge2", D, "ge1", true)
+        .answers();
+    let b = Run::of("r2", B).sees("lldp", "ge1", A, "ge1", true);
+    let c = Run::of("r2", C).sees("lldp", "ge1", D, "ge2", true);
+    wired.submit(&[&a, &b, &c]);
+    set(wired);
+    assert_eq!(wired.between(A, B)[0].state, State::Confirmed);
+    assert_eq!(wired.all_links().len(), 2, "{:#?}", wired.all_links());
+    let placeholders: Vec<_> = wired
+        .topology()
+        .placeholders
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    assert_eq!(placeholders, [format!("{}:{D}", identifier::ADDRESS)]);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-13
+#[test]
+fn in_memory_a_link_set_by_hand_outlasts_a_later_run() {
+    a_link_set_by_hand_outlasts_a_later_run(&in_memory());
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-13
+#[test]
+fn on_sqlite_a_link_set_by_hand_outlasts_a_later_run() {
+    a_link_set_by_hand_outlasts_a_later_run(&on_sqlite());
 }

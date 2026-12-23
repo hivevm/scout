@@ -758,8 +758,8 @@ fn at(device: EndDevice, interface: Option<u32>, name: &str) -> End {
 
 /// A topology of devices whose identifiers start with `prefix`, with every field set: a confirmed
 /// link with a port hint, a one-sided link to a placeholder at a port of no interface, a link in
-/// each other state, a placeholder, a shared and a plain port, and a loop hint. An adapter's own
-/// tests may store it too.
+/// each other state, one set by hand among them, a placeholder, a shared and a plain port, and a
+/// loop hint. An adapter's own tests may store it too.
 #[must_use]
 pub fn topology(prefix: &str) -> Topology {
     let a = || known(&format!("{prefix}a"));
@@ -803,6 +803,11 @@ pub fn topology(prefix: &str) -> Topology {
                 [at(b(), Some(3), "ge3"), at(a(), Some(4), "ge4")],
                 State::Stale,
                 &[],
+            ),
+            link(
+                [at(a(), Some(5), "ge5"), at(placeholder(), None, "Gi0/2")],
+                State::ByHand,
+                &["o5", "o6"],
             ),
         ],
         placeholders: vec![Placeholder {
@@ -867,7 +872,7 @@ fn scopes_of(repository: &dyn Repository, filter: &LinkFilter) -> Vec<String> {
         .collect()
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory ARC-derivers-read-their-earlier-results
+// Verifies: ARC-topology-derives-after-the-inventory ARC-derivers-read-their-earlier-results ARC-hand-set-links-are-corrections
 /// A derived topology comes back as it was derived, every field and the order of every list, read
 /// by the next derivation and listed by the port; a derivation that replaces it leaves only its
 /// own links listed.
@@ -886,7 +891,7 @@ pub fn a_topology_comes_back_with_every_field(repository: &dyn Repository) {
     let all = LinkFilter::default();
     assert_eq!(
         links_of(repository, &all, Page::default()),
-        (full.links.clone(), 4)
+        (full.links.clone(), 5)
     );
 
     let fewer = Topology {
@@ -931,13 +936,13 @@ pub fn links_are_listed_by_scope_and_by_an_end(repository: &dyn Repository) {
     let all = LinkFilter::default();
     assert_eq!(
         links_of(repository, &all, Page::default()),
-        (every.clone(), 8)
+        (every.clone(), 10)
     );
     let page = Page {
         offset: 3,
         limit: 2,
     };
-    assert_eq!(links_of(repository, &all, page), (every[3..5].to_vec(), 8));
+    assert_eq!(links_of(repository, &all, page), (every[3..5].to_vec(), 10));
 
     let in_office = LinkFilter {
         scope: Some("office".into()),
@@ -945,7 +950,7 @@ pub fn links_are_listed_by_scope_and_by_an_end(repository: &dyn Repository) {
     };
     assert_eq!(
         links_of(repository, &in_office, Page::default()),
-        (office.links.clone(), 4)
+        (office.links.clone(), 5)
     );
     let at_b = LinkFilter {
         end: Some(known("b")),
@@ -953,7 +958,7 @@ pub fn links_are_listed_by_scope_and_by_an_end(repository: &dyn Repository) {
     };
     assert_eq!(
         scopes_of(repository, &all),
-        [["lab"; 4], ["office"; 4]].concat()
+        [["lab"; 5], ["office"; 5]].concat()
     );
     assert_eq!(
         links_of(repository, &at_b, Page::default()),
@@ -973,7 +978,7 @@ pub fn links_are_listed_by_scope_and_by_an_end(repository: &dyn Repository) {
     };
     assert_eq!(
         links_of(repository, &at_placeholder, Page::default()),
-        (vec![office.links[1].clone()], 1)
+        (vec![office.links[1].clone(), office.links[4].clone()], 2)
     );
     let elsewhere = LinkFilter {
         scope: Some("lab".into()),
