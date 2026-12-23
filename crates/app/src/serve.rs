@@ -180,7 +180,6 @@ impl ServeConfig {
     }
 }
 
-/// The seconds of a day of retention.
 const DAY_SECS: u64 = 86_400;
 
 /// The settings a configuration file may name.
