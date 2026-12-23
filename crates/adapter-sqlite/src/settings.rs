@@ -220,7 +220,8 @@ fn unrevoked_administrators(connection: &Connection) -> Result<i64, StoreError> 
 mod tests {
     use crate::tests::database;
 
-    // Verifies: API-rest-on-axum-with-tokens
+    // The convention "A name with a rule is a type that keeps it": the store reads no name
+    // unchecked.
     #[test]
     fn a_stored_scope_whose_name_breaks_the_rule_fails_the_listing() {
         let (_dir, connection) = database();
