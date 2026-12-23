@@ -673,6 +673,18 @@ fn a_scope_s_name_follows_the_rule_of_a_token_s_name() {
         let message = answer.body["error"].as_str().unwrap();
         assert!(message.contains("1 to 64 letters"), "{message}");
     }
+    // A correction names a scope too, and is held to the same rule.
+    let correction = json!({ "scope": "a/b", "action": "merge",
+        "first": { "devices": ["a/b/1"] }, "second": { "devices": ["a/b/2"] } });
+    let answer = api.send(
+        "POST",
+        "/api/v1/corrections",
+        Some(&api.admin),
+        Some(&correction),
+    );
+    assert_eq!(answer.status, 400, "{}", answer.body);
+    let message = answer.body["error"].as_str().unwrap();
+    assert!(message.contains("1 to 64 letters"), "{message}");
     assert_eq!(
         api.get("/api/v1/scopes", &api.admin).body["items"]
             .as_array()

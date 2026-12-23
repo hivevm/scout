@@ -3,7 +3,7 @@
 
 use std::net::IpAddr;
 
-use core_app::{ScopedLink, Token};
+use core_app::{DefineError, ScopedLink, Token, is_valid_name};
 use core_model::topology::{End, EndDevice, PortRef, State};
 use core_model::{AddressRange, Device, Identifier, Scope};
 use serde_json::{Map, Value, json};
@@ -278,8 +278,11 @@ pub(crate) fn parse_correction(body: &Value) -> Result<Correction, String> {
     let body = body.as_object().ok_or("the body must be an object")?;
     let scope = field(body, "scope")
         .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
         .ok_or("scope must be a name")?;
+    // A device identifier holds its scope before a `/`: the rule of a scope defined by name.
+    if !is_valid_name(scope) {
+        return Err(DefineError::InvalidName.to_string());
+    }
     let merge = match field(body, "action").and_then(Value::as_str) {
         Some("merge") => true,
         Some("split") => false,
