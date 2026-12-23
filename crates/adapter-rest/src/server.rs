@@ -138,24 +138,29 @@ impl Server {
         let service = routes::router(self.services).into_make_service();
         match self.tls {
             None => {
-                let mut server = axum_server::from_tcp(self.listener)?;
-                server
-                    .http_builder()
-                    .http1()
-                    .header_read_timeout(HEADER_TIMEOUT);
-                server.serve(service).await
+                limited(axum_server::from_tcp(self.listener)?)
+                    .serve(service)
+                    .await
             }
             Some(config) => {
-                let mut server = axum_server::tls_rustls::from_tcp_rustls(
+                limited(axum_server::tls_rustls::from_tcp_rustls(
                     self.listener,
                     RustlsConfig::from_config(config),
-                )?;
-                server
-                    .http_builder()
-                    .http1()
-                    .header_read_timeout(HEADER_TIMEOUT);
-                server.serve(service).await
+                )?)
+                .serve(service)
+                .await
             }
         }
     }
+}
+
+/// Holds every connection, with a certificate or without, to HTTP/1.1 alone and to the timeout of
+/// its head. Without HTTP/1.1 alone, a client escapes that timeout by the preface of HTTP/2.
+fn limited<A>(server: axum_server::Server<SocketAddr, A>) -> axum_server::Server<SocketAddr, A> {
+    let mut server = server.http1_only();
+    server
+        .http_builder()
+        .http1()
+        .header_read_timeout(HEADER_TIMEOUT);
+    server
 }
