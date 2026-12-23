@@ -32,8 +32,17 @@ const TAG_LEN: usize = 16;
 /// The rights of the group and of others, of which a key file must have none.
 const GROUP_AND_OTHERS: u32 = 0o077;
 
-/// The key of the sealer. It shows itself to no formatter and zeroes its memory on drop.
-pub struct Key([u8; KEY_LEN]);
+/// The key of the sealer. It shows itself to no formatter and zeroes its memory on drop. It stands
+/// on the heap, so a move of the key or of the sealer copies a pointer, not the key, and leaves no
+/// copy on the stack that nothing zeroes (§12).
+pub struct Key(Box<[u8; KEY_LEN]>);
+
+impl Key {
+    /// A key of zeroes, made on the heap, to be filled in its place.
+    fn zeroed() -> Self {
+        Self(Box::new([0; KEY_LEN]))
+    }
+}
 
 impl Drop for Key {
     fn drop(&mut self) {
@@ -107,8 +116,8 @@ impl std::error::Error for KeyError {}
 ///
 /// Refuses a path that exists, or fails with the random source or the file system.
 pub fn create_key(path: &Path) -> Result<(), KeyError> {
-    let mut key = Key([0; KEY_LEN]);
-    getrandom::fill(&mut key.0).map_err(|_| KeyError::Random(path.to_owned()))?;
+    let mut key = Key::zeroed();
+    getrandom::fill(key.0.as_mut_slice()).map_err(|_| KeyError::Random(path.to_owned()))?;
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -118,7 +127,7 @@ pub fn create_key(path: &Path) -> Result<(), KeyError> {
             io::ErrorKind::AlreadyExists => KeyError::Exists(path.to_owned()),
             _ => KeyError::Io(path.to_owned(), error),
         })?;
-    file.write_all(&key.0)
+    file.write_all(key.0.as_slice())
         .and_then(|()| file.sync_all())
         .map_err(|error| KeyError::Io(path.to_owned(), error))
 }
@@ -147,7 +156,7 @@ impl FileSealer {
                 mode,
             });
         }
-        let mut key = Key([0; KEY_LEN]);
+        let mut key = Key::zeroed();
         // One byte more than the key, so that a longer file is seen.
         let mut read = Zeroizing::new([0u8; KEY_LEN + 1]);
         let mut len = 0;
@@ -171,7 +180,7 @@ impl FileSealer {
     /// stack. With the feature `zeroize` of chacha20poly1305, the cipher zeroes its own copy of
     /// the key on drop.
     fn cipher(&self) -> XChaCha20Poly1305 {
-        XChaCha20Poly1305::new((&self.key.0).into())
+        XChaCha20Poly1305::new((&*self.key.0).into())
     }
 }
 

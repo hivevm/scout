@@ -182,3 +182,12 @@ fn the_key_is_zeroed_on_drop() {
     fn zeroed_on_drop<T: zeroize::ZeroizeOnDrop>() {}
     zeroed_on_drop::<Key>();
 }
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// The key stands on the heap, so a move of the key or of the sealer copies a pointer and leaves no
+/// unzeroed copy of the key on the stack (§12).
+#[test]
+fn a_move_of_the_key_or_the_sealer_copies_no_byte_of_the_key() {
+    assert_eq!(size_of::<Key>(), size_of::<usize>());
+    assert_eq!(size_of::<FileSealer>(), size_of::<usize>());
+}
