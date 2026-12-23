@@ -639,7 +639,11 @@ fn a_recorded_topology_of_schema_version_4_still_decodes() {
     }
     drop(connection);
     let repository = open(&path, TestClock::new());
-    let topology = core_app::contract::topology("");
+    let mut topology = core_app::contract::topology("");
+    // Recorded before a link could be set by hand: it holds none.
+    topology
+        .links
+        .retain(|link| link.state != core_model::topology::State::ByHand);
 
     let target = DeriveScope {
         module: "topology".into(),

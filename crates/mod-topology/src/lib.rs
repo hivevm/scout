@@ -20,6 +20,11 @@
 //! names agree, they are one link. A folded link keeps a port hint naming the port that did not
 //! resolve. A link whose reporter's own port resolves to no interface is folded with none.
 //!
+//! A link set by hand, a `topology.correction/1` observation, wins at its ports: it is listed in
+//! the state set by hand, which no silent device changes, with the correction and the reports of
+//! a derived link with the same two ends as its evidence; another derived link at either of its
+//! ports is not listed (ARC-hand-set-links-are-corrections).
+//!
 //! A port's description is the one the inventory lists for its interface, else the one its report
 //! gives. A description alone derives no link; a report that names no neighbour is dropped.
 //!
@@ -28,6 +33,7 @@
 //! in its input (ARC-topology-derives-after-the-inventory §2, §3). Its types stand in
 //! `core_model::topology`.
 
+mod by_hand;
 mod port;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -42,6 +48,7 @@ use core_model::topology::{
 use core_model::{Device, DeviceId, Identifier, Lookup, Observation};
 use prost::Message;
 
+use by_hand::ByHand;
 use port::{PortKey, key, resolve};
 
 /// The topology module.
@@ -75,7 +82,7 @@ fn links(observations: &[Observation], known: &[Device]) -> Topology {
     for report in &reports {
         built.add(report, &devices);
     }
-    built.finish(&silent)
+    built.finish(&silent, by_hand::read(observations, &devices))
 }
 
 /// One neighbour a device reported.
@@ -540,7 +547,13 @@ impl Built {
         conflicts
     }
 
-    fn finish(mut self, silent: &HashSet<DeviceId>) -> Topology {
+    /// The topology: the links the reports derive, in their states, and the links set by hand over
+    /// them (ARC-hand-set-links-are-corrections §4, §5). A derived link with the same two ends as a
+    /// link set by hand joins its reports and port hints to that link, in its place. Another
+    /// derived link at a port of a link set by hand is not listed. A link set by hand that joins
+    /// none comes after the derived links. The ports, placeholders, and loop hints the reports
+    /// derive stay.
+    fn finish(mut self, silent: &HashSet<DeviceId>, by_hand: Vec<ByHand>) -> Topology {
         self.fold();
         let conflicts = self.conflicts();
         let states: Vec<State> = (0..self.links.len())
@@ -559,8 +572,25 @@ impl Built {
                 .iter()
                 .any(|e| matches!(&e.device, EndDevice::Known(id) if silent.contains(id)))
         };
+        let at_hand: HashMap<&EndKey, usize> = by_hand
+            .iter()
+            .enumerate()
+            .flat_map(|(index, hand)| hand.keys.iter().map(move |key| (key, index)))
+            .collect();
+        let mut hand_links: Vec<Option<Link>> = by_hand
+            .iter()
+            .map(|hand| {
+                Some(Link {
+                    ends: hand.ends.clone(),
+                    state: State::ByHand,
+                    evidence: vec![hand.correction.clone()],
+                    port_hints: Vec::new(),
+                })
+            })
+            .collect();
         let mut loops = Vec::new();
-        let mut links = Vec::new();
+        // A derived link, or the place of the link set by hand it joins.
+        let mut links: Vec<Result<Link, usize>> = Vec::new();
         for (link, state) in self.links.into_iter().zip(states) {
             let state = if stale(&link) { State::Stale } else { state };
             let evidence: Vec<String> = link.evidence.into_iter().map(|(_, e)| e).collect();
@@ -573,13 +603,41 @@ impl Built {
                     evidence: evidence.clone(),
                 });
             }
-            links.push(Link {
-                ends: link.ends,
-                state,
-                evidence,
-                port_hints: link.port_hints,
-            });
+            let touched: BTreeSet<usize> = link
+                .keys
+                .iter()
+                .filter_map(|key| at_hand.get(key).copied())
+                .collect();
+            match touched.first() {
+                None => links.push(Ok(Link {
+                    ends: link.ends,
+                    state,
+                    evidence,
+                    port_hints: link.port_hints,
+                })),
+                Some(&hand) if same_ends(&by_hand[hand].keys, &link.keys) => {
+                    let joined = hand_links[hand].as_mut().expect("a link set by hand");
+                    for observation in evidence {
+                        if !joined.evidence.contains(&observation) {
+                            joined.evidence.push(observation);
+                        }
+                    }
+                    joined.port_hints.extend(link.port_hints);
+                    links.push(Err(hand));
+                }
+                Some(_) => {}
+            }
         }
+        let placed: HashSet<usize> = links
+            .iter()
+            .filter_map(|l| l.as_ref().err())
+            .copied()
+            .collect();
+        links.extend((0..by_hand.len()).filter(|h| !placed.contains(h)).map(Err));
+        let links = links
+            .into_iter()
+            .map(|slot| slot.unwrap_or_else(|hand| hand_links[hand].take().expect("placed once")))
+            .collect();
         Topology {
             links,
             placeholders: self.placeholders,
@@ -594,4 +652,9 @@ impl Built {
             loops,
         }
     }
+}
+
+/// Whether two links join the same two ends, in either order.
+fn same_ends(one: &[EndKey; 2], other: &[EndKey; 2]) -> bool {
+    (one[0] == other[0] && one[1] == other[1]) || (one[0] == other[1] && one[1] == other[0])
 }

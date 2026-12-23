@@ -7,9 +7,10 @@ use crate::{DeviceId, Identifier};
 /// What the topology derived for one scope.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Topology {
-    /// The links, in the order they were first reported.
+    /// The links, in the order they were first reported, then the links set by hand that join none
+    /// of them, in the order of time.
     pub links: Vec<Link>,
-    /// The neighbours no device matches, which a link ends at.
+    /// The neighbours no device matches, as the reports name them.
     pub placeholders: Vec<Placeholder>,
     /// The ports of the devices that report, as their reports name them.
     pub ports: Vec<Port>,
@@ -20,7 +21,8 @@ pub struct Topology {
 /// The device at one end of a link: a device of the inventory, or a placeholder.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum EndDevice {
-    /// A device of the inventory.
+    /// A device of the inventory, or the identifier an end set by hand names where no device holds
+    /// it.
     Known(DeviceId),
     /// A placeholder, by its identifier.
     Placeholder(String),
@@ -57,12 +59,15 @@ pub enum State {
     /// A device at one end is silent: the latest failure list of each of its addresses says it did
     /// not answer. The link is kept.
     Stale,
+    /// An operator set it by hand (ARC-hand-set-links-are-corrections). No silent device changes it.
+    ByHand,
 }
 
 /// A connection between two ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
-    /// Its two ends, the one reported first first.
+    /// Its two ends, the one reported first first; of a link set by hand, the first end of its
+    /// correction.
     pub ends: [End; 2],
     /// Its state.
     pub state: State,

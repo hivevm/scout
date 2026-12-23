@@ -41,6 +41,10 @@ pub const CORRECTION: (&str, u32) = ("inventory.correction", 1);
 /// [`port_id`].
 pub const NEIGHBOR: (&str, u32) = ("topology.neighbor", 1);
 
+/// A link set by hand between two ends, each a device or a placeholder and a port
+/// (ARC-hand-set-links-are-corrections). Its subject holds both ends.
+pub const LINK_CORRECTION: (&str, u32) = ("topology.correction", 1);
+
 /// One failure of a query of a target: the target, the step, the reason, and whether the target
 /// answered. The failures of one query are one complete list under the asked address. It is no
 /// proof that a device is gone.

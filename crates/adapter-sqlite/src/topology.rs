@@ -320,6 +320,7 @@ fn state_number(state: State) -> u32 {
         State::OneSided => 2,
         State::Conflict => 3,
         State::Stale => 4,
+        State::ByHand => 5,
     }
 }
 
@@ -329,6 +330,7 @@ fn state_of(number: u32) -> Result<State, StoreError> {
         2 => Ok(State::OneSided),
         3 => Ok(State::Conflict),
         4 => Ok(State::Stale),
+        5 => Ok(State::ByHand),
         _ => Err(StoreError(format!("unknown state of a link {number}"))),
     }
 }

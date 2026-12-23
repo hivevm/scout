@@ -1,0 +1,10 @@
+# topology.correction/1 as version 1 encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+08 01                                   # action = ACTION_SET
+12 0b                                   # first:
+   0a 05 6c 61 62 2f 61                 #   device = "lab/a"
+   1a 02 08 01                          #   port: interface = 1
+1a 1a                                   # second:
+   12 11 61 64 64 72 65 73 73 3a        #   placeholder = "address:
+         31 39 32 2e 30 2e 32 2e 33     #                  192.0.2.3"
+   1a 05 12 03 67 65 31                 #   port: name = "ge1"

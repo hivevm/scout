@@ -85,12 +85,15 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A device is silent where the
   latest failure list of each of its addresses says the target did not answer
   ([API-failures-are-complete-lists](adr/API-failures-are-complete-lists.md)). A link is
-  confirmed, one-sided, in conflict, or stale, and names its evidence; only a port that resolves
-  to an interface contradicts, and a port name that does not resolve is kept as a port hint. Two
-  reports that name each other's port by names that resolve to no interface confirm a link only
-  where each names the other's port as the other names its own. It also yields the ports
-  reported, the shared ones marked, and a hint at each loop. It is the `Deriver` `topology`, and
-  reads the devices of the inventory from its derive input.
+  confirmed, one-sided, in conflict, stale, or set by hand, and names its evidence; only a port
+  that resolves to an interface contradicts, and a port name that does not resolve is kept as a
+  port hint. Two reports that name each other's port by names that resolve to no interface
+  confirm a link only where each names the other's port as the other names its own. It also
+  yields the ports reported, the shared ones marked, and a hint at each loop. A link set by hand,
+  a `topology.correction/1`, wins at its ports: a derived link with the same two ends joins its
+  reports to it, and another derived link at either port is not listed
+  ([ARC-hand-set-links-are-corrections](adr/ARC-hand-set-links-are-corrections.md)). It is the
+  `Deriver` `topology`, and reads the devices of the inventory from its derive input.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
   It waits before each request until it keeps the rate per collector and the rate per target, 2%
   below each, and counts a request to a target from when it returned. A request the reader's
@@ -132,9 +135,10 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   carries a bearer token of one role, read, operate, or administer; it finds the token by the hash
   of the secret it received. It lists devices, links, and scopes, defines scopes, writes a merge or
   a split by hand as one `inventory.correction/1` whose subject is the same for a merge and a
-  split of the same two sides, and creates, revokes, and deletes tokens. A secret is `scout_` and
-  256 random bits in base64url; only the response that creates it shows it. It calls each port
-  through `spawn_blocking` and writes no log.
+  split of the same two sides, writes a link set by hand as one `topology.correction/1` whose
+  subject is the same for its two ends in either order, and creates, revokes, and deletes
+  tokens. A secret is `scout_` and 256 random bits in base64url; only the response that creates
+  it shows it. It calls each port through `spawn_blocking` and writes no log.
 - **`adapter-memory`** — the repository and the token port in memory, for tests and the golden
   path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite

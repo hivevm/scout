@@ -540,6 +540,13 @@ fn request_of(method: &str, route: &str) -> (Role, String, Option<Value>) {
         "first": { "identifiers": [{ "kind": "address", "value": A }] },
         "second": { "identifiers": [{ "kind": "address", "value": B }] },
     });
+    let link = json!({
+        "scope": "lab",
+        "ends": [
+            { "device": "lab/x", "port": { "interface": 1 } },
+            { "placeholder": "address:192.0.2.9", "port": { "name": "ge1" } },
+        ],
+    });
     let made = json!({ "name": "made", "role": "read" });
     let (role, path, body) = match (method, route) {
         ("GET", "/api/v1/devices" | "/api/v1/links" | "/api/v1/scopes") => {
@@ -547,6 +554,7 @@ fn request_of(method: &str, route: &str) -> (Role, String, Option<Value>) {
         }
         ("PUT", "/api/v1/scopes/{name}") => (Role::Operate, "/api/v1/scopes/lab", Some(scope)),
         ("POST", "/api/v1/corrections") => (Role::Operate, route, Some(correction)),
+        ("POST", "/api/v1/links") => (Role::Operate, route, Some(link)),
         ("GET", "/api/v1/tokens") => (Role::Administer, route, None),
         ("POST", "/api/v1/tokens") => (Role::Administer, route, Some(made)),
         ("POST", "/api/v1/tokens/{name}/revoke") => {
@@ -935,4 +943,134 @@ fn the_command_creates_a_token_that_the_api_accepts() {
         usage.contains("creates the database where none exists"),
         "{usage}"
     );
+}
+
+/// Sets the link between the two ends by hand in the scope `lab`, with the token.
+fn set_link(api: &Api, token: &str, scope: &str, first: Value, second: Value) -> Answer {
+    let body = json!({ "scope": scope, "ends": [first, second] });
+    api.send("POST", "/api/v1/links", Some(token), Some(&body))
+}
+
+fn define_lab(api: &Api, token: &str) {
+    let scope = json!({ "ranges": ["192.0.2.0/24"] });
+    let defined = api.send("PUT", "/api/v1/scopes/lab", Some(token), Some(&scope));
+    assert_eq!(defined.status, 200, "{}", defined.body);
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-13 G-16 Q-3
+#[test]
+fn an_operator_sets_a_link_by_hand_which_is_listed_by_hand_and_wins_at_its_ports() {
+    let api = Api::start();
+    three_switches(&api);
+    let operator = api.token("operator", "operate");
+    define_lab(&api, &operator);
+    let devices = api.get("/api/v1/devices", &operator);
+    let at = |address: &str| {
+        devices.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["addresses"].as_array().unwrap().contains(&json!(address)))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (a, c) = (at(A), at(C));
+
+    let set = set_link(
+        &api,
+        &operator,
+        "lab",
+        json!({ "device": c, "port": { "name": "ge1" } }),
+        json!({ "device": a, "port": { "interface": 1 } }),
+    );
+    assert_eq!(set.status, 201, "{}", set.body);
+    assert_eq!(set.body["stored"], true);
+    let correction = set.body["observation"].as_str().unwrap().to_owned();
+
+    // A's link to B and C's to its placeholder stand at the ports set by hand.
+    let links = api.get("/api/v1/links?scope=lab", &operator);
+    assert_eq!(links.status, 200, "{}", links.body);
+    let items = links.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{items:#?}");
+    let link = &items[0];
+    assert_eq!(link["state"], "by-hand", "{link:#}");
+    assert_eq!(link["evidence"], json!([correction]));
+    let ends: Vec<_> = link["ends"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|end| {
+            (
+                end["device"].as_str().unwrap().to_owned(),
+                end["port"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        ends,
+        [
+            (a.clone(), json!({ "interface": 1, "name": "ge1" })),
+            (c.clone(), json!({ "interface": 1, "name": "ge1" })),
+        ]
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-16 Q-7
+#[test]
+fn a_reader_who_sets_a_link_by_hand_is_refused_with_403() {
+    let api = Api::start();
+    define_lab(&api, &api.admin);
+    let reader = api.token("dashboard", "read");
+    let refused = set_link(
+        &api,
+        &reader,
+        "lab",
+        json!({ "device": "lab/a", "port": { "interface": 1 } }),
+        json!({ "device": "lab/b", "port": { "interface": 1 } }),
+    );
+    assert_eq!(refused.status, 403, "{}", refused.body);
+    assert_eq!(
+        api.get("/api/v1/links", &reader).body["total"],
+        0,
+        "nothing was written"
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections
+#[test]
+fn a_link_by_hand_in_a_scope_not_defined_or_between_equal_ends_is_refused_with_422() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    let one = || json!({ "device": "lab/a", "port": { "interface": 1, "name": "ge1" } });
+    let other = || json!({ "device": "lab/b", "port": { "interface": 1 } });
+    let nowhere = set_link(&api, &operator, "nowhere", one(), other());
+    assert_eq!(nowhere.status, 422, "{}", nowhere.body);
+    assert!(
+        nowhere.body["error"].as_str().unwrap().contains("nowhere"),
+        "{}",
+        nowhere.body
+    );
+
+    define_lab(&api, &operator);
+    let same = set_link(
+        &api,
+        &operator,
+        "lab",
+        one(),
+        json!({ "device": "lab/a", "port": { "interface": 1 } }),
+    );
+    assert_eq!(same.status, 422, "{}", same.body);
+    for bad in [
+        json!({ "port": { "interface": 1 } }),
+        json!({ "device": "lab/a", "placeholder": "address:192.0.2.9", "port": { "name": "x" } }),
+        json!({ "device": "lab/a" }),
+        json!({ "device": "lab/a", "port": {} }),
+    ] {
+        let answer = set_link(&api, &operator, "lab", one(), bad.clone());
+        assert_eq!(answer.status, 400, "{bad}: {}", answer.body);
+    }
+    let taken = set_link(&api, &operator, "lab", one(), other());
+    assert_eq!(taken.status, 201, "{}", taken.body);
 }

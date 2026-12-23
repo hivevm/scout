@@ -107,6 +107,7 @@ fn state(state: State) -> &'static str {
         State::OneSided => "one-sided",
         State::Conflict => "conflict",
         State::Stale => "stale",
+        State::ByHand => "by-hand",
     }
 }
 
@@ -293,6 +294,83 @@ pub(crate) fn parse_correction(body: &Value) -> Result<Correction, String> {
         merge,
         first: side(body, "first")?,
         second: side(body, "second")?,
+    })
+}
+
+/// What an end set by hand ends at.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Holder {
+    /// A device, by its identifier or an alias.
+    Device(String),
+    /// A placeholder, by its identifier.
+    Placeholder(String),
+}
+
+/// One end of a link set by hand: a device or a placeholder, and a port by its interface index,
+/// 0 for none, and its name.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct LinkEnd {
+    pub(crate) holder: Holder,
+    pub(crate) interface: u32,
+    pub(crate) name: String,
+}
+
+/// A link set by hand as it is sent: its scope and its two ends.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct LinkByHand {
+    pub(crate) scope: String,
+    pub(crate) ends: [LinkEnd; 2],
+}
+
+fn link_end(end: &Value) -> Result<LinkEnd, String> {
+    let end = end.as_object().ok_or("each end must be an object")?;
+    let text = |name: &str| field(end, name).map(|v| v.as_str().filter(|s| !s.is_empty()));
+    let holder = match (text("device"), text("placeholder")) {
+        (Some(Some(id)), None) => Holder::Device(id.to_owned()),
+        (None, Some(Some(id))) => Holder::Placeholder(id.to_owned()),
+        _ => return Err("each end must name a device or a placeholder".into()),
+    };
+    let port = field(end, "port")
+        .and_then(Value::as_object)
+        .ok_or("each end must name a port")?;
+    let interface = match field(port, "interface") {
+        None => 0,
+        Some(value) => value
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .ok_or("interface must be a whole number")?,
+    };
+    let name = match field(port, "name") {
+        None => String::new(),
+        Some(value) => value.as_str().ok_or("name must be a string")?.to_owned(),
+    };
+    if interface == 0 && name.is_empty() {
+        return Err("a port needs an interface or a name".into());
+    }
+    Ok(LinkEnd {
+        holder,
+        interface,
+        name,
+    })
+}
+
+/// A link set by hand from a body `{"scope": s, "ends": [end, end]}`, each end
+/// `{"device": id}` or `{"placeholder": id}` with `"port": {"interface": n, "name": s}`.
+pub(crate) fn parse_link(body: &Value) -> Result<LinkByHand, String> {
+    let body = body.as_object().ok_or("the body must be an object")?;
+    let scope = field(body, "scope")
+        .and_then(Value::as_str)
+        .ok_or("scope must be a name")?;
+    if !is_valid_name(scope) {
+        return Err(DefineError::InvalidName.to_string());
+    }
+    let ends = field(body, "ends")
+        .and_then(Value::as_array)
+        .filter(|ends| ends.len() == 2)
+        .ok_or("ends must be a list of two ends")?;
+    Ok(LinkByHand {
+        scope: scope.to_owned(),
+        ends: [link_end(&ends[0])?, link_end(&ends[1])?],
     })
 }
 
