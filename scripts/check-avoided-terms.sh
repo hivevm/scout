@@ -8,7 +8,9 @@
 # '*.rs' under crates/ or a protobuf schema '*.proto' under schema/; a renamed file by the lines its
 # rename changes. It fails on each identifier on such a line in which an avoided word stands as a
 # word part, by the line, the identifier, and the word. Other files, such as Cargo.toml or recorded
-# device data, hold no identifier of the code and are not read.
+# device data, hold no identifier of the code and are not read. The qualifiers of an item are
+# ignored: one marked 'alone', the fourth column avoid_terms gives, counts as any other, and one
+# marked 'in prose', which avoid_terms drops, counts in code too. The glossary has neither today.
 #
 # Only identifiers count, never a comment, a doc comment, or a literal. Each file is read whole by
 # a lexer, not line by line, so that a line inside a block comment or a string that spans lines is
