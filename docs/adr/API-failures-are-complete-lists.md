@@ -1,6 +1,6 @@
 # API-failures-are-complete-lists: Each query sends its failures as one complete list under the asked address, with a field whether the target answered, and the topology counts silence from these lists alone
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `schema/scout/collect/failure/v1/`, `crates/collector/`, `crates/adapter-snmp/`, the scan dispatch port of `crates/core-app/`, `crates/core-model/`, `crates/mod-topology/`, the tests of stale links in `crates/app/tests/`
