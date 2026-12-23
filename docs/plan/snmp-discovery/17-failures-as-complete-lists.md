@@ -95,6 +95,11 @@ sets `target` and `answered` alone; the rule of silence reads failure lists alon
 `mod-topology` and its note in `core_model::kinds` go, and no stored data is read the old way,
 since no release has shipped.
 
+2026-12-23: the maintainer answered all three questions as recommended: 1 (a), 2 (a), 3 (a). He
+accepts the text of `docs/adr/API-failures-are-complete-lists.md` and the points decided along his
+lines. Its status stays proposed in this branch; the dispatcher flips it with the hand-off. The
+code follows its *Decision* as written.
+
 Next session: once the ADR is accepted, or revised by the answers, turn the two criteria into
 failing tests in `crates/app/tests/topology.rs` against both adapters. The same change adds the
 field to the feature spec's list of kinds and the case of silence to the backlog item on a subject
