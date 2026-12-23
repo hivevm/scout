@@ -109,3 +109,48 @@ unattended —
   keeping LLDP and CDP apart needs the repository to read a payload, or a change of the
   observation's key or of the `topology.neighbor/1` schema, beyond an added field. The session then
   writes its state and the open case here and hands off.
+
+## State
+
+2026-12-23: stopped at the ADR, as the *Mode* says. No production code is written.
+
+- Proposed: `docs/adr/ARC-topology-derives-after-the-inventory.md`, which waits for the
+  maintainer. Its *Decision* follows the recommendations below. The answers revise it before the
+  code.
+- The paths of *Read first* match the tree.
+
+Questions for the maintainer, one batch. Each names the alternatives and the recommendation; the
+ADR's *Context* gives the reasons.
+
+1. **The types of the topology in `core-model`:** (a) moved as they stand into
+   `core_model::topology`, carried in one field `Derived::topology`; (b) the same, as four flat
+   fields of `Derived`; (c) types of `core-model`'s own that `mod-topology` converts to.
+   Recommended: (a).
+2. **How the devices reach the topology:** (a) `DeriveInput::devices`, the devices of the
+   derivers before it in the same unit of work, the inventory wired first, `mod-topology` a
+   `Deriver`; (b) a second trait the core calls after every deriver; (c) the inventory's committed
+   devices through `Stored::derived`, one batch late; (d) the topology derives devices itself.
+   Recommended: (a).
+3. **The repository port:** (a) no new method, all read through `Stored::derived`; (b) a paged
+   `links` filtered by scope and by a device or placeholder at either end, the rest through
+   `Stored::derived`; (c) four paged methods now. Recommended: (b).
+4. **The SQLite schema:** (a) version 4 with a table per type, rows by module, derive scope, and
+   position, an encoded body, and the scope and both ends of a link as indexed columns; (b) one
+   encoded row per derive scope; (c) every field a column. Recommended: (a).
+5. **Whether the repository's list key carries the protocol:** (a) no; a source sends the
+   neighbour tables of one subject and run in one batch, as ticket 09 does, and `mod-topology`
+   keeps the protocols apart; (b) an added envelope field that names the part of a list, in the
+   key; (c) a kind per protocol; (d) the repository decodes the protocol. Recommended: (a). It
+   accepts two costs: both tables stored again in every run where one is cut off, and a pruning
+   gap where one table is cut off in every run for the whole retention.
+6. **A repeated failure and an unchanged answer after a failure** (criteria 6 and 7), outside the
+   form of stored links. Today the repository drops both, and a failure before the engine ID is
+   known has another subject than the answer. (a) Each query sends its failures as a complete
+   `collect.failure/1` list under the asked address alone, an empty one when nothing failed, with
+   an added field whether the target answered; (b) the repository stores an unchanged state again
+   after a failure of its subject; (c) the repository keeps the last run per key, and the core
+   derives every batch. Recommended: (a), as an ADR and a ticket of their own, which take criteria
+   6 and 7 from this ticket. Ticket 16 then changes neither the collector nor a schema.
+
+Next session: once the ADR is accepted, or revised by the answers, turn the criteria into failing
+tests through the shared repository tests, against both adapters.
