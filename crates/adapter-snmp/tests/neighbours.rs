@@ -626,19 +626,23 @@ fn a_management_address_index_that_is_no_ip_address_is_left_out() {
 
 // Verifies: G-8
 #[test]
-fn a_cdp_neighbour_of_an_ipv6_address_arrives_with_it() {
+fn a_cdp_address_arrives_by_its_protocol_and_its_length() {
     let mut objects = device();
-    let column = |n: u32| oid(&CDP_CACHE, &[n, 3, 1]);
-    // `CiscoNetworkProtocol` ipv6(20).
-    objects.insert(column(3), Value::Integer(20));
-    objects.insert(column(4), octets(&ipv6(7)));
-    objects.insert(column(6), text("edge-2"));
+    // `CiscoNetworkProtocol` ip(1) and ipv6(20), each with the octets of its own length and of
+    // the other's.
+    let rows = [(20, ipv6(7)), (1, ipv6(8)), (20, vec![198, 51, 100, 9])];
+    for (interface, (kind, address)) in (3..).zip(rows) {
+        let column = |n: u32| oid(&CDP_CACHE, &[n, interface, 1]);
+        objects.insert(column(3), Value::Integer(kind));
+        objects.insert(column(4), octets(&address));
+        objects.insert(column(6), text("edge-2"));
+    }
     let batch = dispatch(&Agent::start(objects));
     let addresses: Vec<Vec<String>> = complete(&batch, "cdp")
         .into_iter()
         .map(|n| n.management_addresses)
         .collect();
-    assert_eq!(addresses, [vec!["2001:db8::7".to_owned()]]);
+    assert_eq!(addresses, [vec!["2001:db8::7".to_owned()], vec![], vec![]]);
 }
 
 // Verifies: G-17
