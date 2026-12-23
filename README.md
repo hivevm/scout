@@ -80,10 +80,10 @@ cargo-deny and gitleaks ([OPS-dev-container](docs/adr/OPS-dev-container.md)).
   cargo-deny with the build and the tests
 - **Run:** none yet — the `app` crate, which wires the server and the collector, comes with the
   first feature
-- **Fuzz:** `cargo +nightly-2026-12-22 fuzz run --fuzz-dir crates/fuzz <target>`, which the weekly
-  workflow `.github/workflows/fuzz.yml` runs for each target
+- **Fuzz:** `cargo +<the nightly that .github/workflows/fuzz.yml pins> fuzz run --fuzz-dir
+  crates/fuzz <target>`, which that weekly workflow runs for each target
   ([OPS-rust-toolchain-with-fuzzing](docs/adr/OPS-rust-toolchain-with-fuzzing.md)); the nightly
-  and cargo-fuzz 0.13.2 are installed by hand
+  and the cargo-fuzz it pins are installed by hand
 
 ## Usage
 
