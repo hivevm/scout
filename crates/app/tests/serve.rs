@@ -262,3 +262,111 @@ fn a_configuration_with_a_wrong_or_missing_setting_is_refused_by_name() {
         assert!(said.contains(named), "{text}: {said}");
     }
 }
+
+/// Writes `extra` into a configuration whose database and state are fresh, runs `scout serve` on
+/// it, and returns what it said on its refusal, after it checked that neither the database nor the
+/// collector opened.
+fn refused_before_anything_opens(extra: &str) -> String {
+    let dir = TempDir::new().unwrap();
+    prepare(&dir);
+    let config = dir.path().join("fresh.conf");
+    std::fs::write(
+        &config,
+        format!(
+            "database = {}\nkey = {}\nlisten = 127.0.0.1:0\nstate = {}\n{extra}",
+            dir.path().join("fresh.db").display(),
+            dir.path().join("scout.key").display(),
+            dir.path().join("state").display(),
+        ),
+    )
+    .unwrap();
+
+    // A server that starts says where it listens and serves on: it is stopped and fails the test,
+    // where waiting for its end would wait forever. One that neither speaks nor ends in time fails
+    // it too. Its stderr is read meanwhile, so that it never blocks on a full pipe.
+    let mut server = Server(
+        Command::new(env!("CARGO_BIN_EXE_scout"))
+            .args(["serve", "--config"])
+            .arg(&config)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let mut stderr = server.0.stderr.take().unwrap();
+    let refusal = std::thread::spawn(move || {
+        let mut refusal = String::new();
+        stderr.read_to_string(&mut refusal).map(|_| refusal)
+    });
+    let stdout = server.0.stdout.take().unwrap();
+    let (sender, first_line) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut said = String::new();
+        let _ = sender.send(BufReader::new(stdout).read_line(&mut said).map(|_| said));
+    });
+    let said = first_line
+        .recv_timeout(Duration::from_secs(10))
+        .unwrap_or_else(|_| panic!("{extra}: the server neither refused nor started in 10 s"))
+        .unwrap();
+    assert!(said.is_empty(), "{extra}: the server started: {said}");
+    let refusal = refusal.join().unwrap().unwrap();
+    assert!(!server.0.wait().unwrap().success(), "{extra}");
+    assert!(
+        !dir.path().join("fresh.db").exists(),
+        "{extra}: a database was created"
+    );
+    let state: Vec<_> = std::fs::read_dir(dir.path().join("state"))
+        .unwrap()
+        .collect();
+    assert!(state.is_empty(), "{extra}: the collector wrote its state");
+    refusal
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+/// A setting named twice is refused by its name, also when both lines say the same, before the
+/// database or the collector opens.
+#[test]
+fn a_setting_named_twice_is_refused_by_name() {
+    for extra in [
+        "snmp_retries = 1\nsnmp_retries = 2\n",
+        "listen = 127.0.0.1:0\n",
+    ] {
+        let said = refused_before_anything_opens(extra);
+        let name = extra.split(' ').next().unwrap();
+        assert!(
+            said.contains(&format!("{name} is set twice")),
+            "{extra}: {said}"
+        );
+    }
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+/// A zero the server cannot use is refused by the name of its setting and that it must not be
+/// zero, before the database or the collector opens. A retention of zero would let the pruning
+/// delete every change not in force.
+#[test]
+fn a_zero_the_server_cannot_use_is_refused_by_name() {
+    for name in ["snmp_timeout_ms", "snmp_port", "retention_days"] {
+        let said = refused_before_anything_opens(&format!("{name} = 0\n"));
+        assert!(said.contains(&format!("{name} must not be zero")), "{said}");
+    }
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+/// A retention whose seconds do not fit is refused by its name, and not cut down to the most
+/// that fits.
+#[test]
+fn a_retention_too_long_to_count_is_refused_by_name() {
+    let said = refused_before_anything_opens("retention_days = 18446744073709551615\n");
+    assert!(said.contains("retention_days must lie from 1 to"), "{said}");
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+/// No repeat of a query is a setting the server takes: with `snmp_retries = 0` it starts.
+#[test]
+fn a_configuration_without_retries_starts() {
+    let dir = TempDir::new().unwrap();
+    prepare(&dir);
+    let config = write_config(&dir, "127.0.0.1:0", "snmp_retries = 0\n");
+    let _server = serve(&config);
+}
