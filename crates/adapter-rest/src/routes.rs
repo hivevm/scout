@@ -1,18 +1,22 @@
 //! The routes of the API, each behind the role it needs (API-rest-on-axum-with-tokens §7, §8;
-//! ARC-hand-set-links-are-corrections §7).
+//! ARC-hand-set-links-are-corrections §7; SEC-credentials-sealed-in-sqlite §10).
 //!
-//! | Route                               | Role       |
-//! |-------------------------------------|------------|
-//! | `GET /api/v1/devices`               | read       |
-//! | `GET /api/v1/links`                 | read       |
-//! | `GET /api/v1/scopes`                | read       |
-//! | `PUT /api/v1/scopes/{name}`         | operate    |
-//! | `POST /api/v1/corrections`          | operate    |
-//! | `POST /api/v1/links`                | operate    |
-//! | `GET /api/v1/tokens`                | administer |
-//! | `POST /api/v1/tokens`               | administer |
-//! | `POST /api/v1/tokens/{name}/revoke` | administer |
-//! | `DELETE /api/v1/tokens/{name}`      | administer |
+//! | Route                                 | Role       |
+//! |---------------------------------------|------------|
+//! | `GET /api/v1/devices`                 | read       |
+//! | `GET /api/v1/links`                   | read       |
+//! | `GET /api/v1/scopes`                  | read       |
+//! | `PUT /api/v1/scopes/{name}`           | operate    |
+//! | `POST /api/v1/corrections`            | operate    |
+//! | `POST /api/v1/links`                  | operate    |
+//! | `GET /api/v1/credentials`             | operate    |
+//! | `POST /api/v1/credentials`            | administer |
+//! | `PUT /api/v1/credentials/{name}`      | administer |
+//! | `DELETE /api/v1/credentials/{name}`   | administer |
+//! | `GET /api/v1/tokens`                  | administer |
+//! | `POST /api/v1/tokens`                 | administer |
+//! | `POST /api/v1/tokens/{name}/revoke`   | administer |
+//! | `DELETE /api/v1/tokens/{name}`        | administer |
 //!
 //! A layer over the whole router checks the token before routing, so every request without a
 //! valid token gets 401, an unknown path and a wrong method too, and before any extractor reads
@@ -30,15 +34,15 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, MethodRouter, on};
 use core_app::{
-    DefineError, DeviceFilter, IntakeError, LinkFilter, Page, Paged, QueryError, Role, StoreError,
-    Token, TokenChange,
+    CredentialError, DefineError, DeviceFilter, IntakeError, LinkFilter, Page, Paged, QueryError,
+    Role, StoreError, Token, TokenChange,
 };
 use core_model::topology::EndDevice;
 use core_model::{Batch, DeviceId};
 use serde_json::{Value, json};
 
 use crate::secret::{TokenError, create_token, hash};
-use crate::{Services, correction, json, link};
+use crate::{Services, correction, credential, json, link};
 
 /// The largest page a list returns.
 const MAX_LIMIT: usize = 1000;
@@ -50,7 +54,7 @@ const BODY_LIMIT: usize = 64 * 1024;
 type Handler = fn(MethodFilter) -> MethodRouter<Services>;
 
 /// Each route: the least role that may take it, its method, its path, and its handler.
-const ROUTES: [(Role, &str, &str, Handler); 10] = [
+const ROUTES: [(Role, &str, &str, Handler); 14] = [
     (Role::Read, "GET", "/api/v1/devices", |m| on(m, devices)),
     (Role::Read, "GET", "/api/v1/links", |m| on(m, links)),
     (Role::Read, "GET", "/api/v1/scopes", |m| on(m, scopes)),
@@ -61,6 +65,21 @@ const ROUTES: [(Role, &str, &str, Handler); 10] = [
         on(m, correct)
     }),
     (Role::Operate, "POST", "/api/v1/links", |m| on(m, set_link)),
+    (Role::Operate, "GET", "/api/v1/credentials", |m| {
+        on(m, credentials)
+    }),
+    (Role::Administer, "POST", "/api/v1/credentials", |m| {
+        on(m, add_credential)
+    }),
+    (Role::Administer, "PUT", "/api/v1/credentials/{name}", |m| {
+        on(m, replace_credential)
+    }),
+    (
+        Role::Administer,
+        "DELETE",
+        "/api/v1/credentials/{name}",
+        |m| on(m, delete_credential),
+    ),
     (Role::Administer, "GET", "/api/v1/tokens", |m| on(m, tokens)),
     (Role::Administer, "POST", "/api/v1/tokens", |m| {
         on(m, create)
@@ -457,4 +476,93 @@ async fn delete(State(services): State<Services>, Path(name): Path<String>) -> A
     let deleted = name.clone();
     let change = blocking(move || Ok(store.delete_token(&deleted)?)).await?;
     changed(change, &name)
+}
+
+/// Lists the credentials, each by its name, scope, kind, and user name, never a secret
+/// (SEC-credentials-sealed-in-sqlite §10, §11).
+async fn credentials(State(services): State<Services>) -> Answer {
+    let keyring = services.credentials.clone();
+    let entries = blocking(move || Ok(keyring.credentials()?)).await?;
+    let items: Vec<_> = entries.iter().map(credential::entry).collect();
+    Ok(axum::Json(json!({ "items": items })).into_response())
+}
+
+/// Refuses with 422 a credential of a scope not defined (§10), without quoting the body (§11).
+/// Scopes are defined or replaced, never removed, so the scope is still defined when the keyring
+/// stores the credential.
+async fn defined_for_credential(services: &Services, scope: String) -> Result<(), Failure> {
+    let inquiry = services.inquiry.clone();
+    let scopes = blocking(move || Ok(inquiry.scopes()?)).await?;
+    if scopes.iter().any(|defined| defined.name == scope) {
+        Ok(())
+    } else {
+        Err(unprocessable("the scope of the credential is not defined"))
+    }
+}
+
+fn credential_failure(error: CredentialError, name: &str) -> Failure {
+    match error {
+        CredentialError::InvalidName => bad(error.to_string()),
+        CredentialError::Taken => Failure(StatusCode::CONFLICT, error.to_string()),
+        CredentialError::Unknown => Failure(
+            StatusCode::NOT_FOUND,
+            format!("no credential is named {name}"),
+        ),
+        CredentialError::Seal(_) => failed(),
+        CredentialError::Store(error) => error.into(),
+    }
+}
+
+/// Creates a credential: 201 with its entry, no secret (§10, §11).
+async fn add_credential(State(services): State<Services>, bytes: Bytes) -> Answer {
+    let written = credential::parse(&body(&bytes)?).map_err(bad)?;
+    let name = written
+        .name
+        .clone()
+        .ok_or_else(|| bad("name must be a string"))?;
+    defined_for_credential(&services, written.scope.clone()).await?;
+    let keyring = services.credentials.clone();
+    let added = name.clone();
+    let entry = blocking(move || {
+        keyring
+            .add_credential(&added, &written.scope, &written.credential)
+            .map_err(|error| credential_failure(error, &added))
+    })
+    .await?;
+    Ok((StatusCode::CREATED, axum::Json(credential::entry(&entry))).into_response())
+}
+
+/// Replaces the credential of the path: a rotation. A body that names another credential is
+/// refused.
+async fn replace_credential(
+    State(services): State<Services>,
+    Path(name): Path<String>,
+    bytes: Bytes,
+) -> Answer {
+    let written = credential::parse(&body(&bytes)?).map_err(bad)?;
+    if written.name.as_ref().is_some_and(|named| *named != name) {
+        return Err(bad("the body names another credential than the path"));
+    }
+    defined_for_credential(&services, written.scope.clone()).await?;
+    let keyring = services.credentials.clone();
+    let replaced = name.clone();
+    let entry = blocking(move || {
+        keyring
+            .replace_credential(&replaced, &written.scope, &written.credential)
+            .map_err(|error| credential_failure(error, &replaced))
+    })
+    .await?;
+    Ok(axum::Json(credential::entry(&entry)).into_response())
+}
+
+async fn delete_credential(State(services): State<Services>, Path(name): Path<String>) -> Answer {
+    let keyring = services.credentials.clone();
+    let deleted = name.clone();
+    blocking(move || {
+        keyring
+            .delete_credential(&deleted)
+            .map_err(|error| credential_failure(error, &deleted))
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }

@@ -7,11 +7,11 @@ use std::sync::{Arc, Mutex};
 
 use adapter_rest::{Listen, Server, Services, create_token};
 use core_app::{
-    DefineError, DeviceFilter, Inquiry, IntakeError, LinkFilter, ObservationIntake, Page, Paged,
-    QueryError, Receipt, Role, ScopeDefinition, ScopedLink, StoreError, Token, TokenChange,
-    TokenHash, Tokens,
+    CredentialEntry, CredentialError, Credentials, DefineError, DeviceFilter, Inquiry, IntakeError,
+    LinkFilter, ObservationIntake, Page, Paged, QueryError, Receipt, Role, ScopeDefinition,
+    ScopedLink, SealError, StoreError, Token, TokenChange, TokenHash, Tokens,
 };
-use core_model::{Batch, Device, Scope};
+use core_model::{Batch, Credential, Device, Scope};
 
 /// What a failing store says: the kind of text SQLite gives, naming a table and a token.
 const CAUSE: &str = "no such table: tokens; the stored hash of token admin is not 32 bytes";
@@ -93,6 +93,35 @@ impl Tokens for Failing {
     }
 }
 
+/// The keyring fails: a new credential with the sealer, the others with the store.
+impl Credentials for Failing {
+    fn add_credential(
+        &self,
+        _: &str,
+        _: &str,
+        _: &Credential,
+    ) -> Result<CredentialEntry, CredentialError> {
+        Err(CredentialError::Seal(SealError::Random))
+    }
+
+    fn replace_credential(
+        &self,
+        _: &str,
+        _: &str,
+        _: &Credential,
+    ) -> Result<CredentialEntry, CredentialError> {
+        Err(CredentialError::Store(failed()))
+    }
+
+    fn delete_credential(&self, _: &str) -> Result<(), CredentialError> {
+        Err(CredentialError::Store(failed()))
+    }
+
+    fn credentials(&self) -> Result<Vec<CredentialEntry>, StoreError> {
+        Err(failed())
+    }
+}
+
 fn send(address: SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(address).unwrap();
     stream.write_all(request.as_bytes()).unwrap();
@@ -110,7 +139,7 @@ fn request(method: &str, path: &str, secret: &str, body: &str) -> String {
     )
 }
 
-// Verifies: API-rest-on-axum-with-tokens
+// Verifies: API-rest-on-axum-with-tokens SEC-credentials-sealed-in-sqlite
 #[test]
 fn a_failing_store_answers_500_with_nothing_of_its_cause() {
     let failing = Arc::new(Failing::default());
@@ -121,6 +150,7 @@ fn a_failing_store_answers_500_with_nothing_of_its_cause() {
         scopes: failing.clone(),
         intake: failing.clone(),
         tokens: failing.clone(),
+        credentials: failing.clone(),
     };
     let listen = Listen {
         address: "127.0.0.1:0".parse().unwrap(),
@@ -175,6 +205,18 @@ fn a_failing_store_answers_500_with_nothing_of_its_cause() {
         address,
         &request("POST", "/api/v1/corrections", &secret, correction),
     ));
+    // The scope of a credential is defined, and the keyring fails (SEC-credentials-sealed-in-sqlite).
+    // The community is the redaction marker of SEC-secret-scanning: the keyring fails before it
+    // matters.
+    let credential = r#"{"name":"c","scope":"lab","community":"REDACTED"}"#;
+    for (method, path) in [
+        ("GET", "/api/v1/credentials"),
+        ("POST", "/api/v1/credentials"),
+        ("PUT", "/api/v1/credentials/c"),
+        ("DELETE", "/api/v1/credentials/c"),
+    ] {
+        responses.push(send(address, &request(method, path, &secret, credential)));
+    }
     *failing.lab_listed.lock().unwrap() = false;
     // Before the token is known: the lookup of the token fails.
     *failing.tokens_fail.lock().unwrap() = true;

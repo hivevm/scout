@@ -4,11 +4,11 @@ use std::sync::{Arc, Mutex};
 
 use adapter_rest::{Services, create_token};
 use core_app::{
-    DefineError, DeviceFilter, Inquiry, IntakeError, LinkFilter, ObservationIntake, Page, Paged,
-    QueryError, Receipt, Role, ScopeDefinition, ScopedLink, StoreError, Token, TokenChange,
-    TokenHash, Tokens,
+    CredentialEntry, CredentialError, Credentials, DefineError, DeviceFilter, Inquiry, IntakeError,
+    LinkFilter, ObservationIntake, Page, Paged, QueryError, Receipt, Role, ScopeDefinition,
+    ScopedLink, StoreError, Token, TokenChange, TokenHash, Tokens,
 };
-use core_model::{Batch, Device, Scope};
+use core_model::{Batch, Credential, Device, Scope};
 
 /// Ports that list nothing and keep tokens in memory.
 #[derive(Default)]
@@ -72,6 +72,34 @@ impl Tokens for Stub {
     }
 }
 
+impl Credentials for Stub {
+    fn add_credential(
+        &self,
+        _: &str,
+        _: &str,
+        _: &Credential,
+    ) -> Result<CredentialEntry, CredentialError> {
+        Err(CredentialError::Unknown)
+    }
+
+    fn replace_credential(
+        &self,
+        _: &str,
+        _: &str,
+        _: &Credential,
+    ) -> Result<CredentialEntry, CredentialError> {
+        Err(CredentialError::Unknown)
+    }
+
+    fn delete_credential(&self, _: &str) -> Result<(), CredentialError> {
+        Err(CredentialError::Unknown)
+    }
+
+    fn credentials(&self) -> Result<Vec<CredentialEntry>, StoreError> {
+        Ok(Vec::new())
+    }
+}
+
 /// The ports on a stub, and the secret of a reader's token it keeps.
 pub fn services() -> (Services, String) {
     let stub = Arc::new(Stub::default());
@@ -80,7 +108,8 @@ pub fn services() -> (Services, String) {
         inquiry: stub.clone(),
         scopes: stub.clone(),
         intake: stub.clone(),
-        tokens: stub,
+        tokens: stub.clone(),
+        credentials: stub,
     };
     (services, secret.expose().to_owned())
 }
