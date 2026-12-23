@@ -100,9 +100,10 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   complete list with no entries. A neighbour table read with no row is one complete
   `topology.neighbor/1` that sets its protocol alone, so that it replaces the list of that
   protocol and names no neighbour. The local LLDP port comes from the local port table, with its
-  number beside it. A table cut off is marked incomplete, with a
-  `collect.failure/1` that names the step. A v3 request whose engine proto-snmp may not know
-  takes two slots of the pace, one for the engine discovery. At a rate of one per second the pair
+  number beside it. A table cut off, or a neighbour table with a row whose index has not the arcs
+  of its MIB, is marked incomplete, with a `collect.failure/1` that names the step. A v3 request
+  whose engine proto-snmp may not know takes two slots of the pace, one for the engine discovery.
+  At a rate of one per second the pair
   is itself two requests in one second; the rate per target holds for such a request from two per
   second on. A device whose agent restarted since its last answer gets one request more than the
   rate, once: the library repeats a request that the device reports as outside its time window,
