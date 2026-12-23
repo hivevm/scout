@@ -9,3 +9,10 @@ mod tokens {
 
     core_app::tokens_contract!(Box::new(MemoryRepository::new()));
 }
+
+mod credentials {
+    use adapter_memory::MemoryRepository;
+
+    // Verifies: SEC-credentials-sealed-in-sqlite
+    core_app::credentials_contract!(MemoryRepository::new());
+}

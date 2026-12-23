@@ -16,8 +16,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
 use core_app::{
-    Changes, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page,
-    Paged, Repository, ScopedLink, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
+    Changes, CredentialStore, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter,
+    ObservationQuery, Page, Paged, Repository, ScopedLink, SealedCredential, StoreError, Stored,
+    Token, TokenChange, TokenHash, Tokens,
 };
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
@@ -28,6 +29,7 @@ use prost::Message;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
 
+mod credentials;
 mod settings;
 mod topology;
 
@@ -36,7 +38,7 @@ pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 /// The version of the schema, kept in `PRAGMA user_version` (§8): one more than the steps of
 /// [`MIGRATIONS`].
-const SCHEMA_VERSION: u32 = 6;
+const SCHEMA_VERSION: u32 = 7;
 
 /// The tables of schema version 1.
 ///
@@ -92,7 +94,11 @@ CREATE INDEX devices_by_id ON devices (id);
 ///   row.
 /// - Version 6 adds `devices_by_scope`, by which a device filter finds the devices of a scope. The
 ///   step adds no row.
-const MIGRATIONS: [&str; 5] = [
+/// - Version 7 adds `credentials`, each credential by its unique name with its scope, its kind, its
+///   user name, and the credential sealed whole, never a secret in clear; and `credential_check`,
+///   the one check value of the key the credentials are sealed with
+///   (SEC-credentials-sealed-in-sqlite §7, §9). Version 6 stored neither, so the step adds no row.
+const MIGRATIONS: [&str; 6] = [
     "
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
@@ -162,6 +168,20 @@ CREATE TABLE tokens (
 ",
     "
 CREATE INDEX devices_by_scope ON devices (scope);
+",
+    "
+CREATE TABLE credentials (
+    name TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    user TEXT,
+    sealed BLOB NOT NULL
+);
+CREATE INDEX credentials_by_scope ON credentials (scope, name);
+CREATE TABLE credential_check (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    sealed BLOB NOT NULL
+);
 ",
 ];
 
@@ -959,6 +979,28 @@ impl Tokens for SqliteRepository {
 
     fn delete_token(&self, name: &str) -> Result<TokenChange, StoreError> {
         settings::delete_token(&*self.lock()?, name)
+    }
+}
+
+impl CredentialStore for SqliteRepository {
+    fn add_sealed(&self, credential: &SealedCredential) -> Result<bool, StoreError> {
+        credentials::add(&*self.lock()?, credential)
+    }
+
+    fn replace_sealed(&self, credential: &SealedCredential) -> Result<bool, StoreError> {
+        credentials::replace(&*self.lock()?, credential)
+    }
+
+    fn delete_sealed(&self, name: &str) -> Result<bool, StoreError> {
+        credentials::delete(&*self.lock()?, name)
+    }
+
+    fn sealed(&self, scope: Option<&str>) -> Result<Vec<SealedCredential>, StoreError> {
+        credentials::sealed(&*self.lock()?, scope)
+    }
+
+    fn check_value(&self, fresh: &[u8]) -> Result<Vec<u8>, StoreError> {
+        credentials::check_value(&*self.lock()?, fresh)
     }
 }
 

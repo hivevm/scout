@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use core_app::{
-    Changes, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page,
-    Paged, Repository, Role, ScopedLink, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
+    Changes, CredentialStore, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter,
+    ObservationQuery, Page, Paged, Repository, Role, ScopedLink, SealedCredential, StoreError,
+    Stored, Token, TokenChange, TokenHash, Tokens,
 };
 use core_model::{Batch, Device, Observation, Scope};
 
@@ -26,6 +27,8 @@ struct State {
     derived: BTreeMap<DeriveScope, Derived>,
     scopes: BTreeMap<String, Scope>,
     tokens: BTreeMap<String, Token>,
+    credentials: BTreeMap<String, SealedCredential>,
+    check_value: Option<Vec<u8>>,
 }
 
 /// The repository in memory.
@@ -287,5 +290,51 @@ fn change(tokens: &BTreeMap<String, Token>, name: &str) -> TokenChange {
         TokenChange::LastAdministrator
     } else {
         TokenChange::Done
+    }
+}
+
+/// The sealed credentials by name, and the check value of the key
+/// (SEC-credentials-sealed-in-sqlite §7, §9). The store sees no secret in clear.
+impl CredentialStore for MemoryRepository {
+    fn add_sealed(&self, credential: &SealedCredential) -> Result<bool, StoreError> {
+        let mut state = self.lock();
+        if state.credentials.contains_key(&credential.entry.name) {
+            return Ok(false);
+        }
+        state
+            .credentials
+            .insert(credential.entry.name.clone(), credential.clone());
+        Ok(true)
+    }
+
+    fn replace_sealed(&self, credential: &SealedCredential) -> Result<bool, StoreError> {
+        Ok(self
+            .lock()
+            .credentials
+            .get_mut(&credential.entry.name)
+            .map(|stored| *stored = credential.clone())
+            .is_some())
+    }
+
+    fn delete_sealed(&self, name: &str) -> Result<bool, StoreError> {
+        Ok(self.lock().credentials.remove(name).is_some())
+    }
+
+    fn sealed(&self, scope: Option<&str>) -> Result<Vec<SealedCredential>, StoreError> {
+        Ok(self
+            .lock()
+            .credentials
+            .values()
+            .filter(|c| scope.is_none_or(|scope| c.entry.scope == scope))
+            .cloned()
+            .collect())
+    }
+
+    fn check_value(&self, fresh: &[u8]) -> Result<Vec<u8>, StoreError> {
+        Ok(self
+            .lock()
+            .check_value
+            .get_or_insert_with(|| fresh.to_vec())
+            .clone())
     }
 }

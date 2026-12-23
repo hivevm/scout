@@ -2,6 +2,7 @@
 //! (ARC-synchronous-core); the adapters and the app bridge to their own runtime.
 
 mod core;
+mod credential;
 mod derive;
 mod error;
 mod ports;
@@ -12,6 +13,10 @@ mod token;
 pub mod contract;
 
 pub use crate::core::Core;
+pub use credential::{
+    CredentialEntry, CredentialError, CredentialKind, CredentialStore, Credentials, Keyring,
+    KeyringError, ScopeCredentials, SealedCredential,
+};
 pub use derive::{DeriveInput, DeriveScope, Derived, Deriver};
 pub use error::{DefineError, IntakeError, QueryError, StoreError};
 pub use ports::{

@@ -7,6 +7,7 @@
 //! module, and only the adapters' dev-dependencies enable it.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
 
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
@@ -16,14 +17,16 @@ use core_model::topology::{
     End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
 };
 use core_model::{
-    AddressRange, AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge,
-    Observation, Scope, Source,
+    AddressRange, AddressSeen, Alias, Batch, Conflict, Credential, Device, DeviceId, Identifier,
+    Kind, Merge, Observation, Scope, Secret, Source,
 };
 use prost::Message;
+use zeroize::Zeroizing;
 
 use crate::{
-    Changes, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page, Repository,
-    Role, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
+    Changes, CredentialEntry, CredentialKind, CredentialStore, Credentials, DeriveScope, Derived,
+    DeviceFilter, Keyring, KeyringError, LinkFilter, ObservationQuery, Page, Repository, Role,
+    SealError, SealedCredential, Sealer, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
 };
 
 /// Expands to one `#[test]` for each case of the contract. `$fresh` is evaluated once per case
@@ -1204,4 +1207,185 @@ pub fn the_last_unrevoked_administrator_token_is_neither_revoked_nor_deleted(tok
         .map(|t| t.name)
         .collect();
     assert_eq!(left, ["second"]);
+}
+
+/// Expands to one `#[test]` for each case of the contract of the credential store. `$fresh` is
+/// evaluated once per case and must give an empty store of credentials, which the case shares with
+/// the keyring it opens on it.
+#[macro_export]
+macro_rules! credentials_contract {
+    ($fresh:expr) => {
+        $crate::credentials_contract!(@cases $fresh;
+            a_credential_is_kept_under_its_name_and_scope,
+            a_job_receives_only_the_credentials_of_its_scope,
+            the_check_value_is_kept_once,
+        );
+    };
+    (@cases $fresh:expr; $($case:ident),* $(,)?) => {
+        $(
+            #[test]
+            fn $case() {
+                $crate::contract::$case(::std::sync::Arc::new($fresh));
+            }
+        )*
+    };
+}
+
+/// A sealer for tests, of no strength: a sealed value is its key byte, the associated data by its
+/// length, and the plaintext with each byte flipped by the key, so it holds no plaintext in clear.
+/// It opens only under its key byte and the same associated data.
+#[derive(Debug, Clone, Copy)]
+pub struct FakeSealer(pub u8);
+
+impl Sealer for FakeSealer {
+    fn seal(&self, plaintext: &[u8], associated: &[u8]) -> Result<Vec<u8>, SealError> {
+        let mut sealed = vec![self.0];
+        sealed.extend_from_slice(&u32::try_from(associated.len()).unwrap().to_be_bytes());
+        sealed.extend_from_slice(associated);
+        sealed.extend(plaintext.iter().map(|byte| byte ^ self.0));
+        Ok(sealed)
+    }
+
+    fn open(&self, sealed: &[u8], associated: &[u8]) -> Result<Zeroizing<Vec<u8>>, SealError> {
+        let len = u32::try_from(associated.len()).unwrap().to_be_bytes();
+        let prefix = [&[self.0][..], &len, associated].concat();
+        let body = sealed
+            .strip_prefix(prefix.as_slice())
+            .ok_or(SealError::Refused)?;
+        Ok(Zeroizing::new(
+            body.iter().map(|byte| byte ^ self.0).collect(),
+        ))
+    }
+}
+
+/// An obvious fake community of the tests of credentials.
+pub const FAKE_COMMUNITY: &str = "fake-community-a1";
+
+fn community(secret: &str) -> Credential {
+    Credential::Community(Secret::new(secret))
+}
+
+fn sealed_entry(name: &str, scope: &str, byte: u8) -> SealedCredential {
+    SealedCredential {
+        entry: CredentialEntry {
+            name: name.into(),
+            scope: scope.into(),
+            kind: CredentialKind::User,
+            user: Some(format!("user-{name}")),
+        },
+        sealed: vec![byte; 3],
+    }
+}
+
+/// The store as the keyring takes it.
+type Store = Arc<dyn CredentialStore>;
+
+fn names(store: &Store, scope: Option<&str>) -> Vec<(String, String)> {
+    store
+        .sealed(scope)
+        .unwrap()
+        .into_iter()
+        .map(|c| (c.entry.name, c.entry.scope))
+        .collect()
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// A store keeps a sealed credential under its unique name with its scope, kind, and user name,
+/// lists them by name, of one scope where asked, and replaces and deletes one by its name (§7).
+pub fn a_credential_is_kept_under_its_name_and_scope(store: Store) {
+    let b = sealed_entry("b-reader", "b", 2);
+    let a = sealed_entry("a-reader", "a", 1);
+    let mut community = sealed_entry("a-community", "a", 3);
+    community.entry.kind = CredentialKind::Community;
+    community.entry.user = None;
+    for credential in [&b, &a, &community] {
+        assert!(store.add_sealed(credential).unwrap());
+    }
+    assert_eq!(
+        store.sealed(None).unwrap(),
+        [community.clone(), a.clone(), b.clone()]
+    );
+    assert_eq!(
+        store.sealed(Some("a")).unwrap(),
+        [community.clone(), a.clone()]
+    );
+    assert_eq!(store.sealed(Some("c")).unwrap(), []);
+
+    assert!(!store.add_sealed(&sealed_entry("a-reader", "c", 9)).unwrap());
+    let moved = sealed_entry("a-reader", "b", 4);
+    assert!(store.replace_sealed(&moved).unwrap());
+    assert!(
+        !store
+            .replace_sealed(&sealed_entry("nobody", "a", 5))
+            .unwrap()
+    );
+    assert_eq!(store.sealed(Some("b")).unwrap(), [moved, b]);
+
+    assert!(store.delete_sealed("a-community").unwrap());
+    assert!(!store.delete_sealed("a-community").unwrap());
+    assert_eq!(
+        names(&store, None),
+        [
+            ("a-reader".into(), "b".into()),
+            ("b-reader".into(), "b".into())
+        ]
+    );
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite Q-1
+/// A job of scope `a` receives only the credentials of `a`, each opened under `a`. A credential
+/// whose sealed value was moved to another name or scope does not open there; it is left out and
+/// named by its name and scope alone (§6, §8).
+pub fn a_job_receives_only_the_credentials_of_its_scope(store: Store) {
+    let keyring = Keyring::open(store.clone(), Arc::new(FakeSealer(7)), None).unwrap();
+    keyring
+        .add_credential("a1", "a", &community(FAKE_COMMUNITY))
+        .unwrap();
+    keyring
+        .add_credential("b1", "b", &community("fake-community-b1"))
+        .unwrap();
+    let a = keyring.for_scope("a").unwrap();
+    let shown: Vec<_> = a
+        .credentials
+        .iter()
+        .map(|c| match c {
+            Credential::Community(secret) => secret.expose().to_owned(),
+            Credential::User { name, .. } => name.clone(),
+        })
+        .collect();
+    assert_eq!(shown, [FAKE_COMMUNITY]);
+    assert!(a.unopened.is_empty());
+    assert!(keyring.for_scope("c").unwrap().credentials.is_empty());
+
+    // The sealed value of b1, moved by a write to the database into scope a, and under another
+    // name, opens in neither.
+    let b1 = store.sealed(Some("b")).unwrap().remove(0);
+    let mut moved = b1.clone();
+    moved.entry.scope = "a".into();
+    assert!(store.replace_sealed(&moved).unwrap());
+    let mut renamed = b1;
+    renamed.entry.name = "b2".into();
+    assert!(store.add_sealed(&renamed).unwrap());
+    let a = keyring.for_scope("a").unwrap();
+    assert_eq!(a.credentials.len(), 1);
+    assert_eq!(a.unopened, [("b1".to_owned(), "a".to_owned())]);
+    let b = keyring.for_scope("b").unwrap();
+    assert!(b.credentials.is_empty());
+    assert_eq!(b.unopened, [("b2".to_owned(), "b".to_owned())]);
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// The store keeps the first check value it is given, sealed by the key the keyring first opened
+/// with. A keyring opens again under that key, and refuses another (§9).
+pub fn the_check_value_is_kept_once(store: Store) {
+    assert!(Keyring::open(store.clone(), Arc::new(FakeSealer(7)), None).is_ok());
+    let kept = store.check_value(b"another").unwrap();
+    assert_ne!(kept, b"another");
+    assert_eq!(store.check_value(b"a third").unwrap(), kept);
+    assert!(Keyring::open(store.clone(), Arc::new(FakeSealer(7)), None).is_ok());
+    assert_eq!(
+        Keyring::open(store.clone(), Arc::new(FakeSealer(8)), None).err(),
+        Some(KeyringError::WrongKey)
+    );
+    assert_eq!(store.check_value(b"another").unwrap(), kept);
 }
