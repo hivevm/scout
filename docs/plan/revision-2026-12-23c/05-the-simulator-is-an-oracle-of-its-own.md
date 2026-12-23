@@ -18,9 +18,6 @@ src/mib.rs".
   nothing from `crate::mib`.
 - `of_kind` in `tests/simulator.rs` matches a kind by its name alone, a weaker oracle than
   `support::of_kind`, which matches the version too. It matches the version as well.
-- The comments on the features `simulator` and `fuzzing` (`crates/adapter-snmp/Cargo.toml`,
-  `src/fuzzing.rs`) say that a build of the workspace compiles them, since `fuzz` and the
-  dev-dependency of `app` enable them, and a build of `app` alone leaves them out.
 - The doc of `tests/support/mod.rs` says where its OIDs come from.
 
 ## Acceptance criteria
@@ -36,8 +33,7 @@ src/mib.rs".
 ## Read first
 
 - Touches: `crates/adapter-snmp/src/simulator.rs`, `crates/adapter-snmp/tests/simulator.rs`,
-  `crates/adapter-snmp/tests/support/mod.rs`, `crates/adapter-snmp/Cargo.toml`,
-  `crates/adapter-snmp/src/fuzzing.rs`
+  `crates/adapter-snmp/tests/support/mod.rs`
 - ADRs: API-snmp-through-proto-snmp (clauses 1 and 4, its *Latitude* on the simulator).
 - Conventions: "A test builds its payloads from the generated types".
 
@@ -52,8 +48,8 @@ unattended. The conditions of NUC-large-work-is-planned §10:
 - Tests decide the criteria: the suites of `adapter-snmp` with the feature `simulator` and of
   `app`; the second criterion is shown once, by a constant changed and the failing test named in
   the hand-off.
-- The scope is isolated: the simulator, its test, and two docs. A wrong result costs one revert of
-  the pull request.
+- The scope is isolated: the simulator, its test, and the doc of its support module. A wrong
+  result costs one revert of the pull request.
 - It touches no function of clause 11: the simulator serves SNMPv2c agents to tests and stores,
   seals, and hands out no credential. From its claim it counts as one of the three open tickets of
   clause 9.
