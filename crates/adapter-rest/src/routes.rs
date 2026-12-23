@@ -166,7 +166,10 @@ async fn token(services: &Services, headers: &HeaderMap) -> Result<Token, Failur
     let secret = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
+        .and_then(|value| value.split_once(' '))
+        // RFC 9110 §11.1: the scheme is case-insensitive.
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Bearer"))
+        .map(|(_, secret)| secret)
         .ok_or_else(unauthorized)?;
     let hash = hash(secret.trim());
     let tokens = services.tokens.clone();

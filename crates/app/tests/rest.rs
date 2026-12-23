@@ -315,6 +315,18 @@ fn a_filter_of_links_by_an_end_without_a_scope_matches_in_every_scope() {
     assert_eq!(only_lab.body["total"], 1);
 }
 
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn the_scheme_bearer_is_matched_in_any_case() {
+    // RFC 9110 §11.1: the scheme of an Authorization header is case-insensitive.
+    let api = Api::start();
+    for scheme in ["Bearer", "bearer", "BEARER"] {
+        let header = format!("{scheme} {}", api.admin);
+        let answer = api.send_with("GET", "/api/v1/tokens", Some(&header), None);
+        assert_eq!(answer.status, 200, "{scheme}: {}", answer.body);
+    }
+}
+
 /// Sends a request of every route with `token`, or without a token, and asserts 401 for each.
 fn refused_on_every_route(api: &Api, token: Option<&str>, what: &str) {
     for (_, method, path, body) in actions() {
