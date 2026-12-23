@@ -57,3 +57,27 @@ next normalization ("must keep it, marked revoked"). This ticket keeps the port'
 
 with the human: it changes the signatures of the token port and of `Scope`, which the reviewer
 weighs against API-rest-on-axum-with-tokens.
+
+## Where it stands (2026-12-23, worker session)
+
+Landed on this branch: `core_model::Name`, whose constructor alone keeps the rule, and
+`core_model::InvalidName`, whose `Display` is the one message of the rule. `Scope` holds a `Name`,
+so `Core::define_scope` no longer checks it and `DefineError::InvalidName` is gone; the REST parse
+of a scope, a correction, and a link builds the `Name` (message "a scope's name …" as before); the
+SQLite store fails the listing of a stored scope whose name breaks the rule, with a test.
+`create_token` and the keyring check a token's and a credential's name through `Name::new` in the
+place they checked it before. All three acceptance criteria hold.
+
+**Stopped at the hard limit (DEV-agent-harness-of-three §11):** the token port does not take the
+`Name` yet; `Token::name` stays a `String`, and `revoke_token` and `delete_token` keep `&str`.
+Making `Token::name` a `Name` changes the type in signatures, which is allowed, but the SQLite
+token store (`adapter-sqlite/src/settings.rs`, `into_token`) then has to build a `Name` from the
+stored row, a new check in the lookup of a token by its hash: a stored name that breaks the rule
+would fail the authentication of that token with 500 where it succeeds today. The dispatcher's
+limit forbids changing how a token is looked up or checked. What is left for the maintainer:
+
+- `Token::name: Name` in `core-app/src/token.rs`, `create_token` taking or building the `Name`;
+- `into_token` of `adapter-sqlite/src/settings.rs` refusing a stored name that breaks the rule
+  (like its refusal of a hash not 32 bytes or an unknown role), with a test that reaches it;
+- whether `revoke_token` and `delete_token` take `&Name`, the routes answering 404 for a path
+  name that breaks the rule, as they do today.
