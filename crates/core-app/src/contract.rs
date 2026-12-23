@@ -871,8 +871,9 @@ pub fn a_list_with_one_incomplete_entry_is_stored_whole_or_not_at_all(repository
 
 // Verifies: API-lists-in-force-by-order
 /// Pruning everything older than now keeps the lists in force of each key: the last complete list
-/// whole, an incomplete entry stored after it, and the later of two complete lists interleaved in
-/// one batch, though the earlier list's last entry was stored after the later list's first.
+/// whole, an incomplete entry stored after it, every list of a key with no complete list, and the
+/// later of two complete lists interleaved in one batch, though the earlier list's last entry was
+/// stored after the later list's first.
 pub fn pruning_keeps_the_lists_in_force(
     repository: &dyn Repository,
     prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
@@ -897,8 +898,14 @@ pub fn pruning_keeps_the_lists_in_force(
     repository
         .append(&batch(vec![unlisted("o8", "r4", "N")]), &nothing)
         .unwrap();
+    for cut in [
+        kept("192.0.2.30", unlisted("o9", "r5", "P")),
+        kept("192.0.2.30", unlisted("o10", "r6", "Q")),
+    ] {
+        repository.append(&batch(vec![cut]), &nothing).unwrap();
+    }
     let before = in_force(repository);
-    assert_eq!(before, ["o3", "o4", "o6", "o8"]);
+    assert_eq!(before, ["o3", "o4", "o6", "o8", "o9", "o10"]);
     let pruned = prune(Duration::ZERO).unwrap();
     assert_eq!(in_force(repository), before);
     assert_eq!(all(repository), before, "{pruned} pruned");
