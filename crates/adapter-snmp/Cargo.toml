@@ -27,3 +27,12 @@ tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "sync"
 
 [lints]
 workspace = true
+
+[features]
+# The seam of the fuzz targets of crates/fuzz, and of the replay test of their inputs
+# (OPS-rust-toolchain-with-fuzzing §10, §14). A build of app alone leaves it out.
+fuzzing = []
+
+[[test]]
+name = "fuzz_replay"
+required-features = ["fuzzing"]

@@ -1,0 +1,121 @@
+//! Replays every input committed for the fuzz targets of `crates/fuzz`: the seeds, and each
+//! input a run of a target once failed on (OPS-rust-toolchain-with-fuzzing §14). An input that
+//! crashes the decoding fails its test here on every push, until its fix lands.
+//!
+//! The inputs live under `tests/fuzz/<target>/`, in the script format of the seam
+//! `adapter_snmp::fuzzing`.
+
+use std::fs;
+use std::path::{Path as FsPath, PathBuf};
+
+use adapter_snmp::fuzzing::{Path, observe};
+use core_model::kinds;
+use core_model::schema::inventory::component::v1::Component;
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::system::v1::System;
+use core_model::schema::net::address::v1::Address;
+use core_model::schema::topology::neighbor::v1::Neighbor;
+use core_model::{Kind, Observation};
+use prost::Message;
+
+fn inputs_dir() -> PathBuf {
+    FsPath::new(env!("CARGO_MANIFEST_DIR")).join("tests/fuzz")
+}
+
+/// The inputs of a target, by their file names, in their order.
+fn inputs(path: Path) -> Vec<(String, Vec<u8>)> {
+    let dir = inputs_dir().join(path.target());
+    let mut inputs: Vec<(String, Vec<u8>)> = fs::read_dir(&dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+        .map(|entry| {
+            let entry = entry.expect("an entry of the inputs");
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let bytes = fs::read(entry.path()).expect("an input");
+            (name, bytes)
+        })
+        .collect();
+    inputs.sort();
+    inputs
+}
+
+fn of_kind<'a>(
+    observations: &'a [Observation],
+    kind: (&'a str, u32),
+) -> impl Iterator<Item = &'a [u8]> {
+    observations
+        .iter()
+        .filter(move |o| o.kind == Some(Kind::of(kind.0, kind.1)))
+        .map(|o| o.payload.as_slice())
+}
+
+/// Whether the observations hold one of the path's kind that a decoded value fills.
+fn reaches(path: Path, observations: &[Observation]) -> bool {
+    let mut payloads = match path {
+        Path::System => of_kind(observations, kinds::SYSTEM),
+        Path::Components => of_kind(observations, kinds::COMPONENT),
+        Path::Interfaces => of_kind(observations, kinds::INTERFACE),
+        Path::Addresses => of_kind(observations, kinds::NET_ADDRESS),
+        Path::Lldp | Path::Cdp => of_kind(observations, kinds::NEIGHBOR),
+    };
+    payloads.any(|payload| match path {
+        Path::System => System::decode(payload).is_ok_and(|s| !s.name.is_empty()),
+        Path::Components => Component::decode(payload).is_ok_and(|c| !c.name.is_empty()),
+        Path::Interfaces => Interface::decode(payload).is_ok_and(|i| i.index != 0),
+        Path::Addresses => Address::decode(payload).is_ok_and(|a| !a.address.is_empty()),
+        Path::Lldp | Path::Cdp => Neighbor::decode(payload).is_ok_and(|n| !n.name.is_empty()),
+    })
+}
+
+/// Every input of every target decodes without a crash.
+// Verifies: OPS-rust-toolchain-with-fuzzing
+// Verifies: Q-8
+#[test]
+fn every_committed_input_decodes_without_a_crash() {
+    for path in Path::ALL {
+        for (name, bytes) in inputs(path) {
+            let observations = observe(path, &bytes);
+            assert!(
+                !observations.is_empty(),
+                "{}/{name}: no observation, not even the device's reachability",
+                path.target()
+            );
+        }
+    }
+}
+
+/// The seeds of each target reach its decoding: one of them yields an observation of the
+/// target's kind with a value read from the script. A seed that no longer does gives the fuzzer
+/// nothing to start from.
+// Verifies: OPS-rust-toolchain-with-fuzzing
+#[test]
+fn the_seeds_of_each_target_reach_its_decoding() {
+    for path in Path::ALL {
+        let seeds: Vec<_> = inputs(path)
+            .into_iter()
+            .filter(|(name, _)| name.starts_with("seed-"))
+            .collect();
+        assert!(!seeds.is_empty(), "{}: no seed", path.target());
+        assert!(
+            seeds
+                .iter()
+                .any(|(_, bytes)| reaches(path, &observe(path, bytes))),
+            "{}: no seed reaches the decoding",
+            path.target()
+        );
+    }
+}
+
+/// Every directory of inputs names a target, so that no input is left out of the replay.
+// Verifies: OPS-rust-toolchain-with-fuzzing
+#[test]
+fn every_directory_of_inputs_names_a_target() {
+    let targets: Vec<&str> = Path::ALL.iter().map(|p| p.target()).collect();
+    for entry in fs::read_dir(inputs_dir()).expect("the inputs") {
+        let entry = entry.expect("an entry of the inputs");
+        let name = entry.file_name().to_string_lossy().into_owned();
+        assert!(
+            entry.path().is_dir() && targets.contains(&name.as_str()),
+            "tests/fuzz/{name} is no target's directory of inputs: {targets:?}"
+        );
+    }
+}

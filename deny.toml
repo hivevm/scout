@@ -1,4 +1,4 @@
-# cargo-deny configuration of Scout Discovery (OPS-rust-toolchain).
+# cargo-deny configuration of Scout Discovery (OPS-rust-toolchain-with-fuzzing).
 #
 # The project is released under Apache-2.0, so a dependency must carry a license compatible with
 # it (Constraints of docs/SPECIFICATION.md). Every crate comes from crates.io; a git source joins
@@ -26,12 +26,18 @@ allow = [
   "Unicode-3.0",
   "CC0-1.0",
 ]
+# The libFuzzer sources of LLVM inside libfuzzer-sys are under NCSA, admitted for that crate alone,
+# which only the fuzz crate may depend on (OPS-rust-toolchain-with-fuzzing §8).
+exceptions = [{ crate = "libfuzzer-sys", allow = ["NCSA"] }]
 
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
 # The crates of the workspace name each other by path alone; none is published.
 allow-wildcard-paths = true
+# libfuzzer-sys, and with it NCSA, stays out of every crate but the fuzz crate of crates/fuzz
+# (OPS-rust-toolchain-with-fuzzing §8).
+deny = [{ crate = "libfuzzer-sys", wrappers = ["fuzz"] }]
 
 [sources]
 unknown-registry = "deny"

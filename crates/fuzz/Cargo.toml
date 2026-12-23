@@ -1,0 +1,64 @@
+[package]
+name = "fuzz"
+description = "The cargo-fuzz targets of the parsers of device data, one per parser, run weekly by .github/workflows/fuzz.yml"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# cargo-fuzz finds its targets here, by `cargo fuzz --fuzz-dir crates/fuzz`
+# (OPS-rust-toolchain-with-fuzzing §10).
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+adapter-snmp = { path = "../adapter-snmp", features = ["fuzzing"] }
+# Partly under NCSA, which deny.toml admits for this crate alone (OPS-rust-toolchain-with-fuzzing §8).
+libfuzzer-sys = "0.4.13"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "snmp_system"
+path = "fuzz_targets/snmp_system.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "snmp_components"
+path = "fuzz_targets/snmp_components.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "snmp_interfaces"
+path = "fuzz_targets/snmp_interfaces.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "snmp_addresses"
+path = "fuzz_targets/snmp_addresses.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "snmp_lldp"
+path = "fuzz_targets/snmp_lldp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "snmp_cdp"
+path = "fuzz_targets/snmp_cdp.rs"
+test = false
+doc = false
+bench = false

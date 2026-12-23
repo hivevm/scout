@@ -5,6 +5,9 @@
 //! It queries through `proto-snmp` of IMEdge (API-snmp-through-proto-snmp), and only reads: Get
 //! and GetBulk, never Set. Its public items name no type of `proto-snmp` or async-snmp.
 
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub mod fuzzing;
 mod mib;
 mod neighbours;
 mod read;

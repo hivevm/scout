@@ -19,3 +19,9 @@ Thumbs.db
 
 # Cargo build output (OPS-rust-toolchain)
 /target/
+
+# cargo-fuzz output: the corpus the fuzzer grows lives in the fuzz workflow's cache, and an input
+# that failed is committed under crates/<crate>/tests/fuzz/<target>/ (OPS-rust-toolchain-with-fuzzing §14)
+/crates/fuzz/corpus/
+/crates/fuzz/artifacts/
+/crates/fuzz/coverage/

@@ -121,7 +121,15 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   or return them, nor name one in an observation. It may keep them and the keys derived from them
   in memory, for later queries of the same target, until the process ends; proto-snmp does so.
   Its tests query an agent of async-snmp in the test process, and a responder of their own that
-  pads DES and 3DES with a whole block.
+  pads DES and 3DES with a whole block. Its cargo feature `fuzzing` opens a hidden seam, the
+  decoding of a query fed with answers a script of bytes makes up, one path per part of the query;
+  `app` does not enable it.
+- **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
+  `adapter-snmp`, built and linted on stable with the workspace and run weekly on a pinned nightly
+  by `.github/workflows/fuzz.yml`
+  ([OPS-rust-toolchain-with-fuzzing](adr/OPS-rust-toolchain-with-fuzzing.md)). It alone may
+  depend on libfuzzer-sys. Their seeds, and each input a run failed on, live under
+  `crates/adapter-snmp/tests/fuzz/<target>/`, where a regular test replays them.
 - **`adapter-memory`** — the repository in memory, for tests and the golden path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored
