@@ -235,8 +235,8 @@ results in rows of their own.
 
 ## Enforcement
 
-- The shared repository tests of `core-app`, which both adapters run, cite this ADR with
-  `Verifies: ARC-topology-derives-after-the-inventory`:
+- The tests in `crates/app/tests/topology.rs`, which run the core wired by `app` against both
+  adapters, cite this ADR with `Verifies: ARC-topology-derives-after-the-inventory`:
   - two devices that report each other in one batch give one confirmed link. The port lists it
     with both reports as evidence (clauses 2, 4, 5);
   - a complete LLDP list that names another neighbour leaves the link that CDP reports listed,
