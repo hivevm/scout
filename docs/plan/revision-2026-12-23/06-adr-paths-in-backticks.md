@@ -26,9 +26,10 @@ Decided by the maintainer on 2026-12-23: the first. The ticket runs as a normali
 instructed, with the skill `normalize`. A path in an *Applies to* that names a condition and not a
 bound file, such as "a hand-off that changes the crates", stays in words.
 
-Besides, the proposed API-snmp-through-proto-snmp is revised in place with its paths in
-backticks, since a proposed ADR may be revised. Its index row mirrors it. The proposed
-OPS-mutants-on-the-diff already writes them so.
+API-snmp-through-proto-snmp has been accepted since the ticket was filed, so it takes part in
+the normalization like the other accepted ADRs. The proposed OPS-mutants-on-the-diff already
+writes its paths so. DEV-agent-harness is superseded by DEV-agent-harness-of-three; the sensor
+reads no superseded ADR, so it stays as it is. Each index row mirrors its ADR's *Applies to*.
 
 ## Acceptance criteria
 
@@ -57,5 +58,4 @@ OPS-mutants-on-the-diff already writes them so.
 
 with the human: a normalization runs only on the maintainer's instruction
 ([NUC-decisions-are-proposed-then-accepted §8](../../adr/NUC-decisions-are-proposed-then-accepted.md)),
-which he gave on 2026-12-23, and API-snmp-through-proto-snmp binds ticket 08 of `snmp-discovery`,
-which is in progress.
+which he gave on 2026-12-23.
