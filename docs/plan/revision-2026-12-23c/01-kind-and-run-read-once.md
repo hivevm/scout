@@ -18,8 +18,9 @@ one reading of an observation's kind and run. Five places still read them by han
   neighbour reports of a run, and `failures`);
 - `is_failure` in `crates/collector/src/lib.rs`, which compares the pair `(name, version)` with
   `kinds::FAILURE`, a copy of `Observation::is` in another form;
-- the filter `o.source.as_ref().is_some_and(|s| s.run == input.run)` in the same file, a copy of
-  `Observation::run`.
+- the filter `o.source.as_ref().is_some_and(|s| s.run == input.run)` in
+  `crates/mod-discovery/src/lib.rs` (`reports`), a copy of `Observation::run`. The ticket first
+  placed it in `crates/collector/src/lib.rs`, where no such filter stands.
 
 Each uses `Observation::is` or `Observation::run`. A test then fails where a crate outside
 `core-model` compares the name and the version of a kind by hand, so the next copy is caught.
