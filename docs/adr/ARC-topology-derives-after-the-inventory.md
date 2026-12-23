@@ -1,6 +1,6 @@
 # ARC-topology-derives-after-the-inventory: The topology is a deriver that reads the devices the inventory derived in the same unit of work, and its links are stored as results of their own rows
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** the derive input, `Derived`, and the Repository port of `crates/core-app/` and its contract tests, `crates/core-model/`, `crates/mod-topology/`, `crates/adapter-memory/`, `crates/adapter-sqlite/`, the wiring of the derivers in `crates/app/`
