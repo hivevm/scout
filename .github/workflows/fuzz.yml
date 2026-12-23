@@ -44,9 +44,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # The corpus grows from run to run: each run saves it under a key of its own and restores the
-      # latest one saved before.
-      - name: Cache Cargo, the build, and the corpus
+      # The build is saved once per nightly, cargo-fuzz, and lock, not once per run, so a weekly run
+      # does not store the whole of target/ again.
+      - name: Cache Cargo and the build
         uses: actions/cache@v6
         with:
           path: |
@@ -55,10 +55,15 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-            crates/fuzz/corpus/
-          key: fuzz-${{ runner.os }}-${{ env.NIGHTLY }}-${{ env.CARGO_FUZZ }}-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
-          restore-keys: |
-            fuzz-${{ runner.os }}-${{ env.NIGHTLY }}-${{ env.CARGO_FUZZ }}-
+          key: fuzz-build-${{ runner.os }}-${{ env.NIGHTLY }}-${{ env.CARGO_FUZZ }}-${{ hashFiles('Cargo.lock') }}
+      # The corpus grows from run to run: each run saves it under a key of its own and restores the
+      # latest one saved before. It survives a raise of the nightly.
+      - name: Cache the corpus
+        uses: actions/cache@v6
+        with:
+          path: crates/fuzz/corpus/
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
       - name: Install the pinned nightly
         run: rustup toolchain install "$NIGHTLY" --profile minimal
       - name: Install cargo-fuzz
