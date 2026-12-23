@@ -12,11 +12,14 @@
 # ignored: one marked 'alone', the fourth column avoid_terms gives, counts as any other, and one
 # marked 'in prose', which avoid_terms drops, counts in code too. The glossary has neither today.
 #
-# Only identifiers count, never a comment, a doc comment, or a literal. Each file is read whole by
-# a lexer, not line by line, so that a line inside a block comment or a string that spans lines is
-# told from code: Rust's nested block comments, strings with escapes, byte and C strings, raw
-# strings with any number of '#', char literals as against lifetimes, and raw identifiers 'r#x';
-# protobuf's block comments and strings in either quote. A lifetime or a label is an identifier.
+# Only identifiers count, never a comment, a doc comment, or a literal. A name inside a string
+# literal is out of scope, SQL included: a column node_id in a CREATE TABLE string passes.
+#
+# Each file is read whole by a lexer, not line by line, so that a line inside a block comment or a
+# string that spans lines is told from code: Rust's nested block comments, strings with escapes,
+# byte and C strings, raw strings with any number of '#', char literals as against lifetimes, and
+# raw identifiers 'r#x'; protobuf's block comments and strings in either quote. A lifetime or a
+# label is an identifier.
 #
 # The word parts of an identifier are split at '_', between a lower case letter or a digit and a
 # capital, before the last capital of a run that a lower case letter follows, as in HTTPNode, and
