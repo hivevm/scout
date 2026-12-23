@@ -1,0 +1,117 @@
+//! The topology as the core and its adapters name it: the links between devices and placeholders,
+//! the placeholders, the ports of the devices that report, and the loop hints
+//! (ARC-topology-derives-after-the-inventory §1). The rules that derive it stand in `mod-topology`.
+
+use crate::{DeviceId, Identifier};
+
+/// What the topology derived for one scope.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Topology {
+    /// The links, in the order they were first reported.
+    pub links: Vec<Link>,
+    /// The neighbours no device matches, which a link ends at.
+    pub placeholders: Vec<Placeholder>,
+    /// The ports of the devices that report, as their reports name them.
+    pub ports: Vec<Port>,
+    /// The links a device reports to itself.
+    pub loops: Vec<Loop>,
+}
+
+/// The device at one end of a link: a device of the inventory, or a placeholder.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum EndDevice {
+    /// A device of the inventory.
+    Known(DeviceId),
+    /// A placeholder, by its identifier.
+    Placeholder(String),
+}
+
+/// One end of a link: a device or a placeholder, and its port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct End {
+    /// The device or placeholder.
+    pub device: EndDevice,
+    /// Its port.
+    pub port: PortRef,
+}
+
+/// One end's port: the interface it is, if known, and the name it is shown by.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PortRef {
+    /// The index of the interface of its device; `None` where the report names no interface the
+    /// device lists.
+    pub interface: Option<u32>,
+    /// The name it is shown by: the interface's name, or else what the report names it by.
+    pub name: String,
+}
+
+/// How far a link is to be trusted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// Both ends report it.
+    Confirmed,
+    /// One end reports it, and the other does not contradict it.
+    OneSided,
+    /// The other end reports something else at its port, or the reporting device at another.
+    Conflict,
+    /// A device at one end is silent in its latest run; the link is kept.
+    Stale,
+}
+
+/// A connection between two ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    /// Its two ends, the one reported first first.
+    pub ends: [End; 2],
+    /// Its state.
+    pub state: State,
+    /// The observations it rests on.
+    pub evidence: Vec<String>,
+    /// The port names its reports gave that resolve to no interface, where another of its reports
+    /// names the interface.
+    pub port_hints: Vec<PortHint>,
+}
+
+/// A port hint: a port name that one device's report gives the other device's end of a link, which
+/// resolves to no interface of that device, while another report of the link names the interface.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PortHint {
+    /// The device.
+    pub device: DeviceId,
+    /// The port name the report gave.
+    pub name: String,
+}
+
+/// A device known only from the reports of its neighbours.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placeholder {
+    /// Its identifier: the kind and the value of its best identifier, joined by `:`.
+    pub id: String,
+    /// What the reports name it by.
+    pub identifiers: Vec<Identifier>,
+}
+
+/// A port of a device, as its reports name it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Port {
+    /// The device.
+    pub device: DeviceId,
+    /// The port.
+    pub port: PortRef,
+    /// Its description: the one the inventory lists for its interface, else the one its report
+    /// gives.
+    pub description: String,
+    /// Whether it is a shared port: more than one neighbour was reported at it.
+    pub shared: bool,
+}
+
+/// A loop hint: a device that reports itself as its neighbour.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Loop {
+    /// The device.
+    pub device: DeviceId,
+    /// The two ports of the link.
+    pub ports: [PortRef; 2],
+    /// The observations it rests on.
+    pub evidence: Vec<String>,
+}

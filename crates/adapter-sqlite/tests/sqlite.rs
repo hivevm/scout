@@ -8,8 +8,8 @@ use std::time::{Duration, SystemTime};
 
 use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository};
 use core_app::{
-    Changes, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Repository, StoreError,
-    Stored,
+    Changes, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page, Repository,
+    StoreError, Stored,
 };
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::{Batch, Device, DeviceId, Identifier, Kind, Observation, Source};
@@ -90,6 +90,7 @@ fn a_reopened_database_holds_what_was_stored() {
             },
             Derived {
                 devices: vec![device.clone()],
+                ..Derived::default()
             },
         )];
         let derive = |_: &Changes, _: &dyn Stored| Ok(results.clone());
@@ -244,6 +245,7 @@ fn pruning_leaves_the_results() {
     let repository = open(&dir.path().join("scout.db"), clock.clone());
     let results = Derived {
         devices: vec![core_app::contract::device("d1", "lab")],
+        ..Derived::default()
     };
     let derive = |_: &Changes, _: &dyn Stored| Ok(vec![(inventory(), results.clone())]);
     let batch = Batch {
@@ -325,7 +327,8 @@ fn a_database_of_schema_version_1_opens_with_its_results() {
     assert_eq!(
         earlier(&repository),
         Derived {
-            devices: vec![device]
+            devices: vec![device],
+            ..Derived::default()
         }
     );
     drop(repository);
@@ -423,8 +426,9 @@ fn a_database_of_schema_version_2_keeps_its_complete_lists() {
         let repository = open(&path, TestClock::new());
         store_all(&repository, list("r1", "o1", "o2"));
     }
-    // What version 2 held: the same rows without the column of their list.
+    // What version 2 held: the same rows without the column of their list, and no topology.
     let connection = rusqlite::Connection::open(&path).unwrap();
+    drop_topology(&connection);
     connection
         .execute_batch(
             "DROP INDEX observations_by_list;
@@ -441,4 +445,69 @@ fn a_database_of_schema_version_2_keeps_its_complete_lists() {
         Changes::default()
     );
     assert_eq!(ids(&repository), ["o1", "o2"]);
+}
+
+// Verifies: ARC-topology-derives-after-the-inventory ARC-derivers-read-their-earlier-results
+/// A database of schema version 3 opens with its devices, and then stores and lists a topology.
+#[test]
+fn a_database_of_schema_version_3_opens_with_its_devices_and_stores_a_topology() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    let devices = Derived {
+        devices: vec![core_app::contract::device("d1", "lab")],
+        ..Derived::default()
+    };
+    let derive_into =
+        |repository: &SqliteRepository, id: &str, results: Vec<(DeriveScope, Derived)>| {
+            let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
+            let batch = Batch {
+                observations: vec![reachable(id, id, "192.0.2.10")],
+            };
+            repository.append(&batch, &derive).unwrap();
+        };
+    {
+        let repository = open(&path, TestClock::new());
+        derive_into(&repository, "o1", vec![(inventory(), devices.clone())]);
+    }
+    // What version 3 held: the same rows without the tables of the topology.
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    drop_topology(&connection);
+    connection
+        .execute_batch("PRAGMA user_version = 3;")
+        .unwrap();
+    drop(connection);
+
+    let repository = open(&path, TestClock::new());
+
+    assert_eq!(earlier(&repository), devices);
+    let topology = DeriveScope {
+        module: "topology".into(),
+        scope: "lab".into(),
+    };
+    let derived = Derived {
+        topology: core_app::contract::topology(""),
+        ..Derived::default()
+    };
+    derive_into(&repository, "o2", vec![(topology, derived.clone())]);
+    let listed = repository
+        .links(&LinkFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.items, derived.topology.links);
+}
+
+/// Drops the tables of the topology, which schema versions before 4 lacked.
+fn drop_topology(connection: &rusqlite::Connection) {
+    let tables: Vec<String> = connection
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'topology%'")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(tables.len(), 4, "{tables:?}");
+    for table in tables {
+        connection
+            .execute_batch(&format!("DROP TABLE {table};"))
+            .unwrap();
+    }
 }

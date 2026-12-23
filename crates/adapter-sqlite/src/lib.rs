@@ -16,23 +16,26 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
 use core_app::{
-    Changes, Derivation, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Paged,
-    Repository, StoreError, Stored,
+    Changes, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page,
+    Paged, Repository, StoreError, Stored,
 };
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::topology::Link;
 use core_model::{
     AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Merge, Observation,
 };
 use prost::Message;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
+mod topology;
+
 /// How long a change is kept unless the caller says otherwise: 90 days.
 pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 /// The version of the schema, kept in `PRAGMA user_version` (§8): one more than the steps of
 /// [`MIGRATIONS`].
-const SCHEMA_VERSION: u32 = 3;
+const SCHEMA_VERSION: u32 = 4;
 
 /// The tables of schema version 1.
 ///
@@ -76,7 +79,13 @@ CREATE INDEX devices_by_id ON devices (id);
 ///   entry of its complete list, by which the last complete list of a key is found; of an
 ///   incomplete one, `NULL`. Version 2 stored the entries of a list one by one, so the step takes
 ///   the complete observations of one key stored in one transaction as one list.
-const MIGRATIONS: [&str; 2] = [
+/// - Version 4 adds the tables of the topology (ARC-topology-derives-after-the-inventory §5):
+///   `topology_links`, `topology_placeholders`, `topology_ports`, and `topology_loops`, each row one
+///   item of a derive scope by its position, encoded as one body. A link row also holds the device
+///   or placeholder of each end as a column, by which a filter finds it, and its scope is the derive
+///   scope of its row. Version 3 stored no topology, so the step adds no row and leaves the results
+///   it holds as they are.
+const MIGRATIONS: [&str; 3] = [
     "
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
@@ -96,6 +105,41 @@ UPDATE observations SET list = (
     WHERE o.key = observations.key AND o.stored_at_ms = observations.stored_at_ms AND o.complete
 ) WHERE complete;
 CREATE INDEX observations_by_list ON observations (list);
+",
+    "
+CREATE TABLE topology_links (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    first_end TEXT NOT NULL,
+    second_end TEXT NOT NULL,
+    body BLOB NOT NULL,
+    PRIMARY KEY (module, derive_scope, position)
+);
+CREATE INDEX topology_links_by_scope ON topology_links (derive_scope, module, position);
+CREATE INDEX topology_links_by_first_end ON topology_links (first_end);
+CREATE INDEX topology_links_by_second_end ON topology_links (second_end);
+CREATE TABLE topology_placeholders (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    body BLOB NOT NULL,
+    PRIMARY KEY (module, derive_scope, position)
+);
+CREATE TABLE topology_ports (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    body BLOB NOT NULL,
+    PRIMARY KEY (module, derive_scope, position)
+);
+CREATE TABLE topology_loops (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    body BLOB NOT NULL,
+    PRIMARY KEY (module, derive_scope, position)
+);
 ",
 ];
 
@@ -375,7 +419,8 @@ fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, St
     Ok(changes)
 }
 
-/// Replaces the results of one derive scope, and the aliases of its devices.
+/// Replaces the results of one derive scope: its devices, the aliases of its devices, and its
+/// topology.
 fn replace(
     tx: &Transaction<'_>,
     target: &DeriveScope,
@@ -424,10 +469,11 @@ fn replace(
                 .map_err(failed)?;
         }
     }
-    Ok(())
+    topology::replace(tx, target, &derived.topology)
 }
 
-/// The results of one derive scope as they were last committed, its devices in the order derived.
+/// The results of one derive scope as they were last committed, its devices and its topology in
+/// the order derived.
 fn derived(connection: &Connection, target: &DeriveScope) -> Result<Derived, StoreError> {
     let mut statement = connection
         .prepare_cached(
@@ -443,7 +489,10 @@ fn derived(connection: &Connection, target: &DeriveScope) -> Result<Derived, Sto
     for row in rows {
         devices.push(row.map_err(failed)?.into_device(&mut aliases)?);
     }
-    Ok(Derived { devices })
+    Ok(Derived {
+        devices,
+        topology: topology::read(connection, target)?,
+    })
 }
 
 /// The aliases of the devices of one derive scope, read in one query, by the identifier of the
@@ -836,5 +885,9 @@ impl Repository for SqliteRepository {
             items,
             total: usize::try_from(total).map_err(failed)?,
         })
+    }
+
+    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<Link>, StoreError> {
+        topology::links(&*self.lock()?, filter, page)
     }
 }

@@ -27,7 +27,9 @@ impl Core {
 
     /// The results of every domain module for each scope that changed, derived from the
     /// observations and the module's own earlier results there, both read from the unit of work
-    /// that stored the changes (ARC-derivers-read-their-earlier-results §1, §2).
+    /// that stored the changes (ARC-derivers-read-their-earlier-results §1, §2). The modules derive
+    /// in the order given, each with the devices the modules before it derived for the scope
+    /// (ARC-topology-derives-after-the-inventory §2).
     fn derive(
         &self,
         changes: &Changes,
@@ -41,7 +43,7 @@ impl Core {
             let mut input = DeriveInput {
                 scope: scope.clone(),
                 observations: stored.observations(&query)?,
-                earlier: Derived::default(),
+                ..DeriveInput::default()
             };
             for deriver in &self.derivers {
                 let target = DeriveScope {
@@ -49,7 +51,9 @@ impl Core {
                     scope: scope.clone(),
                 };
                 input.earlier = stored.derived(&target)?;
-                results.push((target, deriver.derive(&input)));
+                let derived = deriver.derive(&input);
+                input.devices.extend(derived.devices.iter().cloned());
+                results.push((target, derived));
             }
         }
         Ok(results)

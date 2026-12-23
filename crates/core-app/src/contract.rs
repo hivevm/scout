@@ -11,6 +11,10 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::topology::neighbor::v1::Neighbor;
+use core_model::topology::{
+    End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
+};
 use core_model::{
     AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge, Observation,
     Source,
@@ -18,8 +22,8 @@ use core_model::{
 use prost::Message;
 
 use crate::{
-    Changes, DeriveScope, Derived, DeviceFilter, ObservationQuery, Page, Repository, StoreError,
-    Stored,
+    Changes, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page, Repository,
+    StoreError, Stored,
 };
 
 /// Expands to one `#[test]` for each case of the contract. `$fresh` is evaluated once per case
@@ -45,6 +49,9 @@ macro_rules! repository_contract {
             a_complete_list_that_differs_is_stored_whole,
             an_unchanged_complete_list_is_not_stored_again,
             a_complete_list_with_no_entries_is_stored,
+            a_topology_comes_back_with_every_field,
+            links_are_listed_by_scope_and_by_an_end,
+            a_list_of_two_protocols_is_stored_whole,
         );
     };
     (@cases $fresh:expr; $($case:ident),* $(,)?) => {
@@ -299,7 +306,10 @@ pub fn a_query_returns_only_its_scope(repository: &dyn Repository) {
 // Verifies: API-sqlite-transaction-per-batch
 /// New results of a derive scope replace its earlier ones and leave the other scopes untouched.
 pub fn derived_results_replace_only_their_derive_scope(repository: &dyn Repository) {
-    let derived = |devices| Derived { devices };
+    let derived = |devices| Derived {
+        devices,
+        ..Derived::default()
+    };
     derive_into(
         repository,
         "o1",
@@ -336,7 +346,13 @@ pub fn devices_come_in_pages_with_the_total(repository: &dyn Repository) {
     derive_into(
         repository,
         "o1",
-        vec![(inventory("lab"), Derived { devices })],
+        vec![(
+            inventory("lab"),
+            Derived {
+                devices,
+                ..Derived::default()
+            },
+        )],
     );
     let page = repository
         .devices(
@@ -368,6 +384,7 @@ pub fn a_device_comes_back_with_every_field(repository: &dyn Repository) {
             inventory("lab"),
             Derived {
                 devices: vec![bare.clone(), full.clone()],
+                ..Derived::default()
             },
         )],
     );
@@ -399,6 +416,7 @@ pub fn the_derivation_reads_the_batch_it_derives_from(repository: &dyn Repositor
             inventory("lab"),
             Derived {
                 devices: vec![device("a", "lab")],
+                ..Derived::default()
             },
         )])
     };
@@ -417,6 +435,7 @@ pub fn a_failed_derivation_leaves_the_repository_as_it_was(repository: &dyn Repo
         inventory("lab"),
         Derived {
             devices: vec![device("a", "lab")],
+            ..Derived::default()
         },
     )];
     derive_into(repository, "o1", first);
@@ -435,6 +454,7 @@ pub fn a_failed_derivation_leaves_the_repository_as_it_was(repository: &dyn Repo
             inventory("lab"),
             Derived {
                 devices: vec![device("b", "lab")],
+                ..Derived::default()
             },
         )])
     };
@@ -451,6 +471,7 @@ pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repo
         inventory("lab"),
         Derived {
             devices: vec![device("a", "lab")],
+            ..Derived::default()
         },
     )];
     derive_into(repository, "o1", first);
@@ -469,6 +490,7 @@ pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repo
             inventory("lab"),
             Derived {
                 devices: vec![device("b", "lab")],
+                ..Derived::default()
             },
         )])
     };
@@ -503,7 +525,10 @@ pub fn the_derivation_reads_the_results_last_committed(repository: &dyn Reposito
         module: "topology".into(),
         scope: "lab".into(),
     };
-    let lab = |devices| Derived { devices };
+    let lab = |devices| Derived {
+        devices,
+        ..Derived::default()
+    };
     derive_into(
         repository,
         "o1",
@@ -544,6 +569,7 @@ pub fn the_derivation_reads_the_results_last_committed(repository: &dyn Reposito
 pub fn a_failed_unit_of_work_leaves_the_earlier_results_as_they_were(repository: &dyn Repository) {
     let committed = Derived {
         devices: vec![device("a", "lab")],
+        ..Derived::default()
     };
     derive_into(
         repository,
@@ -572,7 +598,13 @@ pub fn a_device_is_found_by_its_identifier_or_an_alias(repository: &dyn Reposito
     derive_into(
         repository,
         "o1",
-        vec![(inventory("lab"), Derived { devices })],
+        vec![(
+            inventory("lab"),
+            Derived {
+                devices,
+                ..Derived::default()
+            },
+        )],
     );
     let found = |id: &str| {
         let filter = DeviceFilter {
@@ -686,4 +718,279 @@ pub fn a_complete_list_with_no_entries_is_stored(repository: &dyn Repository) {
         .append(&batch(vec![listed("o4", "r3", "")]), &nothing)
         .unwrap();
     assert_eq!(again, Changes::default());
+}
+
+fn topology_of(scope: &str) -> DeriveScope {
+    DeriveScope {
+        module: "topology".into(),
+        scope: scope.into(),
+    }
+}
+
+fn known(id: &str) -> EndDevice {
+    EndDevice::Known(DeviceId(id.into()))
+}
+
+fn at(device: EndDevice, interface: Option<u32>, name: &str) -> End {
+    End {
+        device,
+        port: PortRef {
+            interface,
+            name: name.into(),
+        },
+    }
+}
+
+/// A topology of devices whose identifiers start with `prefix`, with every field set: a confirmed
+/// link with a port hint, a one-sided link to a placeholder at a port of no interface, a link in
+/// each other state, a placeholder, a shared and a plain port, and a loop hint. An adapter's own
+/// tests may store it too.
+#[must_use]
+pub fn topology(prefix: &str) -> Topology {
+    let a = || known(&format!("{prefix}a"));
+    let b = || known(&format!("{prefix}b"));
+    let placeholder = || EndDevice::Placeholder(format!("chassis-id:{prefix}p"));
+    let link = |ends, state, evidence: &[&str]| Link {
+        ends,
+        state,
+        evidence: evidence.iter().map(|&e| e.into()).collect(),
+        port_hints: Vec::new(),
+    };
+    let mut confirmed = link(
+        [at(a(), Some(1), "ge1"), at(b(), Some(2), "ge2")],
+        State::Confirmed,
+        &["o1", "o2"],
+    );
+    confirmed.port_hints = vec![
+        PortHint {
+            device: DeviceId(format!("{prefix}b")),
+            name: "port 2".into(),
+        },
+        PortHint {
+            device: DeviceId(format!("{prefix}a")),
+            name: "port 1".into(),
+        },
+    ];
+    Topology {
+        links: vec![
+            confirmed,
+            link(
+                [at(a(), Some(2), "ge2"), at(placeholder(), None, "Gi0/1")],
+                State::OneSided,
+                &["o3"],
+            ),
+            link(
+                [at(b(), Some(1), "ge1"), at(a(), Some(3), "ge3")],
+                State::Conflict,
+                &["o4"],
+            ),
+            link(
+                [at(b(), Some(3), "ge3"), at(a(), Some(4), "ge4")],
+                State::Stale,
+                &[],
+            ),
+        ],
+        placeholders: vec![Placeholder {
+            id: format!("chassis-id:{prefix}p"),
+            identifiers: vec![
+                Identifier::of("chassis-id", &format!("{prefix}p")),
+                Identifier::of("address", "192.0.2.99"),
+            ],
+        }],
+        ports: vec![
+            Port {
+                device: DeviceId(format!("{prefix}a")),
+                port: PortRef {
+                    interface: Some(1),
+                    name: "ge1".into(),
+                },
+                description: "uplink".into(),
+                shared: true,
+            },
+            Port {
+                device: DeviceId(format!("{prefix}b")),
+                port: PortRef {
+                    interface: None,
+                    name: "port 7".into(),
+                },
+                description: String::new(),
+                shared: false,
+            },
+        ],
+        loops: vec![Loop {
+            device: DeviceId(format!("{prefix}a")),
+            ports: [
+                PortRef {
+                    interface: Some(5),
+                    name: "ge5".into(),
+                },
+                PortRef {
+                    interface: None,
+                    name: "ge6".into(),
+                },
+            ],
+            evidence: vec!["o5".into(), "o6".into()],
+        }],
+    }
+}
+
+fn links_of(repository: &dyn Repository, filter: &LinkFilter, page: Page) -> (Vec<Link>, usize) {
+    let listed = repository.links(filter, page).unwrap();
+    (listed.items, listed.total)
+}
+
+// Verifies: ARC-topology-derives-after-the-inventory ARC-derivers-read-their-earlier-results
+/// A derived topology comes back as it was derived, every field and the order of every list, read
+/// by the next derivation and listed by the port; a derivation that replaces it leaves only its
+/// own links listed.
+pub fn a_topology_comes_back_with_every_field(repository: &dyn Repository) {
+    let full = topology("");
+    let derived = Derived {
+        devices: vec![device("a", "lab")],
+        topology: full.clone(),
+    };
+    derive_into(
+        repository,
+        "o1",
+        vec![(topology_of("lab"), derived.clone())],
+    );
+    assert_eq!(earlier_of(repository, vec![topology_of("lab")]), [derived]);
+    let all = LinkFilter::default();
+    assert_eq!(
+        links_of(repository, &all, Page::default()),
+        (full.links.clone(), 4)
+    );
+
+    let fewer = Topology {
+        links: vec![full.links[2].clone()],
+        ..Topology::default()
+    };
+    let replaced = Derived {
+        topology: fewer.clone(),
+        ..Derived::default()
+    };
+    derive_into(
+        repository,
+        "o2",
+        vec![(topology_of("lab"), replaced.clone())],
+    );
+    assert_eq!(earlier_of(repository, vec![topology_of("lab")]), [replaced]);
+    assert_eq!(
+        links_of(repository, &all, Page::default()),
+        (fewer.links, 1)
+    );
+}
+
+// Verifies: ARC-topology-derives-after-the-inventory
+/// Links are listed by their scope, then in the order derived, one page at a time with the size of
+/// the whole list; a filter takes a scope and a device or placeholder at either end.
+pub fn links_are_listed_by_scope_and_by_an_end(repository: &dyn Repository) {
+    let lab = topology("");
+    let office = topology("x");
+    let derived = |topology| Derived {
+        topology,
+        ..Derived::default()
+    };
+    derive_into(
+        repository,
+        "o1",
+        vec![
+            (topology_of("office"), derived(office.clone())),
+            (topology_of("lab"), derived(lab.clone())),
+        ],
+    );
+    let every: Vec<Link> = [lab.links.clone(), office.links.clone()].concat();
+    let all = LinkFilter::default();
+    assert_eq!(
+        links_of(repository, &all, Page::default()),
+        (every.clone(), 8)
+    );
+    let page = Page {
+        offset: 3,
+        limit: 2,
+    };
+    assert_eq!(links_of(repository, &all, page), (every[3..5].to_vec(), 8));
+
+    let in_office = LinkFilter {
+        scope: Some("office".into()),
+        ..LinkFilter::default()
+    };
+    assert_eq!(
+        links_of(repository, &in_office, Page::default()),
+        (office.links.clone(), 4)
+    );
+    let at_b = LinkFilter {
+        end: Some(known("b")),
+        ..LinkFilter::default()
+    };
+    assert_eq!(
+        links_of(repository, &at_b, Page::default()),
+        (
+            vec![
+                lab.links[0].clone(),
+                lab.links[2].clone(),
+                lab.links[3].clone()
+            ],
+            3
+        )
+    );
+    let at_placeholder = LinkFilter {
+        scope: Some("office".into()),
+        end: Some(EndDevice::Placeholder("chassis-id:xp".into())),
+    };
+    assert_eq!(
+        links_of(repository, &at_placeholder, Page::default()),
+        (vec![office.links[1].clone()], 1)
+    );
+    let elsewhere = LinkFilter {
+        scope: Some("lab".into()),
+        end: Some(known("xa")),
+    };
+    assert_eq!(
+        links_of(repository, &elsewhere, Page::default()),
+        (Vec::new(), 0)
+    );
+}
+
+/// One neighbour of the subject at `192.0.2.10` in a complete list of `run`, reported by
+/// `protocol` and named by `chassis`.
+fn neighbour(id: &str, run: &str, protocol: &str, chassis: &str) -> Observation {
+    let payload = Neighbor {
+        protocol: protocol.into(),
+        chassis_id: chassis.into(),
+        ..Neighbor::default()
+    }
+    .encode_to_vec();
+    Observation {
+        source: Some(Source {
+            run: run.into(),
+            ..Source::default()
+        }),
+        complete: true,
+        ..observation(id, Kind::of("topology.neighbor", 1), payload)
+    }
+}
+
+// Verifies: ARC-topology-derives-after-the-inventory G-17
+/// The neighbours of one subject and run are one complete list of its key, whatever protocol each
+/// names: where the entries of one protocol change, the list is stored whole, the unchanged entries
+/// of the other protocol with it, and the repository reads no payload to tell them apart.
+pub fn a_list_of_two_protocols_is_stored_whole(repository: &dyn Repository) {
+    let first = vec![
+        neighbour("o1", "r1", "lldp", "n1"),
+        neighbour("o2", "r1", "cdp", "n2"),
+    ];
+    repository.append(&batch(first), &nothing).unwrap();
+    let changed = vec![
+        neighbour("o3", "r2", "lldp", "n3"),
+        neighbour("o4", "r2", "cdp", "n2"),
+    ];
+    let stored = repository.append(&batch(changed), &nothing).unwrap();
+    assert_eq!(stored.stored, ["o3", "o4"]);
+    let same = vec![
+        neighbour("o5", "r3", "cdp", "n2"),
+        neighbour("o6", "r3", "lldp", "n3"),
+    ];
+    let unchanged = repository.append(&batch(same), &nothing).unwrap();
+    assert_eq!(unchanged, Changes::default());
 }

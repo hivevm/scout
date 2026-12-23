@@ -15,6 +15,7 @@ core-model = { path = "crates/core-model" }
 core-app = { path = "crates/core-app" }
 collector = { path = "crates/collector" }
 mod-inventory = { path = "crates/mod-inventory" }
+mod-topology = { path = "crates/mod-topology" }
 adapter-memory = { path = "crates/adapter-memory" }
 adapter-sqlite = { path = "crates/adapter-sqlite" }
 prost = "0.14.6"
