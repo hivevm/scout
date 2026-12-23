@@ -614,3 +614,22 @@ fn a_cdp_neighbour_of_an_ipv6_address_arrives_with_it() {
         .collect();
     assert_eq!(addresses, [vec!["2001:db8::7".to_owned()]]);
 }
+
+// Verifies: G-17
+#[test]
+fn a_neighbour_table_of_rows_of_an_unreadable_index_is_incomplete_and_a_failure_of_its_step() {
+    let mut objects = device();
+    // LLDP's rows lack the time mark; CDP's carry one arc too many.
+    let lldp = |n: u32| oid(&LLDP_REM, &[n, 2, 1]);
+    objects.insert(lldp(4), Value::Integer(7));
+    objects.insert(lldp(5), text("AP-0042"));
+    let cdp = |n: u32| oid(&CDP_CACHE, &[n, 3, 1, 1]);
+    objects.insert(cdp(6), text("edge-2"));
+    let batch = dispatch(&Agent::start(objects));
+    for protocol in ["lldp", "cdp"] {
+        let listed = neighbours(&batch, protocol);
+        assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
+    }
+    let steps: Vec<String> = failures(&batch).into_iter().map(|f| f.step).collect();
+    assert_eq!(steps, ["lldp", "cdp"]);
+}

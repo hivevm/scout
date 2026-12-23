@@ -33,7 +33,7 @@ impl Query<'_> {
             lldp::REM_PORT_DESC,
             lldp::REM_SYS_NAME,
         ]);
-        let mut cut = remote.cut;
+        let mut cut = remote.cut.or_else(|| unreadable(&remote.rows, 3));
         // The local ports and the management addresses serve only the rows of the neighbours;
         // without one, they are not asked for.
         let (ports, addresses) = if remote.rows.is_empty() {
@@ -100,6 +100,7 @@ impl Query<'_> {
             cdp::DEVICE_ID,
             cdp::DEVICE_PORT,
         ]);
+        let cut = table.cut.or_else(|| unreadable(&table.rows, 2));
         for (index, row) in &table.rows {
             // The index of a neighbour: the interface index of its local port, and its own index.
             let [interface, _] = index.as_slice() else {
@@ -125,9 +126,9 @@ impl Query<'_> {
                 }),
                 name: row_text(row, 2),
             };
-            self.push(kinds::NEIGHBOR, table.cut.is_none(), &neighbor);
+            self.push(kinds::NEIGHBOR, cut.is_none(), &neighbor);
         }
-        self.close(CDP, table.rows.is_empty(), table.cut);
+        self.close(CDP, table.rows.is_empty(), cut);
     }
 
     /// Ends the list of a protocol: with no rows and read to its end, the complete empty list,
@@ -142,6 +143,14 @@ impl Query<'_> {
         }
         self.cut(protocol, cut);
     }
+}
+
+/// Why a table is not known whole when a row's index has another number of arcs than the MIB
+/// gives: the adapter cannot read that row, so the table's list is incomplete.
+fn unreadable(rows: &BTreeMap<Vec<u32>, Vec<Option<Value>>>, arcs: usize) -> Option<String> {
+    rows.keys()
+        .any(|index| index.len() != arcs)
+        .then(|| format!("a row whose index does not have the {arcs} arcs the MIB gives"))
 }
 
 /// A port of LLDP from the columns of its subtype, its identifier, and its description.
