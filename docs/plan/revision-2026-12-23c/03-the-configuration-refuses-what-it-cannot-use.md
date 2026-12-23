@@ -14,8 +14,8 @@
 - a `retention_days` too large saturates instead of being refused.
 
 The file refuses each of these by the name of the setting and why, before anything opens, as it
-refuses a wrong or missing setting today. What `retention_days = 0` means is the maintainer's
-(`.scratch/revision-questions.md`, question 3); the criterion below follows his answer.
+refuses a wrong or missing setting today. The maintainer decided on 2026-12-23 that a retention of
+zero is refused, likelier a typo than a wish to keep no history.
 
 ## Acceptance criteria
 
@@ -23,7 +23,9 @@ refuses a wrong or missing setting today. What `retention_days = 0` means is the
       with the name of the setting, and opens neither the database nor the collector.
 - [ ] Given `snmp_timeout_ms = 0` or `snmp_port = 0`, when `scout serve` starts, then it refuses
       with the name of the setting and that it must not be zero.
-- [ ] Given `retention_days = 0`, when `scout serve` starts, then it does what question 3 decided.
+- [ ] Given `retention_days = 0`, when `scout serve` starts, then it refuses with the name
+      `retention_days` and that it must not be zero, and opens neither the database nor the
+      collector.
 - [ ] Given `a_configuration_with_a_wrong_or_missing_setting_is_refused_by_name`, when it runs,
       then it passes unchanged.
 
@@ -39,5 +41,5 @@ refuses a wrong or missing setting today. What `retention_days = 0` means is the
 
 ## Mode
 
-with the human until question 3 is answered; then unattended. The stop: the session hands off
-where a criterion asks to change how `serve` opens the key file or the keyring.
+unattended, as filed, once the maintainer answered question 3 on 2026-12-23. The stop: the
+session hands off where a criterion asks to change how `serve` opens the key file or the keyring.
