@@ -127,7 +127,10 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   rate, once: the library repeats a request that the device reports as outside its time window,
   and the adapter cannot see that coming. It must not write the credentials anywhere, log them,
   or return them, nor name one in an observation. It may keep them and the keys derived from them
-  in memory, for later queries of the same target, until the process ends; proto-snmp does so.
+  in memory, for later queries of the same target, until a discard drops its whole proto-snmp
+  client with its caches of clients and keys; the next query opens a new one
+  ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)). A query in
+  flight ends on the client it began with.
   Its tests query an agent of async-snmp in the test process, and a responder of their own that
   pads DES and 3DES with a whole block. Its cargo feature `fuzzing` opens a hidden seam, the
   decoding of a query fed with answers a script of bytes makes up, one path per part of the query;

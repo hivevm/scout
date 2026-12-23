@@ -405,3 +405,12 @@ fn prefix_of_pointer(value: &Value) -> u32 {
         _ => 0,
     }
 }
+
+/// The failure list of a query whose client did not open anew after a discard: the target was not
+/// asked. The reason is the error of the socket or of the state directory, which names no
+/// credential.
+pub(crate) fn unopened(target: IpAddr, error: &std::io::Error) -> Vec<Observation> {
+    let address = target.to_string();
+    let reason = format!("the SNMP client did not open: {error}");
+    vec![failure(&address, STEP_SYSTEM, &reason, false)]
+}

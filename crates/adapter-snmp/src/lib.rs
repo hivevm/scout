@@ -16,6 +16,7 @@ mod session;
 use std::io;
 use std::net::IpAddr;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use collector::{Pace, Reader};
@@ -52,10 +53,41 @@ impl Settings {
 }
 
 /// The SNMP reader of a collector.
+///
+/// Its `proto-snmp` client keeps a client per target and credential, and the keys it derived,
+/// until the reader discards it (SEC-credentials-sealed-in-sqlite §13). The next query then opens
+/// a new client, which derives its keys again. A query in flight ends on the client it began with.
 pub struct Snmp {
-    client: proto_snmp::Client,
     settings: Settings,
+    open: Mutex<Option<Arc<Open>>>,
+}
+
+/// An open `proto-snmp` client and the engines it has met. It stops the client when the last
+/// query that holds it ends.
+struct Open {
+    client: proto_snmp::Client,
     engines: session::Engines,
+}
+
+impl Open {
+    /// Binds the sockets of a new client and starts the next DES boots epoch in the state
+    /// directory.
+    fn new(settings: &Settings) -> io::Result<Self> {
+        let mut client = proto_snmp::Settings::new(settings.state_dir.clone());
+        client.timeout = settings.timeout;
+        // Each retry is sent by the adapter itself, so that it waits for the pace.
+        client.retries = 0;
+        Ok(Self {
+            client: proto_snmp::Client::open(client)?,
+            engines: session::Engines::default(),
+        })
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.client.stop();
+    }
 }
 
 impl Snmp {
@@ -66,21 +98,22 @@ impl Snmp {
     ///
     /// Fails when a socket cannot be bound or the state directory cannot be written.
     pub fn open(settings: Settings) -> io::Result<Self> {
-        let mut client = proto_snmp::Settings::new(settings.state_dir.clone());
-        client.timeout = settings.timeout;
-        // Each retry is sent by the adapter itself, so that it waits for the pace.
-        client.retries = 0;
+        let open = Open::new(&settings)?;
         Ok(Self {
-            client: proto_snmp::Client::open(client)?,
             settings,
-            engines: session::Engines::default(),
+            open: Mutex::new(Some(Arc::new(open))),
         })
     }
-}
 
-impl Drop for Snmp {
-    fn drop(&mut self) {
-        self.client.stop();
+    /// The open client, or a new one where it was discarded.
+    fn client(&self) -> io::Result<Arc<Open>> {
+        let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(open) = &*open {
+            return Ok(open.clone());
+        }
+        let opened = Arc::new(Open::new(&self.settings)?);
+        *open = Some(opened.clone());
+        Ok(opened)
     }
 }
 
@@ -95,13 +128,24 @@ impl Reader for Snmp {
         credentials: &[Credential],
         pace: &Pace<'_>,
     ) -> Vec<Observation> {
-        read::read(
-            &self.client,
-            &self.settings,
-            &self.engines,
-            target,
-            credentials,
-            pace,
-        )
+        match self.client() {
+            Ok(open) => read::read(
+                &open.client,
+                &self.settings,
+                &open.engines,
+                target,
+                credentials,
+                pace,
+            ),
+            Err(error) => read::unopened(target, &error),
+        }
+    }
+
+    /// Drops the client with its caches of clients and keys, and the engines it met.
+    fn discard(&self) {
+        self.open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
     }
 }

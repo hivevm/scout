@@ -37,10 +37,11 @@ impl fmt::Debug for Secret {
         f.write_str("Secret(***)")
     }
 }
-
 /// A credential by which a collector reads a device. A job carries the credentials of its scope;
-/// nobody writes them anywhere, logs them, or returns them. The adapter of a collector may keep
-/// them and the keys derived from them in memory, for later queries of the same target, until the
+/// nobody writes them anywhere unsealed, logs them, or returns them
+/// (SEC-credentials-sealed-in-sqlite). The adapter of a collector may keep them and the keys
+/// derived from them in memory, for later queries of the same target, until the core has it
+/// discard them after a credential is replaced or deleted.
 /// process ends.
 #[derive(Debug)]
 pub enum Credential {
