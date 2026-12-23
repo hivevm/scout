@@ -29,6 +29,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-secrets-file"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "core-app",
+ "getrandom 0.4.4",
+ "tempfile",
+ "zeroize",
+]
+
+[[package]]
 name = "adapter-snmp"
 version = "0.1.0"
 dependencies = [
@@ -51,6 +62,16 @@ dependencies = [
  "prost",
  "rusqlite",
  "tempfile",
+]
+
+[[package]]
+name = "aead"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
+dependencies = [
+ "crypto-common",
+ "inout",
 ]
 
 [[package]]
@@ -85,7 +106,9 @@ version = "0.1.0"
 dependencies = [
  "adapter-memory",
  "adapter-rest",
+ "adapter-secrets-file",
  "adapter-sqlite",
+ "collector",
  "core-app",
  "core-model",
  "mod-inventory",
@@ -354,11 +377,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
+name = "chacha20"
+version = "0.10.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
+dependencies = [
+ "cfg-if",
+ "cipher",
+ "cpufeatures",
+ "zeroize",
+]
+
+[[package]]
+name = "chacha20poly1305"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
+dependencies = [
+ "aead",
+ "chacha20",
+ "cipher",
+ "poly1305",
+ "zeroize",
+]
+
+[[package]]
 name = "cipher"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "45b4c992923b8e9b6bbf40cbc26a6e531c07c128d8baf2ec9ff67fddbfaf88b5"
 dependencies = [
+ "block-buffer",
  "crypto-common",
  "inout",
 ]
@@ -390,6 +439,7 @@ version = "0.1.0"
 dependencies = [
  "core-model",
  "prost",
+ "zeroize",
 ]
 
 [[package]]
@@ -399,6 +449,7 @@ dependencies = [
  "prost",
  "prost-build",
  "protox",
+ "zeroize",
 ]
 
 [[package]]
@@ -1143,6 +1194,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
+name = "poly1305"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
+dependencies = [
+ "cpufeatures",
+ "universal-hash",
+]
+
+[[package]]
 name = "powerfmt"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1766,6 +1827,16 @@ name = "unicode-width"
 version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af"
+
+[[package]]
+name = "universal-hash"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
+dependencies = [
+ "crypto-common",
+ "ctutils",
+]
 
 [[package]]
 name = "untrusted"

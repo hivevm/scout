@@ -38,3 +38,29 @@ mod tokens {
     // Verifies: API-rest-on-axum-with-tokens
     core_app::tokens_contract!(super::fresh());
 }
+
+mod credentials {
+    use core_app::{CredentialStore, SealedCredential, StoreError};
+
+    /// The fresh repository, as the keyring of the contract takes a store.
+    impl CredentialStore for super::Fresh {
+        fn add_sealed(&self, credential: &SealedCredential) -> Result<bool, StoreError> {
+            self.repository.add_sealed(credential)
+        }
+        fn replace_sealed(&self, credential: &SealedCredential) -> Result<bool, StoreError> {
+            self.repository.replace_sealed(credential)
+        }
+        fn delete_sealed(&self, name: &str) -> Result<bool, StoreError> {
+            self.repository.delete_sealed(name)
+        }
+        fn sealed(&self, scope: Option<&str>) -> Result<Vec<SealedCredential>, StoreError> {
+            self.repository.sealed(scope)
+        }
+        fn check_value(&self, fresh: &[u8]) -> Result<Vec<u8>, StoreError> {
+            self.repository.check_value(fresh)
+        }
+    }
+
+    // Verifies: SEC-credentials-sealed-in-sqlite
+    core_app::credentials_contract!(super::fresh());
+}

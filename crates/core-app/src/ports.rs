@@ -75,8 +75,14 @@ pub trait ScanDispatch: Send + Sync {
     ///
     /// The dispatch must not write the credentials anywhere, log them, or return them, nor name
     /// one in an observation. Its adapter may keep them and the keys derived from them in memory,
-    /// for later queries of the same target, until the process ends.
+    /// for later queries of the same target, until [`discard`](Self::discard) is called.
     fn dispatch(&self, job: &Job, credentials: &[Credential]) -> Batch;
+
+    /// Drops every credential and every key derived from one that the adapter keeps, so that the
+    /// next dispatch opens anew and derives its keys again. The core calls it after each
+    /// replacement or deletion of a credential commits, before the next dispatch
+    /// (SEC-credentials-sealed-in-sqlite §13).
+    fn discard(&self);
 }
 
 /// Outbound: where observations and derived results are kept. Its own observations and results are

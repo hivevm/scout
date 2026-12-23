@@ -1,12 +1,14 @@
-//! The REST API: the inquiry, the scopes, the corrections, and the tokens, served on axum over
-//! rustls TLS, or on loopback alone, to bearer tokens of one role each
+//! The REST API: the inquiry, the scopes, the corrections, the tokens, and the credentials, served
+//! on axum over rustls TLS, or on loopback alone, to bearer tokens of one role each
 //! (API-rest-on-axum-with-tokens).
 //!
 //! No public item names a type of axum, hyper, or rustls (§1). The adapter calls every port
 //! through `spawn_blocking` (§2). It writes no log, and no response but the one that creates a
-//! token holds a secret (§9).
+//! token holds a secret (§9), and no response holds a secret of a credential
+//! (SEC-credentials-sealed-in-sqlite §11).
 
 mod correction;
+mod credential;
 mod json;
 mod link;
 mod routes;
@@ -15,7 +17,7 @@ mod server;
 
 use std::sync::Arc;
 
-use core_app::{Inquiry, ObservationIntake, ScopeDefinition, Tokens};
+use core_app::{Credentials, Inquiry, ObservationIntake, ScopeDefinition, Tokens};
 
 pub use routes::routes;
 pub use secret::{PREFIX, Secret, TokenError, create_token, hash};
@@ -32,4 +34,6 @@ pub struct Services {
     pub intake: Arc<dyn ObservationIntake + Send + Sync>,
     /// Keeps the tokens.
     pub tokens: Arc<dyn Tokens>,
+    /// Writes, lists, and deletes the credentials, and returns none.
+    pub credentials: Arc<dyn Credentials>,
 }

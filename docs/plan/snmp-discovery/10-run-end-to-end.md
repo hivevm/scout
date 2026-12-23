@@ -18,6 +18,19 @@ The maintainer decided on 2026-12-23 (questions of the revision of 2026-12-23 (2
   ticket then makes the API refuse a value over it
   (`docs/backlog/a-scope-s-hop-limit-takes-any-number.md`).
 
+The review of ticket 07 (2026-12-23, finding 1) leaves this ticket four duties of the credential
+store:
+
+- The run wires the collector through `App::open_with_dispatch`; `App::open` discards nothing.
+- A job opens the credentials of its scope by `Keyring::for_scope` for each dispatch, not
+  once for the run, and a replacement or deletion that commits while a job holds opened
+  credentials must not leave them in a client opened after the discard.
+- Each credential in `ScopeCredentials.unopened` is shown in the failures of the run, by its
+  name and scope alone.
+- A failure "the SNMP client did not open" is a fault of the server, not of the target; the
+  run decides whether it stops or goes on (see the pull request of ticket 07, *Doubts*, lazy
+  reopen).
+
 ## Acceptance criteria
 
 - [ ] Given a scope over a range of simulated SNMP agents in the test process, two of them LLDP

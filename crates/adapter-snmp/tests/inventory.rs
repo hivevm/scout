@@ -557,3 +557,67 @@ fn a_job_sends_no_set_request() {
     let reads = BTreeSet::from([PduType::GetRequest as u8, PduType::GetBulkRequest as u8]);
     assert!(kinds.is_subset(&reads), "{kinds:?}");
 }
+
+/// The DES boots epoch that the client last opened in the state directory started: each client
+/// opened starts the next.
+fn boots(state: &tempfile::TempDir) -> u32 {
+    std::fs::read_to_string(state.path().join("snmp-des-boots"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap()
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// A discard makes the next query open a new client, which observes as before; a query without a
+/// discard keeps its client (§13).
+#[test]
+fn a_discard_makes_the_next_query_open_a_new_client() {
+    let agent = Agent::start(switch(&STACK));
+    let state = tempfile::tempdir().unwrap();
+    let collector = agent.collector(&state, Rates::default());
+    let opened = boots(&state);
+    let credentials = [support::user("md5-des")];
+    assert_switch(&collector.dispatch(&job(), &credentials));
+    assert_eq!(boots(&state), opened, "a query keeps the client");
+
+    collector.discard();
+    assert_eq!(
+        boots(&state),
+        opened,
+        "the client opens with the next query"
+    );
+    assert_switch(&collector.dispatch(&job(), &credentials));
+    assert_eq!(
+        boots(&state),
+        opened + 1,
+        "the next query opened a new client"
+    );
+    assert_switch(&collector.dispatch(&job(), &credentials));
+    assert_eq!(boots(&state), opened + 1);
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite API-failures-are-complete-lists
+/// A client that does not open anew after a discard fails the query at its first step, unanswered,
+/// and the target is not asked (§13).
+#[test]
+fn a_client_that_does_not_open_after_a_discard_fails_the_query() {
+    let agent = Agent::start(switch(&STACK));
+    let state = tempfile::tempdir().unwrap();
+    let collector = agent.collector(&state, Rates::default());
+    std::fs::remove_dir_all(state.path()).unwrap();
+    collector.discard();
+    let batch = collector.dispatch(&job(), &[support::community()]);
+    let failures = failures(&batch);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert_eq!(failures[0].step, "system");
+    assert!(
+        failures[0]
+            .reason
+            .starts_with("the SNMP client did not open: "),
+        "{}",
+        failures[0].reason
+    );
+    assert!(!failures[0].answered);
+    assert!(agent.seen().is_empty());
+}

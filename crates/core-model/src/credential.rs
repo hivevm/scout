@@ -1,10 +1,22 @@
 use std::fmt;
 
+use zeroize::{Zeroize, ZeroizeOnDrop};
+
 /// A secret of a credential, such as a community or a password. It shows itself to no formatter,
-/// so no log line can carry it; only `expose` hands it out, to the request that sends it.
+/// so no log line can carry it; only `expose` hands it out, to the request that sends it. It zeroes
+/// its memory on drop (SEC-credentials-sealed-in-sqlite §12); a copy made of what `expose` gives is
+/// the caller's to zero.
 ///
 /// After `Secret` of proto-snmp of IMEdge, MIT, see NOTICE.
 pub struct Secret(String);
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for Secret {}
 
 impl Secret {
     /// A secret of the given text.
@@ -25,11 +37,11 @@ impl fmt::Debug for Secret {
         f.write_str("Secret(***)")
     }
 }
-
 /// A credential by which a collector reads a device. A job carries the credentials of its scope;
-/// nobody writes them anywhere, logs them, or returns them. The adapter of a collector may keep
-/// them and the keys derived from them in memory, for later queries of the same target, until the
-/// process ends.
+/// nobody writes them anywhere unsealed, logs them, or returns them
+/// (SEC-credentials-sealed-in-sqlite). The adapter of a collector may keep them and the keys
+/// derived from them in memory, for later queries of the same target, until the core has it
+/// discard them after a credential is replaced or deleted.
 #[derive(Debug)]
 pub enum Credential {
     /// A community, which a device takes as its only check.
@@ -107,6 +119,14 @@ pub enum Cipher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Verifies: SEC-credentials-sealed-in-sqlite
+    /// A secret zeroes its memory on drop (§12): a bound the compiler checks.
+    #[test]
+    fn a_secret_is_zeroed_on_drop() {
+        fn zeroed_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+        zeroed_on_drop::<Secret>();
+    }
 
     #[test]
     fn a_credential_shows_no_secret_to_a_formatter() {

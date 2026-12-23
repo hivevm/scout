@@ -3,3 +3,4 @@
 # Each must be free of I/O, a clock, an async runtime, and randomness.
 prost - decodes and encodes the Protobuf types of core-model (ARC-protobuf-schemas §8)
 bytes - the buffer type of prost's runtime (ARC-protobuf-schemas §8)
+zeroize - zeroes the memory of a secret of a credential on drop, without I/O, a clock, an async runtime, or randomness (SEC-credentials-sealed-in-sqlite §12)

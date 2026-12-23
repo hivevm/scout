@@ -35,7 +35,8 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   devices derived from them and the one lookup of a device among them by its identifiers, the
   topology derived from the neighbours they report, the scopes discovery is bound to, the jobs of
   a run, and the credentials a collector reads a device with, which the scan dispatch takes beside
-  a job and whose secrets show themselves to no formatter. Its types are generated from the
+  a job and whose secrets show themselves to no formatter and zero their memory on drop. Its
+  types are generated from the
   Protobuf files under `schema/` ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a
   payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
@@ -45,8 +46,17 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   ([API-sqlite-transaction-per-batch](adr/API-sqlite-transaction-per-batch.md)) and keeps the
   scopes by name; the token port, which keeps each token of the API by the SHA-256 hash of its
   secret, with its name and its one role, and refuses, in the transaction of its write, to revoke
-  or delete the last unrevoked administrator token; and the scan dispatch, which queries the
-  target of a job with the credentials of its scope and returns the observations of the query.
+  or delete the last unrevoked administrator token; the credential store, which keeps each
+  credential
+  sealed under its unique name with its scope, its kind, and its user name in clear, and the check
+  value of the key; the Sealer, which seals and opens a value bound to its associated data; and the
+  scan dispatch, which queries the target of a job with the credentials of its scope, returns the
+  observations of the query, and discards on request every credential and key it keeps. The
+  `Keyring` seals a credential whole, behind a byte of its format and bound to its name and scope,
+  before the store keeps it; it refuses a key that does not open the check value; it hands a job
+  of a scope only the credentials of that scope, each opened under it, and names one that does not
+  open; and after each replacement or deletion it has the scan dispatch discard
+  ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)).
   The `Core` takes a batch in, stores what changed, and has every domain module derive anew for
   each scope that changed, from its observations and the module's own earlier results there
   ([ARC-derivers-read-their-earlier-results](adr/ARC-derivers-read-their-earlier-results.md)).
@@ -99,7 +109,8 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   It waits before each request until it keeps the rate per collector and the rate per target, 2%
   below each, and counts a request to a target from when it returned. A request the reader's
   library sends together with one of its own, such as an SNMPv3 engine discovery, takes two
-  slots. It stamps what the reader observed into observations of the job's run and scope, each
+  slots. It hands a discard of the scan dispatch to its reader. It stamps what the reader
+  observed into observations of the job's run and scope, each
   with an id that names when the collector started. It makes the failures of a query one complete
   list under the asked address, and sends the empty list, of a target that answered, where the
   reader sent no failure; it decodes no payload
@@ -127,7 +138,10 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   rate, once: the library repeats a request that the device reports as outside its time window,
   and the adapter cannot see that coming. It must not write the credentials anywhere, log them,
   or return them, nor name one in an observation. It may keep them and the keys derived from them
-  in memory, for later queries of the same target, until the process ends; proto-snmp does so.
+  in memory, for later queries of the same target, until a discard drops its whole proto-snmp
+  client with its caches of clients and keys; the next query opens a new one
+  ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)). A query in
+  flight ends on the client it began with.
   Its tests query an agent of async-snmp in the test process, and a responder of their own that
   pads DES and 3DES with a whole block. Its cargo feature `fuzzing` opens a hidden seam, the
   decoding of a query fed with answers a script of bytes makes up, one path per part of the query;
@@ -138,6 +152,13 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   ([OPS-rust-toolchain-with-fuzzing](adr/OPS-rust-toolchain-with-fuzzing.md)). It alone may
   depend on libfuzzer-sys. Their seeds, and each input a run failed on, live under
   `crates/adapter-snmp/tests/fuzz/<target>/`, where a regular test replays them.
+- **`adapter-secrets-file`** — the Sealer: XChaCha20-Poly1305 of RustCrypto under the key of a key
+  file of the server, the one crate that names the cipher
+  ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)). A sealed value
+  is a nonce of 24 bytes from the random source of the operating system, then the ciphertext and
+  its tag. The key file holds the 32 bytes of the key; it creates one of mode 0600 and refuses a
+  path that exists, and it refuses to read one on which the group or others have a right. The key
+  and every plaintext zero their memory on drop.
 - **`adapter-rest`** — the REST API on axum, the one crate that names an HTTP or TLS library
   ([API-rest-on-axum-with-tokens](adr/API-rest-on-axum-with-tokens.md)). It serves over rustls
   with the provider ring, or without a certificate on a loopback address alone. Every request
@@ -146,33 +167,41 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   a split by hand as one `inventory.correction/1` whose subject is the same for a merge and a
   split of the same two sides, writes a link set by hand as one `topology.correction/1` whose
   subject is the same for its two ends in either order, and creates, revokes, and deletes
-  tokens. A secret is `scout_` and 256 random bits in base64url; only the response that creates
+  tokens. It writes, replaces, and deletes credentials for administer, and lists them for operate
+  and administer, each by its name, scope, kind, and user name, never a secret; it answers 422 to
+  a credential of a scope not defined, and quotes no part of a malformed body. A secret is
+  `scout_` and 256 random bits in base64url; only the response that creates
   it shows it, and the token command of `app` makes one through this crate too. It lists the
   tokens as well. It answers 409 where the store refuses to revoke or delete the last
   administrator token, and 422 to a correction that names a scope not defined. It speaks HTTP/1.1
   alone and closes a connection whose request head is not complete in 30 seconds. It calls each
   port through `spawn_blocking` and writes no log.
-- **`adapter-memory`** — the repository and the token port in memory, for tests and the golden
-  path.
+- **`adapter-memory`** — the repository, the token port, and the credential store in memory, for
+  tests and the golden path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored
   change with the time of its transaction and prunes changes older than the retention, never the
   results. It keeps each link, placeholder, port, and loop hint as a row of its own, each end of a
   link a column a filter finds it by. It keeps the scopes and the tokens, each token by the hash of
-  its secret, never the secret. It migrates a database of an earlier schema version as it
+  its secret, never the secret. It keeps the credentials sealed, from schema version 7, and the
+  check value of the key. It migrates a database of an earlier schema version as it
   opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
-  a SQLite file from a `Config` of the database and the retention, and `App::server` binds the
-  REST API on it. Its binary `scout` does not serve yet. It has one command,
+  a SQLite file from a `Config` of the database, the key file, and the retention. It reads the key
+  file first and refuses to start on one the group or others may use, or on a key that does not
+  open the database's check value, and says why. `App::server` binds the REST API on it. Its
+  binary `scout` does not serve yet. It has two commands:
   `token create <role> <name> --database <path>`, which prints the secret of a new token once, the
-  way to the first administrator token.
+  way to the first administrator token, and `key create <path>`, which makes the key file.
 - **The golden path** — a source submits a batch with a `discovery.reachable/1` observation
   through the observation intake, the core stores it through the repository, `mod-inventory`
   derives a device, and the inquiry lists it. It is `crates/app/tests/golden_path.rs`, the
   pattern a new slice copies: a test at the inbound port, wired by `app`. A new adapter of the
   repository runs `core_app::repository_contract!` in its tests, as
-  `crates/adapter-sqlite/tests/repository.rs` does; a new domain module is tested through its
+  `crates/adapter-sqlite/tests/repository.rs` does; a new store of tokens or of credentials runs
+  `core_app::tokens_contract!` or `core_app::credentials_contract!` the same way; a new domain
+  module is tested through its
   entry point from generated observations: its deriver, as `mod-inventory` and `mod-topology` are,
   or its function where it is not yet a deriver, as `mod-discovery` (`targets`) is.
   The REST API is tested by HTTP requests against the application on a SQLite file, in
@@ -203,6 +232,9 @@ calls the port off the runtime's worker threads.
 State lives in the repository alone: in SQLite, a database file
 whose schema version stands in `PRAGMA user_version`. The results are state as well, since a
 later derivation reads them back; they cannot be derived anew from the observations alone.
+The credentials stand sealed in the same database, and the key that opens them in the key file
+of the server alone, which must be backed up apart from it: a lost key file loses every
+credential.
 `App::prune` deletes the changes older than the retention, keeping the latest state of each
 subject and kind in each scope: its last complete list whole and what was stored after it, or, of
 a key without a complete list, its last observation. Nothing calls it on a schedule yet.

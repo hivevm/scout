@@ -2,6 +2,7 @@
 
 use std::net::IpAddr;
 use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -47,6 +48,9 @@ impl Reader for Counting {
             ..Observation::default()
         }]
     }
+
+    /// It keeps no credential.
+    fn discard(&self) {}
 }
 
 fn job(target: &str) -> Job {
@@ -217,6 +221,9 @@ impl Reader for Paired {
         sent();
         Vec::new()
     }
+
+    /// It keeps no credential.
+    fn discard(&self) {}
 }
 
 // Verifies: Q-2
@@ -284,6 +291,9 @@ impl Reader for Failing {
             })
             .collect()
     }
+
+    /// It keeps no credential.
+    fn discard(&self) {}
 }
 
 /// The failures of a batch with their subjects and whether each is complete.
@@ -349,4 +359,36 @@ fn a_target_that_is_no_address_sends_its_failure_under_that_target() {
     assert!(complete);
     assert!(!failure.answered);
     assert_eq!(failure.step, "target");
+}
+
+/// A reader that keeps nothing and counts the discards it is asked for.
+struct Discarding(Arc<AtomicUsize>);
+
+impl Reader for Discarding {
+    fn adapter(&self) -> &str {
+        "discarding"
+    }
+
+    fn read(&self, _: IpAddr, _: &[Credential], _: &Pace<'_>) -> Vec<Observation> {
+        Vec::new()
+    }
+
+    fn discard(&self) {
+        self.0.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// A discard at the scan dispatch port reaches the reader, which drops what it keeps (§13).
+#[test]
+fn a_discard_reaches_the_reader() {
+    let discards = Arc::new(AtomicUsize::new(0));
+    let collector = Collector::new(
+        "test-collector",
+        Discarding(discards.clone()),
+        Rates::default(),
+    );
+    collector.discard();
+    collector.discard();
+    assert_eq!(discards.load(Ordering::Relaxed), 2);
 }

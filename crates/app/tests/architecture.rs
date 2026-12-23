@@ -912,3 +912,50 @@ fn a_crate_but_fuzz_that_enables_the_seam_fails() {
     by_feature.features.push("adapter-snmp/fuzzing".into());
     assert_eq!(fuzzing_violations(&[by_feature]), expected);
 }
+
+/// The crate that alone may name the cipher of the credentials
+/// (SEC-credentials-sealed-in-sqlite §1).
+const SEALER: &str = "adapter-secrets-file";
+
+/// Each crate but `adapter-secrets-file` that depends on chacha20poly1305, in any kind.
+fn cipher_violations(crates: &[Krate]) -> Vec<String> {
+    crates
+        .iter()
+        .filter(|krate| krate.name != SEALER)
+        .flat_map(|krate| {
+            krate
+                .deps
+                .iter()
+                .filter(|dep| dep.name == "chacha20poly1305")
+                .map(|_| format!("{} depends on chacha20poly1305", krate.name))
+        })
+        .collect()
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+#[test]
+fn the_workspace_keeps_the_cipher_of_the_credentials_in_its_adapter() {
+    let crates = workspace();
+    assert!(
+        crates.iter().any(|c| c.name == SEALER),
+        "the workspace was read"
+    );
+    assert_eq!(cipher_violations(&crates), Vec::<String>::new());
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+#[test]
+fn the_cipher_outside_adapter_secrets_file_fails_in_any_kind() {
+    let sealer = krate(SEALER, &[("chacha20poly1305", DepKind::Normal)]);
+    assert!(cipher_violations(std::slice::from_ref(&sealer)).is_empty());
+    for kind in [DepKind::Normal, DepKind::Dev, DepKind::Build] {
+        for name in ["core-app", "adapter-sqlite", "app"] {
+            let other = krate(name, &[("chacha20poly1305", kind)]);
+            assert_eq!(
+                cipher_violations(&[sealer.clone(), other]),
+                [format!("{name} depends on chacha20poly1305")],
+                "{kind:?}"
+            );
+        }
+    }
+}

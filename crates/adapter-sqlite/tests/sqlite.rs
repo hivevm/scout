@@ -7,12 +7,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository};
+use core_app::contract::FakeSealer;
 use core_app::{
-    Changes, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page, Repository,
-    StoreError, Stored,
+    Changes, Credentials, DeriveScope, Derived, DeviceFilter, Keyring, LinkFilter,
+    ObservationQuery, Page, Repository, StoreError, Stored,
 };
 use core_model::schema::discovery::reachable::v1::Reachable;
-use core_model::{Batch, Device, DeviceId, Identifier, Kind, Observation, Source};
+use core_model::{
+    Auth, Batch, Cipher, Credential, Device, DeviceId, Digest, Identifier, Kind, Observation,
+    Privacy, Secret, Security, Source,
+};
 use prost::Message;
 use tempfile::TempDir;
 
@@ -527,15 +531,24 @@ fn a_database_of_schema_version_3_opens_with_its_devices_and_stores_a_topology()
     assert_eq!(links, derived.topology.links);
 }
 
-/// Drops the index of the devices by their scope, which schema versions before 6 lacked.
+/// Drops the tables of the credentials, which schema versions before 7 lacked.
+fn drop_credentials(connection: &rusqlite::Connection) {
+    connection
+        .execute_batch("DROP TABLE credentials; DROP TABLE credential_check;")
+        .unwrap();
+}
+
+/// Drops the index of the devices by their scope, which schema versions before 6 lacked, and the
+/// tables of the credentials, which versions before 7 lacked.
 fn drop_devices_by_scope(connection: &rusqlite::Connection) {
+    drop_credentials(connection);
     connection
         .execute_batch("DROP INDEX devices_by_scope;")
         .unwrap();
 }
 
-/// Drops the tables of the scopes and the tokens, which schema versions before 5 lacked, and the
-/// index of the devices by their scope, which versions before 6 lacked.
+/// Drops the tables of the scopes and the tokens, which schema versions before 5 lacked, and what
+/// versions 6 and 7 added.
 fn drop_settings(connection: &rusqlite::Connection) {
     drop_devices_by_scope(connection);
     connection
@@ -786,4 +799,105 @@ fn a_topology_body_without_a_required_field_fails_to_read() {
             assert!(listed.is_err(), "case {case}: {listed:?}");
         }
     }
+}
+
+/// The secrets of the credentials of the tests below, obvious fakes.
+const SECRETS: [&str; 3] = [
+    core_app::contract::FAKE_COMMUNITY,
+    "fake-auth-password-x7",
+    "fake-priv-password-x7",
+];
+
+/// A keyring of the fake sealer on the repository, which holds a community and a user.
+fn keyring_with_two(repository: Arc<SqliteRepository>) -> Keyring {
+    let keyring = Keyring::open(repository, Arc::new(FakeSealer(0x5a)), None).unwrap();
+    keyring
+        .add_credential(
+            "lab-community",
+            "lab",
+            &Credential::Community(Secret::new(SECRETS[0])),
+        )
+        .unwrap();
+    let user = Credential::User {
+        name: "fake-user-x7".into(),
+        security: Security::AuthPriv(
+            Auth {
+                digest: Digest::Sha256,
+                password: Secret::new(SECRETS[1]),
+            },
+            Privacy {
+                cipher: Cipher::Aes128,
+                password: Secret::new(SECRETS[2]),
+            },
+        ),
+    };
+    keyring.add_credential("lab-user", "lab", &user).unwrap();
+    keyring
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite Q-1
+/// The database file holds each credential by its name, scope, kind, and user name, and none of
+/// its secrets: the store keeps what the core sealed (§7).
+#[test]
+fn the_database_file_holds_no_stored_secret() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    let repository = Arc::new(open(&path, TestClock::new()));
+    let keyring = keyring_with_two(repository.clone());
+    assert_eq!(keyring.for_scope("lab").unwrap().credentials.len(), 2);
+    drop(keyring);
+    drop(repository);
+    let file = std::fs::read(&path).unwrap();
+    let holds = |text: &str| file.windows(text.len()).any(|w| w == text.as_bytes());
+    assert!(
+        holds("lab-community") && holds("fake-user-x7"),
+        "the file was read"
+    );
+    for secret in SECRETS {
+        assert!(!holds(secret), "the database file holds {secret}");
+    }
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite API-sqlite-transaction-per-batch
+/// A database of schema version 6 opens with its devices, and then keeps sealed credentials and a
+/// check value (§7).
+#[test]
+fn a_database_of_schema_version_6_opens_and_keeps_credentials() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    {
+        let repository = open(&path, TestClock::new());
+        let results = vec![(
+            inventory(),
+            Derived {
+                devices: vec![core_app::contract::device("d1", "lab")],
+                ..Derived::default()
+            },
+        )];
+        let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
+        let batch = Batch {
+            observations: vec![reachable("o1", "o1", "192.0.2.10")],
+        };
+        repository.append(&batch, &derive).unwrap();
+    }
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    drop_credentials(&connection);
+    connection
+        .execute_batch("PRAGMA user_version = 6;")
+        .unwrap();
+    drop(connection);
+
+    let repository = Arc::new(open(&path, TestClock::new()));
+    let listed = repository
+        .devices(&DeviceFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.total, 1);
+    let keyring = keyring_with_two(repository);
+    let names: Vec<_> = keyring
+        .credentials()
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(names, ["lab-community", "lab-user"]);
 }

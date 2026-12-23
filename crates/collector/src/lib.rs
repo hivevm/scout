@@ -25,7 +25,7 @@ pub trait Reader: Send + Sync {
     /// their subject, kind, completeness, and payload. It waits for `pace` before each request it
     /// sends. It must not write the credentials anywhere, log them, or return them, nor name one
     /// in an observation. It may keep them and the keys derived from them in memory, for later
-    /// queries of the same target, until the process ends.
+    /// queries of the same target, until [`discard`](Self::discard) is called.
     ///
     /// Each failure it returns is a `collect.failure/1` with `answered` set where the target
     /// answered the query, the same on every failure of the query. The collector sets their
@@ -33,6 +33,10 @@ pub trait Reader: Send + Sync {
     /// (API-failures-are-complete-lists §4).
     fn read(&self, target: IpAddr, credentials: &[Credential], pace: &Pace<'_>)
     -> Vec<Observation>;
+
+    /// Drops every credential and every key derived from one that it keeps, so that the next
+    /// read opens anew and derives its keys again (SEC-credentials-sealed-in-sqlite §13).
+    fn discard(&self);
 }
 
 /// The most requests per second the collector sends, in all and to one target; `None` sends
@@ -84,6 +88,10 @@ impl<R: Reader> Collector<R> {
 }
 
 impl<R: Reader> ScanDispatch for Collector<R> {
+    fn discard(&self) {
+        self.reader.discard();
+    }
+
     fn dispatch(&self, job: &Job, credentials: &[Credential]) -> Batch {
         let (address, mut observations) = match job.target.parse::<IpAddr>() {
             Ok(target) => {

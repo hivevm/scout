@@ -47,3 +47,18 @@ fn the_macro_lists_every_case_of_the_tokens_contract() {
     );
     assert_eq!(listed("tokens_contract"), cases);
 }
+
+#[test]
+fn the_macro_lists_every_case_of_the_credentials_contract() {
+    let cases: Vec<_> = CONTRACT
+        .lines()
+        .filter_map(|line| line.strip_prefix("pub fn "))
+        .filter(|rest| rest.contains("(store: Store)"))
+        .filter_map(|rest| rest.split('(').next())
+        .collect();
+    assert!(
+        cases.len() >= 3,
+        "found only {cases:?}; did the signature change?"
+    );
+    assert_eq!(listed("credentials_contract"), cases);
+}
