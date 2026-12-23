@@ -14,7 +14,11 @@ impl Name {
     /// Refuses a text that is empty, longer than 64 characters, or holds a character other than a
     /// letter, a digit, `.`, `_`, or `-`.
     pub fn new(text: &str) -> Result<Self, InvalidName> {
-        if is_valid_name(text) {
+        let is_valid_name = (1..=64).contains(&text.len())
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'));
+        if is_valid_name {
             Ok(Self(text.to_owned()))
         } else {
             Err(InvalidName)
@@ -26,13 +30,6 @@ impl Name {
     pub fn as_str(&self) -> &str {
         &self.0
     }
-}
-
-fn is_valid_name(text: &str) -> bool {
-    (1..=64).contains(&text.len())
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
 impl fmt::Display for Name {

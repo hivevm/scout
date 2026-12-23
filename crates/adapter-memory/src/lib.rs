@@ -8,7 +8,7 @@ use core_app::{
     ObservationQuery, Page, Paged, Repository, Role, ScopedLink, SealedCredential, StoreError,
     Stored, Token, TokenChange, TokenHash, Tokens,
 };
-use core_model::{Batch, Device, Observation, Scope};
+use core_model::{Batch, Device, Name, Observation, Scope};
 
 /// What makes two observations about the same thing: scope, subject, and kind.
 type Key = (String, Vec<(String, String)>, String, u32);
@@ -25,7 +25,7 @@ struct State {
     observations: Vec<Observation>,
     last: HashMap<Key, Last>,
     derived: BTreeMap<DeriveScope, Derived>,
-    scopes: BTreeMap<String, Scope>,
+    scopes: BTreeMap<Name, Scope>,
     tokens: BTreeMap<String, Token>,
     credentials: BTreeMap<String, SealedCredential>,
     check_value: Option<Vec<u8>>,

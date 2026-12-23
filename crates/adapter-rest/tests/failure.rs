@@ -42,10 +42,7 @@ impl Inquiry for Failing {
 
     fn scopes(&self) -> Result<Vec<Scope>, QueryError> {
         if *self.lab_listed.lock().unwrap() {
-            return Ok(vec![Scope {
-                name: "lab".into(),
-                ..Scope::default()
-            }]);
+            return Ok(vec![Scope::named(core_model::Name::new("lab").unwrap())]);
         }
         Err(QueryError::Store(failed()))
     }

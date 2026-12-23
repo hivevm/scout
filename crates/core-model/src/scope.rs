@@ -1,17 +1,32 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use crate::Name;
+
 /// A named part of the network that discovery may query: its allowed ranges, its exclusions, and
 /// how many neighbour steps a run follows from its starting addresses.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Scope {
     /// Its name.
-    pub name: String,
+    pub name: Name,
     /// The ranges a target must lie in.
     pub ranges: Vec<AddressRange>,
     /// The ranges no target may lie in; they win over `ranges`.
     pub exclusions: Vec<AddressRange>,
     /// How many neighbour steps a run follows from its starting addresses; 0 follows none.
     pub hop_limit: u32,
+}
+
+impl Scope {
+    /// The scope of the name with no ranges, no exclusions, and a hop limit of 0.
+    #[must_use]
+    pub fn named(name: Name) -> Self {
+        Self {
+            name,
+            ranges: Vec::new(),
+            exclusions: Vec::new(),
+            hop_limit: 0,
+        }
+    }
 }
 
 /// The addresses of one family from a first to a last, both included.

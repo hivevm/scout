@@ -6,7 +6,7 @@
 use std::net::IpAddr;
 
 use core_app::{Role, StoreError, Token, TokenChange, TokenHash};
-use core_model::{AddressRange, Scope};
+use core_model::{AddressRange, Name, Scope};
 use prost::Message;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
@@ -74,7 +74,7 @@ pub(crate) fn define_scope(connection: &Connection, scope: &Scope) -> Result<(),
         .execute(
             "INSERT INTO scopes (name, body) VALUES (?1, ?2)
              ON CONFLICT (name) DO UPDATE SET body = excluded.body",
-            params![name, body],
+            params![name.as_str(), body],
         )
         .map_err(failed)?;
     Ok(())
@@ -93,6 +93,8 @@ pub(crate) fn scopes(connection: &Connection) -> Result<Vec<Scope>, StoreError> 
     rows.into_iter()
         .map(|(name, body)| {
             let stored = StoredScope::decode(body.as_slice()).map_err(failed)?;
+            let name = Name::new(&name)
+                .map_err(|e| StoreError(format!("the stored name {name:?} of a scope {e}")))?;
             Ok(Scope {
                 name,
                 ranges: ranges(stored.ranges)?,
@@ -212,4 +214,21 @@ fn unrevoked_administrators(connection: &Connection) -> Result<i64, StoreError> 
         .map_err(failed)?
         .query_row([], |row| row.get(0))
         .map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::tests::database;
+
+    // Verifies: API-rest-on-axum-with-tokens
+    #[test]
+    fn a_stored_scope_whose_name_breaks_the_rule_fails_the_listing() {
+        let (_dir, connection) = database();
+        connection
+            .execute("INSERT INTO scopes (name, body) VALUES ('a/b', x'')", [])
+            .unwrap();
+        let error = super::scopes(&connection).unwrap_err();
+        assert!(error.0.contains("\"a/b\""), "{error:?}");
+        assert!(error.0.contains("1 to 64 letters"), "{error:?}");
+    }
 }

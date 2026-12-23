@@ -3,9 +3,9 @@
 
 use std::net::IpAddr;
 
-use core_app::{DefineError, Fault, RunStatus, ScopedLink, Token, is_valid_name};
+use core_app::{Fault, RunStatus, ScopedLink, Token};
 use core_model::topology::{End, EndDevice, PortRef, State};
-use core_model::{AddressRange, Device, Identifier, Scope};
+use core_model::{AddressRange, Device, Identifier, Name, Scope};
 use serde_json::{Map, Value, json};
 
 fn identifiers(ids: &[Identifier]) -> Value {
@@ -137,7 +137,7 @@ fn range_text(range: &AddressRange) -> String {
 /// A scope, its ranges as `first-last` or a single address.
 pub(crate) fn scope(scope: &Scope) -> Value {
     json!({
-        "name": scope.name,
+        "name": scope.name.as_str(),
         "ranges": scope.ranges.iter().map(range_text).collect::<Vec<_>>(),
         "exclusions": scope.exclusions.iter().map(range_text).collect::<Vec<_>>(),
         "hop_limit": scope.hop_limit,
@@ -198,6 +198,12 @@ fn ranges(body: &Map<String, Value>, name: &str) -> Result<Vec<AddressRange>, St
         .collect()
 }
 
+/// The name of a scope, or the rule it breaks. A device identifier holds its scope before a `/`,
+/// so the scope a correction or a link names keeps the rule of a scope defined by name.
+fn scope_name(text: &str) -> Result<Name, String> {
+    Name::new(text).map_err(|e| format!("a scope's name {e}"))
+}
+
 /// The scope of the given name from a body `{"ranges": [..], "exclusions": [..], "hop_limit": n}`.
 pub(crate) fn parse_scope(name: &str, body: &Value) -> Result<Scope, String> {
     let body = body.as_object().ok_or("the body must be an object")?;
@@ -208,10 +214,11 @@ pub(crate) fn parse_scope(name: &str, body: &Value) -> Result<Scope, String> {
             .and_then(|n| u32::try_from(n).ok())
             .ok_or("hop_limit must be a whole number")?,
     };
+    let (ranges, exclusions) = (ranges(body, "ranges")?, ranges(body, "exclusions")?);
     Ok(Scope {
-        name: name.to_owned(),
-        ranges: ranges(body, "ranges")?,
-        exclusions: ranges(body, "exclusions")?,
+        name: scope_name(name)?,
+        ranges,
+        exclusions,
         hop_limit,
     })
 }
@@ -265,7 +272,7 @@ pub(crate) struct Side {
 /// A correction as it is sent: its scope, whether it merges, and its two sides.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Correction {
-    pub(crate) scope: String,
+    pub(crate) scope: Name,
     pub(crate) merge: bool,
     pub(crate) first: Side,
     pub(crate) second: Side,
@@ -319,17 +326,14 @@ pub(crate) fn parse_correction(body: &Value) -> Result<Correction, String> {
     let scope = field(body, "scope")
         .and_then(Value::as_str)
         .ok_or("scope must be a name")?;
-    // A device identifier holds its scope before a `/`: the rule of a scope defined by name.
-    if !is_valid_name(scope) {
-        return Err(DefineError::InvalidName.to_string());
-    }
+    let scope = scope_name(scope)?;
     let merge = match field(body, "action").and_then(Value::as_str) {
         Some("merge") => true,
         Some("split") => false,
         _ => return Err("action must be merge or split".into()),
     };
     Ok(Correction {
-        scope: scope.to_owned(),
+        scope,
         merge,
         first: side(body, "first")?,
         second: side(body, "second")?,
@@ -357,7 +361,7 @@ pub(crate) struct LinkEnd {
 /// A link set by hand as it is sent: its scope and its two ends.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct LinkByHand {
-    pub(crate) scope: String,
+    pub(crate) scope: Name,
     pub(crate) ends: [LinkEnd; 2],
 }
 
@@ -400,15 +404,13 @@ pub(crate) fn parse_link(body: &Value) -> Result<LinkByHand, String> {
     let scope = field(body, "scope")
         .and_then(Value::as_str)
         .ok_or("scope must be a name")?;
-    if !is_valid_name(scope) {
-        return Err(DefineError::InvalidName.to_string());
-    }
+    let scope = scope_name(scope)?;
     let ends = field(body, "ends")
         .and_then(Value::as_array)
         .filter(|ends| ends.len() == 2)
         .ok_or("ends must be a list of two ends")?;
     Ok(LinkByHand {
-        scope: scope.to_owned(),
+        scope,
         ends: [link_end(&ends[0])?, link_end(&ends[1])?],
     })
 }

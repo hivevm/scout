@@ -318,9 +318,7 @@ async fn define_scope(
         definition
             .define_scope(&defined)
             .map_err(|error| match error {
-                DefineError::InvalidName | DefineError::HopLimitOver { .. } => {
-                    bad(error.to_string())
-                }
+                DefineError::HopLimitOver { .. } => bad(error.to_string()),
                 DefineError::TooLarge { size, limit } => Failure(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     format!("the scope holds {size} addresses, more than the limit of {limit}"),
@@ -366,7 +364,7 @@ async fn defined(services: &Services, scope: &str) -> Result<(), Failure> {
 
 async fn correct(State(services): State<Services>, bytes: Bytes) -> Answer {
     let parsed = json::parse_correction(&body(&bytes)?).map_err(bad)?;
-    defined(&services, &parsed.scope).await?;
+    defined(&services, parsed.scope.as_str()).await?;
     take_in(
         &services,
         correction::observation(parsed, observation_id()?, now_ms()),
@@ -379,7 +377,7 @@ async fn correct(State(services): State<Services>, bytes: Bytes) -> Answer {
 /// words are stored and derive no link.
 async fn set_link(State(services): State<Services>, bytes: Bytes) -> Answer {
     let parsed = json::parse_link(&body(&bytes)?).map_err(bad)?;
-    defined(&services, &parsed.scope).await?;
+    defined(&services, parsed.scope.as_str()).await?;
     if link::items(&parsed.ends[0]) == link::items(&parsed.ends[1]) {
         return Err(unprocessable("the two ends are the same device and port"));
     }

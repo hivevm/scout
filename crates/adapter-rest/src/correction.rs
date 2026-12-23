@@ -68,7 +68,7 @@ pub(crate) fn observation(correction: Correction, id: String, at_ms: i64) -> Obs
             run: id,
         }),
         observed_at_ms: at_ms,
-        scope: correction.scope,
+        scope: correction.scope.into(),
         subject,
         kind: Some(Kind::of(kinds::CORRECTION.0, kinds::CORRECTION.1)),
         complete: false,
@@ -100,7 +100,7 @@ mod tests {
 
     fn correction(merge: bool, first: Side, second: Side) -> Observation {
         let sent = Correction {
-            scope: "lab".into(),
+            scope: core_model::Name::new("lab").unwrap(),
             merge,
             first,
             second,

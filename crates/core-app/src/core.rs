@@ -6,7 +6,7 @@ use crate::derive::{DeriveInput, DeriveScope, Derived, Deriver};
 use crate::error::{DefineError, IntakeError, QueryError, StoreError};
 use crate::ports::{
     Changes, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery, Page, Paged,
-    Receipt, Repository, SCOPE_LIMIT, ScopeDefinition, ScopedLink, Stored, is_valid_name,
+    Receipt, Repository, SCOPE_LIMIT, ScopeDefinition, ScopedLink, Stored,
 };
 use crate::run::HOP_LIMIT_BOUND;
 
@@ -111,9 +111,6 @@ impl Inquiry for Core {
 
 impl ScopeDefinition for Core {
     fn define_scope(&self, scope: &Scope) -> Result<(), DefineError> {
-        if !is_valid_name(&scope.name) {
-            return Err(DefineError::InvalidName);
-        }
         let size = size(&scope.ranges);
         if size > SCOPE_LIMIT {
             return Err(DefineError::TooLarge {
