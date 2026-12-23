@@ -55,6 +55,7 @@ impl Query<'_> {
         // the index filters rows by their last change and is no part of the neighbour: of a
         // neighbour served under several marks, the row of the latest mark stands for it.
         let mut by_neighbour: BTreeMap<[u32; 2], &Vec<Option<Value>>> = BTreeMap::new();
+        let mut found = Vec::new();
         for (index, row) in &remote.rows {
             if let [_, number, own] = index.as_slice() {
                 by_neighbour.insert([*number, *own], row);
@@ -83,17 +84,16 @@ impl Query<'_> {
                     management_addresses.push(address);
                 }
             }
-            let neighbor = Neighbor {
+            found.push(Neighbor {
                 management_addresses,
                 protocol: LLDP.into(),
                 local_port: Some(local_port),
                 chassis_id: chassis_id(row[0].as_ref(), row[1].as_ref()),
                 port: Some(lldp_port(row, 2, 3, 4)),
                 name: row_text(row, 5),
-            };
-            self.push(kinds::NEIGHBOR, cut.is_none(), &neighbor);
+            });
         }
-        self.close(LLDP, remote.rows.is_empty(), cut);
+        self.close(kinds::NEIGHBOR, LLDP, &found, Some(marker(LLDP)), cut);
     }
 
     fn cdp(&mut self) {
@@ -104,6 +104,7 @@ impl Query<'_> {
             cdp::DEVICE_PORT,
         ]);
         let cut = table.cut.or_else(|| unreadable(&table.rows, 2));
+        let mut found = Vec::new();
         for (index, row) in &table.rows {
             // The index of a neighbour: the interface index of its local port, and its own index.
             let [interface, _] = index.as_slice() else {
@@ -113,7 +114,7 @@ impl Query<'_> {
                 (Some(kind), Some(address)) => cdp_address(integer(kind), &octets(address)),
                 _ => None,
             };
-            let neighbor = Neighbor {
+            found.push(Neighbor {
                 management_addresses: address.iter().map(IpAddr::to_string).collect(),
                 protocol: CDP.into(),
                 local_port: Some(Port {
@@ -128,23 +129,17 @@ impl Query<'_> {
                     ..Port::default()
                 }),
                 name: row_text(row, 2),
-            };
-            self.push(kinds::NEIGHBOR, cut.is_none(), &neighbor);
+            });
         }
-        self.close(CDP, table.rows.is_empty(), cut);
+        self.close(kinds::NEIGHBOR, CDP, &found, Some(marker(CDP)), cut);
     }
+}
 
-    /// Ends the list of a protocol: with no rows and read to its end, the complete empty list,
-    /// which sets the protocol alone; cut off, the failure of its step.
-    fn close(&mut self, protocol: &str, empty: bool, cut: Option<String>) {
-        if empty && cut.is_none() {
-            let marker = Neighbor {
-                protocol: protocol.into(),
-                ..Neighbor::default()
-            };
-            self.push(kinds::NEIGHBOR, true, &marker);
-        }
-        self.cut(protocol, cut);
+/// The one entry of a protocol's empty list, which sets the protocol alone.
+fn marker(protocol: &str) -> Neighbor {
+    Neighbor {
+        protocol: protocol.into(),
+        ..Neighbor::default()
     }
 }
 
