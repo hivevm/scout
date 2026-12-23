@@ -80,7 +80,7 @@ fn most_per_second(times: &[Instant]) -> usize {
         .unwrap_or(0)
 }
 
-// Verifies: Q-2
+// Verifies: Q-2 ARC-collector-between-core-and-protocols
 #[test]
 fn the_collector_keeps_its_rate_over_all_targets() {
     let (reader, sent) = counting(8);
@@ -109,7 +109,7 @@ fn the_collector_keeps_its_rate_over_all_targets() {
     assert!(most_per_second(&sent) <= 10, "{}", most_per_second(&sent));
 }
 
-// Verifies: Q-2
+// Verifies: Q-2 ARC-collector-between-core-and-protocols
 #[test]
 fn the_rate_per_target_holds_each_target_apart() {
     let (reader, sent) = counting(6);
@@ -147,6 +147,7 @@ fn the_rate_per_target_holds_each_target_apart() {
     assert!(most_per_second(&all) > 5, "{}", most_per_second(&all));
 }
 
+// Verifies: ARC-collector-between-core-and-protocols
 #[test]
 fn each_observation_names_its_source_run_and_scope_and_an_id_of_its_own() {
     let (reader, _) = counting(0);
@@ -309,7 +310,7 @@ fn failure_list(batch: &core_model::Batch) -> Vec<(Vec<Identifier>, bool, Failur
         .collect()
 }
 
-// Verifies: API-failures-are-complete-lists
+// Verifies: API-failures-are-complete-lists ARC-collector-between-core-and-protocols
 #[test]
 fn a_query_that_answered_without_a_failure_sends_the_complete_empty_list() {
     let (reader, _) = counting(0);
@@ -330,7 +331,7 @@ fn a_query_that_answered_without_a_failure_sends_the_complete_empty_list() {
     assert_eq!(others, 1, "the reader's observation is kept: {batch:?}");
 }
 
-// Verifies: API-failures-are-complete-lists
+// Verifies: API-failures-are-complete-lists ARC-collector-between-core-and-protocols
 #[test]
 fn a_query_that_did_not_answer_sends_its_failures_under_the_asked_address_alone() {
     let reader = Failing {
@@ -378,7 +379,7 @@ impl Reader for Discarding {
     }
 }
 
-// Verifies: SEC-credentials-sealed-in-sqlite
+// Verifies: SEC-credentials-sealed-in-sqlite ARC-collector-between-core-and-protocols
 /// A discard at the scan dispatch port reaches the reader, which drops what it keeps (§13).
 #[test]
 fn a_discard_reaches_the_reader() {
