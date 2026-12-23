@@ -38,8 +38,9 @@ none. Few entries that hold beat many that are skimmed; which go is
   without a failing test, while the recorded files are the one place meant to pin the wire.
 - **A rule about a device holds for the device, not for one report of it** — a domain module
   decides a rule that names a device, a run, or a list over all of the device's reports together,
-  and its test splits the facts across reports fed in both orders. A rule held per report came back
-  across rounds of review in four tickets of `snmp-discovery`.
+  and its test splits the facts across reports, fed in both orders where the rule does not rank by
+  the order stored. A rule held per report came back across rounds of review in four tickets of
+  `snmp-discovery`.
 - **A fallback stands only with the test that reaches it** — a default, a guard, or a match arm a
   change adds is reached by a test of that change, or it is not written. An arm nothing reaches
   decides nothing and hides the case it was meant for.
