@@ -25,7 +25,8 @@
 # EdgePort.
 #
 # A line may allow its avoided words with a comment on it that holds 'allow-avoided-term:' and the
-# reason after it, for a name an outside source fixes, such as a field of a standard MIB:
+# reason after it, which may start with any character but a blank, such as 802.1AB, for a name
+# an outside source fixes, such as a field of a standard MIB:
 #     pub node_id: u32, // allow-avoided-term: the field lldpRemNodeId of a vendor MIB
 #
 # Pure bash + git + awk. Usage:
@@ -245,7 +246,7 @@ while IFS=$'\t' read -r file lines; do
           }
           i++
         }
-        if (nf && !(cmt ~ /allow-avoided-term:[[:space:]]*[A-Za-z]/)) for (k = 1; k <= nf; k++) print found[k]
+        if (nf && !(cmt ~ /allow-avoided-term:[[:space:]]*[^[:space:]]/)) for (k = 1; k <= nf; k++) print found[k]
       }'
   )
 done <<< "$added"

@@ -78,6 +78,8 @@ pass | !code/avoided-term:listed | a schema outside schema | tree | crates/a/a.p
 # --- the allow comment ----------------------------------------------------------------------------
 pass | !code/avoided-term:listed | a line with the allow comment and its reason | tree | crates/a/src/lib.rs | - | pub struct End {\n    pub node_id: u32, // allow-avoided-term: a field of a standard MIB\n}
 pass | !code/avoided-term:listed | the allow comment in a block comment | tree | schema/a.proto | - | message M {\n  string node = 1; /* allow-avoided-term: a name of LLDP-MIB */\n}
+pass | !code/avoided-term:listed | the allow comment with a reason that starts with a digit | tree | crates/a/src/lib.rs | - | pub struct End {\n    pub node_id: u32, // allow-avoided-term: 802.1AB names it\n}
+fail | code/avoided-term:listed @ schema/a.proto:2 @ node @ "node" | the allow comment without a reason in a block comment | tree | schema/a.proto | - | message M {\n  string node = 1; /* allow-avoided-term: */\n}
 fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node_id @ "node" | the allow comment without a reason | tree | crates/a/src/lib.rs | - | fn f(node_id: u8) {} // allow-avoided-term:
 fail | code/avoided-term:listed @ crates/a/src/lib.rs:2 @ node_id @ "node" | the allow comment on another line | tree | crates/a/src/lib.rs | - | // allow-avoided-term: a field of a standard MIB\nfn f(node_id: u8) {}
 fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | the allow marker in a string | tree | crates/a/src/lib.rs | - | fn f() { let node = "allow-avoided-term: no"; }
