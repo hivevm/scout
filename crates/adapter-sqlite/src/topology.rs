@@ -8,7 +8,8 @@ use core_model::topology::{
 };
 use core_model::{DeviceId, Identifier};
 use prost::Message;
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::types::Value;
+use rusqlite::{Connection, Transaction, params, params_from_iter};
 
 use crate::failed;
 
@@ -156,9 +157,47 @@ pub(crate) fn read(connection: &Connection, target: &DeriveScope) -> Result<Topo
     })
 }
 
-/// The links a filter matches: of scope `?1` and with the end `?2` at either end, each where set.
-const MATCHES: &str =
-    "(?1 IS NULL OR derive_scope = ?1) AND (?2 IS NULL OR first_end = ?2 OR second_end = ?2)";
+/// The condition of the links a filter matches, and its parameters: of the scope, and with the end
+/// at either end, each where set.
+///
+/// It names only the fields the filter sets, so SQLite reads `topology_links_by_scope` for a scope
+/// and both end indexes for an end (ARC-topology-derives-after-the-inventory §5). A term
+/// `?n IS NULL OR column = ?n` would make it read every row.
+fn matches(filter: &LinkFilter) -> (String, Vec<Value>) {
+    let mut terms = Vec::new();
+    let mut values = Vec::new();
+    if let Some(scope) = &filter.scope {
+        values.push(Value::Text(scope.clone()));
+        terms.push(format!("derive_scope = ?{}", values.len()));
+    }
+    if let Some(end) = &filter.end {
+        values.push(Value::Text(end_column(end)));
+        let n = values.len();
+        terms.push(format!("(first_end = ?{n} OR second_end = ?{n})"));
+    }
+    if terms.is_empty() {
+        terms.push("TRUE".into());
+    }
+    (terms.join(" AND "), values)
+}
+
+/// The two statements of [`links`] and their parameters: the count of the links a filter matches,
+/// and one page of them, whose limit and offset are the last two parameters.
+fn statements(filter: &LinkFilter, page: Page) -> (String, String, Vec<Value>) {
+    let (condition, mut values) = matches(filter);
+    let limit = values.len() + 1;
+    let offset = values.len() + 2;
+    let count = format!("SELECT COUNT(*) FROM topology_links WHERE {condition}");
+    let select = format!(
+        "SELECT body FROM topology_links WHERE {condition}
+         ORDER BY derive_scope, module, position LIMIT ?{limit} OFFSET ?{offset}"
+    );
+    values.extend([
+        Value::Integer(i64::try_from(page.limit).unwrap_or(i64::MAX)),
+        Value::Integer(i64::try_from(page.offset).unwrap_or(i64::MAX)),
+    ]);
+    (count, select, values)
+}
 
 /// The links that match the filter, ordered by their scope, their module, and their position.
 pub(crate) fn links(
@@ -166,24 +205,15 @@ pub(crate) fn links(
     filter: &LinkFilter,
     page: Page,
 ) -> Result<Paged<Link>, StoreError> {
-    let end = filter.end.as_ref().map(end_column);
+    let (count, select, values) = statements(filter, page);
+    let filter_values = &values[..values.len() - 2];
     let total: i64 = connection
-        .query_row(
-            &format!("SELECT COUNT(*) FROM topology_links WHERE {MATCHES}"),
-            params![filter.scope, end],
-            |row| row.get(0),
-        )
+        .query_row(&count, params_from_iter(filter_values), |row| row.get(0))
         .map_err(failed)?;
-    let mut statement = connection
-        .prepare_cached(&format!(
-            "SELECT body FROM topology_links WHERE {MATCHES}
-             ORDER BY derive_scope, module, position LIMIT ?3 OFFSET ?4"
-        ))
-        .map_err(failed)?;
-    let limit = i64::try_from(page.limit).unwrap_or(i64::MAX);
-    let offset = i64::try_from(page.offset).unwrap_or(i64::MAX);
-    let rows = statement
-        .query_map(params![filter.scope, end, limit, offset], |row| row.get(0))
+    let rows = connection
+        .prepare_cached(&select)
+        .map_err(failed)?
+        .query_map(params_from_iter(&values), |row| row.get(0))
         .map_err(failed)?
         .collect::<rusqlite::Result<Vec<Vec<u8>>>>()
         .map_err(failed)?;
@@ -454,5 +484,78 @@ impl StoredLoop {
             ports: ports.map(StoredPortRef::into_port_ref),
             evidence: self.evidence,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use core_app::{LinkFilter, Page};
+    use core_model::DeviceId;
+    use core_model::topology::EndDevice;
+    use rusqlite::params_from_iter;
+
+    use super::statements;
+    use crate::{SqliteRepository, SystemClock};
+
+    /// The plans SQLite takes for the two statements of `links` with `filter`, each one line per
+    /// step.
+    fn plans(filter: &LinkFilter) -> [String; 2] {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("scout.db");
+        drop(SqliteRepository::open(&path, Arc::new(SystemClock)).unwrap());
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        let (count, select, values) = statements(filter, Page::default());
+        let plan = |sql: &str, values: &[rusqlite::types::Value]| {
+            connection
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap()
+                .query_map(params_from_iter(values), |row| row.get::<_, String>(3))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+                .join("\n")
+        };
+        [
+            plan(&count, &values[..values.len() - 2]),
+            plan(&select, &values),
+        ]
+    }
+
+    fn end() -> Option<EndDevice> {
+        Some(EndDevice::Known(DeviceId("d1".into())))
+    }
+
+    // Verifies: ARC-topology-derives-after-the-inventory
+    /// The links of one end are found by both end indexes, not by reading every link.
+    #[test]
+    fn a_filter_by_an_end_reads_the_end_indexes() {
+        let filter = LinkFilter {
+            scope: None,
+            end: end(),
+        };
+        for plan in plans(&filter) {
+            assert!(plan.contains("topology_links_by_first_end"), "{plan}");
+            assert!(plan.contains("topology_links_by_second_end"), "{plan}");
+        }
+    }
+
+    // Verifies: ARC-topology-derives-after-the-inventory
+    /// The links of one scope are found by the scope index, with an end set or without one.
+    #[test]
+    fn a_filter_by_a_scope_reads_the_scope_index() {
+        for end in [None, end()] {
+            let filter = LinkFilter {
+                scope: Some("lab".into()),
+                end,
+            };
+            for plan in plans(&filter) {
+                assert!(
+                    plan.contains("topology_links_by_scope (derive_scope=?)"),
+                    "{plan}"
+                );
+            }
+        }
     }
 }
