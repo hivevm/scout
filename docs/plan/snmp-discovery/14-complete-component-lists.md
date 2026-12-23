@@ -13,6 +13,11 @@ was read to its end:
 Once the SNMP adapter sends complete lists, the inventory follows them: a complete list of a
 subject in a run replaces the earlier one, and an incomplete list only adds.
 
+Ticket 08's criterion of a replaced stack unit (G-17) is split, as the maintainer decided on
+2026-12-23: ticket 08 delivers the complete list, one list of one subject and run, and a list cut
+off marked incomplete; this ticket holds the other half, that the complete list replaces the
+earlier one, so the replaced unit is no longer listed.
+
 The repository must let such a list arrive. It compares each observation with the last one of
 its scope, subject, and kind, and drops it if the payload and completeness are equal. Each entry
 of a list is an observation of that one key, so the comparison runs entry by entry: a list
@@ -27,8 +32,10 @@ A table read to its end with no rows is a complete, empty list, and it must repl
 list as any complete list does. Today it sends no observation, so it cannot. This ticket gives it
 a form the adapters can send and the repository stores, within the observation as it is (for
 example, one complete observation of the list's kind that names no entry), and the derivers read
-it as a list with no entries. The SNMP adapter sends it in ticket 09; `mod-topology` reads it for
-neighbours in ticket 16.
+it as a list with no entries. The SNMP adapter sends it for its component table in this ticket,
+and for the neighbour tables in ticket 09; whether it also sends it for its empty interface and
+address tables is left to the session of this ticket. `mod-topology` reads it for neighbours in
+ticket 16.
 
 ## Acceptance criteria
 
@@ -49,11 +56,14 @@ neighbours in ticket 16.
 - [ ] Given a stored complete list of one subject and kind, when the next run sends a complete,
       empty list of that key, then the repository stores it and hands it to the derivers as a
       list with no entries, and the inventory lists none of the earlier list's entries.
+- [ ] Given a device that lists one module, when the next run reads its component table to its
+      end with no row, then the module is no longer listed; a table not read removes none.
 
 ## Read first
 
 - Touches: `crates/mod-inventory/`, `crates/adapter-memory/`, `crates/adapter-sqlite/`,
-  `crates/core-app/` (the doc of the repository port)
+  `crates/core-app/` (the doc of the repository port), `crates/adapter-snmp/` (the empty
+  complete list)
 - Glossary: Complete list, Device, Evidence, Observation, Run, Sighting.
 - The golden path in `docs/ARCHITECTURE.md`, and its sentence on when the repository stores an
   observation; the spec's sections *Device identity*, *Observation kinds*, and *Storage*.

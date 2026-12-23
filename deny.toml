@@ -37,4 +37,8 @@ allow-wildcard-paths = true
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
-allow-git = []
+allow-git = [
+  # proto-snmp and its patched async-snmp, pinned by rev in Cargo.toml
+  # (API-snmp-through-proto-snmp §5).
+  "https://github.com/mbrigl/imedge",
+]

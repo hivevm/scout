@@ -12,6 +12,11 @@ The maintainer chose on 2026-12-22, for the ADR to record: XChaCha20-Poly1305 of
 random nonce per secret, and a key of 32 bytes in a file of mode 0600 that a command on the server
 creates. Key rotation is later work.
 
+Ticket 08 introduced the types `Credential` and `Secret` of `core-model`, unattended, as a plain
+parameter of the scan dispatch. The maintainer reviews them in this ticket, and decides how a
+credential that is deleted or rotated is dropped from proto-snmp's client and key caches, which
+keep it, and the keys derived from it, in memory until the process ends.
+
 ## Acceptance criteria
 
 - [ ] Given a stored credential, when the database file is read directly, then the secret does not

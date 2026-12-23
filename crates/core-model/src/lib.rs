@@ -1,5 +1,6 @@
 //! The model the core shares: the envelope of an observation, the kinds the core knows, the
-//! devices derived from observations, the scopes discovery is bound to, and the jobs of a run.
+//! devices derived from observations, the scopes discovery is bound to, the jobs of a run, and the
+//! credentials a job carries.
 //!
 //! The envelope and the payloads are generated from `schema/` (ARC-protobuf-schemas). A payload
 //! stays the bytes its source sent; only a domain module decodes it, to derive.
@@ -7,9 +8,11 @@
 pub mod kinds;
 pub mod schema;
 
+mod credential;
 mod device;
 mod scope;
 
+pub use credential::{Auth, Cipher, Credential, Digest, Privacy, Secret, Security};
 pub use device::{AddressSeen, Alias, Conflict, Device, DeviceId, Merge};
 pub use schema::envelope::v1::{Batch, Identifier, Kind, Observation, Source};
 pub use schema::job::v1::Job;

@@ -1,0 +1,29 @@
+[package]
+name = "adapter-snmp"
+description = "Reads system, components, interfaces, and addresses of a device by SNMP v2c and v3"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+core-model.workspace = true
+collector.workspace = true
+prost.workspace = true
+# API-snmp-through-proto-snmp §1, §2: only this crate names proto-snmp, from IMEdge by git, pinned
+# by rev to a commit of IMEdge's main. The rev moves with the patch of the root Cargo.toml and
+# NOTICE in one commit (§7).
+proto-snmp = { git = "https://github.com/mbrigl/imedge", rev = "163a4edef8f5f96c8afe34b0567e0be8b697bb89" }
+
+[dev-dependencies]
+core-app.workspace = true
+tempfile.workspace = true
+# API-snmp-through-proto-snmp §4: the agents and the responder of the tests; the patch of the root
+# Cargo.toml makes it IMEdge's copy.
+async-snmp = { version = "=0.18.1", default-features = false, features = ["agent", "crypto-rustcrypto"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "sync"] }
+
+[lints]
+workspace = true

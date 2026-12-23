@@ -1,0 +1,87 @@
+//! The objects the adapter reads, each with the MIB and the RFC that define it.
+
+/// SNMPv2-MIB, RFC 3418, the system group `1.3.6.1.2.1.1`.
+pub(crate) mod system {
+    pub const DESCR: &[u32] = &[1, 3, 6, 1, 2, 1, 1, 1, 0];
+    pub const OBJECT_ID: &[u32] = &[1, 3, 6, 1, 2, 1, 1, 2, 0];
+    pub const UP_TIME: &[u32] = &[1, 3, 6, 1, 2, 1, 1, 3, 0];
+    pub const NAME: &[u32] = &[1, 3, 6, 1, 2, 1, 1, 5, 0];
+    pub const SERVICES: &[u32] = &[1, 3, 6, 1, 2, 1, 1, 7, 0];
+}
+
+/// SNMP-FRAMEWORK-MIB, RFC 3411: `snmpEngineID.0`.
+pub(crate) const ENGINE_ID: &[u32] = &[1, 3, 6, 1, 6, 3, 10, 2, 1, 1, 0];
+
+/// ENTITY-MIB, RFC 6933, the columns of `entPhysicalEntry` `1.3.6.1.2.1.47.1.1.1.1`.
+pub(crate) mod entity {
+    pub const CLASS: &[u32] = &[1, 3, 6, 1, 2, 1, 47, 1, 1, 1, 1, 5];
+    pub const NAME: &[u32] = &[1, 3, 6, 1, 2, 1, 47, 1, 1, 1, 1, 7];
+    pub const FIRMWARE_REV: &[u32] = &[1, 3, 6, 1, 2, 1, 47, 1, 1, 1, 1, 9];
+    pub const SERIAL_NUM: &[u32] = &[1, 3, 6, 1, 2, 1, 47, 1, 1, 1, 1, 11];
+    pub const MODEL_NAME: &[u32] = &[1, 3, 6, 1, 2, 1, 47, 1, 1, 1, 1, 13];
+
+    /// The names of `PhysicalClass` of RFC 6933, by their number.
+    pub fn class(number: i32) -> &'static str {
+        match number {
+            1 => "other",
+            3 => "chassis",
+            4 => "backplane",
+            5 => "container",
+            6 => "power-supply",
+            7 => "fan",
+            8 => "sensor",
+            9 => "module",
+            10 => "port",
+            11 => "stack",
+            12 => "cpu",
+            13 => "energy-object",
+            14 => "battery",
+            15 => "storage-drive",
+            _ => "unknown",
+        }
+    }
+}
+
+/// IF-MIB, RFC 2863: the columns of `ifEntry` `1.3.6.1.2.1.2.2.1` and `ifXEntry`
+/// `1.3.6.1.2.1.31.1.1.1`.
+pub(crate) mod interfaces {
+    pub const DESCR: &[u32] = &[1, 3, 6, 1, 2, 1, 2, 2, 1, 2];
+    pub const TYPE: &[u32] = &[1, 3, 6, 1, 2, 1, 2, 2, 1, 3];
+    pub const SPEED: &[u32] = &[1, 3, 6, 1, 2, 1, 2, 2, 1, 5];
+    pub const PHYS_ADDRESS: &[u32] = &[1, 3, 6, 1, 2, 1, 2, 2, 1, 6];
+    pub const ADMIN_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 2, 2, 1, 7];
+    pub const OPER_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 2, 2, 1, 8];
+    pub const NAME: &[u32] = &[1, 3, 6, 1, 2, 1, 31, 1, 1, 1, 1];
+    pub const HIGH_SPEED: &[u32] = &[1, 3, 6, 1, 2, 1, 31, 1, 1, 1, 15];
+    pub const ALIAS: &[u32] = &[1, 3, 6, 1, 2, 1, 31, 1, 1, 1, 18];
+
+    /// The value of `ifSpeed` that says the speed is larger than it holds; `ifHighSpeed` tells it
+    /// in millions of bits per second then.
+    pub const SPEED_OVERFLOW: u32 = u32::MAX;
+
+    /// The names of `ifAdminStatus` and `ifOperStatus`, by their number.
+    pub fn status(number: i32) -> &'static str {
+        match number {
+            1 => "up",
+            2 => "down",
+            3 => "testing",
+            5 => "dormant",
+            6 => "not-present",
+            7 => "lower-layer-down",
+            _ => "unknown",
+        }
+    }
+}
+
+/// IP-MIB, RFC 4293: the columns of `ipAddressEntry` `1.3.6.1.2.1.4.34.1`, and of the deprecated
+/// `ipAddrEntry` `1.3.6.1.2.1.4.20.1`, which devices without the first still serve.
+pub(crate) mod addresses {
+    pub const IF_INDEX: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 34, 1, 3];
+    pub const PREFIX: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 34, 1, 5];
+    pub const LEGACY_IF_INDEX: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 20, 1, 2];
+    pub const LEGACY_NET_MASK: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 20, 1, 3];
+
+    /// `InetAddressType` of RFC 4001: IPv4 and IPv6 without a zone.
+    pub const IPV4: u32 = 1;
+    pub const IPV6: u32 = 2;
+}
