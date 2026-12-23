@@ -17,10 +17,10 @@
 //! Only a port that resolves to an interface contradicts. A link at a port that resolves to no
 //! interface is folded into the one link compatible with it that names the interface at the same
 //! port of its reporter, whoever reports that link; where none is at that port, into the one
-//! compatible link that names the interface. Two links that name each other's far port only by
-//! names that resolve to no interface fold into none, and neither is confirmed. A folded link
-//! keeps a port hint naming the port that did not resolve. A link whose reporter's own port
-//! resolves to no interface is folded with none.
+//! compatible link that names the interface. Two links that name each other's far port by
+//! differing names that resolve to no interface fold into none, and neither is confirmed; where the
+//! names agree, they are one link. A folded link keeps a port hint naming the port that did not
+//! resolve. A link whose reporter's own port resolves to no interface is folded with none.
 //!
 //! A port's description is the one the inventory lists for its interface, else the one its report
 //! gives. A description alone derives no link; a report that names no neighbour is dropped.
