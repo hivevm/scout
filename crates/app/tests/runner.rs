@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use adapter_memory::MemoryRepository;
 use adapter_secrets_file::FileSealer;
 use core_app::{
-    Core, Gate, HOP_LIMIT_BOUND, Keyring, PlanInput, Planner, Runner, ScanDispatch,
-    ScopeDefinition, TargetFailure,
+    Core, Gate, HOP_LIMIT_BOUND, Keyring, PlanInput, Planner, Repository, Runner, ScanDispatch,
+    TargetFailure,
 };
 use core_model::{
     AddressRange, Batch, Credential, Identifier, Job, Kind, Observation, Scope, Source, kinds,
@@ -82,21 +82,26 @@ impl ScanDispatch for Neighbourly {
 }
 
 /// A runner on a repository in memory that holds the scope `lab` of the hop limit, and what its
-/// planner is asked with.
+/// planner is asked with. The scope is stored through the repository, as one stored before the
+/// core refused a hop limit over its bound.
 fn runner(hop_limit: u32) -> (Runner, Arc<Mutex<Vec<Asked>>>, TempDir) {
     let dir = TempDir::new().unwrap();
     let key = dir.path().join("scout.key");
     adapter_secrets_file::create_key(&key).unwrap();
     let repository = Arc::new(MemoryRepository::new());
     let core = Arc::new(Core::new(repository.clone(), Vec::new()));
-    core.define_scope(&Scope {
-        name: "lab".into(),
-        ranges: vec![
-            AddressRange::new("192.0.2.1".parse().unwrap(), "192.0.2.1".parse().unwrap()).unwrap(),
-        ],
-        exclusions: Vec::new(),
-        hop_limit,
-    })
+    Repository::define_scope(
+        &*repository,
+        &Scope {
+            name: "lab".into(),
+            ranges: vec![
+                AddressRange::new("192.0.2.1".parse().unwrap(), "192.0.2.1".parse().unwrap())
+                    .unwrap(),
+            ],
+            exclusions: Vec::new(),
+            hop_limit,
+        },
+    )
     .unwrap();
     let gate = Arc::new(Gate::new(Arc::new(Neighbourly)));
     let keyring = Keyring::open(
@@ -112,7 +117,7 @@ fn runner(hop_limit: u32) -> (Runner, Arc<Mutex<Vec<Asked>>>, TempDir) {
 }
 
 #[test]
-fn a_hop_limit_over_the_bound_plans_with_the_bound() {
+fn a_hop_limit_stored_over_the_bound_plans_with_the_bound() {
     for (given, planned) in [
         (HOP_LIMIT_BOUND + 1, HOP_LIMIT_BOUND),
         (HOP_LIMIT_BOUND, HOP_LIMIT_BOUND),
