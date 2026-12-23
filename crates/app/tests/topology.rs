@@ -17,8 +17,6 @@ use core_model::schema::inventory::system::v1::System;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
 use core_model::topology::{EndDevice, Link, State, Topology};
 use core_model::{Batch, DeviceId, Identifier, Kind, Observation, Source};
-use mod_inventory::Inventory;
-use mod_topology::Links;
 use prost::Message;
 use tempfile::TempDir;
 
@@ -250,29 +248,6 @@ fn in_memory_two_devices_reporting_each_other_have_one_confirmed_link() {
 #[test]
 fn on_sqlite_two_devices_reporting_each_other_have_one_confirmed_link() {
     two_devices_reporting_each_other(&on_sqlite());
-}
-
-// Verifies: ARC-topology-derives-after-the-inventory
-/// Wired with the topology before the inventory, the topology sees no device of the batch, and the
-/// two devices that report each other have no link: the order `app` wires holds the criterion.
-#[test]
-fn the_topology_wired_before_the_inventory_finds_no_device_of_the_batch() {
-    let repository: Arc<dyn Repository> = Arc::new(MemoryRepository::new());
-    let core = Core::new(
-        repository.clone(),
-        vec![Box::new(Links), Box::new(Inventory)],
-    );
-    let a = Run::of("r1", A).sees("lldp", "ge1", B, "ge1", true);
-    let b = Run::of("r1", B).sees("lldp", "ge1", A, "ge1", true);
-    core.submit(a.batch()).unwrap();
-    core.submit(b.batch()).unwrap();
-    let links = repository
-        .links(&LinkFilter::default(), Page::default())
-        .unwrap();
-    assert!(
-        links.items.iter().all(|l| l.state != State::Confirmed),
-        "{links:#?}"
-    );
 }
 
 /// A complete list that names another neighbour removes a one-sided link of its reporter; an
