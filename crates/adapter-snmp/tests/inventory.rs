@@ -488,6 +488,8 @@ fn a_v3_job_keeps_the_rate_per_target_with_its_engine_discovery() {
 }
 
 // Verifies: Q-2
+//
+// A pin: proto-snmp offers no Set, so no change to the adapter can make it send one.
 #[test]
 fn a_job_sends_no_set_request() {
     let agent = Agent::start(switch(&STACK));
