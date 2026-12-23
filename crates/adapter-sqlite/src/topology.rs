@@ -2,7 +2,7 @@
 //! and loop hint one row by its position, encoded as one body, and each end of a link as a column
 //! (ARC-topology-derives-after-the-inventory §5).
 
-use core_app::{DeriveScope, LinkFilter, Page, Paged, StoreError};
+use core_app::{DeriveScope, LinkFilter, Page, Paged, ScopedLink, StoreError};
 use core_model::topology::{
     End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
 };
@@ -189,7 +189,7 @@ fn statements(filter: &LinkFilter, page: Page) -> (String, String, Vec<Value>) {
     let offset = values.len() + 2;
     let count = format!("SELECT COUNT(*) FROM topology_links WHERE {condition}");
     let select = format!(
-        "SELECT body FROM topology_links WHERE {condition}
+        "SELECT derive_scope, body FROM topology_links WHERE {condition}
          ORDER BY derive_scope, module, position LIMIT ?{limit} OFFSET ?{offset}"
     );
     values.extend([
@@ -204,7 +204,7 @@ pub(crate) fn links(
     connection: &Connection,
     filter: &LinkFilter,
     page: Page,
-) -> Result<Paged<Link>, StoreError> {
+) -> Result<Paged<ScopedLink>, StoreError> {
     let (count, select, values) = statements(filter, page);
     let filter_values = &values[..values.len() - 2];
     let total: i64 = connection
@@ -213,12 +213,24 @@ pub(crate) fn links(
     let rows = connection
         .prepare_cached(&select)
         .map_err(failed)?
-        .query_map(params_from_iter(&values), |row| row.get(0))
+        .query_map(params_from_iter(&values), |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
         .map_err(failed)?
-        .collect::<rusqlite::Result<Vec<Vec<u8>>>>()
+        .collect::<rusqlite::Result<Vec<(String, Vec<u8>)>>>()
         .map_err(failed)?;
+    let items = rows
+        .into_iter()
+        .map(|(scope, body)| {
+            let link = StoredLink::decode(body.as_slice()).map_err(failed)?;
+            Ok(ScopedLink {
+                scope,
+                link: link.into_link()?,
+            })
+        })
+        .collect::<Result<_, StoreError>>()?;
     Ok(Paged {
-        items: decode(rows, StoredLink::into_link)?,
+        items,
         total: usize::try_from(total).map_err(failed)?,
     })
 }

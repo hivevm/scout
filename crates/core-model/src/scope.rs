@@ -29,6 +29,24 @@ impl AddressRange {
         (first.is_ipv4() == last.is_ipv4() && first <= last).then_some(Self { first, last })
     }
 
+    /// Its first address.
+    #[must_use]
+    pub fn first(&self) -> IpAddr {
+        self.first
+    }
+
+    /// Its last address.
+    #[must_use]
+    pub fn last(&self) -> IpAddr {
+        self.last
+    }
+
+    /// How many addresses it holds, saturated at `u128::MAX` for the whole space of IPv6.
+    #[must_use]
+    pub fn size(&self) -> u128 {
+        (bits(self.last) - bits(self.first)).saturating_add(1)
+    }
+
     /// Whether it holds the address.
     #[must_use]
     pub fn contains(&self, address: IpAddr) -> bool {
@@ -85,6 +103,17 @@ mod tests {
             v6.addresses().collect::<Vec<_>>(),
             [ip("2001:db8::ffff"), ip("2001:db8::1:0")]
         );
+    }
+
+    #[test]
+    fn a_range_counts_its_size_up_to_the_whole_space() {
+        let v4 = AddressRange::new(ip("10.0.0.0"), ip("10.0.255.255")).unwrap();
+        assert_eq!(v4.size(), 65_536);
+        let one = AddressRange::new(ip("192.0.2.1"), ip("192.0.2.1")).unwrap();
+        assert_eq!(one.size(), 1);
+        let all =
+            AddressRange::new(ip("::"), ip("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff")).unwrap();
+        assert_eq!(all.size(), u128::MAX);
     }
 
     #[test]

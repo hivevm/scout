@@ -224,7 +224,7 @@ impl Wired {
     fn links(&self, filter: &LinkFilter) -> Vec<Link> {
         let page = self.repository.links(filter, Page::default()).unwrap();
         assert_eq!(page.total, page.items.len());
-        page.items
+        page.items.into_iter().map(|scoped| scoped.link).collect()
     }
 
     fn all_links(&self) -> Vec<Link> {

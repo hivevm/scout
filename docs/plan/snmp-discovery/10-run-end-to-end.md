@@ -21,6 +21,9 @@ this spec into one binary.
 - [ ] Given a second run in which one agent is silent, then its links are stale and its device is
       kept.
 - [ ] Given a reader's token, when it starts a run, then it is refused with 403.
+- [ ] Given a run with a start range of more than 65,536 addresses, when an operator starts it,
+      then it is refused with the size and the limit, a /16 of IPv4 or a /112 of IPv6; moved here
+      from ticket 06 on 2026-12-23.
 - [ ] The binary starts from a configuration file and serves the API.
 
 ## Read first

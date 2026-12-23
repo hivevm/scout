@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use core_model::{Batch, Device};
+use core_model::{AddressRange, Batch, Device, Scope};
 
 use crate::derive::{DeriveInput, DeriveScope, Derived, Deriver};
-use crate::error::{IntakeError, QueryError, StoreError};
+use crate::error::{DefineError, IntakeError, QueryError, StoreError};
 use crate::ports::{
-    Changes, DeviceFilter, Inquiry, ObservationIntake, ObservationQuery, Page, Paged, Receipt,
-    Repository, Stored,
+    Changes, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery, Page, Paged,
+    Receipt, Repository, SCOPE_LIMIT, ScopeDefinition, ScopedLink, Stored, is_valid_name,
 };
 
 /// The core behind the inbound ports: it stores observations and has the domain modules derive.
@@ -97,5 +97,88 @@ impl ObservationIntake for Core {
 impl Inquiry for Core {
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, QueryError> {
         Ok(self.repository.devices(filter, page)?)
+    }
+
+    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, QueryError> {
+        Ok(self.repository.links(filter, page)?)
+    }
+
+    fn scopes(&self) -> Result<Vec<Scope>, QueryError> {
+        Ok(self.repository.scopes()?)
+    }
+}
+
+impl ScopeDefinition for Core {
+    fn define_scope(&self, scope: &Scope) -> Result<(), DefineError> {
+        if !is_valid_name(&scope.name) {
+            return Err(DefineError::InvalidName);
+        }
+        let size = size(&scope.ranges);
+        if size > SCOPE_LIMIT {
+            return Err(DefineError::TooLarge {
+                size,
+                limit: SCOPE_LIMIT,
+            });
+        }
+        Ok(self.repository.define_scope(scope)?)
+    }
+}
+
+/// How many addresses the ranges hold together, each address once where ranges overlap; saturated
+/// at `u128::MAX`.
+fn size(ranges: &[AddressRange]) -> u128 {
+    let mut sorted = ranges.to_vec();
+    sorted.sort_by_key(|range| (range.first().is_ipv6(), range.first()));
+    let mut total: u128 = 0;
+    let mut reach: Option<AddressRange> = None;
+    for range in sorted {
+        let overlap = reach.filter(|last| {
+            last.first().is_ipv6() == range.first().is_ipv6() && range.first() <= last.last()
+        });
+        let counted = match overlap {
+            Some(last) if range.last() <= last.last() => continue,
+            Some(last) => AddressRange::new(last.last(), range.last()).map_or(0, |r| r.size() - 1),
+            None => range.size(),
+        };
+        total = total.saturating_add(counted);
+        reach = Some(range);
+    }
+    total
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn range(first: &str, last: &str) -> AddressRange {
+        AddressRange::new(first.parse().unwrap(), last.parse().unwrap()).unwrap()
+    }
+
+    // Verifies: API-rest-on-axum-with-tokens
+    #[test]
+    fn ranges_count_each_address_once() {
+        let slash16 = range("10.0.0.0", "10.0.255.255");
+        assert_eq!(size(&[slash16]), 65_536);
+        assert_eq!(size(&[slash16, slash16]), 65_536);
+        assert_eq!(
+            size(&[
+                range("10.0.0.0", "10.0.0.9"),
+                range("10.0.0.5", "10.0.0.14")
+            ]),
+            15
+        );
+        assert_eq!(
+            size(&[
+                range("10.0.0.0", "10.0.0.9"),
+                range("10.0.0.10", "10.0.0.10")
+            ]),
+            11
+        );
+        assert_eq!(
+            size(&[range("10.0.0.0", "10.0.0.3"), range("::", "::3")]),
+            8
+        );
+        assert_eq!(size(&[range("10.0.0.0", "10.1.255.255")]), 131_072);
+        assert_eq!(size(&[]), 0);
     }
 }

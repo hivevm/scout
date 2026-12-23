@@ -5,10 +5,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use core_app::{
     Changes, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter, ObservationQuery, Page,
-    Paged, Repository, StoreError, Stored,
+    Paged, Repository, Role, ScopedLink, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
 };
-use core_model::topology::Link;
-use core_model::{Batch, Device, Observation};
+use core_model::{Batch, Device, Observation, Scope};
 
 /// What makes two observations about the same thing: scope, subject, and kind.
 type Key = (String, Vec<(String, String)>, String, u32);
@@ -25,6 +24,8 @@ struct State {
     observations: Vec<Observation>,
     last: HashMap<Key, Last>,
     derived: BTreeMap<DeriveScope, Derived>,
+    scopes: BTreeMap<String, Scope>,
+    tokens: BTreeMap<String, Token>,
 }
 
 /// The repository in memory.
@@ -177,7 +178,7 @@ impl Repository for MemoryRepository {
         Ok(Paged { items, total })
     }
 
-    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<Link>, StoreError> {
+    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, StoreError> {
         let state = self.lock();
         let mut scopes: Vec<_> = state
             .derived
@@ -192,8 +193,14 @@ impl Repository for MemoryRepository {
         scopes.sort_by(|(a, _), (b, _)| (&a.scope, &a.module).cmp(&(&b.scope, &b.module)));
         let links: Vec<_> = scopes
             .into_iter()
-            .flat_map(|(_, derived)| &derived.topology.links)
-            .filter(|link| {
+            .flat_map(|(target, derived)| {
+                derived
+                    .topology
+                    .links
+                    .iter()
+                    .map(|link| (&target.scope, link))
+            })
+            .filter(|(_, link)| {
                 filter
                     .end
                     .as_ref()
@@ -205,8 +212,80 @@ impl Repository for MemoryRepository {
             .into_iter()
             .skip(page.offset)
             .take(page.limit)
-            .cloned()
+            .map(|(scope, link)| ScopedLink {
+                scope: scope.clone(),
+                link: link.clone(),
+            })
             .collect();
         Ok(Paged { items, total })
+    }
+
+    fn define_scope(&self, scope: &Scope) -> Result<(), StoreError> {
+        self.lock().scopes.insert(scope.name.clone(), scope.clone());
+        Ok(())
+    }
+
+    fn scopes(&self) -> Result<Vec<Scope>, StoreError> {
+        Ok(self.lock().scopes.values().cloned().collect())
+    }
+}
+
+impl Tokens for MemoryRepository {
+    fn add_token(&self, token: &Token) -> Result<bool, StoreError> {
+        let mut state = self.lock();
+        if state.tokens.contains_key(&token.name)
+            || state.tokens.values().any(|t| t.hash == token.hash)
+        {
+            return Ok(false);
+        }
+        state.tokens.insert(token.name.clone(), token.clone());
+        Ok(true)
+    }
+
+    fn token(&self, hash: &TokenHash) -> Result<Option<Token>, StoreError> {
+        Ok(self
+            .lock()
+            .tokens
+            .values()
+            .find(|t| &t.hash == hash)
+            .cloned())
+    }
+
+    fn tokens(&self) -> Result<Vec<Token>, StoreError> {
+        Ok(self.lock().tokens.values().cloned().collect())
+    }
+
+    fn revoke_token(&self, name: &str) -> Result<TokenChange, StoreError> {
+        let mut state = self.lock();
+        let outcome = change(&state.tokens, name);
+        if outcome == TokenChange::Done
+            && let Some(token) = state.tokens.get_mut(name)
+        {
+            token.revoked = true;
+        }
+        Ok(outcome)
+    }
+
+    fn delete_token(&self, name: &str) -> Result<TokenChange, StoreError> {
+        let mut state = self.lock();
+        let outcome = change(&state.tokens, name);
+        if outcome == TokenChange::Done {
+            state.tokens.remove(name);
+        }
+        Ok(outcome)
+    }
+}
+
+/// What revoking or deleting the token of the name does, decided under the one lock of the state
+/// that the write holds too (API-rest-on-axum-with-tokens §7).
+fn change(tokens: &BTreeMap<String, Token>, name: &str) -> TokenChange {
+    let Some(token) = tokens.get(name) else {
+        return TokenChange::Unknown;
+    };
+    let unrevoked = |t: &Token| t.role == Role::Administer && !t.revoked;
+    if unrevoked(token) && tokens.values().filter(|t| unrevoked(t)).count() == 1 {
+        TokenChange::LastAdministrator
+    } else {
+        TokenChange::Done
     }
 }
