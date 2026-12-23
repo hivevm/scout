@@ -6,7 +6,7 @@
 > is updated in the same change as the structure it describes
 > ([NUC-documents-are-fixed](adr/NUC-documents-are-fixed.md)).
 >
-> **Last design revision:** 2026-12-20, due after 50 changes. The number is this project's to set
+> **Last design revision:** 2026-12-23, due after 50 changes. The number is this project's to set
 > ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
 
 ## Context
@@ -65,7 +65,11 @@ dependencies point inward only, which the architecture test in `crates/app/tests
 - **`mod-topology`** — a domain module: derives links from the `topology.neighbor/1` reports of a
   scope and the devices of the inventory. A complete list of a device's neighbours by one protocol
   replaces its earlier one of that protocol; an incomplete list only adds. Each end is a device or
-  a placeholder, with its port resolved to an interface by the type of its identifier. A link is
+  a placeholder, with its port resolved to an interface by the type of its identifier. It finds
+  the device of a report among the inventory's devices by its own rule, the strongest identifier
+  that names one device and that no stronger one contradicts, since a `mod-*` crate depends on no
+  other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). Whether a device is silent it
+  decides by its own list of the kinds a query of a device delivers. A link is
   confirmed, one-sided, in conflict, or stale, and names its evidence; only a port that resolves
   to an interface contradicts, and a port name that does not resolve is kept as a port hint. Two
   reports that name each other's port by names that resolve to no interface confirm a link only
@@ -86,7 +90,8 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   pattern a new slice copies: a test at the inbound port, wired by `app`. A new adapter of the
   repository runs `core_app::repository_contract!` in its tests, as
   `crates/adapter-sqlite/tests/repository.rs` does; a new domain module is tested through its
-  deriver from generated observations, as `mod-inventory` is.
+  entry point from generated observations: its deriver, as `mod-inventory` is, or its function
+  where it is not yet a deriver, as `mod-discovery` (`targets`) and `mod-topology` (`links`) are.
 
 ## How it runs
 
