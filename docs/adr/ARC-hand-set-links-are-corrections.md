@@ -1,6 +1,6 @@
 # ARC-hand-set-links-are-corrections: A link set by hand is a `topology.correction/1` observation that the topology keeps over the links its reports derive at the same ports
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `schema/scout/topology/correction/v1/`, `crates/core-model/`, `crates/mod-topology/`, the state of a link in `crates/adapter-sqlite/` and `crates/adapter-memory/`, the link endpoint of `crates/adapter-rest/`, the tests of links set by hand in `crates/app/tests/`
