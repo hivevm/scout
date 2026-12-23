@@ -10,9 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 
-use core_model::schema::collect::failure::v1::Failure;
 use core_model::{AddressRange, Batch, Credential, Job, Observation, Scope, kinds};
-use prost::Message;
 
 use crate::core::size;
 use crate::credential::Keyring;
@@ -23,11 +21,15 @@ use crate::ports::{ObservationIntake, Repository, SCOPE_LIMIT, ScanDispatch};
 /// larger hop limit counts as this bound.
 pub const HOP_LIMIT_BOUND: u32 = 16;
 
-/// The planner of a run, a domain module: it yields the jobs a run has not dispatched yet. It is
-/// internal, not a port.
+/// The planner of a run, a domain module: it yields the jobs a run has not dispatched yet, and
+/// reads the failures of what a job returned, since only a domain module decodes a payload
+/// (ARC-protobuf-schemas §5). It is internal, not a port.
 pub trait Planner: Send + Sync {
     /// The jobs to dispatch next, from the input alone.
     fn targets(&self, input: &PlanInput<'_>) -> Vec<Job>;
+
+    /// The failures of a batch that name a step, each with where the fault lies.
+    fn failures(&self, batch: &Batch) -> Vec<TargetFailure>;
 }
 
 /// What the planner decides the jobs of a run from.
@@ -358,21 +360,9 @@ impl Runner {
         job: &Job,
         batch: Batch,
     ) -> Result<(Vec<TargetFailure>, Vec<Observation>), TargetFailure> {
-        let failures: Vec<Failure> = batch
-            .observations
-            .iter()
-            .filter(|o| is_kind(o, kinds::FAILURE))
-            .filter_map(|o| Failure::decode(o.payload.as_slice()).ok())
-            .filter(|f| !f.step.is_empty())
-            .collect();
-        let failure = |f: &Failure, fault| TargetFailure {
-            target: job.target.clone(),
-            step: f.step.clone(),
-            reason: f.reason.clone(),
-            fault,
-        };
-        if let Some(fault) = failures.iter().find(|f| f.step == kinds::step::CLIENT) {
-            return Err(failure(fault, Fault::Server));
+        let failures = self.planner.failures(&batch);
+        if let Some(fault) = failures.iter().find(|f| f.fault == Fault::Server) {
+            return Err(fault.clone());
         }
         let reports = batch
             .observations
@@ -389,10 +379,7 @@ impl Runner {
                 fault: Fault::Server,
             }
         })?;
-        Ok((
-            failures.iter().map(|f| failure(f, Fault::Target)).collect(),
-            reports,
-        ))
+        Ok((failures, reports))
     }
 
     /// Marks the run completed.

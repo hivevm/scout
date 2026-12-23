@@ -7,9 +7,11 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
+use core_app::{Fault, TargetFailure};
 use core_model::kinds::{self, identifier};
+use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::topology::neighbor::v1::Neighbor;
-use core_model::{AddressRange, Job, Observation, Scope};
+use core_model::{AddressRange, Batch, Job, Observation, Scope};
 use prost::Message;
 
 /// What the targets of a run are decided from.
@@ -318,7 +320,8 @@ fn job(input: &RunInput<'_>, address: IpAddr, hop: u32) -> Job {
     }
 }
 
-/// The planner of a run, wired by `app`: the jobs of [`targets`].
+/// The planner of a run, wired by `app`: the jobs of [`targets`], and the failures of
+/// [`failures`].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Discovery;
 
@@ -333,4 +336,50 @@ impl core_app::Planner for Discovery {
         })
         .jobs
     }
+
+    fn failures(&self, batch: &Batch) -> Vec<TargetFailure> {
+        failures(batch)
+    }
+}
+
+/// The failures of a batch that name a step: the target's, except the step
+/// [`kinds::step::CLIENT`], where the collector's own client did not open and the fault is the
+/// server's. A `collect.failure/1` that does not decode is the collector's fault, so the server's,
+/// under the address of its subject.
+#[must_use]
+pub fn failures(batch: &Batch) -> Vec<TargetFailure> {
+    let (name, version) = kinds::FAILURE;
+    batch
+        .observations
+        .iter()
+        .filter(|o| {
+            o.kind
+                .as_ref()
+                .is_some_and(|k| k.name == name && k.version == version)
+        })
+        .filter_map(|o| match Failure::decode(o.payload.as_slice()) {
+            Ok(failure) if failure.step.is_empty() => None,
+            Ok(failure) => Some(TargetFailure {
+                fault: if failure.step == kinds::step::CLIENT {
+                    Fault::Server
+                } else {
+                    Fault::Target
+                },
+                target: failure.target,
+                step: failure.step,
+                reason: failure.reason,
+            }),
+            Err(error) => Some(TargetFailure {
+                target: o
+                    .subject
+                    .iter()
+                    .find(|i| i.kind == identifier::ADDRESS)
+                    .map(|i| i.value.clone())
+                    .unwrap_or_default(),
+                step: String::new(),
+                reason: format!("a failure of the collector did not decode: {error}"),
+                fault: Fault::Server,
+            }),
+        })
+        .collect()
 }
