@@ -410,3 +410,207 @@ fn one_neighbour_under_two_time_marks_is_one_observation() {
         }]
     );
 }
+
+/// One LLDP neighbour of the index, with the chassis ID and the port ID of their subtypes.
+fn with_neighbour(
+    objects: &mut Objects,
+    index: [u32; 3],
+    chassis: (i32, Value),
+    port: (i32, Value),
+) {
+    let column = |n: u32| oid(&LLDP_REM, &oid(&[n], &index));
+    objects.insert(column(4), Value::Integer(chassis.0));
+    objects.insert(column(5), chassis.1);
+    objects.insert(column(6), Value::Integer(port.0));
+    objects.insert(column(7), port.1);
+}
+
+/// The IPv6 documentation address `2001:db8::` with the last octet given.
+fn ipv6(last: u8) -> Vec<u8> {
+    let mut octets = vec![0x20, 0x01, 0x0d, 0xb8];
+    octets.resize(15, 0);
+    octets.push(last);
+    octets
+}
+
+/// An agent whose GetNext after the first row of each column under the prefix stays unanswered,
+/// queried with one row per request and a short timeout.
+fn dispatch_stalled_under(objects: Objects, prefix: &'static [u32]) -> Batch {
+    let stalled = move |oid: &[u32]| oid.starts_with(prefix) && oid.len() > prefix.len() + 1;
+    let agent = Agent::stalling(objects, stalled);
+    let state = tempfile::tempdir().unwrap();
+    agent
+        .collector_with(&state, Rates::default(), |s| {
+            s.repetitions = 1;
+            s.timeout = Duration::from_millis(300);
+            s.retries = 0;
+        })
+        .dispatch(&job(), &[support::community()])
+}
+
+/// Asserts that the LLDP list is incomplete, that CDP's is not, and that the one failure is of
+/// step `lldp`.
+fn assert_lldp_cut_off(batch: &Batch) {
+    let lldp = neighbours(batch, "lldp");
+    assert!(!lldp.is_empty(), "{batch:?}");
+    assert!(lldp.iter().all(|(_, complete)| !complete), "{lldp:?}");
+    assert_eq!(complete(batch, "cdp").len(), 1);
+    let [failure] = failures(batch).try_into().unwrap();
+    assert_eq!(failure.step, "lldp");
+    assert!(failure.reason.contains("timeout"), "{failure:?}");
+}
+
+// Verifies: G-8
+#[test]
+fn a_local_port_the_local_port_table_has_no_row_for_keeps_its_number_alone() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_neighbour(
+        &mut objects,
+        [0, 7, 1],
+        (7, text("AP-0042")),
+        (PORT_NAME, text("eth0")),
+    );
+    let batch = dispatch(&Agent::start(objects));
+    let local: Vec<Option<Port>> = complete(&batch, "lldp")
+        .into_iter()
+        .map(|n| n.local_port)
+        .collect();
+    assert_eq!(local, [port("", "", "", 7)]);
+}
+
+// Verifies: G-17
+#[test]
+fn an_lldp_local_port_table_cut_off_makes_the_lldp_list_incomplete() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_lldp_neighbours(&mut objects);
+    with_cdp_neighbour(&mut objects);
+    assert_lldp_cut_off(&dispatch_stalled_under(objects, &LLDP_LOC_PORT));
+}
+
+// Verifies: G-17
+#[test]
+fn an_lldp_management_address_table_cut_off_makes_the_lldp_list_incomplete() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_lldp_neighbours(&mut objects);
+    with_cdp_neighbour(&mut objects);
+    assert_lldp_cut_off(&dispatch_stalled_under(objects, &LLDP_REM_MAN_ADDR));
+}
+
+// Verifies: G-8
+#[test]
+fn each_lldp_port_id_subtype_gives_its_type_and_form() {
+    let mut objects = device();
+    let mut network_v6 = vec![2];
+    network_v6.extend(ipv6(9));
+    let ports = [
+        (1, text("Uplink to core")),
+        (2, text("module 1")),
+        (3, octets(&[0x00, 0x00, 0x5e, 0x00, 0x53, 0xcc])),
+        (3, octets(&[0x00, 0x00, 0x5e, 0x00, 0x53])),
+        (4, octets(&[1, 192, 0, 2, 9])),
+        (4, octets(&network_v6)),
+        (4, octets(&[6, 1, 2, 3])),
+        (5, text("ge0/1")),
+        (6, octets(&[0x01, 0x02, 0xab])),
+        (7, text("17")),
+    ];
+    for (own, port) in (1..).zip(ports) {
+        with_neighbour(&mut objects, [0, 2, own], (7, text("AP-0042")), port);
+    }
+    let batch = dispatch(&Agent::start(objects));
+    let ports: Vec<(String, String)> = complete(&batch, "lldp")
+        .into_iter()
+        .map(|n| n.port.unwrap())
+        .map(|p| (p.id, p.id_type))
+        .collect();
+    let expected = [
+        ("Uplink to core", "interface-alias"),
+        ("module 1", "port-component"),
+        ("00:00:5e:00:53:cc", "mac"),
+        ("00005e0053", "mac"),
+        ("192.0.2.9", "network-address"),
+        ("2001:db8::9", "network-address"),
+        ("06010203", "network-address"),
+        ("ge0/1", "interface-name"),
+        ("0102ab", "agent-circuit-id"),
+        ("17", "local"),
+    ]
+    .map(|(id, kind)| (id.to_owned(), kind.to_owned()));
+    assert_eq!(ports, expected);
+}
+
+// Verifies: G-8
+#[test]
+fn a_chassis_id_of_a_network_address_is_text_and_of_a_mac_of_another_length_hexadecimal() {
+    let mut objects = device();
+    let chassis = [
+        (5, octets(&[1, 192, 0, 2, 9])),
+        (4, octets(&[0x00, 0x00, 0x5e, 0x00, 0x53, 0xcc, 0x01])),
+    ];
+    for (own, chassis) in (1..).zip(chassis) {
+        with_neighbour(
+            &mut objects,
+            [0, 2, own],
+            chassis,
+            (PORT_NAME, text("eth0")),
+        );
+    }
+    let batch = dispatch(&Agent::start(objects));
+    let chassis: Vec<String> = complete(&batch, "lldp")
+        .into_iter()
+        .map(|n| n.chassis_id)
+        .collect();
+    assert_eq!(chassis, ["192.0.2.9", "00005e0053cc01"]);
+}
+
+// Verifies: G-8
+#[test]
+fn a_management_address_index_that_is_no_ip_address_is_left_out() {
+    let mut objects = device();
+    with_neighbour(
+        &mut objects,
+        [0, 2, 1],
+        (7, text("AP-0042")),
+        (PORT_NAME, text("eth0")),
+    );
+    for address in [
+        // The length says 5, and four octets follow.
+        &[1, 5, 192, 0, 2, 1][..],
+        // An arc above 255 is no octet.
+        &[1, 4, 192, 0, 2, 256],
+        // The family 3 is neither IPv4 nor IPv6.
+        &[3, 4, 192, 0, 2, 3],
+        &[1, 4, 192, 0, 2, 4],
+    ] {
+        objects.insert(
+            oid(&LLDP_REM_MAN_ADDR, &oid(&[3, 0, 2, 1], address)),
+            Value::Integer(2),
+        );
+    }
+    let batch = dispatch(&Agent::start(objects));
+    let addresses: Vec<Vec<String>> = complete(&batch, "lldp")
+        .into_iter()
+        .map(|n| n.management_addresses)
+        .collect();
+    assert_eq!(addresses, [vec!["192.0.2.4".to_owned()]]);
+}
+
+// Verifies: G-8
+#[test]
+fn a_cdp_neighbour_of_an_ipv6_address_arrives_with_it() {
+    let mut objects = device();
+    let column = |n: u32| oid(&CDP_CACHE, &[n, 3, 1]);
+    // `CiscoNetworkProtocol` ipv6(20).
+    objects.insert(column(3), Value::Integer(20));
+    objects.insert(column(4), octets(&ipv6(7)));
+    objects.insert(column(6), text("edge-2"));
+    let batch = dispatch(&Agent::start(objects));
+    let addresses: Vec<Vec<String>> = complete(&batch, "cdp")
+        .into_iter()
+        .map(|n| n.management_addresses)
+        .collect();
+    assert_eq!(addresses, [vec!["2001:db8::7".to_owned()]]);
+}
