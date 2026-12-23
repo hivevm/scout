@@ -8,6 +8,7 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
+use std::time::Duration;
 
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
@@ -32,6 +33,11 @@ use crate::{
 /// Expands to one `#[test]` for each case of the contract. `$fresh` is evaluated once per case
 /// and must give something that dereferences to an empty repository. A case missing from the
 /// list fails `tests/contract_cases.rs` of this crate.
+///
+/// An adapter that prunes adds `prune:` and a closure that prunes what it is given by a retention,
+/// which runs the cases of pruning too. Pruning is a method of the adapter, not of the port
+/// (API-sqlite-transaction-per-batch §7). The memory adapter keeps nothing beyond its process, so
+/// it has no pruning and runs none of them.
 #[macro_export]
 macro_rules! repository_contract {
     ($fresh:expr) => {
@@ -52,11 +58,20 @@ macro_rules! repository_contract {
             a_complete_list_that_differs_is_stored_whole,
             an_unchanged_complete_list_is_not_stored_again,
             a_complete_list_with_no_entries_is_stored,
+            two_interleaved_runs_of_one_key_keep_the_lists_in_force,
+            an_incomplete_list_sent_again_unchanged_stores_nothing,
+            a_list_with_one_incomplete_entry_is_stored_whole_or_not_at_all,
             a_topology_comes_back_with_every_field,
             links_are_listed_by_scope_and_by_an_end,
             a_list_of_two_protocols_is_stored_whole,
             an_end_without_a_scope_matches_in_every_scope,
             scopes_are_kept_by_name,
+        );
+    };
+    ($fresh:expr, prune: $prune:expr) => {
+        $crate::repository_contract!($fresh);
+        $crate::repository_contract!(@pruning $fresh, $prune;
+            pruning_keeps_the_lists_in_force,
         );
     };
     (@cases $fresh:expr; $($case:ident),* $(,)?) => {
@@ -65,6 +80,16 @@ macro_rules! repository_contract {
             fn $case() {
                 let fresh = $fresh;
                 $crate::contract::$case(&*fresh);
+            }
+        )*
+    };
+    (@pruning $fresh:expr, $prune:expr; $($case:ident),* $(,)?) => {
+        $(
+            #[test]
+            fn $case() {
+                let fresh = $fresh;
+                let prune = $prune;
+                $crate::contract::$case(&*fresh, &|retention| prune(&*fresh, retention));
             }
         )*
     };
@@ -736,6 +761,154 @@ pub fn a_complete_list_with_no_entries_is_stored(repository: &dyn Repository) {
         .append(&batch(vec![listed("o4", "r3", "")]), &nothing)
         .unwrap();
     assert_eq!(again, Changes::default());
+}
+
+/// The same entry as [`listed`], in a list not read to its end.
+fn unlisted(id: &str, run: &str, serial: &str) -> Observation {
+    Observation {
+        complete: false,
+        ..listed(id, run, serial)
+    }
+}
+
+/// The observations stored in force, each list keyed by the repository's key: scope, subject,
+/// and kind (API-lists-in-force-by-order §7, §8).
+fn in_force(repository: &dyn Repository) -> Vec<String> {
+    let stored = repository
+        .observations(&ObservationQuery::default())
+        .unwrap();
+    core_model::lists::in_force(stored, |o| {
+        let mut subject: Vec<_> = o.subject.iter().map(|i| (&i.kind, &i.value)).collect();
+        subject.sort();
+        let subject: Vec<_> = subject
+            .into_iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        (
+            (
+                o.scope.clone(),
+                subject,
+                o.kind.clone().map(|k| (k.name, k.version)),
+            ),
+            o,
+        )
+    })
+    .into_iter()
+    .map(|o| o.id)
+    .collect()
+}
+
+// Verifies: API-lists-in-force-by-order
+/// Two runs of one key whose complete lists interleave in one batch take their places by their
+/// first entries. The later list, equal to the earlier in another order, is not stored; of two
+/// that differ, only the later is stored, as the earlier is not in force after the batch.
+pub fn two_interleaved_runs_of_one_key_keep_the_lists_in_force(repository: &dyn Repository) {
+    repository
+        .append(&batch(vec![listed("o1", "r0", "X")]), &nothing)
+        .unwrap();
+    let interleaved = vec![
+        listed("o2", "r1", "A"),
+        listed("o3", "r2", "M"),
+        listed("o4", "r1", "M"),
+        listed("o5", "r2", "A"),
+    ];
+    let stored = repository.append(&batch(interleaved), &nothing).unwrap();
+    assert_eq!(stored.stored, ["o2", "o4"]);
+    assert_eq!(in_force(repository), ["o2", "o4"]);
+
+    let differing = vec![
+        listed("o6", "r3", "Y"),
+        listed("o7", "r4", "Z"),
+        listed("o8", "r3", "M"),
+    ];
+    let stored = repository.append(&batch(differing), &nothing).unwrap();
+    assert_eq!(stored.stored, ["o7"]);
+    assert_eq!(in_force(repository), ["o7"]);
+}
+
+// Verifies: API-lists-in-force-by-order
+/// An incomplete list sent again unchanged after the last complete list of its key stores
+/// nothing, nor does an incomplete entry equal to an entry of that complete list; a new entry is
+/// stored alone.
+pub fn an_incomplete_list_sent_again_unchanged_stores_nothing(repository: &dyn Repository) {
+    repository
+        .append(&batch(vec![listed("o1", "r1", "X")]), &nothing)
+        .unwrap();
+    let cut = vec![unlisted("o2", "r2", "N"), unlisted("o3", "r2", "P")];
+    let stored = repository.append(&batch(cut), &nothing).unwrap();
+    assert_eq!(stored.stored, ["o2", "o3"]);
+    let again = vec![unlisted("o4", "r3", "N"), unlisted("o5", "r3", "P")];
+    assert_eq!(
+        repository.append(&batch(again), &nothing).unwrap(),
+        Changes::default()
+    );
+    let known = vec![unlisted("o6", "r4", "X"), unlisted("o7", "r4", "Q")];
+    let stored = repository.append(&batch(known), &nothing).unwrap();
+    assert_eq!(stored.stored, ["o7"]);
+    assert_eq!(in_force(repository), ["o1", "o2", "o3", "o7"]);
+}
+
+// Verifies: API-lists-in-force-by-order
+/// A list with a complete and an incomplete entry is incomplete. It is stored whole where it adds
+/// an entry, so that it stays incomplete, and not at all where it adds none.
+pub fn a_list_with_one_incomplete_entry_is_stored_whole_or_not_at_all(repository: &dyn Repository) {
+    repository
+        .append(&batch(vec![listed("o1", "r1", "X")]), &nothing)
+        .unwrap();
+    repository
+        .append(&batch(vec![unlisted("o2", "r2", "N")]), &nothing)
+        .unwrap();
+    let mixed = vec![listed("o3", "r3", "Y"), unlisted("o4", "r3", "N")];
+    let stored = repository.append(&batch(mixed), &nothing).unwrap();
+    assert_eq!(stored.stored, ["o3", "o4"]);
+    assert_eq!(in_force(repository), ["o1", "o2", "o3", "o4"]);
+    let known = vec![listed("o5", "r4", "Y"), unlisted("o6", "r4", "X")];
+    assert_eq!(
+        repository.append(&batch(known), &nothing).unwrap(),
+        Changes::default()
+    );
+}
+
+// Verifies: API-lists-in-force-by-order
+/// Pruning everything older than now keeps the lists in force of each key: the last complete list
+/// whole, an incomplete entry stored after it, every list of a key with no complete list, and the
+/// later of two complete lists interleaved in one batch, of which the repository stored the later
+/// alone.
+pub fn pruning_keeps_the_lists_in_force(
+    repository: &dyn Repository,
+    prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
+) {
+    let kept = |subject: &str, mut observation: Observation| {
+        observation.subject = vec![Identifier::of("address", subject)];
+        observation
+    };
+    let lists = vec![
+        listed("o1", "r1", "X"),
+        kept("192.0.2.20", listed("o2", "r1", "A")),
+    ];
+    repository.append(&batch(lists), &nothing).unwrap();
+    let lists = vec![
+        listed("o3", "r2", "X"),
+        listed("o4", "r2", "M"),
+        kept("192.0.2.20", listed("o5", "r2", "B")),
+        kept("192.0.2.20", listed("o6", "r3", "C")),
+        kept("192.0.2.20", listed("o7", "r2", "D")),
+    ];
+    repository.append(&batch(lists), &nothing).unwrap();
+    repository
+        .append(&batch(vec![unlisted("o8", "r4", "N")]), &nothing)
+        .unwrap();
+    for cut in [
+        kept("192.0.2.30", unlisted("o9", "r5", "P")),
+        kept("192.0.2.30", unlisted("o10", "r6", "Q")),
+    ] {
+        repository.append(&batch(vec![cut]), &nothing).unwrap();
+    }
+    let before = in_force(repository);
+    assert_eq!(before, ["o3", "o4", "o6", "o8", "o9", "o10"]);
+    let pruned = prune(Duration::ZERO).unwrap();
+    assert_eq!(in_force(repository), before);
+    assert_eq!(all(repository), before, "{pruned} pruned");
 }
 
 fn topology_of(scope: &str) -> DeriveScope {

@@ -71,7 +71,11 @@ pub(crate) fn observation(correction: Correction, id: String, at_ms: i64) -> Obs
         scope: correction.scope.into(),
         subject,
         kind: Some(Kind::of(kinds::CORRECTION.0, kinds::CORRECTION.1)),
-        complete: false,
+        // A complete list of one: the repository keeps the later correction of its sides by the
+        // order stored, so that a merge set again after its split is stored
+        // (API-lists-in-force-by-order §8, §10). The reader in mod-inventory takes the latest by
+        // time observed, then by identifier.
+        complete: true,
         payload: payload.encode_to_vec(),
     }
 }
@@ -143,6 +147,6 @@ mod tests {
         assert_eq!(merged.first_devices, ["lab/x"]);
         assert_eq!(merged.second_devices, ["lab/a", "lab/b"]);
         assert_eq!(merge.kind, Some(Kind::of("inventory.correction", 1)));
-        assert!(!merge.complete);
+        assert!(merge.complete);
     }
 }

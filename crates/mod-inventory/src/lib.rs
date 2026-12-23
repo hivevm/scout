@@ -28,7 +28,13 @@ impl Deriver for Inventory {
         }
         let assigned = identity::assign(&read.sightings, &read.corrections);
         Derived {
-            devices: output::devices(&input.scope, &read.sightings, &assigned, &earlier),
+            devices: output::devices(
+                &input.scope,
+                &input.observations,
+                &read.sightings,
+                &assigned,
+                &earlier,
+            ),
             ..Derived::default()
         }
     }

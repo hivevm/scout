@@ -9,14 +9,16 @@
 //!
 //! A list, such as the components, interfaces, addresses, or neighbours of a device, is one
 //! observation per entry. A list read to its end is complete: each of its observations is marked
-//! complete, and it replaces the earlier list of its subject and kind. One cut off is incomplete
-//! and only adds. A complete list with no entries is one complete observation of its kind that
-//! names no entry: an empty payload, or, where a list is also kept apart by a field of its
-//! payload, such as the protocol of a neighbour, a payload that sets that field alone.
+//! complete, and it replaces the lists of its subject and kind stored before it. One cut off is
+//! incomplete and only adds. The order stored decides which list is the later, and
+//! [`lists::in_force`](crate::lists::in_force) selects the lists in force
+//! (API-lists-in-force-by-order). A complete list with no entries is one complete observation of
+//! its kind that names no entry: an empty payload, or, where a list is also kept apart by a field
+//! of its payload, such as the protocol of a neighbour, a payload that sets that field alone.
 //!
 //! The failures of one query are one complete list of `collect.failure/1` under the asked address
 //! alone, empty where the query failed in nothing, and each says whether the target answered
-//! (API-failures-are-complete-lists).
+//! (API-lists-in-force-by-order).
 
 /// An address answered.
 pub const REACHABLE: (&str, u32) = ("discovery.reachable", 1);

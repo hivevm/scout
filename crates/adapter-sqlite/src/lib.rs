@@ -16,9 +16,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
 use core_app::{
-    Changes, CredentialStore, Derivation, DeriveScope, Derived, DeviceFilter, LinkFilter,
-    ObservationQuery, Page, Paged, Repository, ScopedLink, SealedCredential, StoreError, Stored,
-    Token, TokenChange, TokenHash, Tokens,
+    Changes, CredentialStore, Derivation, DeriveScope, Derived, DeviceFilter, InForce, LinkFilter,
+    ObservationQuery, Page, Paged, Repository, ScopedLink, SealedCredential, Store, StoreError,
+    Stored, Token, TokenChange, TokenHash, Tokens, to_store,
 };
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
@@ -27,7 +27,7 @@ use core_model::{
 };
 use prost::Message;
 use rusqlite::types::Value;
-use rusqlite::{Connection, OptionalExtension, Transaction, params, params_from_iter};
+use rusqlite::{Connection, Transaction, params, params_from_iter};
 
 mod credentials;
 mod settings;
@@ -244,9 +244,11 @@ impl SqliteRepository {
         })
     }
 
-    /// Deletes each stored observation older than `retention`, except the latest state of each
-    /// subject and kind in each scope: the last complete list of its key, whole, and every
-    /// observation stored after it; of a key without a complete list, its last stored observation.
+    /// Deletes each stored observation older than `retention` that is not in force: it keeps the
+    /// lists in force of each subject and kind in each scope, however old
+    /// (API-lists-in-force-by-order §11). They are the last complete list of a key, whole, and each
+    /// incomplete observation stored after its first entry; of a key without a complete list, each
+    /// of its observations.
     /// It returns how many it deleted.
     ///
     /// # Errors
@@ -260,13 +262,13 @@ impl SqliteRepository {
             .map_or(i64::MIN, millis);
         self.lock()?
             .execute(
-                // Per key, the first kept row: the first entry of its last complete list, or
-                // its last row where it has no complete list.
-                "WITH kept AS (
-                     SELECT key, COALESCE(MAX(list), MAX(seq)) AS first FROM observations
-                     GROUP BY key)
-                 DELETE FROM observations WHERE stored_at_ms < ?1
-                 AND seq < (SELECT first FROM kept WHERE kept.key = observations.key)",
+                // Per key, the `list` of its last complete list, which `in_force` reads too.
+                "WITH last AS (SELECT key, MAX(list) AS list FROM observations GROUP BY key)
+                 DELETE FROM observations WHERE stored_at_ms < ?1 AND NOT EXISTS (
+                     SELECT 1 FROM last WHERE last.key = observations.key
+                     AND (observations.list IS last.list
+                          OR (observations.list IS NULL
+                              AND observations.seq > COALESCE(last.list, 0))))",
                 params![oldest_kept],
             )
             .map_err(failed)
@@ -344,46 +346,46 @@ fn observations(
     Ok(found)
 }
 
-fn run(observation: &Observation) -> String {
-    observation
-        .source
-        .as_ref()
-        .map(|s| s.run.clone())
-        .unwrap_or_default()
+/// The lists in force of a key as stored: its last complete list, whose entries share the `list`
+/// of its first entry, and each incomplete observation stored after that first entry. The
+/// repository stores no list placed before a complete list of its batch, so an incomplete
+/// observation stored after the first entry of the last complete list belongs to a list placed
+/// after it (API-lists-in-force-by-order §10).
+fn in_force(tx: &Transaction<'_>, key: &[u8]) -> Result<InForce, StoreError> {
+    let last: Option<i64> = tx
+        .prepare_cached("SELECT MAX(list) FROM observations WHERE key = ?1")
+        .and_then(|mut s| s.query_row(params![key], |row| row.get(0)))
+        .map_err(failed)?;
+    let payloads =
+        |sql: &str, values: &[&dyn rusqlite::ToSql]| -> Result<Vec<Vec<u8>>, StoreError> {
+            let mut statement = tx.prepare_cached(sql).map_err(failed)?;
+            let rows = statement
+                .query_map(values, |row| row.get::<_, Vec<u8>>(0))
+                .map_err(failed)?;
+            rows.collect::<Result<_, _>>().map_err(failed)
+        };
+    let complete = match last {
+        Some(list) => Some(payloads(
+            "SELECT payload FROM observations WHERE list = ?1 ORDER BY payload",
+            &[&list],
+        )?),
+        None => None,
+    };
+    let incomplete = payloads(
+        "SELECT payload FROM observations WHERE key = ?1 AND list IS NULL AND seq > ?2",
+        &[&key, &last.unwrap_or(0)],
+    )?;
+    Ok(InForce {
+        complete,
+        incomplete,
+    })
 }
 
-/// The complete lists of a batch: the complete observations of one key and run, by their sorted
-/// payloads.
-fn lists(batch: &Batch) -> BTreeMap<(Vec<u8>, String), Vec<Vec<u8>>> {
-    let mut lists: BTreeMap<(Vec<u8>, String), Vec<Vec<u8>>> = BTreeMap::new();
-    for observation in batch.observations.iter().filter(|o| o.complete) {
-        lists
-            .entry((key(observation), run(observation)))
-            .or_default()
-            .push(observation.payload.clone());
-    }
-    for payloads in lists.values_mut() {
-        payloads.sort();
-    }
-    lists
-}
-
-/// The last stored observation of a key: its payload, whether it is complete, and its `list`.
-type LastRow = (Vec<u8>, bool, Option<i64>);
-
-/// Stores each observation of the batch whose state differs from the last stored state of its
-/// key. A complete list is compared as a whole with the last complete list of its key, and stored
-/// whole or not at all; an incomplete entry is compared with the last stored entry alone.
+/// Stores each observation of the batch that changes the lists in force of its key
+/// (API-lists-in-force-by-order §10). Each entry of a complete list stored gets the `seq` of the
+/// list's first entry as its `list`.
 fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, StoreError> {
-    let mut last = tx
-        .prepare_cached(
-            "SELECT payload, complete, list FROM observations WHERE key = ?1
-             ORDER BY seq DESC LIMIT 1",
-        )
-        .map_err(failed)?;
-    let mut list_of = tx
-        .prepare_cached("SELECT payload FROM observations WHERE list = ?1 ORDER BY payload")
-        .map_err(failed)?;
+    let decided = to_store(batch, key, |key| in_force(tx, key))?;
     let mut insert = tx
         .prepare_cached(
             "INSERT INTO observations (scope, key, payload, complete, stored_at_ms, envelope, list)
@@ -393,51 +395,17 @@ fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, St
     let mut first_of_list = tx
         .prepare_cached("UPDATE observations SET list = seq WHERE seq = ?1")
         .map_err(failed)?;
-    let lists = lists(batch);
-    // Of each complete list once its first entry was compared: whether it is stored, and the
-    // `list` of its entries once one is.
-    let mut decided: BTreeMap<(Vec<u8>, String), (bool, Option<i64>)> = BTreeMap::new();
+    // The `list` of the complete list a key stores in this batch, once its first entry is.
+    let mut lists: BTreeMap<Vec<u8>, i64> = BTreeMap::new();
     let mut changes = Changes::default();
-    for observation in &batch.observations {
+    for (observation, store) in batch.observations.iter().zip(decided.each) {
+        if store == Store::Not {
+            continue;
+        }
         let key = key(observation);
-        let group = (key.clone(), run(observation));
-        let mut last_state = |key: &[u8]| -> Result<Option<LastRow>, StoreError> {
-            last.query_row(params![key], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-            })
-            .optional()
-            .map_err(failed)
-        };
-        let list = if observation.complete {
-            let (store, list) = if let Some(&decision) = decided.get(&group) {
-                decision
-            } else {
-                let last_list = match last_state(&key)? {
-                    Some((_, true, Some(list))) => Some(
-                        list_of
-                            .query_map(params![list], |row| row.get::<_, Vec<u8>>(0))
-                            .map_err(failed)?
-                            .collect::<Result<Vec<_>, _>>()
-                            .map_err(failed)?,
-                    ),
-                    _ => None,
-                };
-                let store = last_list.as_ref() != lists.get(&group);
-                decided.insert(group.clone(), (store, None));
-                (store, None)
-            };
-            if !store {
-                continue;
-            }
-            list
-        } else {
-            let unchanged = last_state(&key)?
-                .is_some_and(|(payload, complete, _)| payload == observation.payload && !complete);
-            if unchanged {
-                continue;
-            }
-            None
-        };
+        let list = (store == Store::Complete)
+            .then(|| lists.get(&key).copied())
+            .flatten();
         let envelope = Observation {
             payload: Vec::new(),
             ..observation.clone()
@@ -454,10 +422,10 @@ fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, St
                 list
             ])
             .map_err(failed)?;
-        if observation.complete && list.is_none() {
+        if store == Store::Complete && list.is_none() {
             let seq = tx.last_insert_rowid();
             first_of_list.execute(params![seq]).map_err(failed)?;
-            decided.insert(group, (true, Some(seq)));
+            lists.insert(key, seq);
         }
         changes.stored.push(observation.id.clone());
         if !changes.scopes.contains(&observation.scope) {

@@ -39,9 +39,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   devices derived from them and the one lookup of a device among them by its identifiers, the
   topology derived from the neighbours they report, the scopes discovery is bound to, the jobs of
   a run, and the credentials a collector reads a device with, which the scan dispatch takes beside
-  a job and whose secrets show themselves to no formatter and zero their memory on drop. Its
-  types are generated from the
-  Protobuf files under `schema/` ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a
+  a job and whose secrets show themselves to no formatter and zero their memory on drop. Its one
+  function of the lists in force, by the order stored, serves every domain module, as does its
+  reading of the run and the kind of an observation
+  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its types are generated
+  from the Protobuf files under `schema/` ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a
   payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
   inquiry, and the definition of scopes, which refuses allowed ranges of more than 65,536
@@ -91,9 +93,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   alias of the earlier devices whose evidence it shares. A device merged into it leaves its
   identifier as an alias with the evidence it came with, which a split by hand hands back to that
   side. Each device holds the time it was first seen, which decides which identifier a merge
-  keeps. Its components, interfaces, and listed addresses it keeps per subject: a complete list
-  replaces the earlier one of its subject and kind, an incomplete one only adds, and a device
-  lists those of all its subjects together.
+  keeps. Its components, interfaces, and listed addresses are those of its lists in force, each
+  list keyed by subject and kind within the device and ranked by the order stored: a complete list
+  replaces the lists stored before it, an incomplete one only adds, and a device lists those of
+  all its subjects together
+  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
@@ -102,14 +106,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   neighbour it does not follow, with the reason. It is the `Planner` of a run, which `app` wires,
   and reads the `collect.failure/1` of a job for it: the step `client` is the server's fault.
 - **`mod-topology`** — a domain module: derives links from the `topology.neighbor/1` reports of a
-  scope and the devices of the inventory. A complete list of a device's neighbours by one protocol
-  replaces its earlier one of that protocol; an incomplete list only adds. Each end is a device or
+  scope and the devices of the inventory. Its lists in force of a device's neighbours by one
+  protocol count, by the order stored: a complete list replaces the lists stored before it; an
+  incomplete list only adds. Each end is a device or
   a placeholder, with its port resolved to an interface by the type of its identifier. It finds
   the device of a report among the inventory's devices by the lookup of `core-model`, since a
   `mod-*` crate depends on no other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A
-  device is silent where the latest failure list stored under each of its addresses, keyed by the
-  whole subject the list names, says the target did not answer
-  ([API-failures-are-complete-lists](adr/API-failures-are-complete-lists.md)). A link is
+  device is silent where the failure list in force of each of its subjects, keyed by the whole
+  subject the list names, says the target did not answer
+  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A link is
   confirmed, one-sided, in conflict, stale, or set by hand, and names its evidence; only a port
   that resolves to an interface contradicts, and a port name that does not resolve is kept as a
   port hint. Two reports that name each other's port by names that resolve to no interface
@@ -128,7 +133,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   with an id that names when the collector started. It makes the failures of a query one complete
   list under the asked address, and sends the empty list, of a target that answered, where the
   reader sent no failure; it decodes no payload
-  ([API-failures-are-complete-lists](adr/API-failures-are-complete-lists.md)).
+  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
   It has the role collector, between the core and the protocol adapters, neither core nor
   adapter: it implements the port of `core-app`, names no adapter, and no core crate names it;
   each protocol adapter implements its trait `Reader`, not the port, with `core-app` for its tests
@@ -239,15 +244,18 @@ lives between them. Only what a newcomer would otherwise reconstruct from code.
 An observation travels from a source through `ObservationIntake::submit` into the core. The core
 checks that each observation carries an identifier, a scope, a subject, and a kind with a
 version, and hands the repository the batch with its derivation. In one unit of work, the
-repository stores only what differs from the last stored state of the same subject and kind in
-the same scope: a complete list, the complete observations of one subject, kind, and run, it
-compares as a whole with the last complete list and stores whole or not at all; an incomplete
-entry it compares alone with the last observation stored. Then, for each scope that changed,
-the core reads inside the unit that scope's observations and each module's results committed
-there before, has each domain module derive from both, and the repository replaces the results
-of one module for one scope. The repository commits both or neither, so a failed derivation
-leaves the batch unstored. `Inquiry::devices` reads the derived devices from the repository, also
-by an identifier or an alias; `Inquiry::links` reads the derived links, by a scope and an end.
+repository stores only what changes the lists in force of the same subject and kind in the same
+scope, as `to_store` of `core-app` decides for every adapter: a complete list, the observations
+of one subject, kind, and run, it compares as a whole with the last complete list before it and
+stores whole or not at all; an incomplete one adds only what no observation in force holds
+([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). The domain modules select
+the lists in force by one function of `core-model`, by the order stored. Then, for each scope
+that changed, the core reads inside the unit that scope's observations and each module's
+results committed there before, has each domain module derive from both, and the repository
+replaces the results of one module for one scope. The repository commits both or neither, so a
+failed derivation leaves the batch unstored. `Inquiry::devices` reads the derived devices from the
+repository, also by an identifier or an alias; `Inquiry::links` reads the derived links, by a scope
+and an end.
 A request to the REST API passes its bearer token first, before it is routed and before its body
 is read: a layer over the whole router hashes the secret, finds the token through the token port,
 and answers 401 for none or a revoked one. A layer of each role's routes answers 403 where the
@@ -259,9 +267,10 @@ later derivation reads them back; they cannot be derived anew from the observati
 The credentials stand sealed in the same database, and the key that opens them in the key file
 of the server alone, which must be backed up apart from it: a lost key file loses every
 credential.
-`App::prune` deletes the changes older than the retention, keeping the latest state of each
-subject and kind in each scope: its last complete list whole and what was stored after it, or, of
-a key without a complete list, its last observation. Nothing calls it on a schedule yet.
+`App::prune` deletes the changes older than the retention, keeping the lists in force of each
+subject and kind in each scope: its last complete list whole and each incomplete observation
+stored after it, or, of a key without a complete list, each of its observations. Nothing calls it
+on a schedule yet.
 
 A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start ranges. The
 `Runner` of `core-app` begins it, and `app` drives it in a thread of its own, wave by wave: it asks

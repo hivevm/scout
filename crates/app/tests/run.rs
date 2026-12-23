@@ -506,7 +506,7 @@ fn the_status_of_a_run_in_progress_names_its_targets_done_open_and_failed() {
     assert_eq!(status["open"], json!([]), "{status}");
 }
 
-// Verifies: SEC-credentials-sealed-in-sqlite API-failures-are-complete-lists
+// Verifies: SEC-credentials-sealed-in-sqlite API-lists-in-force-by-order
 /// A query whose client did not open is a fault of the server: the run goes on, and nothing of it
 /// is stored, so the target does not count as silent.
 #[test]

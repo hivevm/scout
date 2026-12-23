@@ -3,8 +3,10 @@
 
 use std::ops::Deref;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
-use adapter_sqlite::{SqliteRepository, SystemClock};
+use adapter_sqlite::{Clock, SqliteRepository};
 use tempfile::TempDir;
 
 /// An empty repository in a temporary directory, which goes with it.
@@ -21,18 +23,32 @@ impl Deref for Fresh {
     }
 }
 
+/// A clock one second later at each reading, so that each batch is older than the next reading,
+/// and pruning at a retention of zero sees every batch stored before it.
+#[derive(Default)]
+struct Ticking(AtomicU64);
+
+impl Clock for Ticking {
+    fn now(&self) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(self.0.fetch_add(1, Ordering::SeqCst))
+    }
+}
+
 fn fresh() -> Fresh {
     let dir = TempDir::new().unwrap();
     let repository =
-        SqliteRepository::open(&dir.path().join("scout.db"), Arc::new(SystemClock)).unwrap();
+        SqliteRepository::open(&dir.path().join("scout.db"), Arc::new(Ticking::default())).unwrap();
     Fresh {
         repository,
         _dir: dir,
     }
 }
 
-// Verifies: API-sqlite-transaction-per-batch
-core_app::repository_contract!(fresh());
+// Verifies: API-sqlite-transaction-per-batch API-lists-in-force-by-order
+core_app::repository_contract!(
+    fresh(),
+    prune: |repository: &SqliteRepository, retention| repository.prune(retention)
+);
 
 mod tokens {
     // Verifies: API-rest-on-axum-with-tokens

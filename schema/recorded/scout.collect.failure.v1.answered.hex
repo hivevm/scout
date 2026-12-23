@@ -1,5 +1,5 @@
 # collect.failure/1 with the field answered, added in version 1 (ARC-protobuf-schemas §7,
-# API-failures-are-complete-lists §1): a table cut off in a query that answered.
+# API-lists-in-force-by-order §1): a table cut off in a query that answered.
 # Never edit these bytes: a change of the schema that breaks their decoding is a new version.
 0a 0a 31 39 32 2e 30 2e 32 2e 31 30         # target = "192.0.2.10"
 12 0a 69 6e 74 65 72 66 61 63 65 73         # step = "interfaces"

@@ -1,16 +1,18 @@
 //! The topology: derives links from the neighbours devices report and the devices of the inventory.
 //!
 //! Each report of a neighbour gives a link between two ends, each a device or a placeholder and a
-//! port. The reports of one device in one run by one protocol form a list of its neighbours. A
-//! complete list replaces the earlier ones of its device and protocol; an incomplete list only
-//! adds to them. Reports that name the same two ends are one link, which rests on all of them.
+//! port. The reports of one device in one run by one protocol form a list of its neighbours. The
+//! lists in force of each device and protocol count, by the order stored
+//! (API-lists-in-force-by-order §8, §9): a complete list replaces the lists stored before it, and
+//! an incomplete list only adds to them. Reports that name the same two ends are one link, which
+//! rests on all of them.
 //!
 //! A link's state:
 //! - confirmed, where both ends report it;
 //! - one-sided, where one end reports it and the other does not contradict it;
 //! - conflict, where the other end is a device that reports something else at that port, or
 //!   reports the reporting device at another port;
-//! - stale, where a device at one end is silent: the latest failure list of each of its addresses
+//! - stale, where a device at one end is silent: the failure list in force of each of its subjects
 //!   says the target did not answer. The link is kept.
 //!
 //! Only a port that resolves to an interface contradicts. A link at a port that resolves to no
@@ -45,7 +47,7 @@ use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::topology::{
     End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
 };
-use core_model::{Device, DeviceId, Identifier, Lookup, Observation};
+use core_model::{Device, DeviceId, Identifier, Lookup, Observation, lists};
 use prost::Message;
 
 use by_hand::ByHand;
@@ -94,23 +96,12 @@ struct Report<'a> {
     neighbor: Neighbor,
 }
 
-fn is_kind(observation: &Observation, kind: (&str, u32)) -> bool {
-    observation
-        .kind
-        .as_ref()
-        .is_some_and(|k| (k.name.as_str(), k.version) == kind)
-}
-
-fn run(observation: &Observation) -> &str {
-    observation.source.as_ref().map_or("", |s| s.run.as_str())
-}
-
 /// The reports of a device the inventory knows, in the order stored.
 fn read<'a>(observations: &'a [Observation], devices: &Lookup<'_>) -> Vec<Report<'a>> {
     observations
         .iter()
         .enumerate()
-        .filter(|(_, o)| is_kind(o, kinds::NEIGHBOR))
+        .filter(|(_, o)| o.is(kinds::NEIGHBOR))
         .filter_map(|(order, observation)| {
             Some(Report {
                 order,
@@ -122,60 +113,33 @@ fn read<'a>(observations: &'a [Observation], devices: &Lookup<'_>) -> Vec<Report
         .collect()
 }
 
-/// The reports in force. A list is the reports of one device in one run by one protocol. Per
-/// device and protocol, the lists go in the order of time, a complete one replacing those before
-/// it and an incomplete one adding to them. A list of one protocol replaces none of another.
-fn current<'a>(reports: Vec<Report<'a>>) -> Vec<Report<'a>> {
-    let mut lists: Vec<(i64, Vec<Report<'a>>)> = Vec::new();
-    let mut by_list: HashMap<(usize, &'a str, String), usize> = HashMap::new();
-    for report in reports {
-        let at = report.observation.observed_at_ms;
-        let key = (
-            report.reporter,
-            run(report.observation),
-            report.neighbor.protocol.clone(),
-        );
-        let index = *by_list.entry(key).or_insert_with(|| {
-            lists.push((at, Vec::new()));
-            lists.len() - 1
-        });
-        lists[index].0 = lists[index].0.min(at);
-        lists[index].1.push(report);
-    }
-    lists.sort_by_key(|l| l.0);
-    let mut by_table: HashMap<(usize, String), Vec<Report<'a>>> = HashMap::new();
-    for (_, list) in lists {
-        let table = (list[0].reporter, list[0].neighbor.protocol.clone());
-        let in_force = by_table.entry(table).or_default();
-        if list.iter().all(|r| r.observation.complete) {
-            in_force.clear();
-        }
-        in_force.extend(list);
-    }
-    let mut in_force: Vec<Report<'a>> = by_table.into_values().flatten().collect();
-    in_force.sort_by_key(|r| r.order);
-    in_force
+/// The reports in force: per device and protocol, its lists in force by the order stored
+/// (API-lists-in-force-by-order §9). A list of one protocol replaces none of another.
+fn current(reports: Vec<Report<'_>>) -> Vec<Report<'_>> {
+    lists::in_force(reports, |r| {
+        ((r.reporter, r.neighbor.protocol.clone()), r.observation)
+    })
 }
 
-/// The devices silent by their failure lists (API-failures-are-complete-lists §6). Each query
-/// sends one complete list of failures under the asked address, empty where it failed in nothing,
-/// and each failure of the list says whether the target answered. For each address that resolves
-/// to a device, its latest list in the order stored counts. A device is silent where the latest
-/// list of every one of its addresses says the target did not answer. An observation of another
-/// kind, `discovery.reachable/1` (N7) and a correction by hand (N8) among them, decides nothing.
+/// The devices silent by their failure lists (API-lists-in-force-by-order §6). Each query sends
+/// one complete list of failures under the asked address, empty where it failed in nothing, and
+/// each failure of the list says whether the target answered. For each subject that resolves to a
+/// device, its failure list in force counts, by the order stored (§8, §9). A device is silent where
+/// the list in force of every one of its subjects says the target did not answer. An observation of
+/// another kind, `discovery.reachable/1` (N7) and a correction by hand (N8) among them, decides
+/// nothing.
 ///
-/// The latest list is keyed by the whole subject, not by the address within it. That is the same
-/// while every failure names the asked address alone (§2), as the collector guarantees; a failure
-/// taken in by another source under address and engine ID would count as an address of its own.
+/// The key of a failure list is its whole subject, the asked address alone while every failure
+/// names it so (§2), as the collector guarantees; a failure taken in by another source under
+/// address and engine ID would count as a subject of its own. Where several lists of a subject are
+/// in force, the subject answered where any of them says so.
 fn silent(observations: &[Observation], devices: &Lookup<'_>) -> HashSet<usize> {
-    let mut seen: HashSet<&[Identifier]> = HashSet::new();
+    let failures: Vec<&Observation> = observations
+        .iter()
+        .filter(|o| o.is(kinds::FAILURE))
+        .collect();
     let mut answered: HashMap<usize, bool> = HashMap::new();
-    let failures = observations.iter().filter(|o| is_kind(o, kinds::FAILURE));
-    // The last stored list of an address comes first.
-    for observation in failures.rev() {
-        if !seen.insert(&observation.subject) {
-            continue;
-        }
+    for observation in lists::in_force(failures, |o| (o.subject.clone(), *o)) {
         let Some(device) = devices.index_of(&observation.subject) else {
             continue;
         };

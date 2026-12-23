@@ -21,8 +21,8 @@ const CHASSIS: &str = "chassis";
 /// The prefix of an object identifier under which the enterprise number follows.
 const ENTERPRISES: &str = "1.3.6.1.4.1.";
 
-/// The kinds read as lists of a device. A complete one replaces the earlier list of its subject and
-/// kind; an incomplete one only adds. A complete list with no entries is one complete observation
+/// The kinds read as lists of a device, each keyed by its subject and kind. The lists in force count
+/// (API-lists-in-force-by-order §8, §9). A complete list with no entries is one complete observation
 /// of its kind with an empty payload.
 const LISTS: [(&str, u32); 3] = [kinds::COMPONENT, kinds::INTERFACE, kinds::NET_ADDRESS];
 
@@ -36,18 +36,15 @@ pub(crate) struct Sighting {
     pub observations: Vec<String>,
     /// The latest system answer of this subject up to this sighting.
     pub system: Option<System>,
+    /// The components it read, by which a chassis recognizes the device.
     pub components: Vec<Component>,
-    pub interfaces: Vec<Interface>,
-    /// The kinds of list this sighting read to its end, of [`LISTS`]: each replaces the earlier
-    /// list of its subject and kind.
-    pub complete: BTreeSet<(&'static str, u32)>,
+    /// The observations of its lists, each by its place in the order stored, with the entry it
+    /// names. A complete list with no entries names none.
+    pub lists: Vec<(usize, Option<Entry>)>,
     /// What recognizes the device, except its addresses.
     pub identifiers: BTreeSet<Id>,
     /// The addresses the source asked, which recognize the device as weak identifiers.
     pub asked: BTreeSet<String>,
-    /// The addresses the device lists of its own. They recognize nothing: several devices may
-    /// list one address, such as a loopback or a virtual router address.
-    pub listed: BTreeSet<String>,
     /// The identifiers and aliases of the earlier devices it continues, by which a correction by
     /// hand names devices.
     pub devices: BTreeSet<String>,
@@ -65,6 +62,16 @@ impl Sighting {
         all.extend(self.asked.iter().map(|a| address_id(a)));
         all
     }
+}
+
+/// An entry of a list of a device.
+#[derive(Debug)]
+pub(crate) enum Entry {
+    Component(Component),
+    Interface(Interface),
+    /// An address the device lists of its own. It recognizes nothing: several devices may list one
+    /// address, such as a loopback or a virtual router address.
+    Address(String),
 }
 
 /// A merge or a split set by hand.
@@ -134,13 +141,6 @@ pub(crate) fn is_virtual_router_mac(value: &str) -> bool {
         .any(|prefix| digits.starts_with(prefix))
 }
 
-fn is_kind(observation: &Observation, kind: (&str, u32)) -> bool {
-    observation
-        .kind
-        .as_ref()
-        .is_some_and(|k| (k.name.as_str(), k.version) == kind)
-}
-
 /// One observation's payload, if it is of a kind the inventory reads and decodes.
 enum Fact {
     Reachable(Reachable),
@@ -158,17 +158,17 @@ fn fact(observation: &Observation) -> Option<Fact> {
     if bytes.is_empty() && list_kind(observation).is_some() {
         return Some(Fact::NoEntry);
     }
-    let fact = if is_kind(observation, kinds::REACHABLE) {
+    let fact = if observation.is(kinds::REACHABLE) {
         Fact::Reachable(Reachable::decode(bytes).ok()?)
-    } else if is_kind(observation, kinds::SYSTEM) {
+    } else if observation.is(kinds::SYSTEM) {
         Fact::System(System::decode(bytes).ok()?)
-    } else if is_kind(observation, kinds::COMPONENT) {
+    } else if observation.is(kinds::COMPONENT) {
         Fact::Component(Component::decode(bytes).ok()?)
-    } else if is_kind(observation, kinds::INTERFACE) {
+    } else if observation.is(kinds::INTERFACE) {
         Fact::Interface(Interface::decode(bytes).ok()?)
-    } else if is_kind(observation, kinds::NET_ADDRESS) {
+    } else if observation.is(kinds::NET_ADDRESS) {
         Fact::Address(Address::decode(bytes).ok()?)
-    } else if is_kind(observation, kinds::CORRECTION) {
+    } else if observation.is(kinds::CORRECTION) {
         Fact::Correction(Payload::decode(bytes).ok()?)
     } else {
         return None;
@@ -177,22 +177,28 @@ fn fact(observation: &Observation) -> Option<Fact> {
 }
 
 /// The kind of list of an observation, if it is one of [`LISTS`].
-fn list_kind(observation: &Observation) -> Option<(&'static str, u32)> {
-    LISTS.into_iter().find(|&kind| is_kind(observation, kind))
+pub(crate) fn list_kind(observation: &Observation) -> Option<(&'static str, u32)> {
+    LISTS.into_iter().find(|&kind| observation.is(kind))
 }
 
-/// Reads the observations of one scope into sightings and corrections.
+/// The subject of an observation, its identifiers sorted and each once.
+pub(crate) fn subject_of(observation: &Observation) -> Vec<Id> {
+    let mut subject: Vec<Id> = observation.subject.iter().map(id_of).collect();
+    subject.sort();
+    subject.dedup();
+    subject
+}
+
+/// Reads the observations of one scope, in the order stored, into sightings and corrections.
 pub(crate) fn read(observations: &[Observation]) -> Read {
     let mut sightings: BTreeMap<(Vec<Id>, String), Sighting> = BTreeMap::new();
     let mut systems: BTreeMap<(Vec<Id>, String), (i64, System)> = BTreeMap::new();
     let mut corrections: BTreeMap<Vec<Id>, (i64, String, Correction)> = BTreeMap::new();
-    for observation in observations {
+    for (place, observation) in observations.iter().enumerate() {
         let Some(fact) = fact(observation) else {
             continue;
         };
-        let mut subject: Vec<Id> = observation.subject.iter().map(id_of).collect();
-        subject.sort();
-        subject.dedup();
+        let subject = subject_of(observation);
         if let Fact::Correction(payload) = fact {
             let split = match payload.action() {
                 Action::Merge => false,
@@ -220,11 +226,7 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
             }
             continue;
         }
-        let run = observation
-            .source
-            .as_ref()
-            .map(|s| s.run.clone())
-            .unwrap_or_default();
+        let run = observation.run().to_owned();
         let key = (subject.clone(), run.clone());
         let sighting = sightings.entry(key.clone()).or_insert_with(|| Sighting {
             subject,
@@ -236,15 +238,14 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
         sighting.first_ms = sighting.first_ms.min(observation.observed_at_ms);
         sighting.last_ms = sighting.last_ms.max(observation.observed_at_ms);
         sighting.observations.push(observation.id.clone());
-        if let Some(kind) = list_kind(observation).filter(|_| observation.complete) {
-            sighting.complete.insert(kind);
-        }
         match fact {
             Fact::Reachable(reachable) if !reachable.address.is_empty() => {
                 sighting.asked.insert(reachable.address);
             }
-            Fact::Address(address) if !address.address.is_empty() => {
-                sighting.listed.insert(address.address);
+            Fact::Address(address) => {
+                let entry =
+                    (!address.address.is_empty()).then_some(Entry::Address(address.address));
+                sighting.lists.push((place, entry));
             }
             Fact::System(system) => {
                 let latest = systems
@@ -254,8 +255,17 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
                     systems.insert(key, (observation.observed_at_ms, system));
                 }
             }
-            Fact::Component(component) => sighting.components.push(component),
-            Fact::Interface(interface) => sighting.interfaces.push(interface),
+            Fact::Component(component) => {
+                let entry = Entry::Component(component.clone());
+                sighting.lists.push((place, Some(entry)));
+                sighting.components.push(component);
+            }
+            Fact::Interface(interface) => {
+                sighting
+                    .lists
+                    .push((place, Some(Entry::Interface(interface))));
+            }
+            Fact::NoEntry => sighting.lists.push((place, None)),
             _ => {}
         }
     }

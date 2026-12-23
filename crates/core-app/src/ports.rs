@@ -60,7 +60,7 @@ pub trait ScanDispatch: Send + Sync {
     /// Queries the target of the job with the credentials of its scope, and returns the
     /// observations of the query. Each query returns its failures as one complete list of
     /// `collect.failure/1` under the asked target alone, the empty list where it failed in nothing;
-    /// each failure says whether the target answered (API-failures-are-complete-lists). A failure
+    /// each failure says whether the target answered (API-lists-in-force-by-order). A failure
     /// proves no device gone.
     ///
     /// The dispatch must not write the credentials anywhere, log them, or return them, nor name
@@ -82,14 +82,16 @@ pub trait Repository: Stored + Send + Sync {
     /// Stores a batch and the results derived from it as one unit of work
     /// (API-sqlite-transaction-per-batch §4).
     ///
-    /// The repository stores what differs from the last stored state of the same subject and kind
-    /// in the same scope, its key:
+    /// The repository stores an observation only where it changes the lists in force of its key,
+    /// the same subject and kind in the same scope (API-lists-in-force-by-order §10), as
+    /// [`to_store`](crate::to_store) decides. A list is the observations of one key and run, and
+    /// the lists of a batch take their places by their first observations:
     ///
-    /// - a complete list, the complete observations of one key and run in the batch, it compares
-    ///   as a whole with the last complete list of its key, in any order, and stores it whole or
-    ///   not at all. After an incomplete entry of its key, it stores it whole.
-    /// - an incomplete entry it compares alone with the last observation stored of its key, and
-    ///   stores it unless that one is incomplete and of the same payload.
+    /// - a complete list it compares as a whole with the last complete list of its key before it,
+    ///   in any order, and stores it whole or not at all. Where an incomplete list of its key is in
+    ///   force, it stores it whole.
+    /// - an observation of an incomplete list it stores unless an observation in force of its key
+    ///   has the same payload.
     ///
     /// A complete list with no entries is one complete observation of its kind that names no
     /// entry, as `core_model::kinds` says. The repository stores and compares it as any list.

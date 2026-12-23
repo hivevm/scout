@@ -15,14 +15,21 @@ show different views, and the repository stores neither a subject's silence nor 
 answer, so the two cannot be told apart. A candidate: a subject's lists end when the device no
 longer holds the asked address, as another subject's complete address list shows.
 
-**Where:** `crates/mod-inventory/src/output.rs` (the lists per subject); the test
+**Where:** `in_force` in `crates/mod-inventory/src/output.rs` (the lists per subject); the test
 `a_complete_list_replaces_only_the_list_of_its_own_subject` in `crates/mod-inventory/tests/lists.rs`
 pins today's behaviour and changes with the fix.
 
 **Since ticket 17**, the same holds for silence
-([API-failures-are-complete-lists](../adr/API-failures-are-complete-lists.md)). `mod-topology`
-counts a device silent where the latest failure list of every one of its addresses says the target
-did not answer. An address no longer asked keeps its last list, so a device that once answered
-there never turns silent, and its links never turn stale. The remedy that ends a subject's lists
-ends this one too. The failure lists now store each change of a subject between answering and
-silence, which the remedy may read. The place is `silent` in `crates/mod-topology/src/lib.rs`.
+([API-lists-in-force-by-order](../adr/API-lists-in-force-by-order.md)). `mod-topology`
+counts a device silent where the failure list in force of every one of its subjects says the
+target did not answer. An address no longer asked keeps its last list, so a device that once
+answered there never turns silent, and its links never turn stale. The remedy that ends a
+subject's lists ends this one too. The failure lists now store each change of a subject between
+answering and silence, which the remedy may read. The place is `silent` in
+`crates/mod-topology/src/lib.rs`.
+
+**Since API-lists-in-force-by-order**, which leaves this entry open (*Out of scope*), every
+domain module selects its lists in force through `core_model::lists::in_force`, by a key it gives.
+A rule that ends a subject's lists filters the observations or the keys it hands that function,
+in `mod-inventory` and in the rule of silence alike
+([API-lists-in-force-by-order](../adr/API-lists-in-force-by-order.md)).

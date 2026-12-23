@@ -310,7 +310,7 @@ fn failure_list(batch: &core_model::Batch) -> Vec<(Vec<Identifier>, bool, Failur
         .collect()
 }
 
-// Verifies: API-failures-are-complete-lists ARC-collector-between-core-and-protocols
+// Verifies: API-lists-in-force-by-order ARC-collector-between-core-and-protocols
 #[test]
 fn a_query_that_answered_without_a_failure_sends_the_complete_empty_list() {
     let (reader, _) = counting(0);
@@ -331,7 +331,7 @@ fn a_query_that_answered_without_a_failure_sends_the_complete_empty_list() {
     assert_eq!(others, 1, "the reader's observation is kept: {batch:?}");
 }
 
-// Verifies: API-failures-are-complete-lists ARC-collector-between-core-and-protocols
+// Verifies: API-lists-in-force-by-order ARC-collector-between-core-and-protocols
 #[test]
 fn a_query_that_did_not_answer_sends_its_failures_under_the_asked_address_alone() {
     let reader = Failing {
@@ -349,7 +349,7 @@ fn a_query_that_did_not_answer_sends_its_failures_under_the_asked_address_alone(
     }
 }
 
-// Verifies: API-failures-are-complete-lists
+// Verifies: API-lists-in-force-by-order
 #[test]
 fn a_target_that_is_no_address_sends_its_failure_under_that_target() {
     let (reader, _) = counting(1);
