@@ -3,8 +3,9 @@
 //!
 //! The subject of an observation about a device names it by every identifier its source knew when
 //! it asked: the address it asked, and the engine ID once the device gave one. The observations of
-//! one query share that subject and the run of their source. An address the device lists of its own
-//! goes into `net.address/1`, never into the subject: it recognizes no device.
+//! one query share the run of their source, and all but its failures, below, share that subject. An
+//! address the device lists of its own goes into `net.address/1`, never into the subject: it
+//! recognizes no device.
 //!
 //! A list, such as the components, interfaces, addresses, or neighbours of a device, is one
 //! observation per entry. A list read to its end is complete: each of its observations is marked
@@ -13,9 +14,9 @@
 //! names no entry: an empty payload, or, where a list is also kept apart by a field of its
 //! payload, such as the protocol of a neighbour, a payload that sets that field alone.
 //!
-//! A kind added here that a query of a device delivers must also be added to `ANSWERS` in
-//! `crates/mod-topology/src/lib.rs`. A device that fails one step of a run and answers in it only
-//! with kinds missing there counts as silent, and its links are stale.
+//! The failures of one query are one complete list of `collect.failure/1` under the asked address
+//! alone, empty where the query failed in nothing, and each says whether the target answered
+//! (API-failures-are-complete-lists).
 
 /// An address answered.
 pub const REACHABLE: (&str, u32) = ("discovery.reachable", 1);
@@ -40,8 +41,9 @@ pub const CORRECTION: (&str, u32) = ("inventory.correction", 1);
 /// [`port_id`].
 pub const NEIGHBOR: (&str, u32) = ("topology.neighbor", 1);
 
-/// A query of a target that failed: the target, the step, and the reason. It is no proof that a
-/// device is gone.
+/// One failure of a query of a target: the target, the step, the reason, and whether the target
+/// answered. The failures of one query are one complete list under the asked address. It is no
+/// proof that a device is gone.
 pub const FAILURE: (&str, u32) = ("collect.failure", 1);
 
 /// The kinds of identifier the core names.

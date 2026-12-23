@@ -62,8 +62,7 @@ pub(crate) fn read(
             .collect::<Vec<_>>()
             .join("; "),
     };
-    let subject = vec![Identifier::of(kinds::identifier::ADDRESS, &address)];
-    vec![failure(&subject, &address, STEP_SYSTEM, &reason)]
+    vec![failure(&address, STEP_SYSTEM, &reason, false)]
 }
 
 /// The query of one target with the credential it answered.
@@ -263,11 +262,11 @@ impl<'a> Query<'a> {
     }
 
     /// A table cut off is also a failure of its step, besides its rows marked incomplete, so that
-    /// the run shows where the query stopped and why. No criterion asks for it; the maintainer
-    /// keeps it.
+    /// the run shows where the query stopped and why: a failure of a target that answered. No
+    /// criterion asks for it; the maintainer keeps it.
     pub(crate) fn cut(&mut self, step: &str, cut: Option<String>) {
         if let Some(reason) = cut {
-            let failure = failure(&self.subject, self.address, step, &reason);
+            let failure = failure(self.address, step, &reason, true);
             self.out.push(failure);
         }
     }
@@ -280,14 +279,17 @@ pub(crate) struct Table {
     pub(crate) cut: Option<String>,
 }
 
-fn failure(subject: &[Identifier], target: &str, step: &str, reason: &str) -> Observation {
+/// One failure of the query's failure list, under the asked address alone, with whether the target
+/// answered (API-failures-are-complete-lists §2, §4).
+fn failure(target: &str, step: &str, reason: &str, answered: bool) -> Observation {
     let failure = Failure {
         target: target.to_owned(),
         step: step.to_owned(),
         reason: reason.to_owned(),
+        answered,
     };
     Observation {
-        subject: subject.to_vec(),
+        subject: vec![Identifier::of(kinds::identifier::ADDRESS, target)],
         kind: Some(Kind::of(kinds::FAILURE.0, kinds::FAILURE.1)),
         complete: true,
         payload: failure.encode_to_vec(),

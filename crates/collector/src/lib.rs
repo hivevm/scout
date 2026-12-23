@@ -26,6 +26,11 @@ pub trait Reader: Send + Sync {
     /// sends. It must not write the credentials anywhere, log them, or return them, nor name one
     /// in an observation. It may keep them and the keys derived from them in memory, for later
     /// queries of the same target, until the process ends.
+    ///
+    /// Each failure it returns is a `collect.failure/1` with `answered` set where the target
+    /// answered the query, the same on every failure of the query. The collector sets their
+    /// subject to the asked address and sends the empty list where it returns no failure
+    /// (API-failures-are-complete-lists §4).
     fn read(&self, target: IpAddr, credentials: &[Credential], pace: &Pace<'_>)
     -> Vec<Observation>;
 }
@@ -80,16 +85,26 @@ impl<R: Reader> Collector<R> {
 
 impl<R: Reader> ScanDispatch for Collector<R> {
     fn dispatch(&self, job: &Job, credentials: &[Credential]) -> Batch {
-        let observations = match job.target.parse::<IpAddr>() {
+        let (address, mut observations) = match job.target.parse::<IpAddr>() {
             Ok(target) => {
                 let pace = Pace {
                     pacer: &self.pacer,
                     target,
                 };
-                self.reader.read(target, credentials, &pace)
+                let read = self.reader.read(target, credentials, &pace);
+                (target.to_string(), read)
             }
-            Err(_) => vec![unreadable_target(&job.target)],
+            Err(_) => {
+                let failure = Failure {
+                    target: job.target.clone(),
+                    step: "target".into(),
+                    reason: "the target is no address".into(),
+                    answered: false,
+                };
+                (job.target.clone(), vec![failed(failure)])
+            }
         };
+        close_failures(&address, &mut observations);
         let now_ms = now_ms();
         Batch {
             observations: observations
@@ -100,15 +115,36 @@ impl<R: Reader> ScanDispatch for Collector<R> {
     }
 }
 
-/// A target that is no address: the job's failure, without a query.
-fn unreadable_target(target: &str) -> Observation {
-    let failure = Failure {
-        target: target.to_owned(),
-        step: "target".into(),
-        reason: "the target is no address".into(),
-    };
+/// Makes the failures of one query its complete list under the asked address
+/// (API-failures-are-complete-lists §2, §4): each failure names the address alone as its subject,
+/// and a query without a failure sends the empty list, of a target that answered. It reads the
+/// kind of each observation, never its payload, which only a domain module decodes
+/// (ARC-protobuf-schemas §5).
+fn close_failures(address: &str, observations: &mut Vec<Observation>) {
+    if !observations.iter().any(is_failure) {
+        let empty = Failure {
+            target: address.to_owned(),
+            answered: true,
+            ..Failure::default()
+        };
+        observations.push(failed(empty));
+    }
+    let subject = vec![Identifier::of(kinds::identifier::ADDRESS, address)];
+    for observation in observations.iter_mut().filter(|o| is_failure(o)) {
+        observation.subject.clone_from(&subject);
+    }
+}
+
+fn is_failure(observation: &Observation) -> bool {
+    observation
+        .kind
+        .as_ref()
+        .is_some_and(|k| (k.name.as_str(), k.version) == kinds::FAILURE)
+}
+
+/// One entry of a failure list, before the collector sets its subject.
+fn failed(failure: Failure) -> Observation {
     Observation {
-        subject: vec![Identifier::of(kinds::identifier::ADDRESS, target)],
         kind: Some(Kind::of(kinds::FAILURE.0, kinds::FAILURE.1)),
         complete: true,
         payload: prost::Message::encode_to_vec(&failure),

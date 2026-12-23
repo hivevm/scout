@@ -80,7 +80,7 @@ pub mod topology {
 
 /// The payloads of the observation kinds of collection.
 pub mod collect {
-    /// `collect.failure`: a query of a target that failed.
+    /// `collect.failure`: one failure of a query's failure list.
     pub mod failure {
         /// Version 1.
         pub mod v1 {

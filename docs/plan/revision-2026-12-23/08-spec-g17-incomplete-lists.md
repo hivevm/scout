@@ -11,9 +11,10 @@ answer, the system shall remove nothing; it shall mark links and entries as stal
 The work decided otherwise for an incomplete list:
 
 - `mod-topology` lets an incomplete list of neighbours add to the earlier list and remove nothing.
-  It marks nothing stale for it. A link is stale only where a device at an end is silent in its
-  latest run. The tests of `crates/mod-topology/tests/links.rs` decide this, and so do the criteria
-  of ticket 16 of `snmp-discovery`.
+  It marks nothing stale for it. A link is stale only where a device at an end is silent: the
+  latest failure list of every address it was asked at says it did not answer
+  (API-failures-are-complete-lists). The tests of `crates/mod-topology/tests/links.rs` decide
+  this, and so do the criteria of tickets 16 and 17 of `snmp-discovery`.
 - Ticket 14 of `snmp-discovery` decides the same for the components, interfaces, and addresses of
   a device: an incomplete list only adds.
 - Story 13 of `docs/plan/snmp-discovery/spec.md` still says that "an incompletely read table" leaves

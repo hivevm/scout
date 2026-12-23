@@ -166,14 +166,35 @@ impl Observations {
         self
     }
 
+    /// A query of the address in which the target did not answer: its failure list.
     fn failure(&mut self, run: &str, address: &str) -> &mut Self {
+        self.failed(run, address, "system", false)
+    }
+
+    /// The failure list of a query of the address, of one failure of `step`, with whether the
+    /// target answered.
+    fn failed(&mut self, run: &str, address: &str, step: &str, answered: bool) -> &mut Self {
         let payload = Failure {
             target: address.into(),
-            step: "system".into(),
+            step: step.into(),
             reason: "timeout".into(),
+            answered,
         }
         .encode_to_vec();
-        self.add(run, address, kinds::FAILURE, false, payload);
+        self.add(run, address, kinds::FAILURE, true, payload);
+        self
+    }
+
+    /// A query of the address in which the target answered without a failure: the complete,
+    /// empty failure list.
+    fn answered(&mut self, run: &str, address: &str) -> &mut Self {
+        let payload = Failure {
+            target: address.into(),
+            answered: true,
+            ..Failure::default()
+        }
+        .encode_to_vec();
+        self.add(run, address, kinds::FAILURE, true, payload);
         self
     }
 
@@ -634,7 +655,8 @@ fn t8_a_device_that_answers_again_after_a_failure_is_not_silent() {
     let mut seen = Observations::default();
     seen.failure("r1", "192.0.2.2")
         .report("r2", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
-        .report("r2", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+        .report("r2", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .answered("r2", "192.0.2.2");
     let topology = seen.derive(&[a(), b()]);
     assert_eq!(topology.links[0].state, State::Confirmed);
 }
@@ -645,7 +667,7 @@ fn t8_a_device_that_answered_in_the_run_of_its_failure_is_not_silent() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
         .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
-        .failure("r1", "192.0.2.2");
+        .failed("r1", "192.0.2.2", "interfaces", true);
     let topology = seen.derive(&[a(), b()]);
     assert_eq!(topology.links[0].state, State::Confirmed);
 }
@@ -699,16 +721,86 @@ fn t8_a_correction_by_hand_after_a_failure_is_no_answer() {
 
 // Verifies: G-8
 #[test]
-fn t8_of_two_runs_ending_at_one_time_the_one_stored_last_is_the_latest() {
+fn t8_of_two_failure_lists_of_one_address_the_one_stored_last_is_the_latest() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
         .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .answered("r1", "192.0.2.2")
         .failure("r2", "192.0.2.2");
-    seen.0[2].observed_at_ms = seen.0[1].observed_at_ms;
+    // Two failure lists of one address: the one stored last decides, though its time is earlier.
+    seen.0[3].observed_at_ms = seen.0[2].observed_at_ms - 1;
     for _ in 0..200 {
         let topology = seen.derive(&[a(), b()]);
         assert_eq!(topology.links[0].state, State::Stale);
     }
+}
+
+/// Device b asked at a second address too.
+fn b_at_two_addresses() -> Device {
+    let mut b = b();
+    b.identifiers
+        .push(Identifier::of(identifier::ADDRESS, "192.0.2.12"));
+    b
+}
+
+// Verifies: API-failures-are-complete-lists G-17
+/// One address of b stops answering while the other answers unchanged and stores nothing more: b
+/// answers, in either order of its addresses. Once both stop answering, b is silent.
+#[test]
+fn t8_a_device_asked_at_two_addresses_is_silent_only_where_both_stop_answering() {
+    for (up, down) in [("192.0.2.2", "192.0.2.12"), ("192.0.2.12", "192.0.2.2")] {
+        let mut seen = Observations::default();
+        seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+            .answered("r1", "192.0.2.1")
+            .report("r1", up, &sees(named("ge2"), "a", named("ge1")))
+            .answered("r1", up)
+            .answered("r1", down)
+            .failure("r2", down);
+        let topology = seen.derive(&[a(), b_at_two_addresses()]);
+        assert_eq!(topology.links[0].state, State::Confirmed, "{up} answers");
+
+        seen.failure("r3", up);
+        let topology = seen.derive(&[a(), b_at_two_addresses()]);
+        assert_eq!(topology.links[0].state, State::Stale, "neither answers");
+    }
+}
+
+// Verifies: API-failures-are-complete-lists
+/// The failure list of an address no device of the inventory holds makes no device silent.
+#[test]
+fn t8_a_failure_of_an_address_no_device_holds_makes_none_silent() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .failure("r2", "192.0.2.99");
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::OneSided);
+}
+
+// Verifies: API-failures-are-complete-lists
+/// A device whose latest failure list says it did not answer stays silent, whatever other kind
+/// follows it: only a failure list decides.
+#[test]
+fn t8_an_observation_of_another_kind_does_not_end_silence() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .failure("r1", "192.0.2.2")
+        .report("r2", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Stale);
+}
+
+// Verifies: API-failures-are-complete-lists
+/// A failure list that does not decode counts as a target that did not answer: a device that
+/// answered and then sends a corrupt list is silent, erring towards stale.
+#[test]
+fn t8_a_failure_that_does_not_decode_counts_as_no_answer() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.2", &sees(named("ge2"), "a", named("ge1")))
+        .answered("r1", "192.0.2.2");
+    seen.add("r2", "192.0.2.2", kinds::FAILURE, true, vec![0xff]);
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(topology.links[0].state, State::Stale);
 }
 
 // Verifies: G-8

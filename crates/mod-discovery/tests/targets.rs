@@ -108,6 +108,7 @@ impl Run {
             target: target.into(),
             step: "system".into(),
             reason: reason.into(),
+            answered: false,
         };
         self.observations.push(observation(
             RUN,

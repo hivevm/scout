@@ -78,8 +78,9 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   a placeholder, with its port resolved to an interface by the type of its identifier. It finds
   the device of a report among the inventory's devices by its own rule, the strongest identifier
   that names one device and that no stronger one contradicts, since a `mod-*` crate depends on no
-  other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). Whether a device is silent it
-  decides by its own list of the kinds a query of a device delivers. A link is
+  other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A device is silent where the
+  latest failure list of each of its addresses says the target did not answer
+  ([API-failures-are-complete-lists](adr/API-failures-are-complete-lists.md)). A link is
   confirmed, one-sided, in conflict, or stale, and names its evidence; only a port that resolves
   to an interface contradicts, and a port name that does not resolve is kept as a port hint. Two
   reports that name each other's port by names that resolve to no interface confirm a link only
@@ -91,7 +92,10 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   below each, and counts a request to a target from when it returned. A request the reader's
   library sends together with one of its own, such as an SNMPv3 engine discovery, takes two
   slots. It stamps what the reader observed into observations of the job's run and scope, each
-  with an id that names when the collector started.
+  with an id that names when the collector started. It makes the failures of a query one complete
+  list under the asked address, and sends the empty list, of a target that answered, where the
+  reader sent no failure; it decodes no payload
+  ([API-failures-are-complete-lists](adr/API-failures-are-complete-lists.md)).
   It is neither core nor adapter: it names the port and no adapter, and whoever builds it hands
   it its reader; nothing wires it into a run yet. In this spec
   it runs in the server's process.
@@ -106,7 +110,8 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   `topology.neighbor/1` that sets its protocol alone, so that it replaces the list of that
   protocol and names no neighbour. The local LLDP port comes from the local port table, with its
   number beside it. A table cut off, or a neighbour table with a row whose index has not the arcs
-  of its MIB, is marked incomplete, with a `collect.failure/1` that names the step. A v3 request
+  of its MIB, is marked incomplete, with a `collect.failure/1` that names the step and says the
+  target answered. A v3 request
   whose engine proto-snmp may not know takes two slots of the pace, one for the engine discovery.
   At a rate of one per second the pair
   is itself two requests in one second; the rate per target holds for such a request from two per

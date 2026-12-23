@@ -1208,6 +1208,7 @@ fn d3_a_failure_for_wrong_credentials_keeps_the_device() {
         target: A.into(),
         step: "system".into(),
         reason: "credentials refused".into(),
+        answered: false,
     };
     let first = Probe::new("r1", 1_000, &[("address", A)])
         .system(ZYXEL)

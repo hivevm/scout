@@ -103,8 +103,9 @@ The first ticket lays the golden path and its test pattern, which every later ti
   description, sysObjectID, uptime), `inventory.component/1` (module, model, serial number,
   firmware), `inventory.interface/1` (index, name, type, MAC, speed, admin and operational
   state), `net.address/1` (IP address with its interface), `topology.neighbor/1` (local port,
-  neighbour identifiers, neighbour port, protocol), `collect.failure/1` (target, step, reason),
-  `inventory.correction/1` (a merge or a split of devices set by hand).
+  neighbour identifiers, neighbour port, protocol), `collect.failure/1` (target, step, reason,
+  whether the target answered), `inventory.correction/1` (a merge or a split of devices set by
+  hand).
 - **Schemas** are Protobuf, versioned per kind, and only grow; a break gets a new version. An ADR
   records the format and its code generation in the first ticket.
 - **Ports**, as the concept names them: observation intake and inquiry on the inbound side; scan

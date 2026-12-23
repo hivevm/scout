@@ -319,13 +319,18 @@ fn des_and_3des_answers_padded_with_a_whole_block_are_read_into_observations() {
             !system.description.is_empty() && system.description.bytes().all(|b| b == b'd'),
             "{user}: {system:?}"
         );
-        assert!(
-            batch
-                .observations
-                .iter()
-                .all(|o| o.kind != Some(Kind::of("collect.failure", 1))),
-            "{user}: {batch:?}"
-        );
+        // The failure list is the empty one of a query without a failure: exactly one failure
+        // observation, `answered` set, step empty.
+        let [failure] = batch
+            .observations
+            .iter()
+            .filter(|o| o.kind == Some(Kind::of("collect.failure", 1)))
+            .map(|o| Failure::decode(o.payload.as_slice()).unwrap())
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap_or_else(|_| panic!("{user}: {batch:?}"));
+        assert!(failure.answered, "{user}: {failure:?}");
+        assert!(failure.step.is_empty(), "{user}: {failure:?}");
     }
 }
 

@@ -145,10 +145,13 @@ fn of_kind<'a>(batch: &'a Batch, name: &str) -> Vec<&'a Observation> {
         .collect()
 }
 
+/// The failures of the batch's failure list; the complete, empty list of a query without a failure
+/// names none.
 fn failures(batch: &Batch) -> Vec<Failure> {
     of_kind(batch, "collect.failure")
         .iter()
         .map(|o| Failure::decode(o.payload.as_slice()).unwrap())
+        .filter(|f| !f.step.is_empty())
         .collect()
 }
 

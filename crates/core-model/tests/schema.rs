@@ -247,6 +247,26 @@ fn recorded_collect_failure_v1_still_decodes() {
             target: "192.0.2.10".into(),
             step: "system".into(),
             reason: "credentials refused".into(),
+            answered: false,
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas API-failures-are-complete-lists
+/// The bytes recorded before the field `answered` read it as unset: a target that did not answer.
+/// Those recorded with it read it as set.
+#[test]
+fn recorded_collect_failure_v1_reads_answered_unset_before_the_field_and_set_with_it() {
+    let before = Failure::decode(recorded("scout.collect.failure.v1").as_slice()).unwrap();
+    assert!(!before.answered);
+    let with = Failure::decode(recorded("scout.collect.failure.v1.answered").as_slice()).unwrap();
+    assert_eq!(
+        with,
+        Failure {
+            target: "192.0.2.10".into(),
+            step: "interfaces".into(),
+            reason: "timeout".into(),
+            answered: true,
         }
     );
 }
