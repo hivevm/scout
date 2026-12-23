@@ -1,0 +1,5 @@
+# The methods clippy refuses (lint `disallowed_methods`, on by default; -D warnings fails on it).
+# crates/app/tests/lints.rs holds that std::env::temp_dir stays listed.
+disallowed-methods = [
+    { path = "std::env::temp_dir", reason = "use a `TempDir`, which no other process can predict" },
+]
