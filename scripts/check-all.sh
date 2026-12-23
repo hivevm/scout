@@ -365,10 +365,14 @@ run "Hooks pin self-test" scripts/test-check-hooks.sh
 run "Hooks pin" scripts/check-hooks.sh
 run "Shell lint self-test" scripts/test-check-shell.sh
 run "Shell lint" scripts/check-shell.sh
-# The project's own: the secret scan (SEC-secret-scanning) and the Rust workspace's build, tests,
-# and lints (OPS-rust-toolchain).
+# The project's own: the secret scan (SEC-secret-scanning), the terms the glossary avoids in the
+# identifiers a change adds (NUC-documents-are-fixed §5), and the Rust workspace's build, tests,
+# and lints (OPS-rust-toolchain). The avoided terms check takes no range: in CI it reads the change
+# from its merge base with origin/main, which the checkout fetches.
 run "Secret scan self-test" scripts/test-check-secrets.sh
 run "Secret scan" scripts/check-secrets.sh
+run "Avoided terms check self-test" scripts/test-check-avoided-terms.sh
+run "Avoided terms check" scripts/check-avoided-terms.sh
 run "Build check self-test" scripts/test-check-build.sh
 run "Build, tests, and lints" scripts/check-build.sh
 # The adapter of each host (NUC-host-is-an-adapter §3): every self-test, check, and sensor of a
