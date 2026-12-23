@@ -190,8 +190,8 @@ impl Drop for Slot<'_> {
     }
 }
 
-/// How many targets the pacer remembers before it forgets those whose last request lies a whole
-/// interval back.
+/// How many targets the pacer remembers before it forgets those whose last request lies two whole
+/// intervals back, the most a pair waits after it.
 const REMEMBERED: usize = 4096;
 
 /// One second and the margin of 2% by which the pacer stays below each rate.
@@ -260,7 +260,7 @@ impl Pacer {
                     if let Some(each) = self.each {
                         if last.each.len() >= REMEMBERED {
                             last.each
-                                .retain(|_, at| now.saturating_duration_since(*at) < each);
+                                .retain(|_, at| now.saturating_duration_since(*at) < each * 2);
                         }
                         last.each.insert(target, later(self.each));
                     }
