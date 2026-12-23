@@ -303,17 +303,16 @@ fn a_component_table_read_to_its_end_with_no_row_is_one_complete_empty_list() {
 }
 
 #[test]
-fn an_agent_without_entity_mib_records_no_failure_and_no_component() {
+fn an_agent_without_entity_mib_records_no_failure_and_one_empty_component_list() {
     let agent = Agent::start(switch(&[]));
     let batch = dispatch(&agent, Rates::default(), &[support::community()]);
     assert_eq!(failures(&batch), []);
-    // Its empty table is a complete list with no entries, which names no component.
-    assert!(
-        components(&batch)
-            .iter()
-            .all(|c| *c == Component::default()),
-        "{batch:?}"
-    );
+    // Its empty table is a complete list with no entries: one complete observation that names no
+    // component.
+    let listed = of_kind(&batch, "inventory.component");
+    assert_eq!(listed.len(), 1, "{batch:?}");
+    assert!(listed[0].complete, "{listed:?}");
+    assert!(listed[0].payload.is_empty(), "{listed:?}");
     assert_eq!(of_kind(&batch, "inventory.system").len(), 1);
 }
 
