@@ -633,3 +633,29 @@ fn a_neighbour_table_of_rows_of_an_unreadable_index_is_incomplete_and_a_failure_
     let steps: Vec<String> = failures(&batch).into_iter().map(|f| f.step).collect();
     assert_eq!(steps, ["lldp", "cdp"]);
 }
+
+// Verifies: G-17
+#[test]
+fn an_lldp_neighbour_table_cut_off_leaves_the_local_port_and_address_tables_unasked() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_lldp_neighbours(&mut objects);
+    let stalled = |oid: &[u32]| oid.starts_with(&LLDP_REM) && oid.len() > LLDP_REM.len() + 1;
+    let agent = Agent::stalling(objects, stalled);
+    let state = tempfile::tempdir().unwrap();
+    let batch = agent
+        .collector_with(&state, Rates::default(), |s| {
+            s.repetitions = 1;
+            s.timeout = Duration::from_millis(300);
+            s.retries = 0;
+        })
+        .dispatch(&job(), &[support::community()]);
+    assert_eq!(failures(&batch).len(), 1, "{batch:?}");
+    let asked: Vec<Vec<u32>> = agent
+        .seen()
+        .into_iter()
+        .map(|s| s.oid)
+        .filter(|o| o.starts_with(&LLDP_LOC_PORT) || o.starts_with(&LLDP_REM_MAN_ADDR))
+        .collect();
+    assert_eq!(asked, Vec::<Vec<u32>>::new());
+}

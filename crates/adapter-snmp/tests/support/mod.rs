@@ -54,12 +54,13 @@ pub const SUBTREES: [&[u32]; 3] = [
 /// The objects an agent serves, by their identifier.
 pub type Objects = BTreeMap<Vec<u32>, Value>;
 
-/// A request the agent saw: when, its request ID, and its kind.
-#[derive(Clone, Copy, Debug)]
+/// A request the agent saw: when, its request ID, its kind, and the first object it names.
+#[derive(Clone, Debug)]
 pub struct Seen {
     pub at: Instant,
     pub request_id: i32,
     pub pdu: PduType,
+    pub oid: Vec<u32>,
 }
 
 /// Whether the agent leaves the GetNext after an object unanswered for a while.
@@ -74,13 +75,14 @@ struct Handler {
 }
 
 impl Handler {
-    fn record(&self, ctx: &RequestContext) {
+    fn record(&self, ctx: &RequestContext, oid: &Oid) {
         let mut seen = self.seen.lock().unwrap();
         if !seen.iter().any(|s| s.request_id == ctx.request_id()) {
             seen.push(Seen {
                 at: Instant::now(),
                 request_id: ctx.request_id(),
                 pdu: ctx.pdu_type(),
+                oid: oid.arcs().to_vec(),
             });
         }
     }
@@ -92,7 +94,7 @@ impl MibHandler for Handler {
         ctx: &'a RequestContext,
         oid: &'a Oid,
     ) -> BoxFuture<'a, HandlerResult<GetResult>> {
-        self.record(ctx);
+        self.record(ctx, oid);
         let value = self.objects.lock().unwrap().get(oid.arcs()).cloned();
         Box::pin(async move { Ok(value.map_or(GetResult::NoSuchObject, GetResult::Value)) })
     }
@@ -102,7 +104,7 @@ impl MibHandler for Handler {
         ctx: &'a RequestContext,
         oid: &'a Oid,
     ) -> BoxFuture<'a, HandlerResult<GetNextResult>> {
-        self.record(ctx);
+        self.record(ctx, oid);
         let stall = (self.stall)(oid.arcs());
         let next = self
             .objects
@@ -122,10 +124,10 @@ impl MibHandler for Handler {
     fn test_set<'a>(
         &'a self,
         ctx: &'a RequestContext,
-        _: &'a Oid,
+        oid: &'a Oid,
         _: &'a Value,
     ) -> BoxFuture<'a, SetTestResult> {
-        self.record(ctx);
+        self.record(ctx, oid);
         Box::pin(async { Err(async_snmp::handler::SetTestError::NotWritable) })
     }
 }

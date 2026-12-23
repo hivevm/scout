@@ -33,10 +33,13 @@ impl Query<'_> {
             lldp::REM_PORT_DESC,
             lldp::REM_SYS_NAME,
         ]);
+        // A neighbour table cut off leaves the other two unasked: a device that stopped answering
+        // would cost a wait of the timeout for each, and the list is incomplete either way.
+        let stopped = remote.cut.is_some();
         let mut cut = remote.cut.or_else(|| unreadable(&remote.rows, 3));
         // The local ports and the management addresses serve only the rows of the neighbours;
-        // without one, they are not asked for.
-        let (ports, addresses) = if remote.rows.is_empty() {
+        // without one, they are not asked for either.
+        let (ports, addresses) = if remote.rows.is_empty() || stopped {
             Default::default()
         } else {
             let ports = self.table(&[
