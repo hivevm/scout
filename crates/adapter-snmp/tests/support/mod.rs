@@ -35,10 +35,13 @@ pub const AUTH_PASSWORD: &str = "test-auth-password";
 pub const PRIV_PASSWORD: &str = "test-priv-password";
 
 /// The SNMPv3 users of every agent: each with authentication and privacy.
-pub const USERS: [(&str, Digest, Cipher); 3] = [
+pub const USERS: [(&str, Digest, Cipher); 6] = [
     ("sha-aes", Digest::Sha256, Cipher::Aes128),
     ("md5-des", Digest::Md5, Cipher::Des),
     ("sha-3des", Digest::Sha1, Cipher::TripleDes),
+    ("sha224-aes192", Digest::Sha224, Cipher::Aes192),
+    ("sha384-aes256", Digest::Sha384, Cipher::Aes256),
+    ("sha512-aes256", Digest::Sha512, Cipher::Aes256),
 ];
 
 /// The objects an agent serves, by their identifier.
