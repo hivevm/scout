@@ -30,6 +30,8 @@
 # reason after it, which may start with any character but a blank, such as 802.1AB, for a name
 # an outside source fixes, such as a field of a standard MIB:
 #     pub node_id: u32, // allow-avoided-term: the field lldpRemNodeId of a vendor MIB
+# A name an outside crate fixes, such as petgraph's NodeIndex, needs the comment on each line that
+# writes it, its 'use' line included. That is accepted as it stands; no allow by file or by 'use'.
 #
 # Pure bash + git + awk. Usage:
 #     scripts/check-avoided-terms.sh [--root <dir>]
