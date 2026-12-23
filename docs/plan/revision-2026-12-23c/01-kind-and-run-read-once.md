@@ -1,7 +1,8 @@
 # Ticket: The kind and the run of an observation are read through core-model alone
 
 <!-- Filed by the design revision of 2026-12-23 (3). Logic written a second time, against
-     API-lists-in-force-by-order clause 9. Evidence: the hand-off of ticket 01 of
+     API-lists-in-force-by-order clause 9 in `mod-discovery`, and the same logic written again in
+     `core-app` and `collector`. Evidence: the hand-off of ticket 01 of
      revision-2026-12-23b (#38) left `is_kind` in `crates/core-app/src/run.rs` by name; the
      *Enforcement* grep of that ADR looks for `fn run` and `fn is_kind` in `crates/mod-*/src`
      alone, so the closures that read the kind inline pass it. -->
