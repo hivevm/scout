@@ -3,7 +3,7 @@
 ## What to build
 
 The inquiry port gets its REST adapter. An operator lists devices and links with filters and
-pages, defines scopes, and sets a link, a merge, or a split by hand. Every request carries a
+pages, defines scopes, and sets a merge or a split by hand. Every request carries a
 bearer token bound to one role: read lists, operate also defines scopes and corrects,
 administer also manages tokens. The API forms the subject of each correction it writes as
 `inventory.correction/1` states, from the identifiers and the devices of both sides, so that a
@@ -25,26 +25,27 @@ its scope, as a device does, or a filter of links requires a scope.
 
 ## Acceptance criteria
 
-- [ ] Given a scope with an allowed range, or a run with a start range, of more than 65,536
-      addresses, when an operator defines the scope or starts the run, then it is refused with the
-      size and the limit; the maintainer set the limit on 2026-12-22, a /16 of IPv4 or a /112 of
-      IPv6.
+- [ ] Given a scope with allowed ranges of more than 65,536 addresses, when an operator defines
+      the scope, then it is refused with the size and the limit; the maintainer set the limit on
+      2026-12-22, a /16 of IPv4 or a /112 of IPv6. The refusal of a run moved to ticket 10.
 - [ ] Given stored devices and links, when a reader lists them with a filter and a page, then the
       response holds the matching page and the link states and evidence.
 - [ ] Given a request without a token, or with an unknown or revoked token, then it is refused
       with 401.
-- [ ] Given a reader's token, when it defines a scope or corrects a link, then it is refused with
-      403.
-- [ ] Given an operator's token, when it sets a link by hand, then the link is listed as set by
-      hand and survives a later derivation.
+- [ ] Given a reader's token, when it defines a scope or sets a merge or a split, then it is
+      refused with 403.
+- [ ] Given an operator's token, when it sets a merge and then a split of the same sides, in
+      either order of the sides, then the two devices are listed apart again; the link set by
+      hand moved to ticket 18.
 - [ ] Given an administrator's token, when it creates a token of a role, then the secret of the
       token is shown once and stored only as a hash.
 - [ ] No response and no log line holds a token's secret after its creation.
 
 ## Read first
 
-- Touches: `crates/adapter-rest/`, `crates/core-app/`, `crates/app/`, `Cargo.toml`, `deny.toml`,
-  `docs/adr/`
+- Touches: `crates/adapter-rest/`, `crates/core-app/`, `crates/core-model/`,
+  `crates/adapter-memory/`, `crates/adapter-sqlite/`, `crates/app/`, `Cargo.toml`, `deny.toml`,
+  `.gitleaks.toml`, `docs/adr/`, `docs/ARCHITECTURE.md`
 - Glossary: Device, Link, Scope, Evidence.
 - The golden path in `docs/ARCHITECTURE.md`; the spec's sections *API* and *Ports*.
 - Seam: HTTP requests against the wired application with the SQLite repository.
@@ -69,40 +70,20 @@ unattended —
 
 ## State
 
-2026-12-23: stopped at the ADR, as the *Mode* says. No production code is written.
+2026-12-23: the maintainer answered all nine questions as recommended: 1a, 2a, 3a, 4a, 5a, 6a, 7b,
+8a, 9a. The maintainer accepts the text of `docs/adr/API-rest-on-axum-with-tokens.md`; its status
+stays proposed on this branch, and the dispatcher flips it with the hand-off.
 
-- Proposed: `docs/adr/API-rest-on-axum-with-tokens.md`, in commit 62a85eb, which waits for the
-  maintainer. It records the choices of 2026-12-22. Its *Decision* follows the recommendations
-  below, and the answers revise it before the code.
-- The tree lacks four things the ticket assumes: a store of scopes, a store of tokens, a form of a
-  link set by hand, and the paths those touch in *Read first*. Questions 4 to 7 take them up.
+- 1a: the Repository and Inquiry ports list each link with its scope; a filter by an end without
+  a scope matches in every scope.
+- 2a, 3a: rustls on ring, through axum-server with `tls-rustls`.
+- 4a: a token port of `core-app`, kept by `adapter-sqlite` in the same database and by
+  `adapter-memory`.
+- 5a: `define_scope` and `scopes` on the Repository port, in the same schema version; the core
+  checks the size limit.
+- 6a, 7b: the link set by hand moved to ticket 18, as `topology.correction/1`; removing a link by
+  hand went to the backlog; the refusal of a run over 65,536 addresses moved to ticket 10.
+- 8a: a secret is `scout_` and 43 base64url characters, found by a gitleaks rule of its own.
+- 9a: `app` gains its binary now, with `token create <role>` on a database path.
 
-Questions for the maintainer, one batch. Each names the alternatives and the recommendation; the
-ADR's *Context* gives the reasons.
-
-1. **How a listed link names its scope** (review of ticket 16): (a) the port lists each link with
-   its scope, and a filter by an end without a scope matches in every scope; (b) a filter by an
-   end requires a scope; (c) both. Recommended: (a).
-2. **The crypto provider of rustls:** (a) ring, default features off; (b) aws-lc-rs, the default,
-   which needs the OpenSSL license in `deny.toml`; (c) RustCrypto's provider, not ready for
-   production. Recommended: (a).
-3. **How TLS joins axum:** (a) axum-server with `tls-rustls`; (b) tokio-rustls with an accept
-   loop of our own. Recommended: (a).
-4. **Where tokens are stored:** (a) a token port of `core-app`, kept by `adapter-sqlite` in the
-   same database and by `adapter-memory`; (b) a file of its own. Recommended: (a).
-5. **Where scopes are stored:** (a) `define_scope` and `scopes` on the Repository port, in the
-   same schema version, keyed by name, the size limit checked in the core; (b) scopes as
-   observations; (c) scopes in the configuration file. Recommended: (a).
-6. **How a link is set by hand:** (a) a new kind `topology.correction/1` that `mod-topology` reads
-   and keeps over the derivation, marked as set by hand; (b) the store keeps manual links beside
-   the derived ones. Recommended: (a), removing a link by hand to the backlog.
-7. **How the ticket is cut:** (a) ticket 06 keeps all and widens its *Touches*; (b) a new ticket
-   takes the link set by hand, and the refusal of a run over 65,536 addresses moves to ticket 10.
-   Recommended: (b).
-8. **The form of a token's secret:** (a) `scout_` and 43 base64url characters, found by a gitleaks
-   rule of its own; (b) 64 hexadecimal characters. Recommended: (a).
-9. **The first administrator token:** (a) `app` gains its binary now with `token create <role>`
-   on a database path; (b) a function of `app` now, the command with ticket 10. Recommended: (a).
-
-Next session: once the ADR is accepted, or revised by the answers, cut the ticket as question 7
-decides, then turn the criteria into failing HTTP tests against the wired application.
+Next: turn the criteria into failing HTTP tests against the wired application.
