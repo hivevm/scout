@@ -23,9 +23,9 @@ maintainer has decided, the doc comment of `Credential` in `crates/core-model/sr
 
 ## Acceptance criteria
 
-- [ ] Given the proposed ADR, when the maintainer accepts or rejects it, then the architecture test
-      and the overview name the role of `collector` by it: a role of its own between the core
-      and the protocol adapters, in place of `Role::Other`.
+- [ ] Given the proposed ADR, when the maintainer accepts it, then the architecture test and
+      the overview name the role of `collector` by it: a role of its own between the core and the
+      protocol adapters, in place of `Role::Other`.
 - [ ] Given `crates/core-model/src/credential.rs`, when its doc comment is read, then it says that
       the scan dispatch takes the credentials beside a job.
 

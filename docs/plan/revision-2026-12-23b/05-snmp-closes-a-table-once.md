@@ -11,9 +11,10 @@
 
 Each table of `crates/adapter-snmp/src/read.rs` (components, interfaces, addresses) and
 `neighbours.rs` (LLDP, CDP, `close`) repeats the same steps: push each row with its completeness,
-send the empty list where the table sends one, then mark a cut. These are clauses 2 and 3 of
-API-failures-are-complete-lists. One function of the adapter takes a table read and these
-choices, and each table calls it.
+send the empty list where the table sends one, then mark a cut. The cut that becomes a failure
+and the empty failure list are clauses 2 and 3 of API-failures-are-complete-lists; the
+completeness of each table is the repository's rule of lists. One function of the adapter takes a
+table read and these choices, and each table calls it.
 
 The adapter's `failure()` sets the subject of a failure, and the collector sets it again
 (`crates/collector/src/lib.rs`); clause 4 of the ADR gives it to the collector. The adapter

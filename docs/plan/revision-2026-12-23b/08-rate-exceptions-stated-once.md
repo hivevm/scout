@@ -32,7 +32,7 @@ maintainer whether Q-2 names it too before it cites Q-2 for both.
 - Touches: `crates/collector/src/lib.rs`, `crates/adapter-snmp/src/session.rs`,
   `docs/ARCHITECTURE.md` (the `collector` and `adapter-snmp` entries)
 - ADRs: API-snmp-through-proto-snmp.
-- Specification: Q-2, as reworded on 2026-12-23.
+- Specification: Q-2, which the maintainer decided on 2026-12-23 to reword.
 - Conventions: "A rule changes everywhere it is stated".
 
 ## Blocked by

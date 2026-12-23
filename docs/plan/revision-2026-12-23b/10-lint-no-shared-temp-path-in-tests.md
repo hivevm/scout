@@ -38,6 +38,6 @@ unattended, which the maintainer confirmed on 2026-12-23 (revision questions, it
   hand-off.
 - The scope is the lint configuration, and a wrong result costs one revert.
 - It touches no ADR, no credential code, and nothing DEV-agent-harness-of-three keeps with the
-  human.
+  human, and it is one ticket under that ADR's cap of three.
 - A wrong result shows as a red build check; the review proves it right.
 - Stop: after two red runs on the same cause, the session writes its state here and hands off.

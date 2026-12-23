@@ -37,6 +37,8 @@ The maintainer decided on 2026-12-23 (questions of the revision of 2026-12-23 (2
 - [ ] The binary starts from a configuration file and serves the API.
 - [ ] Given a configuration that names another listen address than the API's ADR allows, when the
       binary starts, then it refuses to start and says why.
+- [ ] The hand-off names the bound of a scope's hop limit the maintainer decided, and the
+      ticket filed for it.
 
 ## Read first
 

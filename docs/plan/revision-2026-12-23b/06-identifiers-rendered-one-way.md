@@ -20,6 +20,8 @@ One rendering of octets as text or hexadecimal serves each identifier the adapte
 - [ ] Given a CDP device ID of octets that are no UTF-8, when the adapter reads it, then it goes
       out in hexadecimal, as an LLDP chassis ID does.
 - [ ] Given two such IDs that differ in one octet, when both are read, then they stay two.
+- [ ] Given a CDP device port of octets that are no UTF-8, when the adapter reads it, then it goes
+      out in hexadecimal.
 - [ ] Given the adapter, when it renders octets, then one function decides text or hexadecimal.
 
 ## Read first

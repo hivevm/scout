@@ -44,9 +44,9 @@ none. Few entries that hold beat many that are skimmed; which go is
   change adds is reached by a test of that change, or it is not written. An arm nothing reaches
   decides nothing and hides the case it was meant for.
 - **A name with a rule is a type that keeps it** — a value that a rule constrains, such as the name
-  of a scope or of a token, is a type of `core-model` whose constructor checks the rule, and every
-  port takes that type. A rule that each caller had to remember was missed twice in ticket 06 of
-  `snmp-discovery`: for the name of a scope, then for the scope of a correction.
+  of a scope or of a token, is a type whose constructor checks the rule, and a port takes that
+  type. A rule that each caller had to remember was missed twice in ticket 06 of `snmp-discovery`:
+  for the name of a scope, then for the scope of a correction.
 - **An invariant over several rows is decided in the store's transaction** — a rule such as "one
   administrator token stays" is checked inside the write that could break it, never read first and
   written after. A check before the write let two revocations at once both succeed in the review of

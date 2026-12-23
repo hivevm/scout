@@ -43,7 +43,7 @@ unattended, which the maintainer confirmed on 2026-12-23 (revision questions, it
 - Tests decide each criterion, the plan tests among them.
 - The scope is one adapter, and a wrong result costs one revert.
 - It touches no ADR, no credential code, and nothing DEV-agent-harness-of-three keeps with the
-  human.
+  human, and it is one ticket under that ADR's cap of three.
 - A wrong result shows as a red contract test or a plan test; the review of the branch proves it
   right, and a revert of its merge undoes it.
 - Stop: after two red runs of `scripts/check-all.sh` on the same cause, the session writes its
