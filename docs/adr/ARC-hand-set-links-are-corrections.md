@@ -213,8 +213,8 @@ links the reports derive at its ports.
   observations against both adapters, which serves Q-6.
 - Negative / trade-offs: at a shared port, a link set by hand hides the other derived links there.
 - Negative / trade-offs: a link set by hand to a device that left shows no staleness.
-- Negative / trade-offs: a mistyped end yields a link to a placeholder of that name until a
-  removal exists.
+- Negative / trade-offs: a mistyped device end yields a link to a device identifier that no
+  device holds until a removal exists.
 - Follow-ups: removing a link by hand; the token that wrote a correction.
 
 ## Enforcement
