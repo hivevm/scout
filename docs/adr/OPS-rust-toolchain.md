@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, crates/, scripts/check-build.sh, .github/workflows/checks.yml, the README's Build, Test & Run section, scripts/host/github/check-pins.sh
+- **Applies to:** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `deny.toml`, `crates/`, `scripts/check-build.sh`, `.github/workflows/checks.yml`, the README's Build, Test & Run section, `scripts/host/github/check-pins.sh`
 - **Role:** toolchain
 
 ## Context

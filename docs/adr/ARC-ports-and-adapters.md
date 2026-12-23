@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** crates/, Cargo.toml, every new crate and every dependency a crate adds
+- **Applies to:** `crates/`, `Cargo.toml`, every new crate and every dependency a crate adds
 
 ## Context
 

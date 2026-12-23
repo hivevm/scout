@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** crates/adapter-sqlite/, the Repository port of crates/core-app/, crates/adapter-memory/, the wiring of the repository in crates/app/, every crate that adds rusqlite
+- **Applies to:** `crates/adapter-sqlite/`, the Repository port of `crates/core-app/`, `crates/adapter-memory/`, the wiring of the repository in `crates/app/`, every crate that adds rusqlite
 
 ## Context
 

@@ -3,7 +3,7 @@
 - **Status:** 🟢 accepted
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** crates/core-model/, crates/core-app/, crates/mod-*/, the async adapters, crates/app/, every port signature
+- **Applies to:** `crates/core-model/`, `crates/core-app/`, `crates/mod-*/`, the async adapters, `crates/app/`, every port signature
 
 ## Context
 
