@@ -339,14 +339,11 @@ impl Built {
             port: resolve(&local_port, &reporter.interfaces),
         };
         let remote_port = report.neighbor.port.clone().unwrap_or_default();
-        let remote = match devices.index_of(&ids) {
-            Some(found) => {
-                let device = &devices.devices()[found];
-                End {
-                    device: EndDevice::Known(device.id.clone()),
-                    port: resolve(&remote_port, &device.interfaces),
-                }
-            }
+        let remote = match devices.device(&ids) {
+            Some(device) => End {
+                device: EndDevice::Known(device.id.clone()),
+                port: resolve(&remote_port, &device.interfaces),
+            },
             None => End {
                 device: EndDevice::Placeholder(self.placeholder(ids)),
                 port: resolve(&remote_port, &[]),
