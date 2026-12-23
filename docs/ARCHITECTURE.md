@@ -216,10 +216,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   change with the time of its transaction and prunes changes older than the retention, never the
   results. It keeps each link, placeholder, port, and loop hint as a row of its own, each end of a
   link a column a filter finds it by. It keeps the scopes and the tokens, each token by the hash of
-  its secret, never the secret. Since schema version 6, a filter of devices or observations
-  reads by an index of each field it sets. It keeps the credentials sealed, from schema version 7,
-  and the check value of the key. It migrates a database of an earlier schema version as it
-  opens it.
+  its secret, never the secret. A filter of devices or observations names only the fields it
+  sets, so it reads by an index of each; schema version 6 adds the index of a device's scope. It
+  keeps the credentials sealed, from schema version 7, and the check value of the key. It
+  migrates a database of an earlier schema version as it opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
   a SQLite file from a `Config` of the database, the key file, and the retention. It reads the key
