@@ -135,3 +135,41 @@ fn a_hop_limit_over_the_bound_plans_with_the_bound() {
     }
     assert_eq!(HOP_LIMIT_BOUND, 16);
 }
+
+#[test]
+fn a_finished_run_answers_its_status_and_keeps_nothing_it_planned_from() {
+    let (runner, asked, _dir) = runner(1);
+    runner.begin("r1", "lab", None).unwrap();
+    for job in runner.next("r1") {
+        runner.run_job(&job);
+    }
+    assert!(runner.next("r1").is_empty());
+    assert_eq!(
+        asked.lock().unwrap().last(),
+        Some(&Asked {
+            hop_limit: 1,
+            start: 1,
+            observations: 1,
+            dispatched: 1,
+        }),
+        "the run planned from its start, its report, and its job"
+    );
+
+    runner.finish("r1");
+
+    let status = runner.status("r1").unwrap();
+    assert!(status.completed);
+    assert_eq!(status.done, ["192.0.2.1"]);
+    assert!(status.open.is_empty() && status.failed.is_empty());
+    assert!(runner.next("r1").is_empty());
+    assert_eq!(
+        asked.lock().unwrap().last(),
+        Some(&Asked {
+            hop_limit: 1,
+            start: 0,
+            observations: 0,
+            dispatched: 0,
+        }),
+        "a finished run keeps no start, report, or job"
+    );
+}

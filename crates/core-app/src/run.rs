@@ -382,10 +382,13 @@ impl Runner {
         Ok((failures, reports))
     }
 
-    /// Marks the run completed.
+    /// Marks the run completed, and drops what it planned from: its status alone stays.
     pub fn finish(&self, id: &str) {
         if let Some(state) = self.runs().get_mut(id) {
             state.completed = true;
+            state.start = Vec::new();
+            state.dispatched = Vec::new();
+            state.reports = Vec::new();
         }
     }
 
