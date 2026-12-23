@@ -175,8 +175,8 @@ const MARGIN: Duration = Duration::from_millis(1020);
 /// The time of the last request, in all and per target. A request goes once a whole interval of
 /// each rate has passed since the last one it counts against. The interval is 2% longer than the
 /// rate asks, so that the jitter of the network does not push a device that receives them over
-/// the rate: no window of one second holds more requests than the rate, at the collector or at
-/// the device.
+/// the rate: no window of one second holds more requests than the rate at the collector, and
+/// none at a device whose path delays two requests by less than 20 ms against each other.
 struct Pacer {
     all: Option<Duration>,
     each: Option<Duration>,
