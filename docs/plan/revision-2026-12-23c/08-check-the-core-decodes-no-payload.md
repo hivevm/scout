@@ -17,6 +17,9 @@ dependency that is not optional, or where a crate enables the feature `contract`
 through a dependency of any kind but dev. The test cites the ADR with
 `Verifies: ARC-protobuf-schemas`.
 
+The test decides the manifests alone; whether a function decodes stays with review, as the ADR's
+*Enforcement* says, and the ADR's text is not changed.
+
 ## Acceptance criteria
 
 - [ ] Given the real workspace, when the architecture test runs, then it passes.
