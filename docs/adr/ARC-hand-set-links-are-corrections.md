@@ -135,6 +135,9 @@ links the reports derive at its ports.
 3. `mod-topology` must read the corrections of a scope from its observations.
    - Of the corrections of one subject, the latest by time, then by identifier, must count.
    - Of two that count and share a port, the later must count, and the earlier must not.
+   - Along a chain of such pairs, the earlier must not count: a correction a later one overruled
+     at a port still overrules the earlier ones at its own ports.
+   - A correction whose two ends resolve to one port must count for nothing, and overrule nothing.
 4. `mod-topology` must list a link for each correction that counts.
    - Its state must be `ByHand`, which no silent device changes.
    - Its evidence must hold the correction, and the reports of a derived link with the same two
