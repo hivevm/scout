@@ -10,3 +10,5 @@ so nobody may re-run it until green. Whoever takes this up keeps the output of t
 and finds what in the test depends on time, order, or the environment.
 
 **Where:** `scripts/test-template-setup.sh`, run by `scripts/check-all.sh`.
+
+Drafted: 2026-12-23
