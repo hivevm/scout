@@ -3,7 +3,7 @@ use std::fmt;
 /// A name of a scope, a token, or a credential: 1 to 64 letters, digits, `.`, `_`, or `-`. A
 /// scope's name stands before the `/` of a device identifier, so it holds no `/`. Only
 /// [`Name::new`] makes one, so a name of this type keeps the rule.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Name(String);
 
 impl Name {
@@ -38,27 +38,9 @@ impl fmt::Display for Name {
     }
 }
 
-impl AsRef<str> for Name {
-    fn as_ref(&self) -> &str {
-        &self.0
-    }
-}
-
-impl PartialEq<str> for Name {
-    fn eq(&self, other: &str) -> bool {
-        self.0 == other
-    }
-}
-
 impl PartialEq<&str> for Name {
     fn eq(&self, other: &&str) -> bool {
         self.0 == *other
-    }
-}
-
-impl PartialEq<String> for Name {
-    fn eq(&self, other: &String) -> bool {
-        &self.0 == other
     }
 }
 

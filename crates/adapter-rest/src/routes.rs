@@ -497,7 +497,7 @@ async fn credentials(State(services): State<Services>) -> Answer {
 async fn defined_for_credential(services: &Services, scope: String) -> Result<(), Failure> {
     let inquiry = services.inquiry.clone();
     let scopes = blocking(move || Ok(inquiry.scopes()?)).await?;
-    if scopes.iter().any(|defined| defined.name == scope) {
+    if scopes.iter().any(|defined| defined.name == scope.as_str()) {
         Ok(())
     } else {
         Err(unprocessable("the scope of the credential is not defined"))
