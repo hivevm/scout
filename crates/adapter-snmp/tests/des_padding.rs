@@ -25,8 +25,9 @@ use async_snmp::{
 };
 use collector::Rates;
 use core_app::ScanDispatch;
+use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::system::v1::System;
-use core_model::{Batch, Cipher, Digest, Job, Kind};
+use core_model::{Auth, Batch, Cipher, Credential, Digest, Job, Kind, Privacy, Secret, Security};
 use prost::Message;
 
 const BOOTS: u32 = 1;
@@ -34,16 +35,30 @@ const TIME: u32 = 1_000;
 const SYS_DESCR: [u32; 9] = [1, 3, 6, 1, 2, 1, 1, 1, 0];
 const SYS_NAME: [u32; 9] = [1, 3, 6, 1, 2, 1, 1, 5, 0];
 
+/// How the responder answers a user.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    /// With the objects asked.
+    Objects,
+    /// With the error status tooBig.
+    TooBig,
+    /// With a report that the request is not in the time window.
+    Late,
+}
+
 /// A user of the responder, with its keys localized to the responder's engine.
 struct User {
     name: &'static str,
+    answer: Answer,
     auth: LocalizedKey,
     privacy: PrivKey,
 }
 
 /// The responder: it answers an engine discovery with a report, a Get of the system group with a
 /// response whose scoped PDU is a multiple of 8 octets long, and every GetBulk with the end of
-/// the view. It pads each encrypted answer with `8 - len % 8` octets.
+/// the view. It pads each encrypted answer with `8 - len % 8` octets. A request that does not
+/// decrypt gets a report of it; the user `md5-des-too-big` gets the error status tooBig, and the
+/// user `md5-des-late` a report that its request is not in the time window.
 struct Responder {
     users: Vec<User>,
     salts: DesSaltState,
@@ -51,8 +66,9 @@ struct Responder {
 
 impl Responder {
     fn new() -> Self {
-        let user = |name, cipher| User {
+        let user = |name, cipher, answer| User {
             name,
+            answer,
             auth: LocalizedKey::from_password(
                 AuthProtocol::Md5,
                 support::AUTH_PASSWORD.as_bytes(),
@@ -69,8 +85,10 @@ impl Responder {
         };
         Self {
             users: vec![
-                user("md5-des", PrivProtocol::Des),
-                user("md5-3des", PrivProtocol::Des3),
+                user("md5-des", PrivProtocol::Des, Answer::Objects),
+                user("md5-3des", PrivProtocol::Des3, Answer::Objects),
+                user("md5-des-too-big", PrivProtocol::Des, Answer::TooBig),
+                user("md5-des-late", PrivProtocol::Des, Answer::Late),
             ],
             salts: DesSaltState::install(|_| Ok::<(), Infallible>(())).unwrap(),
         }
@@ -81,7 +99,12 @@ impl Responder {
             .unwrap()
             .value;
         match message.data() {
-            V3MessageData::Plaintext(scoped) => discovery_report(&message, scoped),
+            V3MessageData::Plaintext(scoped) => report(
+                &message,
+                None,
+                scoped.pdu.request_id(),
+                report_oids::unknown_engine_ids(),
+            ),
             V3MessageData::Encrypted(ciphertext) => self.response(&message, ciphertext),
         }
     }
@@ -96,12 +119,29 @@ impl Responder {
             .iter()
             .find(|u| usm.username().as_ref() == u.name.as_bytes())
             .unwrap();
-        let plain = user
+        let request = user
             .privacy
             .decrypt(ciphertext, BOOTS, TIME, usm.priv_params())
-            .unwrap();
-        let request = ScopedPdu::decode(&mut Decoder::new(plain)).unwrap();
-        let mut scoped = scoped_answer(&request);
+            .ok()
+            .and_then(|plain| ScopedPdu::decode(&mut Decoder::new(plain)).ok());
+        // A request of a wrong privacy password does not decrypt.
+        let Some(request) = request else {
+            return report(message, Some(user), 0, report_oids::decryption_errors());
+        };
+        let id = request.pdu.request_id();
+        let mut scoped = match user.answer {
+            Answer::Objects => scoped_answer(&request),
+            Answer::TooBig => {
+                let pdu = ResponsePdu::too_big(Version::V3, id, Vec::new()).unwrap();
+                ScopedPdu::new(support::ENGINE_ID, Vec::new(), pdu)
+                    .encode_to_bytes()
+                    .unwrap()
+                    .to_vec()
+            }
+            Answer::Late => {
+                return report(message, Some(user), id, report_oids::not_in_time_windows());
+            }
+        };
         let pad = 8 - scoped.len() % 8;
         scoped.extend(std::iter::repeat_n(0, pad));
         let (encrypted, salt) = user
@@ -143,24 +183,39 @@ fn global(msg_id: i32, level: SecurityLevel) -> MsgGlobalData {
     .unwrap()
 }
 
-/// The report that tells the client the engine, its boots, and its time.
-fn discovery_report(message: &V3Message, scoped: &ScopedPdu) -> Vec<u8> {
-    let unknown = VarBind::new(report_oids::unknown_engine_ids(), Value::Counter32(1));
+/// A report of the counter. To a user it is authenticated with the user's key, as an agent
+/// reports a failed decryption or a request out of its time window; to an engine discovery it is
+/// not. Either tells the client the engine, its boots, and its time.
+fn report(message: &V3Message, user: Option<&User>, request_id: i32, counter: Oid) -> Vec<u8> {
+    let counted = VarBind::new(counter, Value::Counter32(1));
     let report = ScopedPdu::new(
         support::ENGINE_ID,
         Vec::new(),
-        ResponsePdu::report(scoped.pdu.request_id(), vec![unknown]).unwrap(),
+        ResponsePdu::report(request_id, vec![counted]).unwrap(),
     );
-    let params = UsmSecurityParams::new(support::ENGINE_ID, BOOTS, TIME, Vec::new()).unwrap();
-    V3Message::new(
-        global(message.msg_id(), SecurityLevel::NoAuthNoPriv),
+    let name = user.map_or(Vec::new(), |u| u.name.as_bytes().to_vec());
+    let mut params = UsmSecurityParams::new(support::ENGINE_ID, BOOTS, TIME, name).unwrap();
+    let level = match user {
+        Some(user) => {
+            params = params.with_auth_placeholder(user.auth.mac_len()).unwrap();
+            SecurityLevel::AuthNoPriv
+        }
+        None => SecurityLevel::NoAuthNoPriv,
+    };
+    let mut encoded = V3Message::new(
+        global(message.msg_id(), level),
         params.encode().unwrap(),
         report,
     )
     .unwrap()
     .encode()
     .unwrap()
-    .to_vec()
+    .to_vec();
+    if let Some(user) = user {
+        let (offset, length) = UsmSecurityParams::find_auth_params_offset(&encoded).unwrap();
+        authenticate_message(&user.auth, &mut encoded, offset, length).unwrap();
+    }
+    encoded
 }
 
 /// The encoded scoped PDU of the answer. A Get gets a sysDescr of the length that makes it a
@@ -269,6 +324,82 @@ fn des_and_3des_answers_padded_with_a_whole_block_are_read_into_observations() {
                 .iter()
                 .all(|o| o.kind != Some(Kind::of("collect.failure", 1))),
             "{user}: {batch:?}"
+        );
+    }
+}
+
+/// The secrets of the tests, and the wrong password of a refused credential.
+const SECRETS: [&str; 3] = [
+    support::AUTH_PASSWORD,
+    support::PRIV_PASSWORD,
+    "wrong-password",
+];
+
+// Verifies: Q-1
+#[test]
+fn a_refused_credential_an_error_status_and_a_report_name_no_secret_in_their_reasons() {
+    let address = start();
+    let state = tempfile::tempdir().unwrap();
+    let mut settings = adapter_snmp::Settings::new(state.path().to_path_buf());
+    settings.port = address.port();
+    settings.timeout = Duration::from_secs(2);
+    let snmp = adapter_snmp::Snmp::open(settings).unwrap();
+    let collector = collector::Collector::new("test-collector", snmp, Rates::default());
+    let job = Job {
+        run: "run-1".into(),
+        scope: "lab".into(),
+        target: "127.0.0.1".into(),
+        hop: 0,
+    };
+    let credentials = [
+        Credential::User {
+            name: "md5-des".into(),
+            security: Security::AuthPriv(
+                Auth {
+                    digest: Digest::Md5,
+                    password: Secret::new(support::AUTH_PASSWORD),
+                },
+                Privacy {
+                    cipher: Cipher::Des,
+                    password: Secret::new("wrong-password"),
+                },
+            ),
+        },
+        support::user_with(
+            "md5-des-too-big",
+            Digest::Md5,
+            Cipher::Des,
+            support::AUTH_PASSWORD,
+        ),
+        support::user_with(
+            "md5-des-late",
+            Digest::Md5,
+            Cipher::Des,
+            support::AUTH_PASSWORD,
+        ),
+    ];
+    let batch = collector.dispatch(&job, &credentials);
+    let [failure] = batch.observations.as_slice() else {
+        panic!("{batch:?}");
+    };
+    assert_eq!(failure.kind, Some(Kind::of("collect.failure", 1)));
+    let reason = Failure::decode(failure.payload.as_slice()).unwrap().reason;
+    for part in [
+        "credential 1: the device refused the credentials: decryption failed",
+        "credential 2: the device answered with the error",
+        "credential 3: the request failed: ",
+    ] {
+        assert!(reason.contains(part), "{part}: {reason}");
+    }
+    let shown = format!("{batch:?}");
+    let encoded = batch.encode_to_vec();
+    for secret in SECRETS {
+        assert!(!shown.contains(secret), "{secret}: {shown}");
+        assert!(
+            !encoded
+                .windows(secret.len())
+                .any(|w| w == secret.as_bytes()),
+            "{secret}"
         );
     }
 }
