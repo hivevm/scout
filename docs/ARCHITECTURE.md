@@ -6,8 +6,8 @@
 > is updated in the same change as the structure it describes
 > ([NUC-documents-are-fixed](adr/NUC-documents-are-fixed.md)).
 >
-> **Last design revision:** 2026-12-23, due after 50 changes. The number is this project's to set
-> ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
+> **Last design revision:** 2026-12-23 (2), due after 50 changes. The number is this project's to
+> set ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
 
 ## Context
 
@@ -34,20 +34,21 @@ dependencies point inward only, which the architecture test in `crates/app/tests
 - **`core-model`** — the envelope of an observation, the observation kinds the core knows, the
   devices derived from them and the one lookup of a device among them by its identifiers, the
   topology derived from the neighbours they report, the scopes discovery is bound to, the jobs of
-  a run, and the credentials a job carries, whose secrets show themselves to no formatter. Its
-  types are
-  generated from the Protobuf files under `schema/`
-  ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a payload stays the bytes its source
-  sent.
+  a run, and the credentials a collector reads a device with, which the scan dispatch takes beside
+  a job and whose secrets show themselves to no formatter. Its types are generated from the
+  Protobuf files under `schema/` ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a
+  payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
   inquiry, and the definition of scopes, which refuses allowed ranges of more than 65,536
-  addresses. Outbound: the repository, which takes a batch and its derivation as one unit of work
+  addresses and a name that breaks the rule a token's name keeps too. Outbound: the repository,
+  which takes a batch and its derivation as one unit of work
   ([API-sqlite-transaction-per-batch](adr/API-sqlite-transaction-per-batch.md)) and keeps the
   scopes by name; the token port, which keeps each token of the API by the SHA-256 hash of its
-  secret, with its name and its one role; and the scan dispatch, which queries the target of a job
-  with the credentials of its scope and returns the observations of the query. The `Core` takes a
-  batch in, stores what changed, and has every domain module derive anew for each scope
-  that changed, from its observations and the module's own earlier results there
+  secret, with its name and its one role, and refuses, in the transaction of its write, to revoke
+  or delete the last unrevoked administrator token; and the scan dispatch, which queries the
+  target of a job with the credentials of its scope and returns the observations of the query.
+  The `Core` takes a batch in, stores what changed, and has every domain module derive anew for
+  each scope that changed, from its observations and the module's own earlier results there
   ([ARC-derivers-read-their-earlier-results](adr/ARC-derivers-read-their-earlier-results.md)).
   The modules derive in the order `app` wires them, each with the devices the modules before it
   derived for the scope in the same unit of work, so the topology derives after the inventory
@@ -80,10 +81,10 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   scope and the devices of the inventory. A complete list of a device's neighbours by one protocol
   replaces its earlier one of that protocol; an incomplete list only adds. Each end is a device or
   a placeholder, with its port resolved to an interface by the type of its identifier. It finds
-  the device of a report among the inventory's devices by its own rule, the strongest identifier
-  that names one device and that no stronger one contradicts, since a `mod-*` crate depends on no
-  other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A device is silent where the
-  latest failure list of each of its addresses says the target did not answer
+  the device of a report among the inventory's devices by the lookup of `core-model`, since a
+  `mod-*` crate depends on no other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A
+  device is silent where the latest failure list stored under each of its addresses, keyed by the
+  whole subject the list names, says the target did not answer
   ([API-failures-are-complete-lists](adr/API-failures-are-complete-lists.md)). A link is
   confirmed, one-sided, in conflict, stale, or set by hand, and names its evidence; only a port
   that resolves to an interface contradicts, and a port name that does not resolve is kept as a
@@ -146,7 +147,11 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   split of the same two sides, writes a link set by hand as one `topology.correction/1` whose
   subject is the same for its two ends in either order, and creates, revokes, and deletes
   tokens. A secret is `scout_` and 256 random bits in base64url; only the response that creates
-  it shows it. It calls each port through `spawn_blocking` and writes no log.
+  it shows it, and the token command of `app` makes one through this crate too. It lists the
+  tokens as well. It answers 409 where the store refuses to revoke or delete the last
+  administrator token, and 422 to a correction that names a scope not defined. It speaks HTTP/1.1
+  alone and closes a connection whose request head is not complete in 30 seconds. It calls each
+  port through `spawn_blocking` and writes no log.
 - **`adapter-memory`** — the repository and the token port in memory, for tests and the golden
   path.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
@@ -158,9 +163,10 @@ dependencies point inward only, which the architecture test in `crates/app/tests
   opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
-  a SQLite file from a `Config` of the database and the retention, and binds the REST API on it.
-  Its binary `scout` has one command yet, `token create <role> <name> --database <path>`, which
-  prints the secret of a new token once, the way to the first administrator token.
+  a SQLite file from a `Config` of the database and the retention, and `App::server` binds the
+  REST API on it. Its binary `scout` does not serve yet. It has one command,
+  `token create <role> <name> --database <path>`, which prints the secret of a new token once, the
+  way to the first administrator token.
 - **The golden path** — a source submits a batch with a `discovery.reachable/1` observation
   through the observation intake, the core stores it through the repository, `mod-inventory`
   derives a device, and the inquiry lists it. It is `crates/app/tests/golden_path.rs`, the
@@ -188,7 +194,7 @@ the core reads inside the unit that scope's observations and each module's resul
 there before, has each domain module derive from both, and the repository replaces the results
 of one module for one scope. The repository commits both or neither, so a failed derivation
 leaves the batch unstored. `Inquiry::devices` reads the derived devices from the repository, also
-by an identifier or an alias; `Repository::links` reads the derived links, by a scope and an end.
+by an identifier or an alias; `Inquiry::links` reads the derived links, by a scope and an end.
 A request to the REST API passes its bearer token first, before it is routed and before its body
 is read: a layer over the whole router hashes the secret, finds the token through the token port,
 and answers 401 for none or a revoked one. A layer of each role's routes answers 403 where the
@@ -198,5 +204,5 @@ State lives in the repository alone: in SQLite, a database file
 whose schema version stands in `PRAGMA user_version`. The results are state as well, since a
 later derivation reads them back; they cannot be derived anew from the observations alone.
 `App::prune` deletes the changes older than the retention, keeping the latest state of each
-subject and kind: its last complete list whole, and what was stored after it; nothing calls it on a
-schedule yet.
+subject and kind in each scope: its last complete list whole and what was stored after it, or, of
+a key without a complete list, its last observation. Nothing calls it on a schedule yet.

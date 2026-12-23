@@ -17,6 +17,10 @@ parameter of the scan dispatch. The maintainer reviews them in this ticket, and 
 credential that is deleted or rotated is dropped from proto-snmp's client and key caches, which
 keep it, and the keys derived from it, in memory until the process ends.
 
+The ADR of ticket 07 of `revision-2026-12-23b` records the seams of `collector`, the credentials
+beside the job as a parameter of the scan dispatch among them. The maintainer decided on
+2026-12-23 that it is decided together with this ticket.
+
 ## Acceptance criteria
 
 - [ ] Given a stored credential, when the database file is read directly, then the secret does not
@@ -39,6 +43,8 @@ keep it, and the keys derived from it, in memory until the process ends.
 - Specification Q-1; the spec's section *Credentials*; SEC-secret-scanning for the redaction
   marker in test data.
 - Seam: the secrets port and HTTP requests against the wired application.
+- `docs/plan/revision-2026-12-23b/07-the-collector-s-seams-decided.md`, decided together with
+  this ticket.
 
 ## Blocked by
 
