@@ -131,7 +131,8 @@ fn current(reports: Vec<Report<'_>>) -> Vec<Report<'_>> {
 ///
 /// The key of a failure list is its whole subject, the asked address alone while every failure
 /// names it so (§2), as the collector guarantees; a failure taken in by another source under
-/// address and engine ID would count as a subject of its own.
+/// address and engine ID would count as a subject of its own. Where several lists of a subject are
+/// in force, the subject answered where any of them says so.
 fn silent(observations: &[Observation], devices: &Lookup<'_>) -> HashSet<usize> {
     let failures: Vec<&Observation> = observations
         .iter()
