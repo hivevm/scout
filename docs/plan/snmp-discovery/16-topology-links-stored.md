@@ -14,10 +14,10 @@ the devices the inventory derived, and stores the result with the devices, in th
 the batch. It needs:
 
 - the devices of the inventory in the derive input of the topology, which `DeriveInput`
-  (`crates/core-app/src/derive.rs`) does not carry. The earlier results of
-  ARC-derivers-read-their-earlier-results are available (`DeriveInput::earlier`, merged with
-  ticket 15); they hold a module's own results, so the devices come by the order of the derivers
-  or by the earlier results read on that ADR's terms;
+  (`crates/core-app/src/derive.rs`) does not carry. Its earlier results
+  (`DeriveInput::earlier`, ARC-derivers-read-their-earlier-results §1) are the module's own
+  and hold no device of the inventory. How the devices reach the topology, by the order of the
+  derivers or by a wider derive input, is decided in the ADR this ticket stops at;
 - links, placeholders, ports, and loop hints in `Derived`, which holds devices only;
 - the types of the topology (`Link`, `End`, `EndDevice`, `PortRef`, `PortHint`, `State`,
   `Placeholder`, `Port`, `Loop`) moved from `mod-topology` to `core-model`, so that the core and
@@ -104,9 +104,8 @@ unattended —
 - it touches no credential code and fits under the cap of two;
 - a wrong link shows in the criteria's tests, run against both adapters;
 - stop: the ADR on the form of the stored links (the types of the topology in `core-model`, the
-  repository port, the SQLite schema) is written and waits for the maintainer before the code;
-  past three failing attempts at one criterion; or where keeping LLDP and CDP apart needs
-  the repository to read a payload, or a change of the observation's key or of the
-  `topology.neighbor/1` schema, beyond an added field; or where the earlier results of
-  ARC-derivers-read-their-earlier-results cannot carry the devices to the topology. The session
-  then writes its state and the open case here and hands off.
+  derive input that carries the devices, the repository port, the SQLite schema) is written and
+  waits for the maintainer before the code; past three failing attempts at one criterion; or where
+  keeping LLDP and CDP apart needs the repository to read a payload, or a change of the
+  observation's key or of the `topology.neighbor/1` schema, beyond an added field. The session then
+  writes its state and the open case here and hands off.
