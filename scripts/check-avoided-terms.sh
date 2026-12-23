@@ -30,9 +30,9 @@
 #
 # Pure bash + git + awk. Usage:
 #     scripts/check-avoided-terms.sh [--root <dir>] [base [head]]
-# Without a base, the merge base of head with origin/main (else main) is used; CI passes the pull
-# request's base, and a base of zeros counts as none. Without a head, the change is the working
-# tree, untracked files included. Exit code 0 when no added identifier holds an avoided word, 1
+# Without a base, the merge base of head with origin/main (else main) is used, which is how
+# scripts/check-all.sh runs it, in CI too; a base of zeros counts as none. Without a head, the
+# change is the working tree, untracked files included. Exit code 0 when no added identifier holds an avoided word, 1
 # otherwise, and 2 on a base or head that does not resolve, an argument it does not read, or a
 # glossary it cannot read.
 
