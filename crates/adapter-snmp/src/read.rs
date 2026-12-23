@@ -303,8 +303,8 @@ pub(crate) struct Table {
     pub(crate) cut: Option<String>,
 }
 
-/// One failure of the query's failure list, under the asked address alone, with whether the target
-/// answered (API-failures-are-complete-lists §2, §4).
+/// One failure of the query's failure list, with whether the target answered. It names no subject:
+/// the collector sets it to the asked address (API-failures-are-complete-lists §4).
 fn failure(target: &str, step: &str, reason: &str, answered: bool) -> Observation {
     let failure = Failure {
         target: target.to_owned(),
@@ -313,7 +313,6 @@ fn failure(target: &str, step: &str, reason: &str, answered: bool) -> Observatio
         answered,
     };
     Observation {
-        subject: vec![Identifier::of(kinds::identifier::ADDRESS, target)],
         kind: Some(Kind::of(kinds::FAILURE.0, kinds::FAILURE.1)),
         complete: true,
         payload: failure.encode_to_vec(),
