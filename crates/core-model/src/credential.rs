@@ -4,7 +4,6 @@ use std::fmt;
 /// so no log line can carry it; only `expose` hands it out, to the request that sends it.
 ///
 /// After `Secret` of proto-snmp of IMEdge, MIT, see NOTICE.
-#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Secret(String);
 
 impl Secret {
@@ -31,7 +30,7 @@ impl fmt::Debug for Secret {
 /// nobody writes them anywhere, logs them, or returns them. The adapter of a collector may keep
 /// them and the keys derived from them in memory, for later queries of the same target, until the
 /// process ends.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Debug)]
 pub enum Credential {
     /// A community, which a device takes as its only check.
     Community(Secret),
@@ -45,7 +44,7 @@ pub enum Credential {
 }
 
 /// How the requests of a user are protected.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Debug)]
 pub enum Security {
     /// Neither authenticated nor encrypted.
     None,
@@ -56,7 +55,7 @@ pub enum Security {
 }
 
 /// The authentication of a user: its digest and its password.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Debug)]
 pub struct Auth {
     /// The digest.
     pub digest: Digest,
@@ -65,7 +64,7 @@ pub struct Auth {
 }
 
 /// The encryption of a user: its cipher and its password.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Debug)]
 pub struct Privacy {
     /// The cipher.
     pub cipher: Cipher,
@@ -74,7 +73,7 @@ pub struct Privacy {
 }
 
 /// The digests of an authenticated user.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug)]
 pub enum Digest {
     /// HMAC-MD5-96.
     Md5,
@@ -91,7 +90,7 @@ pub enum Digest {
 }
 
 /// The ciphers of an encrypting user.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug)]
 pub enum Cipher {
     /// DES in CBC mode.
     Des,
