@@ -187,6 +187,8 @@ says "the second survivor is listed too" "survived: crates/fix/src/lib.rs:8:28: 
 says "a timeout is listed" "timed out: crates/fix/src/lib.rs:7:5: replace above -> bool with false"
 check "cargo-mutants is given the diff of the crates' Rust source" grep -q '^+++ b/crates/fix/src/lib.rs' "$d.diff"
 check "the diff leaves out Rust source outside crates/" test -z "$(grep -F 'build.rs' "$d.diff")"
+check "cargo-mutants runs the tests of the whole workspace on each mutant, since a crate's tests may live in another" \
+  output_holds "$log" "--test-workspace=true"
 check "the run leaves the tree as it was" test "$(git -C "$d" status --porcelain)" == "A  build.rs
  M crates/fix/src/lib.rs"
 
