@@ -191,6 +191,11 @@ fn pruning_at_a_retention_of_30_days_removes_older_changes() {
     assert_eq!(repository.prune(30 * DAY).unwrap(), 1);
 
     assert_eq!(ids(&repository), ["o2", "o3", "o4"]);
+    assert_eq!(
+        repository.marked().unwrap(),
+        ["lab"],
+        "pruning leaves the mark"
+    );
 }
 
 /// The lines of a recorded file without their comments, which `#` starts.
@@ -965,9 +970,20 @@ fn credential_rows(path: &Path) -> Vec<Vec<u8>> {
     rows
 }
 
+/// The rows of the tokens, each as text, in the order of their hashes.
+fn token_rows(path: &Path) -> Vec<String> {
+    let connection = rusqlite::Connection::open(path).unwrap();
+    let mut statement = connection
+        .prepare("SELECT hex(hash) || ' ' || name || ' ' || role || ' ' || revoked FROM tokens ORDER BY hash")
+        .unwrap();
+    let rows = statement.query_map([], |row| row.get(0)).unwrap();
+    rows.map(Result::unwrap).collect()
+}
+
 // Verifies: API-derive-per-wave SEC-credentials-sealed-in-sqlite
 /// A database of schema version 7 opens with its results and no scope marked, and the step to
-/// version 8 leaves the sealed credentials and their check value byte for byte as they were.
+/// version 8 leaves the sealed credentials, their check value, and the tokens byte for byte as they
+/// were.
 #[test]
 fn a_database_of_schema_version_7_opens_with_no_mark_and_its_credentials_unchanged() {
     let dir = TempDir::new().unwrap();
@@ -986,6 +1002,7 @@ fn a_database_of_schema_version_7_opens_with_no_mark_and_its_credentials_unchang
             observations: vec![reachable("o1", "o1", "192.0.2.10")],
         };
         append_and_derive(&repository, &batch, &derive).unwrap();
+        core_app::contract::a_token_is_kept_by_its_hash(&*repository);
         drop(keyring_with_two(repository));
     }
     let connection = rusqlite::Connection::open(&path).unwrap();
@@ -996,6 +1013,8 @@ fn a_database_of_schema_version_7_opens_with_no_mark_and_its_credentials_unchang
     drop(connection);
     let sealed = credential_rows(&path);
     assert_eq!(sealed.len(), 3, "two credentials and the check value");
+    let tokens = token_rows(&path);
+    assert_eq!(tokens.len(), 2, "two tokens");
 
     let repository = open(&path, TestClock::new());
     assert!(repository.marked().unwrap().is_empty());
@@ -1005,4 +1024,5 @@ fn a_database_of_schema_version_7_opens_with_no_mark_and_its_credentials_unchang
     assert_eq!(listed.total, 1);
     drop(repository);
     assert_eq!(credential_rows(&path), sealed);
+    assert_eq!(token_rows(&path), tokens);
 }

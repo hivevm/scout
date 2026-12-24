@@ -243,7 +243,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   a SQLite file from a `Config` of the database, the key file, and the retention. It reads the key
   file first and refuses to start on one the group or others may use, or on a key that does not
   open the database's check value, and says why; it derives each scope marked in the database
-  before it serves, and fails to start where that fails. `App::server` binds the REST API on it.
+  before it serves, and fails to start where that fails. `App::open_with`, hidden from the docs,
+  takes what makes the core's repository of the database, so that a test hands the start a
+  derivation that fails. `App::server` binds the REST API on it.
   `App::open_with_collector` wires the runs with a collector behind a `Gate`, which the keyring
   closes while it writes a change; `App::open` starts no run. Its binary `scout` has three
   commands: `serve --config <path>`, which serves the API from a file of `name = value` lines with

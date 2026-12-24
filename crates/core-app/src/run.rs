@@ -342,8 +342,7 @@ impl Runner {
     /// scope of the run where it is marked, and the derivation commits before it plans, so the call
     /// that yields no job derives the last wave (API-derive-per-wave §17). A derivation that fails
     /// stands in the run's status as a failure of the server, and the run goes on; its scope stays
-    /// marked for the next wave (§18). The runs stay unlocked while it derives, so their status
-    /// answers meanwhile.
+    /// marked for the next wave (§18).
     #[must_use]
     pub fn next(&self, id: &str) -> Vec<Job> {
         let Some(scope) = self

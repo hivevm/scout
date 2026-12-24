@@ -53,6 +53,7 @@ macro_rules! repository_contract {
             a_device_comes_back_with_every_field,
             the_derivation_reads_every_observation_of_its_scope,
             a_failed_derivation_leaves_the_results_and_the_mark,
+            an_append_while_a_derivation_runs_leaves_its_scope_marked,
             a_panicking_derivation_leaves_the_repository_usable,
             the_derivation_reads_the_results_last_committed,
             a_failed_unit_of_work_leaves_the_earlier_results_as_they_were,
@@ -594,6 +595,31 @@ pub fn a_failed_derivation_leaves_the_results_and_the_mark(repository: &dyn Repo
     assert!(repository.derive("lab", &lab_devices(&["b"])).unwrap());
     assert_eq!(device_ids(repository), ["b"]);
     assert!(repository.marked().unwrap().is_empty());
+}
+
+// Verifies: API-derive-per-wave
+/// An append that commits while a derivation of its scope runs leaves its scope marked after it:
+/// the adapter holds the mark from reading it to the commit of the derivation. The append runs on
+/// a second thread while the derivation waits for it; an adapter that holds the mark makes the
+/// append wait for the commit, and one that does not lets it commit first, and loses its mark.
+pub fn an_append_while_a_derivation_runs_leaves_its_scope_marked(repository: &dyn Repository) {
+    mark_lab(repository, "o1");
+    let (appended, waited) = std::sync::mpsc::channel();
+    std::thread::scope(|threads| {
+        let derive = |_: &str, _: &dyn Stored| {
+            let appended = appended.clone();
+            threads.spawn(move || {
+                mark_lab(repository, "o2");
+                appended.send(()).unwrap();
+            });
+            // An adapter that holds the mark keeps the append waiting past this.
+            let _ = waited.recv_timeout(Duration::from_millis(200));
+            Ok(Vec::new())
+        };
+        assert!(repository.derive("lab", &derive).unwrap());
+    });
+    assert_eq!(all(repository), ["o1", "o2"]);
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
 }
 
 // Verifies: API-derive-per-wave

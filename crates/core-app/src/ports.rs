@@ -134,6 +134,9 @@ pub trait Repository: Stored + Send + Sync {
     /// replaces the results of each derive scope that `derive` returns, and removes the mark. It
     /// commits both together, or neither. Where the scope is not marked, it calls nothing.
     ///
+    /// An append that commits while the derivation runs must leave its scope marked after it: the
+    /// adapter holds the mark from reading it to the commit of the derivation.
+    ///
     /// # Errors
     ///
     /// Fails when the store or `derive` does. The results and the mark are then as they were.

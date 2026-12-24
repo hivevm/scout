@@ -48,6 +48,11 @@ pub fn core_on(repository: Arc<dyn Repository>) -> Result<Core, StoreError> {
     Ok(core)
 }
 
+/// The repository as it is, for [`App::open_with`].
+fn as_is(repository: Arc<SqliteRepository>) -> Arc<dyn Repository> {
+    repository
+}
+
 /// The configuration of the application.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -117,7 +122,7 @@ impl App {
     /// does not open the database's check value; fails when the database does not open, and where a
     /// scope marked in it does not derive (API-derive-per-wave §21).
     pub fn open(config: &Config) -> Result<Self, OpenError> {
-        Self::open_with(config, Arc::new(SystemClock), None)
+        Self::open_with(config, Arc::new(SystemClock), None, as_is)
     }
 
     /// Opens the application on the database of the configuration, on the given clock.
@@ -126,7 +131,7 @@ impl App {
     ///
     /// As [`App::open`].
     pub fn open_with_clock(config: &Config, clock: Arc<dyn Clock>) -> Result<Self, OpenError> {
-        Self::open_with(config, clock, None)
+        Self::open_with(config, clock, None, as_is)
     }
 
     /// Opens the application with the scan dispatch behind a [`Gate`] of its own, which discards
@@ -144,6 +149,7 @@ impl App {
             config,
             Arc::new(SystemClock),
             Some(Arc::new(Gate::new(dispatch))),
+            as_is,
         )
     }
 
@@ -161,24 +167,32 @@ impl App {
         collector: Arc<dyn ScanDispatch>,
     ) -> Result<Self, OpenError> {
         let gate = Arc::new(Gate::new(collector));
-        let mut app = Self::open_with(config, Arc::new(SystemClock), Some(gate.clone()))?;
+        let mut app = Self::open_with(config, Arc::new(SystemClock), Some(gate.clone()), as_is)?;
         app.runs = runs(&app.repository, &app.core, &app.keyring, Some(gate));
         Ok(app)
     }
 
     /// Reads the key file before anything else, then opens the database and the keyring on it
-    /// (§4, §9), and derives each marked scope of the database.
-    fn open_with(
+    /// (§4, §9), and derives each marked scope of the database through the repository `core`
+    /// makes of it, on which the core then stands. Each `open` hands the database as it is; a test
+    /// of the failing start hands a repository whose derivation fails.
+    ///
+    /// # Errors
+    ///
+    /// As [`App::open`].
+    #[doc(hidden)]
+    pub fn open_with(
         config: &Config,
         clock: Arc<dyn Clock>,
         gate: Option<Arc<Gate>>,
+        core: impl FnOnce(Arc<SqliteRepository>) -> Arc<dyn Repository>,
     ) -> Result<Self, OpenError> {
         let sealer = Arc::new(FileSealer::open(&config.key).map_err(OpenError::Key)?);
         let repository =
             Arc::new(SqliteRepository::open(&config.database, clock).map_err(OpenError::Store)?);
         let keyring =
             Keyring::open(repository.clone(), sealer, gate).map_err(OpenError::Keyring)?;
-        let core = Arc::new(core_on(repository.clone()).map_err(OpenError::Derive)?);
+        let core = Arc::new(core_on(core(repository.clone())).map_err(OpenError::Derive)?);
         let keyring = Arc::new(keyring);
         let runs = runs(&repository, &core, &keyring, None);
         Ok(Self {

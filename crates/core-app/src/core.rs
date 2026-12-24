@@ -26,19 +26,18 @@ impl Core {
         }
     }
 
-    /// Derives each marked scope, in the order of their names, and returns them
-    /// (API-derive-per-wave §21). `scout serve` calls it once it opened the repository, before it
-    /// serves a request or starts a run.
+    /// Derives each marked scope, in the order of their names (API-derive-per-wave §21).
+    /// `scout serve` calls it once it opened the repository, before it serves a request or starts
+    /// a run.
     ///
     /// # Errors
     ///
     /// Fails with the first derivation that fails; that scope and those after it stay marked.
-    pub fn derive_every_marked(&self) -> Result<Vec<String>, StoreError> {
-        let marked = self.repository.marked()?;
-        for scope in &marked {
+    pub fn derive_every_marked(&self) -> Result<(), StoreError> {
+        for scope in &self.repository.marked()? {
             self.derive_marked(scope)?;
         }
-        Ok(marked)
+        Ok(())
     }
 
     /// The results of every domain module for the scope, derived from its observations and each
