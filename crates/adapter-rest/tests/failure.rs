@@ -212,11 +212,16 @@ fn a_failing_store_answers_500_with_nothing_of_its_cause() {
             &request("DELETE", "/api/v1/tokens/admin", &secret, ""),
         ),
     ];
-    // The scope of a correction is defined, and the intake fails.
+    // The scope of a correction and of a link is defined, and the intake fails.
     *failing.lab_listed.lock().unwrap() = true;
     responses.push(send(
         address,
         &request("POST", "/api/v1/corrections", &secret, correction),
+    ));
+    let link = r#"{"scope":"lab","ends":[{"device":"a","port":{"interface":1}},{"device":"b","port":{"interface":1}}]}"#;
+    responses.push(send(
+        address,
+        &request("POST", "/api/v1/links", &secret, link),
     ));
     // The scope of a credential is defined, and the keyring fails (SEC-credentials-sealed-in-sqlite).
     // The community is the redaction marker of SEC-secret-scanning: the keyring fails before it
