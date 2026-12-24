@@ -100,9 +100,9 @@ fn mac_bytes(text: &str) -> Option<[u8; 6]> {
         .chars()
         .filter(|c| !matches!(c, ':' | '-' | ' '))
         .collect();
-    let together = digits.len() == text.len();
-    let pairs = text.split([':', '-', ' ']).count();
-    if digits.len() != 12 || !(together || pairs == 6 && text.len() == 17) {
+    // Each separator is one byte, so the difference counts them: none, or one between each pair.
+    let separators = text.len() - digits.len();
+    if digits.len() != 12 || !matches!(separators, 0 | 5) {
         return None;
     }
     let bytes = hex_bytes(&digits)?;
@@ -757,8 +757,10 @@ fn real_looking(token: &str) -> Option<String> {
     let token = token.trim_matches(|c: char| ":.- ".contains(c));
     let pieces: Vec<&str> = token.split([':', '.', '-', ' ']).collect();
     for piece in &pieces {
-        let together =
-            piece.len() == 12 || piece.len() > 12 && piece.chars().any(|c| c.is_ascii_alphabetic());
+        // At least twelve digits, and exactly twelve unless a letter is among them. Written so, as
+        // `== 12 || > 12 && letter` let `>` be `>=` alike: that mutant could not be decided.
+        let together = piece.len() >= 12
+            && (piece.len() == 12 || piece.chars().any(|c| c.is_ascii_alphabetic()));
         if together && !is_made_mac(&piece[piece.len() - 12..]) {
             return Some(format!("hex digits {piece} not of a made-up MAC"));
         }

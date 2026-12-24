@@ -232,6 +232,11 @@ fn anonymizing_refuses_what_it_does_not_know() {
         refused(unknown.clone()),
         RecordingError("a kind not anonymized: inventory.vlan".into())
     );
+    // The message is what `simulator record` prints when it refuses.
+    assert_eq!(
+        refused(unknown.clone()).to_string(),
+        "a kind not anonymized: inventory.vlan"
+    );
     let mut text_engine = real_looking().remove(0);
     text_engine.subject[1] = Identifier::of("engine-id", "80001f8804736f6d65");
     assert!(
@@ -306,6 +311,38 @@ fn anonymizing_refuses_free_text() {
         refused(with(kinds::INTERFACE, vlan.encode_to_vec()))
             .starts_with("an interface without a MAC not named by letters and digits")
     );
+}
+
+// Verifies: Q-6
+/// A MAC is read with its twelve digits together or apart by a separator between each pair, and
+/// refused when it has another number of digits or of separators.
+#[test]
+fn anonymizing_reads_a_mac_by_its_shape() {
+    let at = |mac: &str| {
+        let mut observation = real_looking().remove(2);
+        observation.payload = Interface {
+            name: "port1".into(),
+            mac: mac.into(),
+            ..Interface::default()
+        }
+        .encode_to_vec();
+        anonymize(&[observation]).map(|made| {
+            of_kind::<Interface>(&made, ("inventory.interface", 1))
+                .remove(0)
+                .mac
+        })
+    };
+    for mac in ["02000000000a", "02-00-00-00-00-0B", "02:00:00:00:00:0c"] {
+        // The MAC of the subject's engine ID is the first made up.
+        assert_eq!(at(mac), Ok("02:00:00:00:00:02".into()), "{mac}");
+    }
+    for mac in ["0200:0000:000d", "02:00:00:00:0e"] {
+        assert_eq!(
+            at(mac),
+            Err(RecordingError(format!("not a MAC: {mac:?}"))),
+            "{mac}"
+        );
+    }
 }
 
 // Verifies: Q-6
@@ -402,4 +439,223 @@ fn the_check_finds_a_payload_that_does_not_decode() {
     observation.payload = vec![0xff, 0xff, 0xff];
     let found = suspicious(&[observation]).join("\n");
     assert!(found.contains("payload"), "{found}");
+}
+
+/// An observation of `real_looking` of the kind given, with the payload given.
+fn with(kind: (&str, u32), payload: Vec<u8>) -> Observation {
+    let mut observation = real_looking().remove(0);
+    observation.kind = Some(Kind::of(kind.0, kind.1));
+    observation.payload = payload;
+    observation
+}
+
+// Verifies: Q-6
+/// An engine ID is made up only in the MAC format: the high bit of the enterprise set, the format
+/// 3, and six bytes. One without the high bit, or with another number of bytes, is refused rather
+/// than have bytes of it taken for a MAC.
+#[test]
+fn anonymizing_makes_up_an_engine_id_only_of_the_mac_format() {
+    let at = |engine_id: &str| {
+        let mut observation = real_looking().remove(0);
+        observation.subject[1] = Identifier::of("engine-id", engine_id);
+        anonymize(&[observation]).map(|made| made[0].subject[1].value.clone())
+    };
+    assert_eq!(
+        at("8000037a03001349abcdef"),
+        Ok("8000037a03020000000001".into())
+    );
+    for engine_id in [
+        "0000037a03001349abcdef",
+        "8000037a03001349abcd",
+        "8000037a03001349abcdef01",
+    ] {
+        assert_eq!(
+            at(engine_id),
+            Err(RecordingError(format!(
+                "an engine ID of a format not anonymized: {engine_id:?}"
+            ))),
+            "{engine_id}"
+        );
+    }
+}
+
+// Verifies: Q-6
+/// A port given by its network address has the address made up, as every other address.
+#[test]
+fn anonymizing_makes_up_the_address_of_a_port() {
+    use core_model::kinds;
+    let neighbour = Neighbor {
+        port: Some(Port {
+            id: "10.20.30.50".into(),
+            id_type: kinds::port_id::NETWORK_ADDRESS.into(),
+            ..Port::default()
+        }),
+        ..Neighbor::default()
+    };
+    let made = anonymize(&[with(kinds::NEIGHBOR, neighbour.encode_to_vec())]).unwrap();
+    let [neighbour] = of_kind::<Neighbor>(&made, kinds::NEIGHBOR)
+        .try_into()
+        .unwrap();
+    // The subject's address is the first made up.
+    assert_eq!(neighbour.port.unwrap().id, "192.0.2.2");
+}
+
+// Verifies: Q-6
+/// A component's serial number is made up, and the check reads the text of a component decoded,
+/// so that a MAC in it is found.
+#[test]
+fn a_component_is_anonymized_and_read_decoded() {
+    use core_model::kinds;
+    use core_model::schema::inventory::component::v1::Component;
+    let component = |serial_number: &str, firmware: &str| {
+        with(
+            kinds::COMPONENT,
+            Component {
+                name: "PSU".into(),
+                serial_number: serial_number.into(),
+                firmware: firmware.into(),
+                ..Component::default()
+            }
+            .encode_to_vec(),
+        )
+    };
+    let made = anonymize(&[component("SN-X1", "V4.80")]).unwrap();
+    let [made_component] = of_kind::<Component>(&made, kinds::COMPONENT)
+        .try_into()
+        .unwrap();
+    assert_eq!(made_component.serial_number, "SERIAL-1");
+    assert_eq!(suspicious(&made), Vec::<String>::new());
+    let found = suspicious(&[component("SERIAL-1", "00-13-49-AB-CD-EF")]).join("\n");
+    assert!(found.contains("the MAC 00-13-49-AB-CD-EF"), "{found}");
+}
+
+// Verifies: Q-6
+/// The payload of a kind the recording does not know is shown as its bytes, not read as a message
+/// of another kind.
+#[test]
+fn a_payload_of_a_kind_not_known_is_shown_as_its_bytes() {
+    let rendered = render("test", &[with(("inventory.vlan", 1), vec![8, 1])]);
+    assert!(rendered.contains("\n# [8, 1]\n"), "{rendered}");
+}
+
+// Verifies: Q-6
+/// An interface with a MAC is renamed by the number its name ends in, so one whose name does not
+/// end in a number is refused rather than renamed by a part of its name.
+#[test]
+fn anonymizing_refuses_a_port_name_without_its_number() {
+    use core_model::kinds;
+    for name in ["uplink", "ge1a"] {
+        let interface = Interface {
+            name: name.into(),
+            mac: "00:13:49:ab:cd:ef".into(),
+            ..Interface::default()
+        };
+        assert_eq!(
+            anonymize(&[with(kinds::INTERFACE, interface.encode_to_vec())]),
+            Err(RecordingError(format!(
+                "a port name without its number: {name:?}"
+            ))),
+            "{name}"
+        );
+    }
+}
+
+// Verifies: Q-6
+/// An interface without a MAC is named by letters and then digits, so a name of digits alone is
+/// refused.
+#[test]
+fn anonymizing_refuses_an_interface_named_by_digits_alone() {
+    let interface = Interface {
+        name: "42".into(),
+        ..Interface::default()
+    };
+    assert!(
+        anonymize(&[with(
+            core_model::kinds::INTERFACE,
+            interface.encode_to_vec()
+        )])
+        .unwrap_err()
+        .0
+        .starts_with("an interface without a MAC not named by letters and digits")
+    );
+}
+
+// Verifies: Q-6
+/// The made-up IPv4 addresses are 192.0.2.1 to 192.0.2.254; one more is refused, not made the
+/// broadcast address.
+#[test]
+fn anonymizing_refuses_more_ipv4_addresses_than_it_makes_up() {
+    let neighbour = |count: u8| {
+        let addresses = (1..=count).map(|n| format!("10.0.1.{n}")).collect();
+        let neighbour = Neighbor {
+            management_addresses: addresses,
+            ..Neighbor::default()
+        };
+        with(core_model::kinds::NEIGHBOR, neighbour.encode_to_vec())
+    };
+    // The subject's address is one more.
+    let made = anonymize(&[neighbour(253)]).unwrap();
+    let [made] = of_kind::<Neighbor>(&made, core_model::kinds::NEIGHBOR)
+        .try_into()
+        .unwrap();
+    assert_eq!(made.management_addresses.last().unwrap(), "192.0.2.254");
+    assert_eq!(
+        anonymize(&[neighbour(254)]),
+        Err(RecordingError(
+            "more IPv4 addresses than 192.0.2.0/24 holds".into()
+        ))
+    );
+}
+
+// Verifies: Q-6
+/// Text just off the shape the check states for it is found: a port named `eth` without its
+/// number, a run with a word, a system named by the number 0, and a neighbour's port description
+/// of a number alone.
+#[test]
+fn the_check_finds_text_just_off_its_shape() {
+    use core_model::kinds;
+    let mut port = with(
+        kinds::INTERFACE,
+        Interface {
+            name: "eth".into(),
+            mac: "02:00:00:00:00:01".into(),
+            ..Interface::default()
+        }
+        .encode_to_vec(),
+    );
+    port.source = Some(Source {
+        collector: "scout".into(),
+        adapter: "snmp".into(),
+        run: "run-office".into(),
+    });
+    let system = with(
+        kinds::SYSTEM,
+        System {
+            name: "switch-0".into(),
+            ..System::default()
+        }
+        .encode_to_vec(),
+    );
+    let neighbour = with(
+        kinds::NEIGHBOR,
+        Neighbor {
+            port: Some(Port {
+                id: "7".into(),
+                id_type: kinds::port_id::LOCAL.into(),
+                description: "7".into(),
+                number: 7,
+            }),
+            ..Neighbor::default()
+        }
+        .encode_to_vec(),
+    );
+    let found = suspicious(&[port, system, neighbour]).join("\n");
+    for shape in [
+        "the port name \"eth\"",
+        "the run \"run-office\"",
+        "the system name \"switch-0\"",
+        "the neighbour's port description \"7\"",
+    ] {
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
 }
