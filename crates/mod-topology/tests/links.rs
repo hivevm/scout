@@ -1632,7 +1632,7 @@ fn r4_the_recorded_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided
 }
 
 // Verifies: G-8 Q-6
-/// R5 from the recording: the three ports described as cameras have no neighbour, and derive no
+/// R5 from the recording: the three ports described but the uplink have no neighbour, and derive no
 /// link and no port of the topology.
 #[test]
 fn r5_the_recorded_port_descriptions_alone_derive_no_link() {
@@ -1640,7 +1640,7 @@ fn r5_the_recorded_port_descriptions_alone_derive_no_link() {
     let described = zyxel
         .interfaces
         .iter()
-        .filter(|i| i.description.starts_with("Camera"))
+        .filter(|i| !i.description.is_empty() && i.description != "Uplink")
         .count();
     assert_eq!(described, 3);
     let topology = recorded_topology();
