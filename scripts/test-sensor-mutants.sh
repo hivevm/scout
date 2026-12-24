@@ -18,8 +18,8 @@
 #     workflow of GitHub's adapter stands; a run the bound ends, a stub that hangs after it wrote
 #     two outcomes, is reported by a line that names the bound and the counts written so far,
 #     lists the survivors so far, and exits 0; a run the bound ends before cargo-mutants wrote an
-#     outcome file names the bound too; a bound that is no whole number of seconds above zero
-#     exits 2, since 'timeout 0' bounds nothing.
+#     outcome file names the bound too; a bound that is no whole number of seconds above zero,
+#     an empty one included, is named, the default taken, and the run goes on (exit 0).
 #   - Two cases run the real cargo-mutants on a fixture crate: one whose change adds a branch no
 #     test reaches asserts the one survivor by its file and line, and one whose change only adds
 #     a test holds no mutant. Without cargo-mutants they skip with a notice outside CI and fail in
@@ -245,10 +245,12 @@ sense "$d" base MUTANTS_BOUND_SECONDS=1 STUB_HANG=1 STUB_NO_FILES=1
 check "a run the bound ends before an outcome file exits 0" test "$rc" -eq 0
 says "a run the bound ends before an outcome file names the bound" \
   "the bound of 1 s (MUTANTS_BOUND_SECONDS) ended the run before cargo-mutants wrote an outcome"
-for bad in 0 abc 1.5 -3; do
+for bad in '' 0 abc 1.5 -3; do
   sense "$d" base MUTANTS_BOUND_SECONDS="$bad"
-  check "a bound of '$bad' exits 2" test "$rc" -eq 2
-  check "a bound of '$bad' runs no cargo-mutants" test -z "$log"
+  check "a bound of '$bad' exits 0" test "$rc" -eq 0
+  says "a bound of '$bad' is named and the default taken" \
+    "MUTANTS_BOUND_SECONDS '$bad' is no whole number of seconds above zero — the default of 1200 s"
+  check "a bound of '$bad' still runs cargo-mutants" test -n "$log"
 done
 
 d="$(repo outside-ci)"
