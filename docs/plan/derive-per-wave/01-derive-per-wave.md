@@ -33,9 +33,14 @@ Each test cites `Verifies: API-derive-per-wave`, as the ADR's *Enforcement* list
 - [ ] Given a batch submitted outside a run, when its intake returns, then it is listed in the
       devices or links. Test of `core-app`.
 - [ ] Given a SQLite database with a marked scope, when `scout serve` opens it, then the scope is
-      derived before the first request; and when that derivation fails, the start fails. The
-      restart test of `adapter-sqlite` finds a scope still marked after a reopen; the schema step
-      for the marks raises the schema version, and a database of an unknown version is refused.
+      derived before the first request; and when that derivation fails, the start fails. A test
+      of `app`.
+- [ ] Given a reopened SQLite database, then the restart test of `adapter-sqlite` finds a scope
+      still marked; the schema step for the marks raises the schema version, and a database of an
+      unknown version is refused. The step leaves the table of sealed credentials as it is.
+- [ ] Given a marked scope, when devices or links are queried, then the results are those last
+      committed and no derivation runs. A runner or contract test with a deriver that counts its
+      calls.
 - [ ] The comments and `docs/ARCHITECTURE.md` passages that cite API-derive-per-wave for what the
       code did per batch (`crates/core-app/src/ports.rs` near line 82, `docs/ARCHITECTURE.md` near
       lines 61 and 86 to 88) say what the code now does.
@@ -62,11 +67,19 @@ Each test cites `Verifies: API-derive-per-wave`, as the ADR's *Enforcement* list
 
 unattended, under NUC-large-work-is-planned §10:
 
-- The decision is taken: API-derive-per-wave is accepted, and its *Enforcement* names each test.
-- Each criterion is decided by a test, as listed.
-- It touches no code that DEV-agent-harness-of-three §11 keeps from unattended work: the ADR forces
-  no change to `Runner::query`, `Runner::run_job`, `Gate`, the keyring, the sealer, or a
-  credential function. A change to any of them is out of scope.
-- Stop: where a criterion needs a change to one of those functions, or where `scripts/check-all.sh`
-  is still red after three attempts at one cause, the session writes what it found here and hands
-  off.
+- A test decides each criterion, as listed. The last one, on comments and documents, is decided by
+  `scripts/check-docs.sh` and the review.
+- Isolated: the change sits behind the repository port, the runner, and the start of `scout serve`.
+  A wrong result costs one revert of its merge, since the schema step only adds a table.
+- Nothing kept with the human: the ADR forces no change to `Runner::query`, `Runner::run_job`,
+  `Gate`, the keyring and credential module of `core-app`, the sealer, `adapter-secrets-file`,
+  `crates/adapter-sqlite/src/credentials.rs` and the token store of `adapter-sqlite`, or
+  `Secret` and `Credential` (DEV-agent-harness-of-three §11). Each of them is out of scope, and
+  the schema step leaves the tables of credentials and tokens alone. It is one ticket under the
+  cap of three open tickets of DEV-agent-harness-of-three.
+- Noticed and undone: a wrong result shows as a red contract, runner, or `app` test, or as a load
+  test that is not faster. It is undone by reverting the merge. What proves it right: the tests of
+  the criteria, and the demo at 1,000 devices.
+- Stop: where a criterion needs a change to one of the functions above, or where
+  `scripts/check-all.sh` is still red after three attempts at one cause, the session writes what
+  it found here and hands off.
