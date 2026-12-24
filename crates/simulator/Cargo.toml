@@ -18,6 +18,9 @@ path = "src/main.rs"
 adapter-snmp = { workspace = true, features = ["simulator"] }
 # The census of the stored observations, which the load test reports.
 adapter-sqlite.workspace = true
+# The observations of a recording, which `record` decodes, anonymizes, and encodes again.
+core-model.workspace = true
+prost.workspace = true
 # ARC-synchronous-core §3: tokio is the one async runtime; it waits on the socket of every device.
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "net"] }
 

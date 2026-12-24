@@ -189,7 +189,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   out. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
   standard library alone, which the end-to-end tests of `app` query, and its function `respond`,
   which answers a message as such an agent does.
-- **`simulator`** — the binary of the load test of Q-5, of the role other. `simulator serve`
+- **`simulator`** — the binary of the load test of Q-5 and of the recordings of real devices, of
+  the role other. `simulator serve`
   answers SNMPv2c for a network of generated devices on consecutive loopback addresses and one
   shared port, each on a UDP socket of its own that tokio waits on, through `respond` of
   `adapter-snmp`, so it needs a limit of open files above the devices; a seed fixes the data,
@@ -197,6 +198,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   neighbours, a ring and a chord, each link reported from both ends. `simulator census` counts
   the observations a database stores, by kind, through `SqliteRepository::census`.
   `scripts/load-test.sh` runs both against `scout serve`, on a human's instruction.
+  `simulator record` writes the recording of a real device from a database of `scout serve`,
+  through `SqliteRepository::every_observation`, anonymized by its module `recording`, which
+  makes up every value that could name the device or its network and refuses what still looks
+  like real data. The recording of the Zyxel GS1915-26HPv2 is
+  `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex`.
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
   `adapter-snmp`, built and linted on stable with the workspace and run weekly on a pinned nightly
   by `.github/workflows/fuzz.yml`
@@ -267,7 +273,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `crates/adapter-sqlite/tests/repository.rs` does; a new store of tokens or of credentials runs
   `core_app::tokens_contract!` or `core_app::credentials_contract!` the same way; a new domain
   module is tested through its
-  entry point from generated observations: its deriver, as `mod-inventory` and `mod-topology` are,
+  entry point from generated observations, and from the recordings under
+  `crates/simulator/recorded/` where a rule names a real device: its deriver, as `mod-inventory`
+  and `mod-topology` are,
   or its function where it is not yet a deriver, as `mod-discovery` (`targets`, `failures`) is.
   The REST API is tested by HTTP requests against the application on a SQLite file, in
   `crates/app/tests/rest.rs`. A run end to end is tested the same way, over agents of the

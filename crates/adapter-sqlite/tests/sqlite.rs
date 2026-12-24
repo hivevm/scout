@@ -948,6 +948,35 @@ fn the_census_counts_the_stored_observations_by_kind() {
     );
 }
 
+/// The observations a recording is written from: every one stored, of every scope, its payload with
+/// it, in the order stored; an unchanged one sent again is stored once.
+#[test]
+fn every_observation_is_read_with_its_payload_in_the_order_stored() {
+    let dir = TempDir::new().unwrap();
+    let repository = open(&dir.path().join("scout.db"), TestClock::new());
+    assert!(repository.every_observation().unwrap().is_empty());
+    let other = Observation {
+        scope: "other".into(),
+        ..reachable("o2", "192.0.2.10", "192.0.2.10")
+    };
+    for observation in [
+        reachable("o3", "192.0.2.11", "192.0.2.11"),
+        other.clone(),
+        reachable("o1", "192.0.2.10", "192.0.2.10"),
+        reachable("o4", "192.0.2.11", "192.0.2.11"),
+    ] {
+        store(&repository, observation);
+    }
+    assert_eq!(
+        repository.every_observation().unwrap(),
+        [
+            reachable("o3", "192.0.2.11", "192.0.2.11"),
+            other,
+            reachable("o1", "192.0.2.10", "192.0.2.10"),
+        ]
+    );
+}
+
 /// Every row of the table of sealed credentials and of its check value, as SQLite holds them.
 fn credential_rows(path: &Path) -> Vec<Vec<u8>> {
     let connection = rusqlite::Connection::open(path).unwrap();

@@ -5,10 +5,15 @@
 //! The devices form a ring, each device's `ge1` facing the next device's `ge2`, and a chord, each
 //! device's `ge3` facing the `ge4` of the device `stride` places on. The seed picks the stride and
 //! goes into each device's engine ID. Every link is reported from both of its ends.
+//!
+//! [`recording`] writes and reads the recording of a real device, anonymized, which the tests of the
+//! domain modules derive from.
 
 use std::net::Ipv4Addr;
 
 use adapter_snmp::simulator::{Device, Neighbour};
+
+pub mod recording;
 
 /// The interfaces of every device, by their index and name.
 const PORTS: [&str; 4] = ["ge1", "ge2", "ge3", "ge4"];

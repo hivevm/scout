@@ -311,6 +311,17 @@ impl SqliteRepository {
         Ok(census)
     }
 
+    /// Every stored observation, of every scope, in the order stored, as [`Stored::observations`]
+    /// reads them. The simulator's `record` writes the recording of a device from it, as a crate
+    /// that names this adapter must not name `core-app` (ARC-ports-and-adapters).
+    ///
+    /// # Errors
+    ///
+    /// Fails when SQLite does, or on an envelope that does not decode.
+    pub fn every_observation(&self) -> Result<Vec<Observation>, StoreError> {
+        observations(&*self.lock()?, &ObservationQuery::default())
+    }
+
     /// The connection, also after a derivation panicked under the lock: its transaction rolled
     /// back as it dropped, so a unit of work that unwinds leaves the database as it was. Should
     /// that rollback have failed, it is done here, before the connection serves again.

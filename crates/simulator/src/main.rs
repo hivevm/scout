@@ -1,8 +1,9 @@
-//! The binary of the load test. It has two commands:
+//! The binary of the load test and of the recordings of real devices. It has three commands:
 //!
 //! ```text
 //! simulator serve --devices <n> --first <address> --port <port> --community <c> --seed <s>
 //! simulator census --database <path>
+//! simulator record --database <path> --origin <text>
 //! ```
 //!
 //! `serve` answers SNMPv2c for the generated network of `simulator::network` until it is killed.
@@ -14,6 +15,11 @@
 //!
 //! `census` prints the observations a database of the server stores, one line per kind, as
 //! `<count> <kind>`, and the total last, as `<count> total`.
+//!
+//! `record` prints the recording of the observations a database of the server stores, anonymized
+//! as `simulator::recording` says, with the origin given; it refuses where what it would print
+//! still looks like real data. It opens the database as the server does, which migrates it to the
+//! schema of this build, so it is given a copy.
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
@@ -22,10 +28,12 @@ use std::sync::Arc;
 
 use adapter_snmp::simulator::{Objects, respond};
 use adapter_sqlite::{SqliteRepository, SystemClock};
+use simulator::recording;
 
 const USAGE: &str = "usage: simulator serve --devices <n> --first <address> --port <port> \
                      --community <community> --seed <seed>\n       \
-                     simulator census --database <path>";
+                     simulator census --database <path>\n       \
+                     simulator record --database <path> --origin <text>";
 
 /// The largest request the agents read; an SNMP request of the adapter is far smaller.
 const REQUEST_BYTES: usize = 4_096;
@@ -44,6 +52,11 @@ fn main() -> ExitCode {
 fn run(args: &[String]) -> Result<(), String> {
     match args {
         [command, flag, path] if command == "census" && flag == "--database" => census_of(path),
+        [command, flag, path, origin_flag, origin]
+            if command == "record" && flag == "--database" && origin_flag == "--origin" =>
+        {
+            record(path, origin)
+        }
         [command, rest @ ..] if command == "serve" => {
             let get = |name: &str| -> Result<&str, String> {
                 rest.chunks(2)
@@ -144,4 +157,24 @@ async fn answer(
             let _ = socket.send_to(&response, from).await;
         }
     }
+}
+
+fn record(path: &str, origin: &str) -> Result<(), String> {
+    let path = Path::new(path);
+    if !path.is_file() {
+        return Err(format!("no database at {}", path.display()));
+    }
+    let observations = SqliteRepository::open(path, Arc::new(SystemClock))
+        .and_then(|repository| repository.every_observation())
+        .map_err(|e| e.to_string())?;
+    let anonymous = recording::anonymize(&observations).map_err(|e| e.to_string())?;
+    let suspicious = recording::suspicious(&anonymous);
+    if !suspicious.is_empty() {
+        return Err(format!(
+            "the recording still looks like real data:\n{}",
+            suspicious.join("\n")
+        ));
+    }
+    print!("{}", recording::render(origin, &anonymous));
+    Ok(())
 }
