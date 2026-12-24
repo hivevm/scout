@@ -889,12 +889,12 @@ fn t9_a_device_that_reports_itself_as_its_neighbour_records_a_loop_hint() {
     assert_eq!(hint.evidence, ["o0"]);
 }
 
-/// The Zyxel GS1915-26HPv2 as recorded: ifIndex 23 is named swp22.
+/// The Zyxel GS1915-26HPv2 as R2 has it, its port names made up: ifIndex 23 is named eth22.
 fn zyxel() -> Device {
     device(
         "zyxel",
         "192.0.2.50",
-        &[(22, "swp21"), (23, "swp22"), (24, "swp23")],
+        &[(22, "eth21"), (23, "eth22"), (24, "eth23")],
     )
 }
 
@@ -908,7 +908,7 @@ fn r2_the_local_port_resolves_to_its_interface_and_takes_no_name_from_its_number
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.50", &sees(local, "b", named("ge2")));
     let topology = seen.derive(&[zyxel(), b()]);
-    assert_eq!(topology.links[0].ends[0], end("zyxel", 23, "swp22"));
+    assert_eq!(topology.links[0].ends[0], end("zyxel", 23, "eth22"));
 }
 
 // Verifies: G-8
@@ -921,7 +921,7 @@ fn r2_the_number_of_a_local_port_is_not_taken_for_an_interface_index() {
     let mut seen = Observations::default();
     seen.report("r1", "192.0.2.50", &sees(local, "b", named("ge2")));
     let topology = seen.derive(&[zyxel(), b()]);
-    assert_eq!(topology.links[0].ends[0], end("zyxel", 23, "swp22"));
+    assert_eq!(topology.links[0].ends[0], end("zyxel", 23, "eth22"));
 }
 
 // Verifies: G-8
@@ -1005,10 +1005,10 @@ fn r4_a_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided_link() {
     );
 }
 
-/// The Zyxel with the descriptions its interfaces list: swp21 "Kamera Hof", swp22 "Uplink".
+/// The Zyxel with the descriptions its interfaces list: eth21 "Camera", eth22 "Uplink".
 fn described_zyxel() -> Device {
     let mut zyxel = zyxel();
-    zyxel.interfaces[0].description = "Kamera Hof".into();
+    zyxel.interfaces[0].description = "Camera".into();
     zyxel.interfaces[1].description = "Uplink".into();
     zyxel
 }
@@ -1024,14 +1024,14 @@ fn r5_a_port_description_alone_derives_no_link() {
     );
     let topology = seen.derive(&[described_zyxel(), b()]);
     assert_eq!(topology.links.len(), 1);
-    assert_eq!(topology.links[0].ends[0].port.name, "swp22");
+    assert_eq!(topology.links[0].ends[0].port.name, "eth22");
     assert!(topology.placeholders.is_empty());
     let ports: Vec<_> = topology
         .ports
         .iter()
         .map(|p| (p.port.name.as_str(), p.description.as_str()))
         .collect();
-    assert_eq!(ports, [("swp22", "Uplink")]);
+    assert_eq!(ports, [("eth22", "Uplink")]);
 }
 
 // Verifies: G-8
@@ -1051,7 +1051,7 @@ fn a_port_the_inventory_lists_no_interface_for_keeps_the_description_its_report_
 #[test]
 fn a_report_that_names_no_neighbour_is_dropped() {
     let camera = Reported {
-        description: "Kamera Hof".into(),
+        description: "Camera".into(),
         ..port("22", port_id::LOCAL)
     };
     let mut seen = Observations::default();
@@ -1120,7 +1120,7 @@ fn a_weaker_identifier_names_a_device_that_holds_none_of_the_stronger_kind() {
 
 /// A device whose interface named "23" is not interface 23.
 fn misnumbered() -> Device {
-    device("m", "192.0.2.60", &[(5, "23"), (23, "swp22")])
+    device("m", "192.0.2.60", &[(5, "23"), (23, "eth22")])
 }
 
 // Verifies: G-8
@@ -1130,7 +1130,7 @@ fn a_local_port_resolves_by_name_before_index() {
     seen.report(
         "r1",
         "192.0.2.50",
-        &sees(port("swp23", port_id::LOCAL), "b", named("ge2")),
+        &sees(port("eth23", port_id::LOCAL), "b", named("ge2")),
     )
     .report(
         "r1",
@@ -1138,7 +1138,7 @@ fn a_local_port_resolves_by_name_before_index() {
         &sees(port("23", port_id::LOCAL), "b", named("ge1")),
     );
     let topology = seen.derive(&[zyxel(), misnumbered(), b()]);
-    assert_eq!(topology.links[0].ends[0], end("zyxel", 24, "swp23"));
+    assert_eq!(topology.links[0].ends[0], end("zyxel", 24, "eth23"));
     assert_eq!(topology.links[1].ends[0], end("m", 5, "23"));
 }
 

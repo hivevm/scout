@@ -1894,8 +1894,8 @@ fn a_merge_by_hand_names_devices_by_their_identifiers() {
 fn an_interface_keeps_the_description_the_device_lists() {
     let described = Interface {
         index: 22,
-        name: "swp21".into(),
-        description: "Kamera Hof".into(),
+        name: "eth21".into(),
+        description: "Camera".into(),
         ..Interface::default()
     };
     let probe = Probe::new("r1", 1_000, &[("address", A)])
