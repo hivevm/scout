@@ -78,7 +78,10 @@ fi
 # cargo-mutants exits 0 where every mutant is caught, 2 on a survivor, 3 on a timeout, 4 on a red
 # baseline, and 1 on an error of its own; it writes one file per outcome, one mutant a line. Where
 # the change holds no mutant it exits 0 and writes none.
-cargo mutants --in-diff "$tmp/diff" --output "$tmp" > "$tmp/log" 2>&1
+# --test-workspace=true: each mutant is tested by the tests of the whole workspace, not of its own
+# crate alone, since the tests of core-app run in app and in the adapters; without it, a mutant
+# those tests catch is reported as a survivor.
+cargo mutants --in-diff "$tmp/diff" --output "$tmp" --test-workspace=true > "$tmp/log" 2>&1
 rc=$?
 out="$tmp/mutants.out"
 if ((rc == 0)) && [[ ! -f "$out/caught.txt" ]]; then
