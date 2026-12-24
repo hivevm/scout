@@ -16,6 +16,12 @@ until green. Whoever takes this up finds what the runner waits for after the TER
 nested run of `scripts/test-normalize-tree.sh`, and whether the bound of 30 s decides "stops
 rather than waits" or only the speed of the machine.
 
+**Observed again:** On 2026-12-24, one run of `scripts/check-all.sh` on the branch of ticket 06 of
+`revision-2026-12-24` reported *Check runner self-test* failed with the same assertion, 1 of 100
+cases, in the direct run of `scripts/test-check-all.sh` this time, at a load average of 29 that
+rose to 75 within a minute. The branch changed no script. So the bound breaks outside the nested
+run as well.
+
 **Where:** `stopped` in `scripts/test-check-all.sh`, run by `scripts/test-normalize-tree.sh`
 after a cycle of the real tree, run by `scripts/check-all.sh`.
 

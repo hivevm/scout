@@ -3,13 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use core_model::kinds::identifier::{self, Strength, strength};
+use core_model::object_id::enterprise;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{AddressSeen, Conflict, Device, DeviceId, Identifier, Merge, Observation, lists};
 
 use crate::identity::{self, Assigned, Group};
 use crate::names::{self, Earlier, Unnamed};
-use crate::sighting::{Entry, Id, Sighting, enterprise, is_chassis, list_kind, subject_of};
+use crate::sighting::{Entry, Id, Sighting, is_chassis, list_kind, subject_of};
 
 /// The bit of the services of a system that routes packets.
 const ROUTES: u32 = 4;
@@ -170,10 +171,10 @@ fn device(
         identifiers,
         // The source names a vendor and a model where it knows them (Q-4); the inventory keeps the
         // enterprise number of a vendor it names not, and a chassis that names a model wins.
-        vendor: named(system.map(|s| s.vendor.as_str()))
-            .or_else(|| enterprise(&group.object_id))
-            .unwrap_or_default()
-            .to_owned(),
+        vendor: named(system.map(|s| s.vendor.as_str())).map_or_else(
+            || enterprise(&group.object_id).map_or_else(String::new, |n| n.to_string()),
+            str::to_owned,
+        ),
         model: named(chassis.first().map(|c| c.model.as_str()))
             .or_else(|| named(system.map(|s| s.model.as_str())))
             .unwrap_or_default()

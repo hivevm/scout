@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use core_model::kinds::{self, identifier};
+use core_model::object_id::enterprise;
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction as Payload, correction::Action};
@@ -17,9 +18,6 @@ pub(crate) type Id = (String, String);
 
 /// The component class whose serial numbers recognize a device.
 const CHASSIS: &str = "chassis";
-
-/// The prefix of an object identifier under which the enterprise number follows.
-const ENTERPRISES: &str = "1.3.6.1.4.1.";
 
 /// The kinds read as lists of a device, each keyed by its subject and kind. The lists in force count
 /// (API-lists-in-force-by-order §8, §9). A complete list with no entries is one complete observation
@@ -108,15 +106,6 @@ pub(crate) fn address_id(address: &str) -> Id {
 
 fn id_of(identifier: &Identifier) -> Id {
     (identifier.kind.clone(), identifier.value.clone())
-}
-
-/// The enterprise number of a vendor, from an object identifier under `1.3.6.1.4.1`.
-pub(crate) fn enterprise(object_id: &str) -> Option<&str> {
-    let rest = object_id
-        .trim_start_matches('.')
-        .strip_prefix(ENTERPRISES)?;
-    let number = rest.split('.').next()?;
-    (!number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())).then_some(number)
 }
 
 /// Whether a MAC address is the virtual address of a router group, which several devices share:

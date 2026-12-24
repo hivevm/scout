@@ -2,13 +2,15 @@
 //! devices derived from observations and the lookup of one among them by its identifiers, the
 //! names that keep their rule, the scopes discovery is bound to, the jobs of a run, the
 //! credentials the scan dispatch takes beside a job, the topology derived from the neighbours
-//! devices report, and the lists in force of the observations.
+//! devices report, the lists in force of the observations, and the enterprise number of an object
+//! identifier.
 //!
 //! The envelope and the payloads are generated from `schema/` (ARC-protobuf-schemas). A payload
 //! stays the bytes its source sent; only a domain module decodes it, to derive.
 
 pub mod kinds;
 pub mod lists;
+pub mod object_id;
 pub mod schema;
 pub mod topology;
 
