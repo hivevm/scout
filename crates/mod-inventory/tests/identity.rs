@@ -447,7 +447,7 @@ fn r1_a_device_without_components_is_known_by_its_engine_id() {
     );
 }
 
-// Verifies: G-3 Q-4
+// Verifies: G-3
 #[test]
 fn a_device_is_listed_with_the_vendor_and_model_its_system_names_and_a_chassis_model_wins() {
     let engine = [("address", A), ("engine-id", "80001f88")];

@@ -292,7 +292,7 @@ fn vendor_and_model(object_id: &[u32], description: &str) -> (String, String) {
     (system.vendor, system.model)
 }
 
-// Verifies: G-3 Q-4
+// Verifies: G-3
 #[test]
 fn a_known_enterprise_number_names_its_vendor_and_a_zyxel_names_its_model_in_its_description() {
     let owned = |vendor: &str, model: &str| (vendor.to_owned(), model.to_owned());
