@@ -140,7 +140,8 @@ The first ticket lays the golden path and its test pattern, which every later ti
   limit. A failed query is no proof that a device is gone.
 - **Storage.** SQLite, embedded, behind the repository port, with one writer: changes are written
   in batches, and an unchanged state is not stored again. Changes are kept 90 days, adjustable.
-  Should the load test fail, a PostgreSQL adapter follows as its own work.
+  The load test held: one run over 50,000 simulated devices took 31 minutes on 24 cores
+  (2026-12-24), so SQLite stays and no PostgreSQL adapter follows.
 - **Credentials.** Stored encrypted with an AEAD cipher, the key in a file readable only by the
   service; written and deleted through the API, never read; assigned per scope; handed to a job
   only for a target of their scope.
