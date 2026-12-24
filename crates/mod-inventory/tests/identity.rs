@@ -455,7 +455,7 @@ fn a_device_is_listed_with_the_vendor_and_model_its_system_names_and_a_chassis_m
         Probe::new(run, at_ms, &engine).system_with(System {
             object_id: ZYXEL.into(),
             description: "XS-24".into(),
-            vendor: "Zyxel".into(),
+            vendor: "Acme".into(),
             model: "XS-24".into(),
             ..System::default()
         })
@@ -464,7 +464,7 @@ fn a_device_is_listed_with_the_vendor_and_model_its_system_names_and_a_chassis_m
     let [device] = derive(vec![named("r1", 1_000)], vec![]).try_into().unwrap();
     assert_eq!(
         (device.vendor.as_str(), device.model.as_str()),
-        ("Zyxel", "XS-24")
+        ("Acme", "XS-24")
     );
     // A chassis that names a model wins, in either order of the two reports of the device.
     let chassis = || Probe::new("r2", 2_000, &engine).chassis("S1");
@@ -475,7 +475,7 @@ fn a_device_is_listed_with_the_vendor_and_model_its_system_names_and_a_chassis_m
         let [device] = derive(probes, vec![]).try_into().unwrap();
         assert_eq!(
             (device.vendor.as_str(), device.model.as_str()),
-            ("Zyxel", "model of Unit S1")
+            ("Acme", "model of Unit S1")
         );
     }
 }

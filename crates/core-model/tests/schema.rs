@@ -183,7 +183,7 @@ fn recorded_system_v1_reads_vendor_and_model_empty_before_the_fields_and_set_wit
             object_id: "1.3.6.1.4.1.890.1.15".into(),
             uptime_centiseconds: 12_345,
             services: 2,
-            vendor: "Zyxel".into(),
+            vendor: "Acme".into(),
             model: "XS-24".into(),
         }
     );
