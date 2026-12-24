@@ -18,7 +18,7 @@
 #     CI (CI=true), where the job installs it.
 #
 # Verifies: OPS-mutants-on-the-diff NUC-checks-are-bash
-# Inputs: scripts/sensor-mutants.sh scripts/lib/ rust-toolchain.toml
+# Inputs: scripts/sensor-mutants.sh scripts/lib/ rust-toolchain.toml .devcontainer/devcontainer.json .github/workflows/checks.yml
 #
 # Usage:
 #     scripts/test-sensor-mutants.sh
