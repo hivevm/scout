@@ -88,7 +88,7 @@ impl Repository for MemoryRepository {
     fn append(&self, batch: &Batch, derive: &Derivation<'_>) -> Result<Changes, StoreError> {
         let mut committed = self.lock();
         // The unit of work runs on a copy, which replaces the state only once all of it succeeded
-        // (API-sqlite-transaction-per-batch §5).
+        // (API-derive-per-wave §6).
         let mut state = committed.clone();
         let mut changes = Changes::default();
         let decided = to_store(batch, key, |key| {

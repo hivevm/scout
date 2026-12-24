@@ -44,7 +44,7 @@ fn fresh() -> Fresh {
     }
 }
 
-// Verifies: API-sqlite-transaction-per-batch API-lists-in-force-by-order
+// Verifies: API-derive-per-wave API-lists-in-force-by-order
 core_app::repository_contract!(
     fresh(),
     prune: |repository: &SqliteRepository, retention| repository.prune(retention)

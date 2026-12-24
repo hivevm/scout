@@ -156,7 +156,7 @@ fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<
 }
 
 /// Each crate but `adapter-sqlite` that depends on rusqlite, and rusqlite without SQLite bundled
-/// (API-sqlite-transaction-per-batch §1).
+/// (API-derive-per-wave §1).
 fn sqlite_violations(crates: &[Krate]) -> Vec<String> {
     let mut found = Vec::new();
     for krate in crates {
@@ -499,7 +499,7 @@ fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-// Verifies: ARC-ports-and-adapters ARC-collector-between-core-and-protocols OPS-rust-toolchain-with-fuzzing API-sqlite-transaction-per-batch
+// Verifies: ARC-ports-and-adapters ARC-collector-between-core-and-protocols OPS-rust-toolchain-with-fuzzing API-derive-per-wave
 #[test]
 fn the_workspace_keeps_the_dependency_rules() {
     let crates = workspace();
@@ -793,7 +793,7 @@ fn a_quote_in_a_char_literal_hides_no_async_code() {
     );
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 #[test]
 fn rusqlite_outside_adapter_sqlite_or_without_bundled_fails() {
     let rusqlite = |name: &str, features: &[&str]| {

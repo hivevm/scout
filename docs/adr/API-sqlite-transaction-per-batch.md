@@ -1,6 +1,6 @@
 # API-sqlite-transaction-per-batch: The repository is SQLite through rusqlite, bundled and synchronous, with one writer that commits each batch with its derived results in one transaction
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by API-derive-per-wave
 - **Date:** 2026-12-22
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/adapter-sqlite/`, the Repository port of `crates/core-app/`, `crates/adapter-memory/`, the wiring of the repository in `crates/app/`, every crate that adds rusqlite

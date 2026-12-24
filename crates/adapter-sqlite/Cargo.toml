@@ -12,7 +12,7 @@ publish.workspace = true
 core-model.workspace = true
 core-app.workspace = true
 prost.workspace = true
-# API-sqlite-transaction-per-batch §1: only this crate names rusqlite, and with SQLite bundled.
+# API-derive-per-wave §1: only this crate names rusqlite, and with SQLite bundled.
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
 
 [dev-dependencies]

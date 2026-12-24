@@ -88,6 +88,7 @@ the code and the numbers, not from a profile.
   included, so the 32 workers of the run wait on it one after the other: one core.
 - A PostgreSQL adapter behind the same port would still read and derive the whole scope per batch.
   What would change the order is how the core derives (by the subjects a batch changed, or once
-  per wave or per run, rather than per batch), which ARC-derivers-read-their-earlier-results and
+  per wave or per run, rather than per batch), which
+  ARC-derivers-read-their-earlier-results (now API-derive-per-wave) and
   the intake decide, not the store. That is the maintainer's call, and outside this ticket's
   limits.

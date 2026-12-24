@@ -8,7 +8,7 @@ pub trait Deriver: Send + Sync {
     fn name(&self) -> &'static str;
 
     /// Derives the results of one scope from its observations and its own earlier results there
-    /// (ARC-derivers-read-their-earlier-results §4), and from the devices in its input
+    /// (API-derive-per-wave §13), and from the devices in its input
     /// (ARC-topology-derives-after-the-inventory §2). The same input derives the same results (§5).
     fn derive(&self, input: &DeriveInput) -> Derived;
 }
@@ -21,7 +21,7 @@ pub struct DeriveInput {
     /// The stored observations of that scope.
     pub observations: Vec<Observation>,
     /// The results the same module last committed for the same derive scope, empty where it
-    /// committed none (ARC-derivers-read-their-earlier-results §1).
+    /// committed none (API-derive-per-wave §10).
     pub earlier: Derived,
     /// The devices every module before this one derived for the same scope in the same unit of
     /// work, in the order of the modules (ARC-topology-derives-after-the-inventory §2).

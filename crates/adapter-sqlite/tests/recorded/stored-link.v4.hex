@@ -1,7 +1,7 @@
 # The `body` of each row of `topology_links` at schema version 4, one row per line in its position:
 # StoredLink, private to the adapter, as it encodes the links of core_app::contract::topology("").
 # A database holds these bytes. Never edit them: a change of StoredLink that breaks their decoding
-# needs a new schema version and a migration (API-sqlite-transaction-per-batch §8).
+# needs a new schema version and a migration (API-derive-per-wave §9).
 0a 0c 0a 01 61 1a 07 08 01 12 03 67 65 31 0a 0c 0a 01 62 1a 07 08 02 12 03 67 65 32 10 01 1a 02 6f 31 1a 02 6f 32 22 0b 0a 01 62 12 06 70 6f 72 74 20 32 22 0b 0a 01 61 12 06 70 6f 72 74 20 31  # confirmed, d:a d:b, port hints
 0a 0c 0a 01 61 1a 07 08 02 12 03 67 65 32 0a 19 0a 0c 63 68 61 73 73 69 73 2d 69 64 3a 70 10 01 1a 07 12 05 47 69 30 2f 31 10 02 1a 02 6f 33  # one-sided, d:a p:chassis-id:p
 0a 0c 0a 01 62 1a 07 08 01 12 03 67 65 31 0a 0c 0a 01 61 1a 07 08 03 12 03 67 65 33 10 03 1a 02 6f 34  # conflict, d:b d:a

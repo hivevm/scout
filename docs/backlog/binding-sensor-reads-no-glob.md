@@ -1,7 +1,7 @@
 # The binding ADRs sensor reads `crates/mod-*/` as a literal path
 
 **Observed:** Since ticket 06 of the revision of 2026-12-23, the *Applies to* of
-ARC-derivers-read-their-earlier-results and ARC-synchronous-core write `crates/mod-*/` in
+API-derive-per-wave and ARC-synchronous-core write `crates/mod-*/` in
 backticks. `scripts/sensor-binding-adrs.sh` compares a path as a literal prefix, so
 `--path crates/mod-device/src/lib.rs` names neither ADR. Both still reach a session through the
 prose list of `--sections`, because their lines hold prose besides the paths. An ADR whose
