@@ -164,14 +164,12 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
   of the job that the target answers, it reads the system group and the engine ID, then the
   ENTITY-MIB, IF-MIB, and IP-MIB tables, then the neighbour tables of LLDP-MIB and CISCO-CDP-MIB,
-  column by column with GetBulk; it sends no Set.
-  Its system answer names the vendor of an enterprise number in its own short table of the IANA
-  registry, and the model where a vendor's devices give it as their description, so that no
-  vendor name stands in the core.
-  A table read to its end is a complete list, and
-  its component table read with no row is one complete observation of an empty payload, a
-  complete list with no entries. A neighbour table read with no row is one complete
-  `topology.neighbor/1` that sets its protocol alone, so that it replaces the list of that
+  column by column with GetBulk; it sends no Set. Its system answer names the vendor of an
+  enterprise number in its own short table of the IANA registry, and the model where a vendor's
+  devices give it as their description, so that no vendor name stands in the core. A table read to
+  its end is a complete list, and its component table read with no row is one complete observation
+  of an empty payload, a complete list with no entries. A neighbour table read with no row is one
+  complete `topology.neighbor/1` that sets its protocol alone, so that it replaces the list of that
   protocol and names no neighbour. The local LLDP port comes from the local port table, with its
   number beside it. A table cut off, or a neighbour table with a row whose index has not the arcs
   of its MIB, is marked incomplete, with a `collect.failure/1` that names the step and says the
