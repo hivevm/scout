@@ -110,7 +110,7 @@ wireless, telephony, and virtualization) become goals when their feature spec is
 16. **G-16** — The system shall offer every datum but a credential (Q-1) and every action through
     an API.
 17. **G-17** — When a list was read incompletely or a device did not answer, the system shall
-    remove nothing; it shall mark links and entries as stale instead.
+    remove nothing. It shall mark as stale each link at a device that did not answer.
 
 ## Quality Goals
 
