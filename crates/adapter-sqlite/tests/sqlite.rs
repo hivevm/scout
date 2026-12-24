@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository};
 use core_app::contract::FakeSealer;
 use core_app::{
-    Changes, Credentials, DeriveScope, Derived, DeviceFilter, Keyring, LinkFilter,
+    Changes, Credentials, Derivation, DeriveScope, Derived, DeviceFilter, Keyring, LinkFilter,
     ObservationQuery, Page, Repository, StoreError, Stored,
 };
 use core_model::schema::discovery::reachable::v1::Reachable;
@@ -64,11 +64,21 @@ fn reachable(id: &str, subject: &str, address: &str) -> Observation {
 }
 
 fn store(repository: &SqliteRepository, observation: Observation) -> Changes {
-    let nothing = |_: &Changes, _: &dyn Stored| Ok(Vec::new());
     let batch = Batch {
         observations: vec![observation],
     };
-    repository.append(&batch, &nothing).unwrap()
+    repository.append(&batch).unwrap()
+}
+
+/// Stores the batch, then derives `lab` by `derive` where the batch marked it.
+fn append_and_derive(
+    repository: &SqliteRepository,
+    batch: &Batch,
+    derive: &Derivation<'_>,
+) -> Result<Changes, StoreError> {
+    let changes = repository.append(batch)?;
+    repository.derive("lab", derive)?;
+    Ok(changes)
 }
 
 fn ids(repository: &SqliteRepository) -> Vec<String> {
@@ -99,14 +109,22 @@ fn a_reopened_database_holds_what_was_stored() {
                 ..Derived::default()
             },
         )];
-        let derive = |_: &Changes, _: &dyn Stored| Ok(results.clone());
+        let derive = |_: &str, _: &dyn Stored| Ok(results.clone());
         let batch = Batch {
             observations: vec![reachable("o1", "192.0.2.10", "192.0.2.10")],
         };
-        repository.append(&batch, &derive).unwrap();
+        append_and_derive(&repository, &batch, &derive).unwrap();
+        let mut office = reachable("o3", "192.0.2.10", "192.0.2.10");
+        office.scope = "office".into();
+        store(&repository, office);
     }
     let repository = open(&path, TestClock::new());
-    assert_eq!(ids(&repository), ["o1"]);
+    assert_eq!(ids(&repository), ["o1", "o3"]);
+    assert_eq!(
+        repository.marked().unwrap(),
+        ["office"],
+        "the mark outlives the process"
+    );
     let devices = repository
         .devices(&DeviceFilter::default(), Page::default())
         .unwrap();
@@ -262,16 +280,7 @@ fn read_derived(
     repository: &SqliteRepository,
     target: &DeriveScope,
 ) -> Result<Derived, StoreError> {
-    let read = std::cell::RefCell::new(Derived::default());
-    let derive = |_: &Changes, stored: &dyn Stored| {
-        *read.borrow_mut() = stored.derived(target)?;
-        Ok(Vec::new())
-    };
-    let batch = Batch {
-        observations: vec![reachable("read", "192.0.2.99", "192.0.2.99")],
-    };
-    repository.append(&batch, &derive)?;
-    Ok(read.into_inner())
+    repository.derived(target)
 }
 
 // Verifies: API-derive-per-wave
@@ -284,15 +293,20 @@ fn pruning_leaves_the_results() {
         devices: vec![core_app::contract::device("d1", "lab")],
         topology: core_app::contract::topology(""),
     };
-    let derive = |_: &Changes, _: &dyn Stored| Ok(vec![(inventory(), results.clone())]);
+    let derive = |_: &str, _: &dyn Stored| Ok(vec![(inventory(), results.clone())]);
     let batch = Batch {
         observations: vec![reachable("o1", "192.0.2.10", "192.0.2.10")],
     };
-    repository.append(&batch, &derive).unwrap();
+    append_and_derive(&repository, &batch, &derive).unwrap();
     store(&repository, reachable("o2", "192.0.2.10", "192.0.2.11"));
     clock.advance(91 * DAY);
 
     assert_eq!(repository.prune(DEFAULT_RETENTION).unwrap(), 1);
+    assert_eq!(
+        repository.marked().unwrap(),
+        ["lab"],
+        "pruning leaves the mark"
+    );
 
     assert_eq!(earlier(&repository), results);
     let by_alias = DeviceFilter {
@@ -387,10 +401,7 @@ fn listed(id: &str, run: &str, address: &str) -> Observation {
 }
 
 fn store_all(repository: &SqliteRepository, observations: Vec<Observation>) -> Changes {
-    let nothing = |_: &Changes, _: &dyn Stored| Ok(Vec::new());
-    repository
-        .append(&Batch { observations }, &nothing)
-        .unwrap()
+    repository.append(&Batch { observations }).unwrap()
 }
 
 // Verifies: API-derive-per-wave G-17
@@ -500,11 +511,11 @@ fn a_database_of_schema_version_3_opens_with_its_devices_and_stores_a_topology()
     };
     let derive_into =
         |repository: &SqliteRepository, id: &str, results: Vec<(DeriveScope, Derived)>| {
-            let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
+            let derive = move |_: &str, _: &dyn Stored| Ok(results.clone());
             let batch = Batch {
                 observations: vec![reachable(id, id, "192.0.2.10")],
             };
-            repository.append(&batch, &derive).unwrap();
+            append_and_derive(repository, &batch, &derive).unwrap();
         };
     {
         let repository = open(&path, TestClock::new());
@@ -537,8 +548,15 @@ fn a_database_of_schema_version_3_opens_with_its_devices_and_stores_a_topology()
     assert_eq!(links, derived.topology.links);
 }
 
-/// Drops the tables of the credentials, which schema versions before 7 lacked.
+/// Drops the table of the marks, which schema versions before 8 lacked.
+fn drop_marks(connection: &rusqlite::Connection) {
+    connection.execute_batch("DROP TABLE marks;").unwrap();
+}
+
+/// Drops the tables of the credentials, which schema versions before 7 lacked, and the table of
+/// the marks, which versions before 8 lacked.
 fn drop_credentials(connection: &rusqlite::Connection) {
+    drop_marks(connection);
     connection
         .execute_batch("DROP TABLE credentials; DROP TABLE credential_check;")
         .unwrap();
@@ -579,11 +597,11 @@ fn a_database_of_schema_version_5_opens_and_lists_its_devices_by_scope() {
                 ..Derived::default()
             },
         )];
-        let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
+        let derive = move |_: &str, _: &dyn Stored| Ok(results.clone());
         let batch = Batch {
             observations: vec![reachable("o1", "o1", "192.0.2.10")],
         };
-        repository.append(&batch, &derive).unwrap();
+        append_and_derive(&repository, &batch, &derive).unwrap();
     }
     // What version 5 held: the same rows without the index of the devices by their scope.
     let connection = rusqlite::Connection::open(&path).unwrap();
@@ -626,11 +644,11 @@ fn a_database_of_schema_version_4_opens_with_its_results_and_keeps_scopes_and_to
     {
         let repository = open(&path, TestClock::new());
         let results = vec![(inventory(), derived.clone())];
-        let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
+        let derive = move |_: &str, _: &dyn Stored| Ok(results.clone());
         let batch = Batch {
             observations: vec![reachable("o1", "o1", "192.0.2.10")],
         };
-        repository.append(&batch, &derive).unwrap();
+        append_and_derive(&repository, &batch, &derive).unwrap();
     }
     // What version 4 held: the same rows without the scopes and the tokens.
     let connection = rusqlite::Connection::open(&path).unwrap();
@@ -880,11 +898,11 @@ fn a_database_of_schema_version_6_opens_and_keeps_credentials() {
                 ..Derived::default()
             },
         )];
-        let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
+        let derive = move |_: &str, _: &dyn Stored| Ok(results.clone());
         let batch = Batch {
             observations: vec![reachable("o1", "o1", "192.0.2.10")],
         };
-        repository.append(&batch, &derive).unwrap();
+        append_and_derive(&repository, &batch, &derive).unwrap();
     }
     let connection = rusqlite::Connection::open(&path).unwrap();
     drop_credentials(&connection);
@@ -923,4 +941,68 @@ fn the_census_counts_the_stored_observations_by_kind() {
         census.into_iter().collect::<Vec<_>>(),
         [("discovery.reachable/1".to_owned(), 2)]
     );
+}
+
+/// Every row of the table of sealed credentials and of its check value, as SQLite holds them.
+fn credential_rows(path: &Path) -> Vec<Vec<u8>> {
+    let connection = rusqlite::Connection::open(path).unwrap();
+    let mut rows = Vec::new();
+    for select in [
+        "SELECT name || scope || kind || COALESCE(user, ''), sealed FROM credentials ORDER BY name",
+        "SELECT id, sealed FROM credential_check",
+    ] {
+        let mut statement = connection.prepare(select).unwrap();
+        let read = statement
+            .query_map([], |row| {
+                let key: rusqlite::types::Value = row.get(0)?;
+                let mut bytes = format!("{key:?}").into_bytes();
+                bytes.extend(row.get::<_, Vec<u8>>(1)?);
+                Ok(bytes)
+            })
+            .unwrap();
+        rows.extend(read.map(Result::unwrap));
+    }
+    rows
+}
+
+// Verifies: API-derive-per-wave SEC-credentials-sealed-in-sqlite
+/// A database of schema version 7 opens with its results and no scope marked, and the step to
+/// version 8 leaves the sealed credentials and their check value byte for byte as they were.
+#[test]
+fn a_database_of_schema_version_7_opens_with_no_mark_and_its_credentials_unchanged() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    {
+        let repository = Arc::new(open(&path, TestClock::new()));
+        let results = vec![(
+            inventory(),
+            Derived {
+                devices: vec![core_app::contract::device("d1", "lab")],
+                ..Derived::default()
+            },
+        )];
+        let derive = move |_: &str, _: &dyn Stored| Ok(results.clone());
+        let batch = Batch {
+            observations: vec![reachable("o1", "o1", "192.0.2.10")],
+        };
+        append_and_derive(&repository, &batch, &derive).unwrap();
+        drop(keyring_with_two(repository));
+    }
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    drop_marks(&connection);
+    connection
+        .execute_batch("PRAGMA user_version = 7;")
+        .unwrap();
+    drop(connection);
+    let sealed = credential_rows(&path);
+    assert_eq!(sealed.len(), 3, "two credentials and the check value");
+
+    let repository = open(&path, TestClock::new());
+    assert!(repository.marked().unwrap().is_empty());
+    let listed = repository
+        .devices(&DeviceFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.total, 1);
+    drop(repository);
+    assert_eq!(credential_rows(&path), sealed);
 }

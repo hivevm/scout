@@ -1,6 +1,6 @@
 //! A repository that keeps everything in memory and loses it on exit.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use core_app::{
@@ -19,6 +19,8 @@ struct State {
     /// The lists in force of each key (API-lists-in-force-by-order §8).
     in_force: BTreeMap<Key, InForce>,
     derived: BTreeMap<DeriveScope, Derived>,
+    /// The scopes stored in since their last derivation (API-derive-per-wave §4).
+    marked: BTreeSet<String>,
     scopes: BTreeMap<Name, Scope>,
     tokens: BTreeMap<String, Token>,
     credentials: BTreeMap<String, SealedCredential>,
@@ -38,8 +40,8 @@ impl MemoryRepository {
         Self::default()
     }
 
-    /// The state, also after a derivation panicked under the lock: `append` replaces the state
-    /// only as its last step, so a unit of work that unwinds leaves it as it was.
+    /// The state, also after a derivation panicked under the lock: `derive` replaces results
+    /// only once the derivation returned, so a unit of work that unwinds leaves it as it was.
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -85,16 +87,15 @@ impl Stored for MemoryRepository {
 }
 
 impl Repository for MemoryRepository {
-    fn append(&self, batch: &Batch, derive: &Derivation<'_>) -> Result<Changes, StoreError> {
-        let mut committed = self.lock();
-        // The unit of work runs on a copy, which replaces the state only once all of it succeeded
-        // (API-derive-per-wave §6).
-        let mut state = committed.clone();
-        let mut changes = Changes::default();
+    fn append(&self, batch: &Batch) -> Result<Changes, StoreError> {
+        let mut state = self.lock();
+        // Only the decision of what to store can fail, and it changes nothing, so a failed append
+        // leaves the state as it was (API-derive-per-wave §4, §6).
         let decided = to_store(batch, key, |key| {
             Ok::<_, StoreError>(state.in_force.get(key).cloned().unwrap_or_default())
         })?;
         state.in_force.extend(decided.in_force);
+        let mut changes = Changes::default();
         for (observation, store) in batch.observations.iter().zip(decided.each) {
             if store == Store::Not {
                 continue;
@@ -105,11 +106,28 @@ impl Repository for MemoryRepository {
             }
             state.observations.push(observation.clone());
         }
-        for (scope, derived) in derive(&changes, &state)? {
-            state.derived.insert(scope, derived);
-        }
-        *committed = state;
+        state.marked.extend(changes.scopes.iter().cloned());
         Ok(changes)
+    }
+
+    fn derive(&self, scope: &str, derive: &Derivation<'_>) -> Result<bool, StoreError> {
+        let mut state = self.lock();
+        if !state.marked.contains(scope) {
+            return Ok(false);
+        }
+        // The derivation reads the state and changes nothing; its results replace those of the
+        // state only once it succeeded, so one that fails or unwinds leaves results and mark as
+        // they were (API-derive-per-wave §5, §6).
+        let results = derive(scope, &*state)?;
+        for (target, derived) in results {
+            state.derived.insert(target, derived);
+        }
+        state.marked.remove(scope);
+        Ok(true)
+    }
+
+    fn marked(&self) -> Result<Vec<String>, StoreError> {
+        Ok(self.lock().marked.iter().cloned().collect())
     }
 
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError> {

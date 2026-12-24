@@ -1,0 +1,479 @@
+//! When a run derives its scope: once at the end of each wave, through the core's runner on the
+//! memory adapter, with a deriver that counts its calls (API-derive-per-wave §16 to §20).
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use adapter_memory::MemoryRepository;
+use adapter_secrets_file::FileSealer;
+use core_app::{
+    Changes, Core, Derivation, DeriveInput, DeriveScope, Derived, Deriver, DeviceFilter, Fault,
+    Gate, Inquiry, Keyring, LinkFilter, ObservationIntake, ObservationQuery, Page, Paged,
+    PlanInput, Planner, Repository, Runner, ScanDispatch, ScopedLink, StoreError, Stored,
+    TargetFailure,
+};
+use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::{
+    AddressRange, Batch, Credential, Device, DeviceId, Identifier, Job, Kind, Name, Observation,
+    Scope, Source,
+};
+use prost::Message;
+use tempfile::TempDir;
+
+/// A domain module that counts its calls and derives one device for each address observed.
+struct Counting(Arc<AtomicUsize>);
+
+impl Deriver for Counting {
+    fn name(&self) -> &'static str {
+        "inventory"
+    }
+
+    fn derive(&self, input: &DeriveInput) -> Derived {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        let mut ids: Vec<_> = input
+            .observations
+            .iter()
+            .flat_map(|o| o.subject.iter().map(|id| id.value.clone()))
+            .collect();
+        ids.sort();
+        ids.dedup();
+        Derived {
+            devices: ids
+                .into_iter()
+                .map(|id| Device {
+                    id: DeviceId(id),
+                    scope: input.scope.clone(),
+                    ..Device::default()
+                })
+                .collect(),
+            ..Derived::default()
+        }
+    }
+}
+
+/// The memory adapter, whose derivations fail while `fail` is set.
+#[derive(Default)]
+struct Flaky {
+    inner: MemoryRepository,
+    fail: AtomicBool,
+}
+
+impl Stored for Flaky {
+    fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError> {
+        self.inner.observations(query)
+    }
+
+    fn derived(&self, target: &DeriveScope) -> Result<Derived, StoreError> {
+        self.inner.derived(target)
+    }
+}
+
+impl Repository for Flaky {
+    fn append(&self, batch: &Batch) -> Result<Changes, StoreError> {
+        self.inner.append(batch)
+    }
+
+    fn derive(&self, scope: &str, derive: &Derivation<'_>) -> Result<bool, StoreError> {
+        let failing = |scope: &str, stored: &dyn Stored| {
+            if self.fail.load(Ordering::SeqCst) {
+                return Err(StoreError("the store is full".into()));
+            }
+            derive(scope, stored)
+        };
+        self.inner.derive(scope, &failing)
+    }
+
+    fn marked(&self) -> Result<Vec<String>, StoreError> {
+        self.inner.marked()
+    }
+
+    fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError> {
+        self.inner.devices(filter, page)
+    }
+
+    fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, StoreError> {
+        self.inner.links(filter, page)
+    }
+
+    fn define_scope(&self, scope: &Scope) -> Result<(), StoreError> {
+        self.inner.define_scope(scope)
+    }
+
+    fn scopes(&self) -> Result<Vec<Scope>, StoreError> {
+        self.inner.scopes()
+    }
+}
+
+/// A planner that yields its waves in turn, each once the one before was dispatched, and records
+/// how many devices were listed each time it was asked.
+struct Waves {
+    waves: Vec<Vec<&'static str>>,
+    repository: Arc<Flaky>,
+    listed: Arc<Mutex<Vec<usize>>>,
+}
+
+impl Planner for Waves {
+    fn targets(&self, input: &PlanInput<'_>) -> Vec<Job> {
+        let listed = self
+            .repository
+            .devices(&DeviceFilter::default(), Page::default())
+            .unwrap()
+            .total;
+        self.listed.lock().unwrap().push(listed);
+        let dispatched = |target: &&str| input.dispatched.iter().any(|j| j.target == *target);
+        let Some(wave) = self.waves.iter().find(|wave| !wave.iter().all(dispatched)) else {
+            return Vec::new();
+        };
+        wave.iter()
+            .map(|target| Job {
+                run: input.run.into(),
+                scope: input.scope.name.to_string(),
+                target: (*target).into(),
+                hop: 0,
+            })
+            .collect()
+    }
+
+    fn failures(&self, _batch: &Batch) -> Vec<TargetFailure> {
+        Vec::new()
+    }
+}
+
+/// A collector whose every target answers that it is reachable, the same each time.
+struct Reachables;
+
+impl ScanDispatch for Reachables {
+    fn dispatch(&self, job: &Job, _credentials: &[Credential]) -> Batch {
+        Batch {
+            observations: vec![reachable(
+                &format!("{}/{}", job.run, job.target),
+                &job.target,
+            )],
+        }
+    }
+
+    fn discard(&self) {}
+}
+
+fn reachable(id: &str, address: &str) -> Observation {
+    Observation {
+        id: id.into(),
+        source: Some(Source {
+            collector: "c1".into(),
+            adapter: "test".into(),
+            run: id.into(),
+        }),
+        observed_at_ms: 1_000,
+        scope: "lab".into(),
+        subject: vec![Identifier::of("address", address)],
+        kind: Some(Kind::of("discovery.reachable", 1)),
+        complete: true,
+        payload: Reachable {
+            address: address.into(),
+        }
+        .encode_to_vec(),
+    }
+}
+
+/// A runner over the scope `lab` with the planner of the waves, its core, its repository, the
+/// count of derivations, and how many devices were listed each time the planner was asked.
+struct Wired {
+    runner: Runner,
+    core: Arc<Core>,
+    repository: Arc<Flaky>,
+    derived: Arc<AtomicUsize>,
+    listed: Arc<Mutex<Vec<usize>>>,
+    _dir: TempDir,
+}
+
+fn wired(waves: Vec<Vec<&'static str>>) -> Wired {
+    let dir = TempDir::new().unwrap();
+    let key = dir.path().join("scout.key");
+    adapter_secrets_file::create_key(&key).unwrap();
+    let repository = Arc::new(Flaky::default());
+    let derived = Arc::new(AtomicUsize::new(0));
+    let core = Arc::new(Core::new(
+        repository.clone(),
+        vec![Box::new(Counting(derived.clone()))],
+    ));
+    Repository::define_scope(
+        &*repository,
+        &Scope {
+            name: Name::new("lab").unwrap(),
+            ranges: vec![
+                AddressRange::new("192.0.2.0".parse().unwrap(), "192.0.2.255".parse().unwrap())
+                    .unwrap(),
+            ],
+            exclusions: Vec::new(),
+            hop_limit: 3,
+        },
+    )
+    .unwrap();
+    let gate = Arc::new(Gate::new(Arc::new(Reachables)));
+    let credentials = Arc::new(MemoryRepository::new());
+    let keyring = Keyring::open(
+        credentials,
+        Arc::new(FileSealer::open(&key).unwrap()),
+        Some(gate.clone()),
+    )
+    .unwrap();
+    let listed = Arc::new(Mutex::new(Vec::new()));
+    let planner = Waves {
+        waves,
+        repository: repository.clone(),
+        listed: listed.clone(),
+    };
+    let runner = Runner::new(
+        repository.clone(),
+        core.clone(),
+        Arc::new(keyring),
+        gate,
+        Box::new(planner),
+    );
+    Wired {
+        runner,
+        core,
+        repository,
+        derived,
+        listed,
+        _dir: dir,
+    }
+}
+
+impl Wired {
+    fn derivations(&self) -> usize {
+        self.derived.load(Ordering::SeqCst)
+    }
+
+    fn devices(&self) -> Vec<String> {
+        self.core
+            .devices(&DeviceFilter::default(), Page::default())
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|d| d.id.0)
+            .collect()
+    }
+
+    /// Drives the run as `app` does: each wave's jobs, then the next call, until none is yielded.
+    fn drive(&self, id: &str) {
+        self.runner.begin(id, "lab", None).unwrap();
+        loop {
+            let jobs = self.runner.next(id);
+            if jobs.is_empty() {
+                break;
+            }
+            for job in &jobs {
+                self.runner.run_job(job);
+            }
+        }
+        self.runner.finish(id);
+    }
+}
+
+const ONE_WAVE: [&str; 5] = [
+    "192.0.2.1",
+    "192.0.2.2",
+    "192.0.2.3",
+    "192.0.2.4",
+    "192.0.2.5",
+];
+
+// Verifies: API-derive-per-wave
+/// A run of many jobs in one wave stores each job's batch without a derivation, and derives its
+/// scope once, when the call after the wave yields no job.
+#[test]
+fn a_wave_of_many_jobs_derives_its_scope_once_at_its_end() {
+    let wired = wired(vec![ONE_WAVE.to_vec()]);
+    wired.runner.begin("r1", "lab", None).unwrap();
+    let jobs = wired.runner.next("r1");
+    assert_eq!(jobs.len(), 5);
+    for job in &jobs {
+        wired.runner.run_job(job);
+    }
+    assert_eq!(wired.derivations(), 0, "no job's intake derives");
+    assert_eq!(wired.repository.marked().unwrap(), ["lab"]);
+
+    assert!(wired.runner.next("r1").is_empty());
+    assert_eq!(wired.derivations(), 1);
+    assert!(wired.repository.marked().unwrap().is_empty());
+}
+
+// Verifies: API-derive-per-wave
+/// A run of three waves derives at most three times, and each derivation is committed before the
+/// next wave is planned.
+#[test]
+fn three_waves_derive_at_most_three_times_each_before_the_next_plan() {
+    let wired = wired(vec![
+        vec!["192.0.2.1"],
+        vec!["192.0.2.2", "192.0.2.3"],
+        vec!["192.0.2.4"],
+    ]);
+    wired.drive("r1");
+    assert!(wired.derivations() <= 3, "{}", wired.derivations());
+    assert_eq!(wired.derivations(), 3);
+    assert_eq!(
+        *wired.listed.lock().unwrap(),
+        [0, 1, 3, 4],
+        "each plan sees the devices of every wave before it"
+    );
+}
+
+// Verifies: API-derive-per-wave
+/// A second run that stores nothing derives nothing.
+#[test]
+fn a_second_run_that_stores_nothing_derives_nothing() {
+    let wired = wired(vec![ONE_WAVE.to_vec()]);
+    wired.drive("r1");
+    assert_eq!(wired.derivations(), 1);
+
+    wired.drive("r2");
+    assert_eq!(wired.derivations(), 1);
+    assert!(wired.runner.status("r2").unwrap().failed.is_empty());
+}
+
+// Verifies: API-derive-per-wave
+/// A derivation that failed stands in the run's status as a failure of the server and leaves the
+/// scope marked; the next wave derives it though that wave stored nothing new.
+#[test]
+fn a_failed_derivation_is_a_server_failure_and_the_next_wave_derives() {
+    let wired = wired(vec![
+        vec!["192.0.2.1"],
+        vec!["192.0.2.2"],
+        vec!["192.0.2.3"],
+    ]);
+    wired.drive("r0");
+    let derived = wired.derivations();
+    let r1 = || wired.runner.status("r1").unwrap();
+
+    wired.runner.begin("r1", "lab", None).unwrap();
+    let first = wired.runner.next("r1");
+    for job in &first {
+        wired.runner.run_job(job);
+    }
+    // The targets of r1 answer as they did in r0, so its jobs store nothing. One change, stored as
+    // a job of the first wave would store it, marks the scope.
+    wired
+        .repository
+        .append(&Batch {
+            observations: vec![reachable("r1/changed", "192.0.2.9")],
+        })
+        .unwrap();
+    wired.repository.fail.store(true, Ordering::SeqCst);
+    let second = wired.runner.next("r1");
+    assert_eq!(second.len(), 1, "the run goes on to its next wave");
+    assert_eq!(wired.repository.marked().unwrap(), ["lab"]);
+    let failed = r1().failed;
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].fault, Fault::Server);
+    assert!(failed[0].reason.contains("the store is full"), "{failed:?}");
+
+    wired.repository.fail.store(false, Ordering::SeqCst);
+    for job in &second {
+        wired.runner.run_job(job);
+    }
+    let _third = wired.runner.next("r1");
+    assert_eq!(
+        wired.derivations(),
+        derived + 1,
+        "derived though it stored nothing"
+    );
+    assert!(wired.repository.marked().unwrap().is_empty());
+    assert!(wired.devices().contains(&"192.0.2.9".to_owned()));
+}
+
+// Verifies: API-derive-per-wave
+/// When a run reports itself completed, the devices hold every observation of the run.
+#[test]
+fn a_completed_run_lists_every_device_it_observed() {
+    let wired = wired(vec![ONE_WAVE.to_vec(), vec!["192.0.2.6"]]);
+    wired.drive("r1");
+    assert!(wired.runner.status("r1").unwrap().completed);
+    assert_eq!(
+        wired.devices(),
+        [
+            "192.0.2.1",
+            "192.0.2.2",
+            "192.0.2.3",
+            "192.0.2.4",
+            "192.0.2.5",
+            "192.0.2.6"
+        ]
+    );
+}
+
+// Verifies: API-derive-per-wave
+/// A query of devices or links while the scope is marked returns the results last committed, and
+/// no derivation runs.
+#[test]
+fn a_query_of_a_marked_scope_returns_what_was_committed_and_derives_nothing() {
+    let wired = wired(vec![vec!["192.0.2.1"], vec!["192.0.2.2"]]);
+    wired.runner.begin("r1", "lab", None).unwrap();
+    for job in &wired.runner.next("r1") {
+        wired.runner.run_job(job);
+    }
+    for job in &wired.runner.next("r1") {
+        wired.runner.run_job(job);
+    }
+    assert_eq!(wired.derivations(), 1);
+    assert_eq!(wired.repository.marked().unwrap(), ["lab"]);
+
+    assert_eq!(wired.devices(), ["192.0.2.1"]);
+    let links = wired
+        .core
+        .links(&LinkFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(links.total, 0);
+    assert_eq!(wired.derivations(), 1);
+    assert_eq!(wired.repository.marked().unwrap(), ["lab"]);
+}
+
+// Verifies: API-derive-per-wave
+/// A batch submitted outside a run is listed when its intake returns, and its derivation covers
+/// what a running wave stored in the scope before it.
+#[test]
+fn a_batch_outside_a_run_is_listed_when_its_intake_returns() {
+    let wired = wired(vec![vec!["192.0.2.1"]]);
+    wired.runner.begin("r1", "lab", None).unwrap();
+    for job in &wired.runner.next("r1") {
+        wired.runner.run_job(job);
+    }
+    assert!(wired.devices().is_empty());
+
+    let receipt = wired
+        .core
+        .submit(Batch {
+            observations: vec![reachable("by-hand", "192.0.2.7")],
+        })
+        .unwrap();
+    assert_eq!(receipt.stored, ["by-hand"]);
+    assert_eq!(wired.devices(), ["192.0.2.1", "192.0.2.7"]);
+    assert!(wired.repository.marked().unwrap().is_empty());
+}
+
+// Verifies: API-derive-per-wave
+/// The start of the application derives each marked scope before it serves, and fails where that
+/// derivation fails, the scope still marked.
+#[test]
+fn the_start_derives_each_marked_scope_and_fails_where_it_fails() {
+    let repository = Arc::new(Flaky::default());
+    repository
+        .append(&Batch {
+            observations: vec![reachable("o1", "192.0.2.1")],
+        })
+        .unwrap();
+    repository.fail.store(true, Ordering::SeqCst);
+    let error = app::core_on(repository.clone())
+        .err()
+        .expect("the start fails");
+    assert_eq!(error, StoreError("the store is full".into()));
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
+
+    repository.fail.store(false, Ordering::SeqCst);
+    let core = app::core_on(repository.clone()).unwrap();
+    let listed = core
+        .devices(&DeviceFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.total, 1);
+    assert!(repository.marked().unwrap().is_empty());
+}

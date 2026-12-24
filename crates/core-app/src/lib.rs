@@ -24,8 +24,8 @@ pub use error::{DefineError, IntakeError, QueryError, StoreError};
 pub use lists::{InForce, Store, ToStore, to_store};
 pub use ports::{
     Changes, Derivation, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery,
-    Page, Paged, Receipt, Repository, SCOPE_LIMIT, ScanDispatch, ScopeDefinition, ScopedLink,
-    Stored,
+    Page, Paged, Receipt, Repository, RunIntake, SCOPE_LIMIT, ScanDispatch, ScopeDefinition,
+    ScopedLink, Stored,
 };
 pub use run::{
     Fault, Gate, HOP_LIMIT_BOUND, PlanInput, Planner, RunError, RunStatus, Runner, Runs,

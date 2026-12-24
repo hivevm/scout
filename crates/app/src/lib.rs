@@ -15,7 +15,8 @@ use adapter_rest::{Listen, ListenError, Secret, Server, Services, TokenError};
 use adapter_secrets_file::{FileSealer, KeyError};
 use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository, SystemClock};
 use core_app::{
-    Core, Deriver, Gate, Keyring, KeyringError, Role, Runner, Runs, ScanDispatch, StoreError,
+    Core, Deriver, Gate, Keyring, KeyringError, Repository, Role, Runner, Runs, ScanDispatch,
+    StoreError,
 };
 use mod_discovery::Discovery;
 use mod_inventory::Inventory;
@@ -32,6 +33,19 @@ pub fn derivers() -> Vec<Box<dyn Deriver>> {
 #[must_use]
 pub fn in_memory() -> Core {
     Core::new(Arc::new(MemoryRepository::new()), derivers())
+}
+
+/// The core on the repository, with every domain module, once it derived each scope marked there:
+/// a batch stored without its derivation, as before a crash, is derived before the application
+/// serves a request or starts a run (API-derive-per-wave §21).
+///
+/// # Errors
+///
+/// Fails where a marked scope does not derive; the start then fails.
+pub fn core_on(repository: Arc<dyn Repository>) -> Result<Core, StoreError> {
+    let core = Core::new(repository, derivers());
+    core.derive_every_marked()?;
+    Ok(core)
 }
 
 /// The configuration of the application.
@@ -67,6 +81,8 @@ pub enum OpenError {
     Store(StoreError),
     /// The key does not open the check value of the database (§9).
     Keyring(KeyringError),
+    /// A scope marked in the database did not derive (API-derive-per-wave §21).
+    Derive(StoreError),
 }
 
 impl fmt::Display for OpenError {
@@ -75,6 +91,7 @@ impl fmt::Display for OpenError {
             Self::Key(error) => error.fmt(f),
             Self::Store(error) => error.fmt(f),
             Self::Keyring(error) => error.fmt(f),
+            Self::Derive(error) => write!(f, "a marked scope did not derive: {error}"),
         }
     }
 }
@@ -97,7 +114,8 @@ impl App {
     /// # Errors
     ///
     /// Refuses a key file the group or others have a right on, or not of 32 bytes, and a key that
-    /// does not open the database's check value; fails when the database does not open.
+    /// does not open the database's check value; fails when the database does not open, and where a
+    /// scope marked in it does not derive (API-derive-per-wave §21).
     pub fn open(config: &Config) -> Result<Self, OpenError> {
         Self::open_with(config, Arc::new(SystemClock), None)
     }
@@ -149,7 +167,7 @@ impl App {
     }
 
     /// Reads the key file before anything else, then opens the database and the keyring on it
-    /// (§4, §9).
+    /// (§4, §9), and derives each marked scope of the database.
     fn open_with(
         config: &Config,
         clock: Arc<dyn Clock>,
@@ -160,7 +178,7 @@ impl App {
             Arc::new(SqliteRepository::open(&config.database, clock).map_err(OpenError::Store)?);
         let keyring =
             Keyring::open(repository.clone(), sealer, gate).map_err(OpenError::Keyring)?;
-        let core = Arc::new(Core::new(repository.clone(), derivers()));
+        let core = Arc::new(core_on(repository.clone()).map_err(OpenError::Derive)?);
         let keyring = Arc::new(keyring);
         let runs = runs(&repository, &core, &keyring, None);
         Ok(Self {
