@@ -1584,6 +1584,8 @@ version = "0.1.0"
 dependencies = [
  "adapter-snmp",
  "adapter-sqlite",
+ "core-model",
+ "prost",
  "tempfile",
  "tokio",
 ]

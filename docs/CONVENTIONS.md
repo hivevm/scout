@@ -30,7 +30,9 @@ none. Few entries that hold beat many that are skimmed; which go is
   never writes the bytes by hand. Hand-written bytes stand only in the recorded files under
   `schema/` and where a test needs bytes no schema describes: a field the schema lacks, an unknown
   kind, or a payload that does not decode. Bytes by hand drift from the schema
-  without a failing test, while the recorded files are the one place meant to pin the wire.
+  without a failing test, while the recorded files are the one place meant to pin the wire. The
+  recordings of real devices under `crates/simulator/recorded/` are written by `simulator record`,
+  never by hand.
 - **A test's oracle is its own** — an agent, a fixture, or a simulator that a test queries writes
   the identifiers it serves, such as OIDs, as literals of its own, never through the constants of
   the code under test. The simulator of `adapter-snmp` built its objects from the adapter's

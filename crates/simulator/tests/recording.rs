@@ -1,0 +1,405 @@
+//! The recording of the Zyxel GS1915-26HPv2: it is what `simulator record` writes, it holds
+//! nothing that looks like real data, and it keeps what the rules R1–R5 read. The check of real
+//! looking data finds each shape it names, and anonymizing removes it.
+
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::system::v1::System;
+use core_model::schema::net::address::v1::Address;
+use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
+use core_model::{Identifier, Kind, Observation, Source};
+use prost::Message;
+use simulator::recording::{RecordingError, anonymize, parse, render, suspicious};
+
+const ZYXEL: &str = include_str!("../recorded/zyxel-gs1915-26hpv2.v2c.hex");
+
+fn recorded() -> Vec<Observation> {
+    parse(ZYXEL).unwrap().1
+}
+
+fn of_kind<M: Message + Default>(observations: &[Observation], kind: (&str, u32)) -> Vec<M> {
+    observations
+        .iter()
+        .filter(|o| o.kind == Some(Kind::of(kind.0, kind.1)) && !o.payload.is_empty())
+        .map(|o| M::decode(o.payload.as_slice()).unwrap())
+        .collect()
+}
+
+// Verifies: Q-6
+/// Anonymizing the recording again and writing it with its origin gives the file as it stands: the
+/// file is what the command writes, and the made-up values are a fixed point of it.
+#[test]
+fn the_recording_is_what_record_writes() {
+    let (origin, observations) = parse(ZYXEL).unwrap();
+    assert!(origin.starts_with("Zyxel GS1915-26HPv2"), "{origin}");
+    assert_eq!(render(&origin, &anonymize(&observations).unwrap()), ZYXEL);
+}
+
+// Verifies: Q-6
+#[test]
+fn the_recording_holds_nothing_that_looks_like_real_data() {
+    let observations = recorded();
+    assert_eq!(observations.len(), 39);
+    assert_eq!(suspicious(&observations), Vec::<String>::new());
+}
+
+// Verifies: Q-6
+/// What R1–R5 read stays as the device answered it: the enterprise number and the model, no
+/// ENTITY-MIB entry, the port at ifIndex 23 named by the number one below, the neighbour's port
+/// given as a MAC with a description, and descriptions at ports without a neighbour.
+#[test]
+fn the_recording_keeps_what_the_rules_of_the_device_read() {
+    use core_model::kinds;
+    let observations = recorded();
+    let [system] = of_kind::<System>(&observations, kinds::SYSTEM)
+        .try_into()
+        .unwrap();
+    assert_eq!(system.object_id, "1.3.6.1.4.1.890.1.15");
+    assert_eq!(system.description, "GS1915-26HPv2");
+    let components: Vec<_> = observations
+        .iter()
+        .filter(|o| o.kind == Some(Kind::of(kinds::COMPONENT.0, kinds::COMPONENT.1)))
+        .collect();
+    assert_eq!(components.len(), 1);
+    assert!(components[0].payload.is_empty(), "the empty list alone");
+    let interfaces = of_kind::<Interface>(&observations, kinds::INTERFACE);
+    let at = |index: u32| interfaces.iter().find(|i| i.index == index).unwrap();
+    assert_eq!(
+        (at(23).name.as_str(), at(23).description.as_str()),
+        ("eth22", "Uplink")
+    );
+    assert_eq!(at(1).description, "Port 1");
+    let [lldp, cdp] = of_kind::<Neighbor>(&observations, kinds::NEIGHBOR)
+        .try_into()
+        .unwrap();
+    assert_eq!(cdp.protocol, "cdp");
+    let local = lldp.local_port.unwrap();
+    assert_eq!((local.id.as_str(), local.number), ("23", 23));
+    let port = lldp.port.unwrap();
+    assert_eq!(port.id_type, kinds::port_id::MAC);
+    assert_eq!(port.id, lldp.chassis_id);
+    assert_eq!(port.description, "LAN:3");
+}
+
+/// A query of a device with real-looking values: a MAC of a vendor's range, private addresses, and
+/// names of its own. None of them is of a real device.
+fn real_looking() -> Vec<Observation> {
+    let observation = |n: usize, kind: (&str, u32), payload: Vec<u8>| Observation {
+        id: format!("scout/run-1/10.20.30.40/{n}"),
+        source: Some(Source {
+            collector: "scout".into(),
+            adapter: "snmp".into(),
+            run: "run-1".into(),
+        }),
+        observed_at_ms: 1_000,
+        scope: "office".into(),
+        subject: vec![
+            Identifier::of("address", "10.20.30.40"),
+            Identifier::of("engine-id", "8000037a03001349abcdef"),
+        ],
+        kind: Some(Kind::of(kind.0, kind.1)),
+        complete: true,
+        payload,
+    };
+    let uplink = Interface {
+        index: 2,
+        name: "port1".into(),
+        r#type: 6,
+        mac: "00-13-49-AB-CD-EF".into(),
+        description: "to the core".into(),
+        ..Interface::default()
+    };
+    let camera = Interface {
+        index: 3,
+        name: "port2".into(),
+        description: "hall".into(),
+        ..uplink.clone()
+    };
+    let neighbour = Neighbor {
+        management_addresses: vec!["10.20.30.1".into(), "fd12:3456::1".into()],
+        protocol: "lldp".into(),
+        local_port: Some(Port {
+            id: "2".into(),
+            id_type: "local".into(),
+            description: "to the core".into(),
+            number: 2,
+        }),
+        chassis_id: "001349000042".into(),
+        port: Some(Port {
+            id: "00:13:49:00:00:42".into(),
+            id_type: "mac".into(),
+            description: "ge7".into(),
+            number: 0,
+        }),
+        name: "core.office".into(),
+    };
+    vec![
+        observation(
+            0,
+            ("inventory.system", 1),
+            System {
+                name: "access-3".into(),
+                object_id: "1.3.6.1.4.1.890.1.15".into(),
+                ..System::default()
+            }
+            .encode_to_vec(),
+        ),
+        observation(1, ("inventory.interface", 1), camera.encode_to_vec()),
+        observation(2, ("inventory.interface", 1), uplink.encode_to_vec()),
+        observation(
+            3,
+            ("net.address", 1),
+            Address {
+                address: "fd12:3456::40".into(),
+                ..Address::default()
+            }
+            .encode_to_vec(),
+        ),
+        observation(4, ("topology.neighbor", 1), neighbour.encode_to_vec()),
+    ]
+}
+
+// Verifies: Q-6
+/// The check finds each shape of real-looking data it names, so that its silence on the recording
+/// says something; anonymizing leaves none, and makes each value up the same way throughout.
+#[test]
+fn the_check_finds_real_looking_data_and_anonymizing_leaves_none() {
+    let real = real_looking();
+    let found = suspicious(&real).join("\n");
+    for shape in [
+        "the IPv4 address 10.20.30.40",
+        "the IPv4 address 10.20.30.1",
+        "the IPv6 address fd12:3456::1",
+        "the IPv6 address fd12:3456::40",
+        "the MAC 00-13-49-AB-CD-EF",
+        "the MAC 00:13:49:00:00:42",
+        "hex digits 8000037a03001349abcdef",
+        "the scope \"office\"",
+        "the system name \"access-3\"",
+        "the port name \"port1\"",
+        "the description \"hall\"",
+        "the neighbour's name \"core.office\"",
+        "the local port's description \"to the core\"",
+    ] {
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+    let anonymous = anonymize(&real).unwrap();
+    assert_eq!(suspicious(&anonymous), Vec::<String>::new());
+    let interfaces = of_kind::<Interface>(&anonymous, core_model::kinds::INTERFACE);
+    let shown: Vec<_> = interfaces
+        .iter()
+        .map(|i| {
+            (
+                i.index,
+                i.name.as_str(),
+                i.mac.as_str(),
+                i.description.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (3, "eth2", "02:00:00:00:00:01", "Port 1"),
+            (2, "eth1", "02:00:00:00:00:01", "Uplink"),
+        ]
+    );
+    let [neighbour] = of_kind::<Neighbor>(&anonymous, core_model::kinds::NEIGHBOR)
+        .try_into()
+        .unwrap();
+    assert_eq!(neighbour.management_addresses, ["192.0.2.2", "2001:db8::2"]);
+    assert_eq!(neighbour.chassis_id, "02:00:00:00:00:02");
+    assert_eq!(neighbour.port.unwrap().id, "02:00:00:00:00:02");
+    assert_eq!(neighbour.local_port.unwrap().description, "Uplink");
+    assert_eq!(neighbour.name, "neighbour-1");
+    assert_eq!(
+        anonymous[0].subject,
+        [
+            Identifier::of("address", "192.0.2.1"),
+            Identifier::of("engine-id", "8000037a03020000000001"),
+        ]
+    );
+    assert_eq!(anonymous[0].id, "scout/run-1/192.0.2.1/0");
+}
+
+// Verifies: Q-6
+/// What it cannot make up it refuses, rather than pass it on unread.
+#[test]
+fn anonymizing_refuses_what_it_does_not_know() {
+    let mut unknown = real_looking().remove(0);
+    unknown.kind = Some(Kind::of("inventory.vlan", 1));
+    let refused = |o: Observation| anonymize(&[o]).unwrap_err();
+    assert_eq!(
+        refused(unknown.clone()),
+        RecordingError("a kind not anonymized: inventory.vlan".into())
+    );
+    let mut text_engine = real_looking().remove(0);
+    text_engine.subject[1] = Identifier::of("engine-id", "80001f8804736f6d65");
+    assert!(
+        refused(text_engine)
+            .0
+            .starts_with("an engine ID of a format")
+    );
+    let mut identifier = real_looking().remove(0);
+    identifier
+        .subject
+        .push(Identifier::of("location", "basement"));
+    assert_eq!(
+        refused(identifier),
+        RecordingError("an identifier not anonymized: location".into())
+    );
+    let mut hex_segment = real_looking().remove(0);
+    hex_segment.id = "scout/run-1/0013a1b2c3d4/0".into();
+    assert_eq!(
+        refused(hex_segment),
+        RecordingError("a segment of an ID that reads as a MAC: \"0013a1b2c3d4\"".into())
+    );
+}
+
+// Verifies: Q-6
+/// A failure's reason and step, a neighbour's port ID, and the name of an interface without a MAC
+/// are free text it cannot make up, so it refuses them unless they are of a shape it knows.
+#[test]
+fn anonymizing_refuses_free_text() {
+    use core_model::kinds;
+    use core_model::schema::collect::failure::v1::Failure;
+    let refused = |o: Observation| anonymize(&[o]).unwrap_err().0;
+    let with = |kind: (&str, u32), payload: Vec<u8>| {
+        let mut observation = real_looking().remove(0);
+        observation.kind = Some(Kind::of(kind.0, kind.1));
+        observation.payload = payload;
+        observation
+    };
+    let failure = |step: &str, reason: &str| Failure {
+        target: "10.20.30.40".into(),
+        step: step.into(),
+        reason: reason.into(),
+        answered: true,
+    };
+    assert_eq!(
+        refused(with(
+            kinds::FAILURE,
+            failure("interfaces", "timeout of user ops").encode_to_vec()
+        )),
+        "a failure with its reason, at step \"interfaces\""
+    );
+    assert_eq!(
+        refused(with(kinds::FAILURE, failure("vlans", "").encode_to_vec())),
+        "a failure of a step not known: \"vlans\""
+    );
+    let neighbour = Neighbor {
+        port: Some(Port {
+            id: "to core".into(),
+            id_type: kinds::port_id::INTERFACE_ALIAS.into(),
+            ..Port::default()
+        }),
+        ..Neighbor::default()
+    };
+    assert_eq!(
+        refused(with(kinds::NEIGHBOR, neighbour.encode_to_vec())),
+        "a neighbour's port not anonymized: interface-alias"
+    );
+    let vlan = Interface {
+        name: "office vlan".into(),
+        ..Interface::default()
+    };
+    assert!(
+        refused(with(kinds::INTERFACE, vlan.encode_to_vec()))
+            .starts_with("an interface without a MAC not named by letters and digits")
+    );
+}
+
+// Verifies: Q-6
+/// The text it keeps is checked against the shape the doc of `suspicious` states for it, so that
+/// text of another shape is found rather than kept unread.
+#[test]
+fn the_check_finds_kept_text_of_another_shape() {
+    use core_model::kinds;
+    use core_model::schema::inventory::component::v1::Component;
+    let mut observation = real_looking().remove(0);
+    observation.id = "scout/run-1/10.20.30.40/basement rack/0".into();
+    observation.source = Some(Source {
+        collector: "scout at the office".into(),
+        adapter: "snmp".into(),
+        run: "run-1".into(),
+    });
+    observation.payload = System {
+        name: "switch-1".into(),
+        description: "Access switch, 2nd floor".into(),
+        object_id: "1.3.6.1.4.1.890.1.15".into(),
+        ..System::default()
+    }
+    .encode_to_vec();
+    let mut component = observation.clone();
+    component.kind = Some(Kind::of(kinds::COMPONENT.0, kinds::COMPONENT.1));
+    component.payload = Component {
+        name: "Room 4 PSU".into(),
+        ..Component::default()
+    }
+    .encode_to_vec();
+    let mut neighbour = observation.clone();
+    neighbour.kind = Some(Kind::of(kinds::NEIGHBOR.0, kinds::NEIGHBOR.1));
+    neighbour.payload = Neighbor {
+        port: Some(Port {
+            id: "7".into(),
+            id_type: kinds::port_id::LOCAL.into(),
+            description: "to the printer".into(),
+            number: 7,
+        }),
+        ..Neighbor::default()
+    }
+    .encode_to_vec();
+    let found = suspicious(&[observation, component, neighbour]).join("\n");
+    for shape in [
+        "the segment of the ID \"basement rack\"",
+        "the collector \"scout at the office\"",
+        "the system description \"Access switch, 2nd floor\"",
+        "the component's name \"Room 4 PSU\"",
+        "the neighbour's port description \"to the printer\"",
+    ] {
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+}
+
+// Verifies: Q-6
+/// A MAC written with spaces or dots, and twelve hex digits without a letter, are found too.
+#[test]
+fn the_check_finds_a_mac_however_written() {
+    let mut observations = Vec::new();
+    for (n, description) in [
+        "by 00 13 49 ab cd ef",
+        "by 0013.49ab.cdef",
+        "by 001349123456",
+        "by 00020000aabb",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut observation = real_looking().remove(1);
+        observation.id = format!("scout/run-1/192.0.2.1/{n}");
+        observation.payload = Interface {
+            description: description.into(),
+            ..Interface::default()
+        }
+        .encode_to_vec();
+        observations.push(observation);
+    }
+    let found = suspicious(&observations).join("\n");
+    for shape in [
+        "the MAC 00 13 49 ab cd ef",
+        "the MAC 0013.49ab.cdef",
+        "hex digits 001349123456",
+        "hex digits 00020000aabb",
+    ] {
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+}
+
+// Verifies: Q-6
+/// A payload of a kind the check knows that does not decode is a finding, not a pass.
+#[test]
+fn the_check_finds_a_payload_that_does_not_decode() {
+    let mut observation = real_looking().remove(1);
+    observation.payload = vec![0xff, 0xff, 0xff];
+    let found = suspicious(&[observation]).join("\n");
+    assert!(found.contains("payload"), "{found}");
+}

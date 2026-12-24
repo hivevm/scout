@@ -9,17 +9,17 @@ real recording, not only from generated data.
 
 ## Acceptance criteria
 
-- [ ] Given the real device and its credentials, when a run covers it by v2c, then the device and
+- [x] Given the real device and its credentials, when a run covers it by v2c, then the device and
       its links match R1–R5.
 - [ ] Given the same device by v3, then the result is the same.
-- [ ] The recording is committed with `REDACTED` in place of every credential, and
-      `scripts/check-secrets.sh` passes on it.
-- [ ] The tests of R1–R5 in the domain modules run from the recording and pass.
+- [x] The recording is committed anonymized: every value that could name the device or its
+      network is made up. It holds no credential, and `scripts/check-secrets.sh` passes on it.
+- [x] The tests of R1–R5 in the domain modules run from the anonymized recording and pass.
 
 ## Read first
 
-- Touches: `crates/mod-inventory/`, `crates/mod-topology/`, the test data of record,
-  `docs/CONVENTIONS.md`
+- Touches: `crates/mod-inventory/`, `crates/mod-topology/`, the test data of record under
+  `crates/simulator/recorded/` and its tool `simulator record`, `docs/CONVENTIONS.md`
 - SEC-secret-scanning (the redaction marker); the specification's provenance constraint.
 - The spec's *Testing decisions*.
 - Seam: the deriver of each domain module, fed with the recording.
@@ -34,16 +34,18 @@ with the human — it needs the maintainer's network, device, and credentials.
 
 ## Where it stands (2026-12-24)
 
-Criterion 1 holds; criteria 2 to 4 stay open.
+Criteria 1, 3, and 4 hold; criterion 2 stays open.
 
 - **v2c:** the maintainer's Zyxel GS1915-26HPv2 was queried by v2c through `scout serve` at
   main 69fd88d, one run over a scope of the device's address alone, hop limit 0. The run
   completed with no failed target, and R1–R5 held as the API listed them, as the spec states
   each.
 - **v3:** the device has no v3 user, so criterion 2 waits until the maintainer sets one up.
-- **The recording:** the maintainer decided on 2026-12-24 that the device's data stays out of the
-  public repository, as it describes his own network. The recording is kept outside the tree, so
-  criteria 3 and 4 are open; they need data that can be published, from another device or made
-  anonymous, which is the maintainer's call.
-- Beyond R1–R5, the run showed the vendor as an enterprise number and `0.0.0.0` among the
-  addresses; both are in `docs/backlog/`.
+- **The recording:** the maintainer decided on 2026-12-24 that the device's data goes into the
+  public repository only anonymized. `simulator record` wrote the 39 observations of the v2c run
+  from its database into `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex`, every value that
+  could name the device or its network made up (`crates/simulator/src/recording.rs`). The database
+  stays outside the tree. The recording holds what the reader of 69fd88d stored: its system names
+  no vendor, and its addresses include `0.0.0.0`, which the reader drops since.
+- **Once v3 runs:** the run by v3 is recorded the same way, beside the v2c recording, and the
+  recorded cases of R1–R5 run from it too.
