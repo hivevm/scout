@@ -1,8 +1,10 @@
 //! The reading of an observation's kind stands once: `Observation::is` in
 //! `crates/core-model/src/lists.rs`. This test reads the sources under `crates/*/src` and fails
 //! where any other file compares a kind's name and version by hand, as two comparisons or as a
-//! pair, or compares a kind's name with a constant of `core_model::kinds` and no version
-//! (API-lists-in-force-by-order §9, ARC-protobuf-schemas).
+//! pair, or compares a value by `==` or `!=` with the name of a constant written with its `kinds::`
+//! path, `kinds::X.0`, and no version (API-lists-in-force-by-order §9, ARC-protobuf-schemas). A
+//! reading by the name alone in another form, such as an imported constant or `.eq(kinds::X.0)`,
+//! it does not find.
 
 use std::path::{Path, PathBuf};
 
@@ -240,31 +242,35 @@ fn a_copy_put_back_into_mod_discovery_is_found() {
 fn a_reading_by_the_name_alone_put_back_into_mod_discovery_is_found() {
     let text = read(&crates().join("mod-discovery/src/lib.rs"));
     assert!(name_comparisons(&text).is_empty());
-    for (form, copy) in [
+    for (form, copy, expected) in [
         (
             "a match guard",
             "fn copy(kind: &str) -> u8 {\n    match kind {\n        k if k == kinds::NEIGHBOR.0 => 1,\n        _ => 0,\n    }\n}\n",
+            &["==kinds::NEIGHBOR.0"][..],
         ),
         (
             "the field",
             "fn copy(o: &Observation) -> bool {\n    o.kind\n        .as_ref()\n        .is_some_and(|k| k.name == core_model::kinds::NEIGHBOR.0)\n}\n",
+            &["==kinds::NEIGHBOR.0"],
         ),
         (
             "an if chain by ==",
             "fn copy(kind: &str) -> u8 {\n    if kind == kinds::SYSTEM.0 { 1 } else { 0 }\n}\n",
+            &["==kinds::SYSTEM.0"],
         ),
         (
             "an if chain by !=",
             "fn copy(kind: &str) -> bool {\n    kind != kinds::REACHABLE.0 && kind != kinds::NET_ADDRESS.0\n}\n",
+            &["!=kinds::REACHABLE.0", "!=kinds::NET_ADDRESS.0"],
         ),
         (
             "the constant first",
             "fn copy(kind: &str) -> bool {\n    kinds::FAILURE.0 == kind\n}\n",
+            &["kinds::FAILURE.0=="],
         ),
     ] {
         let found = name_comparisons(&format!("{text}\n{copy}"));
-        let expected = if form == "an if chain by !=" { 2 } else { 1 };
-        assert_eq!(found.len(), expected, "{form}: {found:?}");
+        assert_eq!(found, expected, "{form}");
     }
     let built = format!(
         "{text}\nfn copy() -> Kind {{\n    Kind::of(kinds::FAILURE.0, kinds::FAILURE.1)\n}}\nfn version(k: &Kind) -> bool {{\n    k.version == kinds::FAILURE.1\n}}\n"
