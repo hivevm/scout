@@ -198,7 +198,7 @@ impl<'a> Query<'a> {
             .iter()
             .filter_map(|(index, row)| {
                 Some(Address {
-                    address: inet_address(index)?.to_string(),
+                    address: of_device(inet_address(index)?)?,
                     interface_index: row[0]
                         .as_ref()
                         .map_or(0, |v| u32::try_from(integer(v)).unwrap_or(0)),
@@ -220,7 +220,7 @@ impl<'a> Query<'a> {
                     let octet = |n: &u32| u8::try_from(*n).ok();
                     let ip = Ipv4Addr::new(octet(a)?, octet(b)?, octet(c)?, octet(d)?);
                     Some(Address {
-                        address: ip.to_string(),
+                        address: of_device(IpAddr::V4(ip))?,
                         interface_index: row[0]
                             .as_ref()
                             .map_or(0, |v| u32::try_from(integer(v)).unwrap_or(0)),
@@ -426,6 +426,12 @@ fn inet_address(index: &[u32]) -> Option<IpAddr> {
         ))),
         _ => None,
     }
+}
+
+/// An address of a table in its textual form, unless it is unspecified or loopback: no other
+/// host reaches a device at such an address, so it is no address of the device.
+fn of_device(ip: IpAddr) -> Option<String> {
+    (!ip.is_unspecified() && !ip.is_loopback()).then(|| ip.to_string())
 }
 
 /// The prefix length of `ipAddressPrefix`: the last arc of the row of `ipAddressPrefixTable` it
