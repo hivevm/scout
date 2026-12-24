@@ -1234,6 +1234,13 @@ fn one_constructor_opens_the_application_and_scout_serve_calls_it() {
         found.extend(openers(&std::fs::read_to_string(file).unwrap()));
     }
     assert_eq!(found, ["open"]);
+    // One gate, and one keyring on it, whatever a second constructor would return (clause 13).
+    let code: String = files
+        .iter()
+        .map(|file| code_only(&std::fs::read_to_string(file).unwrap()))
+        .collect();
+    assert_eq!(code.matches("Gate::new(").count(), 1, "one gate");
+    assert_eq!(code.matches("Keyring::open(").count(), 1, "one keyring");
     let serve = code_only(&std::fs::read_to_string(src.join("serve.rs")).unwrap());
     assert!(
         serve.contains("App::open("),
