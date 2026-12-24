@@ -8,8 +8,9 @@
 //! `serve` answers SNMPv2c for the generated network of `simulator::network` until it is killed.
 //! Each device has a UDP socket of its own, bound to its loopback address and the one shared port,
 //! and tokio waits on all of them by epoll. A socket per device answers from the address it was
-//! asked at without a control message, and 50,000 of them stay far below the limit of open
-//! files. It prints one line once every socket is bound.
+//! asked at without a control message; 50,000 of them need a soft limit of open files above
+//! 50,000 (`ulimit -n`), which `scripts/load-test.sh` checks before it starts. It prints one line
+//! once every socket is bound.
 //!
 //! `census` prints the observations a database of the server stores, one line per kind, as
 //! `<count> <kind>`, and the total last, as `<count> total`.

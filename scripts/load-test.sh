@@ -25,6 +25,9 @@
 # The root defaults to this repository; the devices to 1000, the seed to 1, the port to 16161.
 # Without --work it works in a temporary directory and removes it at the end. The binaries are
 # taken from the release directory of CARGO_TARGET_DIR, else of target/ under the root.
+# It refuses to start where the limit of open files, ulimit -n, is below the devices and 1024, since
+# the simulator opens a socket per device. A run that does not complete within five hours, or
+# LOAD_TEST_RUN_DEADLINE_S, fails it.
 # Exit code 0 when both runs completed, 1 when a step failed, 2 on an argument it does not read.
 
 set -uo pipefail
@@ -60,9 +63,17 @@ for value in "$devices" "$seed" "$snmp_port"; do
 done
 ((devices >= 1 && devices <= 65000)) || { echo "load-test.sh: --devices must lie from 1 to 65000" >&2; exit 2; }
 ((snmp_port >= 1 && snmp_port <= 65535)) || { echo "load-test.sh: --snmp-port must be a port" >&2; exit 2; }
+# The simulator opens a socket per device, and scout needs some files of its own.
+limit="$(ulimit -n)"
+[[ "$limit" == unlimited ]] || ((limit >= devices + 1024)) || {
+  echo "load-test.sh: $devices devices need a limit of open files of at least $((devices + 1024)), not $limit (ulimit -n)" >&2
+  exit 1
+}
 
 # The v2c community of the simulated devices, an obvious fake.
 fake_v2c="FAKE_public"
+# A run that takes longer than five hours fails Q-5 anyway; the load test gives up on it then.
+RUN_DEADLINE_MS=$((${LOAD_TEST_RUN_DEADLINE_S:-18000} * 1000))
 FIRST="127.1.0.1"
 
 # last_address <first> <count> — the address <count>-1 places after <first>.
@@ -187,6 +198,7 @@ run() {
   while :; do
     status="$(call GET "/runs/$id")"
     [[ "$(field "$status" state)" == completed ]] && break
+    (($(now_ms) - started < RUN_DEADLINE_MS)) || fail "run $n did not complete within $((RUN_DEADLINE_MS / 1000)) s"
     sleep 0.5
   done
   ended="$(now_ms)"

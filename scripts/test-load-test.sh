@@ -14,7 +14,8 @@
 #     size of the database, and the growth from run 1 to run 2, by kind;
 #   - that it stops the processes it started, and removes its work directory unless --work names
 #     one;
-#   - that a step the API refuses fails it, and an argument it does not read exits 2.
+#   - that a step the API refuses, a run that does not complete within the deadline, and a limit
+#     of open files too low for the devices fail it, and an argument it does not read exits 2.
 #
 # Verifies: NUC-checks-are-bash
 # Inputs: scripts/load-test.sh scripts/lib/
@@ -57,7 +58,9 @@ case "$method $path" in
   "POST /credentials") answer 201 '{"name":"load-v2c"}' ;;
   "POST /runs")
     if [[ -n "${STUB_REFUSE_RUN:-}" ]]; then answer 409 '{"error":"refused"}'; else answer 202 '{"id":"run-7","state":"running"}'; fi ;;
-  "GET /runs/run-7") answer 200 '{"done":["127.1.0.1","127.1.0.2","127.1.0.3"],"failed":[],"id":"run-7","open":[],"scope":"load","state":"completed","unopened":[]}' ;;
+  "GET /runs/run-7")
+    if [[ -n "${STUB_RUNNING:-}" ]]; then answer 200 '{"done":[],"failed":[],"id":"run-7","open":["127.1.0.1"],"scope":"load","state":"running","credentials_not_opened":[]}'
+    else answer 200 '{"credentials_not_opened":[],"done":["127.1.0.1","127.1.0.2"],"failed":[{"fault":"target","reason":"timeout","step":"system","target":"127.1.0.3"}],"id":"run-7","open":[],"scope":"load","state":"completed"}'; fi ;;
   "GET /devices?limit=1") answer 200 '{"items":[{"id":"d1"}],"limit":1,"offset":0,"total":3}' ;;
   "GET /links?limit=1") answer 200 '{"items":[{"state":"confirmed"}],"limit":1,"offset":0,"total":6}' ;;
   *) answer 404 '{"error":"no route"}' ;;
@@ -131,8 +134,9 @@ check "the report names the observations stored of each run" \
   test -n "$(grep -E '^observations stored +15 +16$' <<< "$out")"
 check "the report names the size of the database of each run" \
   test -n "$(grep -E '^database \(bytes\) +1100 +1200$' <<< "$out")"
-check "the report names the targets done and the devices and links listed" \
-  test -n "$(grep -E '^targets done +3 +3$' <<< "$out")" -a \
+check "the report names the targets done and failed, and the devices and links listed" \
+  test -n "$(grep -E '^targets done +2 +2$' <<< "$out")" -a \
+  -n "$(grep -E '^targets failed +1 +1$' <<< "$out")" -a \
   -n "$(grep -E '^devices listed +3 +3$' <<< "$out")" -a -n "$(grep -E '^links listed +6 +6$' <<< "$out")"
 check "the report names the growth from run 1 to run 2" \
   holds "Growth from run 1 to run 2: 1 observations, 100 bytes"
@@ -158,6 +162,18 @@ STUB_REFUSE_RUN=1 run "$d" --devices 3
 check "a run the API refuses fails the load test" test "$rc" -eq 1
 check "the failure names the answer" holds "POST /runs answered 409"
 check "the processes are stopped after a failure too" stopped "$d"
+
+d="$(root running)"
+STUB_RUNNING=1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
+check "a run that does not complete in time fails the load test" test "$rc" -eq 1
+check "the failure names the deadline" holds "run 1 did not complete within 1 s"
+check "the processes are stopped after the deadline too" stopped "$d"
+
+d="$(root nofiles)"
+out="$( (ulimit -n 1500 && env -u CARGO_TARGET_DIR PATH="$stub:$bare" STUB_LOG="$d.log" bash "$SCRIPT" --root "$d" --devices 1000) 2>&1)"; rc=$?
+check "a limit of open files below the devices and 1024 fails before anything starts" \
+  test "$rc" -eq 1 -a ! -s "$d.log"
+check "the failure names the limit it needs" holds "need a limit of open files of at least 2024, not 1500"
 
 for args in "--verbose" "--devices abc" "--devices 0" "--snmp-port 70000" "extra" "--devices"; do
   # shellcheck disable=SC2086 # each case is its words

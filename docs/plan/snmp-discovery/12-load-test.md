@@ -40,6 +40,9 @@ Stopped at criterion 4: the first criterion fails by far, so this ticket stays o
 maintainer's decision. The simulator (`crates/simulator/`) and `scripts/load-test.sh` are built;
 criteria 2 and 3 hold. The run state stays in memory as it is today, and nothing was changed for
 speed (maintainer, 2026-12-24).
+No workflow under `.github/workflows/` runs it on a schedule: one run of 5,000 devices takes over an
+hour on 24 cores, and its numbers decide nothing until the maintainer has decided on the derivation
+below; it runs by hand, as `# On instruction:` in `scripts/check-all.sh` says.
 
 ### Measurements
 
