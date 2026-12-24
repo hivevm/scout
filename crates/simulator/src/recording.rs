@@ -100,9 +100,9 @@ fn mac_bytes(text: &str) -> Option<[u8; 6]> {
         .chars()
         .filter(|c| !matches!(c, ':' | '-' | ' '))
         .collect();
-    let together = digits.len() == text.len();
-    let pairs = text.split([':', '-', ' ']).count();
-    if digits.len() != 12 || !(together || pairs == 6 && text.len() == 17) {
+    // Each separator is one byte, so the difference counts them: none, or one between each pair.
+    let separators = text.len() - digits.len();
+    if digits.len() != 12 || !matches!(separators, 0 | 5) {
         return None;
     }
     let bytes = hex_bytes(&digits)?;

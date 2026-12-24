@@ -232,6 +232,11 @@ fn anonymizing_refuses_what_it_does_not_know() {
         refused(unknown.clone()),
         RecordingError("a kind not anonymized: inventory.vlan".into())
     );
+    // The message is what `simulator record` prints when it refuses.
+    assert_eq!(
+        refused(unknown.clone()).to_string(),
+        "a kind not anonymized: inventory.vlan"
+    );
     let mut text_engine = real_looking().remove(0);
     text_engine.subject[1] = Identifier::of("engine-id", "80001f8804736f6d65");
     assert!(
@@ -306,6 +311,38 @@ fn anonymizing_refuses_free_text() {
         refused(with(kinds::INTERFACE, vlan.encode_to_vec()))
             .starts_with("an interface without a MAC not named by letters and digits")
     );
+}
+
+// Verifies: Q-6
+/// A MAC is read with its twelve digits together or apart by a separator between each pair, and
+/// refused when it has another number of digits or of separators.
+#[test]
+fn anonymizing_reads_a_mac_by_its_shape() {
+    let at = |mac: &str| {
+        let mut observation = real_looking().remove(2);
+        observation.payload = Interface {
+            name: "port1".into(),
+            mac: mac.into(),
+            ..Interface::default()
+        }
+        .encode_to_vec();
+        anonymize(&[observation]).map(|made| {
+            of_kind::<Interface>(&made, ("inventory.interface", 1))
+                .remove(0)
+                .mac
+        })
+    };
+    for mac in ["02000000000a", "02-00-00-00-00-0B", "02:00:00:00:00:0c"] {
+        // The MAC of the subject's engine ID is the first made up.
+        assert_eq!(at(mac), Ok("02:00:00:00:00:02".into()), "{mac}");
+    }
+    for mac in ["0200:0000:000d", "02:00:00:00:0e"] {
+        assert_eq!(
+            at(mac),
+            Err(RecordingError(format!("not a MAC: {mac:?}"))),
+            "{mac}"
+        );
+    }
 }
 
 // Verifies: Q-6

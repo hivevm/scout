@@ -1,5 +1,6 @@
 //! The binary `simulator`: `serve` answers each generated device at its own loopback address and
-//! the shared port, and `census` refuses a path without a database.
+//! the shared port, `census` refuses a path without a database, and `record` prints the recording
+//! of a database and refuses what it cannot record.
 
 use std::io::{BufRead, BufReader};
 use std::net::UdpSocket;
@@ -118,4 +119,71 @@ fn the_census_refuses_a_path_without_a_database() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("no database at"));
     assert!(!missing.exists());
+}
+
+/// `simulator record` with the arguments given, and its output.
+fn record(args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_simulator"))
+        .arg("record")
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+// Verifies: Q-6
+/// `record` prints the recording of the database, here one that stores nothing, with the origin
+/// given. The test cannot store an observation: the simulator names neither `core-app`, whose
+/// `Repository` appends (ARC-ports-and-adapters), nor rusqlite (API-derive-per-wave §1).
+#[test]
+fn record_prints_the_recording_of_the_database_with_its_origin() {
+    let dir = tempfile::tempdir().unwrap();
+    // An empty file is an empty SQLite database, which opening migrates.
+    let database = dir.path().join("scout.db");
+    std::fs::write(&database, b"").unwrap();
+    let out = record(&[
+        "--database",
+        database.to_str().unwrap(),
+        "--origin",
+        "a made-up switch",
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        simulator::recording::render("a made-up switch", &[])
+    );
+}
+
+// Verifies: Q-6
+/// `record` refuses a path without a database, and creates none there, and refuses each argument
+/// out of its place with its usage.
+#[test]
+fn record_refuses_a_missing_database_and_wrong_arguments() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("none.db");
+    let path = missing.to_str().unwrap();
+    let out = record(&["--database", path, "--origin", "x"]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("no database at"), "{stderr}");
+    assert!(!missing.exists());
+    for args in [
+        ["--path", path, "--origin", "x"],
+        ["--database", path, "--name", "x"],
+    ] {
+        let out = record(&args);
+        assert!(!out.status.success(), "{args:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("usage: simulator"), "{args:?}: {stderr}");
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_simulator"))
+        .args(["census", "--database", path, "--origin", "x"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("usage: simulator"), "{stderr}");
 }
