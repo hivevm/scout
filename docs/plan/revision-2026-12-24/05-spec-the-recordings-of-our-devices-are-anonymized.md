@@ -6,7 +6,8 @@
      snmp-discovery, *Where it stands*), and values of his device reached tracked files in #58 and
      #59 all the same. The rule stands in no document a session reads first; the module
      `recording` of `crates/simulator/` and one entry of `docs/CONVENTIONS.md` (recordings are
-     written by `simulator record`) carry it in part. -->
+     written by `simulator record`) carry it in part. The maintainer decided on 2026-12-24 to land
+     the item as drafted (question 5 (a) of the revision of 2026-12-24). -->
 
 ## What to build
 
@@ -20,8 +21,7 @@ The *Provenance* constraint of `docs/SPECIFICATION.md` reads:
 
 It names our own devices as a source and says nothing of what of their data may be published. The
 repository is public, and the *Threats* name the collected picture of the network an asset that
-maps the paths of an attack. The draft for the maintainer to land, change, or reject adds one
-item:
+maps the paths of an attack. The change adds one item, as the maintainer decided:
 
 > - **Provenance:**
 >   - Device data and OIDs come from vendor documentation, from MIBs within their terms of use,
@@ -34,19 +34,26 @@ item:
 >     for every tracked file and every commit message, not only for the recordings.
 >   - Every rule and every data source names its origin.
 
-The alternative is a rule of `docs/CONVENTIONS.md` alone. It binds how code and tests are
-written, so it does not reach a ticket, a commit message, or a hand-off, where #58 leaked.
+The maintainer chose this over a rule of `docs/CONVENTIONS.md` alone. Such a rule binds how code
+and tests are written, so it does not reach a ticket, a commit message, or a hand-off, where #58
+leaked.
 
 No accepted ADR cites the *Provenance* constraint for what may be published:
 API-snmp-through-proto-snmp cites it for the origin of a source. Landing the draft moves no
 accepted ADR.
 
+The session drafts the change on its branch and opens its pull request. Only a human lands a
+change of `docs/SPECIFICATION.md` (NUC-documents-are-fixed §2), so the maintainer lands it by
+merging that pull request.
+
 ## Acceptance criteria
 
-- [ ] Given the maintainer's answer, when this ticket closes, then the *Provenance* constraint
-      reads as the maintainer decided, and the header of `crates/simulator/src/recording.rs` and
-      the entry of `docs/CONVENTIONS.md` on recordings cite it; or the specification stays and
-      the reason stands in the commit that deletes this ticket.
+- [ ] Given the change, when the maintainer merges its pull request, then the *Provenance*
+      constraint holds the item as drafted above, and the header of
+      `crates/simulator/src/recording.rs` and the entry of `docs/CONVENTIONS.md` on recordings
+      cite it.
+- [ ] Given the change, when `scripts/check-all.sh` runs, then it passes, and no line of the
+      change holds a value of the maintainer's devices.
 
 ## Read first
 
@@ -61,4 +68,5 @@ accepted ADR.
 
 ## Mode
 
-with the human: the specification is the maintainer's.
+with the human: the specification is the maintainer's. The session drafts the change and opens
+its pull request; the maintainer lands it by merging it.

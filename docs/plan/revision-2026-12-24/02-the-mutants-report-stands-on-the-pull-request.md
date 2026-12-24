@@ -6,7 +6,7 @@
      report before a merge stands nowhere in the tree; the dispatcher keeps it in its own memory.
      OPS-mutants-on-the-diff §4 asks the sensor to report each survivor; its clause 7 asks the
      hand-off to give each a reason. Both read a report that today stands only in the log of the
-     job. -->
+     job. The maintainer chose the job summary on 2026-12-24 (question 2 (a)). -->
 
 ## What to build
 
@@ -50,17 +50,20 @@ into the summary of the job that GitHub shows on the run. The sensor still fails
 
 ## Mode
 
-with the human until the maintainer has answered question 2 of the revision of 2026-12-24, then
-unattended under NUC-large-work-is-planned §10, where he decides for a report and against a gate.
-A gate supersedes OPS-mutants-on-the-diff and needs an ADR first; then this ticket waits for it.
+unattended, under NUC-large-work-is-planned §10. The maintainer chose on 2026-12-24 a report in
+the job summary that fails nothing, not a gate (question 2 (a) of the revision of 2026-12-24), so
+no ADR is needed.
 
 - Each criterion is decided by the sensor's self-test or by reading the workflow, as listed.
 - The scope is one sensor, its self-test, and one step of the workflow; a wrong result costs one
   revert.
-- It touches no code that DEV-agent-harness-of-three §11 keeps from unattended work. It counts as
-  one ticket under the cap of three.
+- It touches no code that DEV-agent-harness-of-three §11 keeps from unattended work: the sensor
+  and the workflow store, encrypt, and hand out no credential. It counts as one ticket under the
+  cap of three.
 - A wrong result shows as a summary that is missing or empty on the pull request of the ticket
-  itself; the revert undoes it. The pull request's own run, with its summary, proves it right.
-- Stop: where the summary cannot be written without the host's name in a script outside the
-  adapter, or where `scripts/check-all.sh` is still red after three attempts at one cause, the
-  session writes what it found here and hands off.
+  itself; the revert undoes it. The self-test's cases, each seen to fail before the change, and
+  the pull request's own run, with its summary, prove it right.
+- Stop: the session writes what it found here and hands off in any of these cases:
+  - the summary cannot be written without the host's name in a script outside the adapter;
+  - the report would have to fail the job, which would make it a gate;
+  - `scripts/check-all.sh` is still red after three attempts at one cause.
