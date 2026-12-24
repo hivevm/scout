@@ -587,9 +587,9 @@ fn a_client_that_did_not_open_is_no_silence_of_the_target() {
 }
 
 // Verifies: SEC-credentials-sealed-in-sqlite Q-1
-/// A credential replaced while a job holds the one it opened before: the discard waits until the
-/// job's read ends, so no client opened with the old credential outlives it, and the next job
-/// opens the new one.
+/// A credential replaced while a job holds the one it opened before: the replacement waits until
+/// the job's read ends, then commits and discards, so no client opened with the old credential
+/// outlives it, and the next job opens the new one.
 #[test]
 fn a_replacement_while_a_job_holds_its_credentials_discards_after_the_job() {
     let reader = Scripted::new();
