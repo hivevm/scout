@@ -170,10 +170,13 @@ check "the failure names the deadline" holds "run 1 did not complete within 1 s"
 check "the processes are stopped after the deadline too" stopped "$d"
 
 d="$(root nofiles)"
-out="$( (ulimit -n 1500 && env -u CARGO_TARGET_DIR PATH="$stub:$bare" STUB_LOG="$d.log" bash "$SCRIPT" --root "$d" --devices 1000) 2>&1)"; rc=$?
-check "a limit of open files below the devices and 1024 fails before anything starts" \
+out="$( (ulimit -n 1000 && env -u CARGO_TARGET_DIR PATH="$stub:$bare" STUB_LOG="$d.log" bash "$SCRIPT" --root "$d" --devices 1000) 2>&1)"; rc=$?
+check "a limit of open files below the devices and 64 fails before anything starts" \
   test "$rc" -eq 1 -a ! -s "$d.log"
-check "the failure names the limit it needs" holds "need a limit of open files of at least 2024, not 1500"
+check "the failure names the limit it needs" holds "need a limit of open files of at least 1064, not 1000"
+
+LOAD_TEST_RUN_DEADLINE_S=soon run "$d" --devices 3
+check "a deadline that is no whole number exits 2" test "$rc" -eq 2
 
 for args in "--verbose" "--devices abc" "--devices 0" "--snmp-port 70000" "extra" "--devices"; do
   # shellcheck disable=SC2086 # each case is its words

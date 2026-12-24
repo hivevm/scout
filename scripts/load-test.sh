@@ -25,7 +25,7 @@
 # The root defaults to this repository; the devices to 1000, the seed to 1, the port to 16161.
 # Without --work it works in a temporary directory and removes it at the end. The binaries are
 # taken from the release directory of CARGO_TARGET_DIR, else of target/ under the root.
-# It refuses to start where the limit of open files, ulimit -n, is below the devices and 1024, since
+# It refuses to start where the limit of open files, ulimit -n, is below the devices and 64, since
 # the simulator opens a socket per device. A run that does not complete within five hours, or
 # LOAD_TEST_RUN_DEADLINE_S, fails it.
 # Exit code 0 when both runs completed, 1 when a step failed, 2 on an argument it does not read.
@@ -63,17 +63,20 @@ for value in "$devices" "$seed" "$snmp_port"; do
 done
 ((devices >= 1 && devices <= 65000)) || { echo "load-test.sh: --devices must lie from 1 to 65000" >&2; exit 2; }
 ((snmp_port >= 1 && snmp_port <= 65535)) || { echo "load-test.sh: --snmp-port must be a port" >&2; exit 2; }
-# The simulator opens a socket per device, and scout needs some files of its own.
+# The simulator opens a socket per device, beside a few files of its own; scout counts its files
+# against a limit of its own.
 limit="$(ulimit -n)"
-[[ "$limit" == unlimited ]] || ((limit >= devices + 1024)) || {
-  echo "load-test.sh: $devices devices need a limit of open files of at least $((devices + 1024)), not $limit (ulimit -n)" >&2
+[[ "$limit" == unlimited ]] || ((limit >= devices + 64)) || {
+  echo "load-test.sh: $devices devices need a limit of open files of at least $((devices + 64)), not $limit (ulimit -n)" >&2
   exit 1
 }
 
 # The v2c community of the simulated devices, an obvious fake.
 fake_v2c="FAKE_public"
 # A run that takes longer than five hours fails Q-5 anyway; the load test gives up on it then.
-RUN_DEADLINE_MS=$((${LOAD_TEST_RUN_DEADLINE_S:-18000} * 1000))
+deadline_s="${LOAD_TEST_RUN_DEADLINE_S:-18000}"
+[[ "$deadline_s" =~ ^[0-9]+$ ]] || { echo "load-test.sh: LOAD_TEST_RUN_DEADLINE_S '$deadline_s' is no whole number" >&2; exit 2; }
+RUN_DEADLINE_MS=$((deadline_s * 1000))
 FIRST="127.1.0.1"
 
 # last_address <first> <count> — the address <count>-1 places after <first>.
