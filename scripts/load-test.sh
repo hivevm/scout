@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# The load test of Q-5: two identical runs of 'scout serve' over simulated devices, and the report
-# docs/plan/snmp-discovery/12-load-test.md names.
+# The load test of Q-5: two identical runs of 'scout serve' over simulated devices, and a report of
+# the duration, the devices per second, the observations stored, and the size of the database.
 #
 # It builds the binaries 'scout' and 'simulator' in release, starts 'simulator serve' with the
 # devices on consecutive loopback addresses from 127.1.0.1 on, one port shared by all, and
