@@ -154,6 +154,53 @@ impl From<QueryError> for Failure {
     }
 }
 
+/// A hop limit over its bound is malformed, 400; a scope over the limit of addresses is 422 with
+/// its size and the limit (§13).
+impl From<DefineError> for Failure {
+    fn from(error: DefineError) -> Self {
+        match error {
+            DefineError::HopLimitOver { .. } => bad(error.to_string()),
+            DefineError::TooLarge { size, limit } => unprocessable(format!(
+                "the scope holds {size} addresses, more than the limit of {limit}"
+            )),
+            DefineError::Store(error) => error.into(),
+        }
+    }
+}
+
+impl From<IntakeError> for Failure {
+    fn from(error: IntakeError) -> Self {
+        match error {
+            IntakeError::Invalid { .. } => bad(error.to_string()),
+            IntakeError::Store(error) => error.into(),
+        }
+    }
+}
+
+impl From<TokenError> for Failure {
+    fn from(error: TokenError) -> Self {
+        match error {
+            TokenError::InvalidName => bad(error.to_string()),
+            TokenError::Taken => Failure(StatusCode::CONFLICT, error.to_string()),
+            TokenError::Random(_) => failed(),
+            TokenError::Store(error) => error.into(),
+        }
+    }
+}
+
+/// A scope not defined, start ranges over the limit, and a start range not within the allowed
+/// ranges are 422.
+impl From<RunError> for Failure {
+    fn from(error: RunError) -> Self {
+        match error {
+            RunError::UnknownScope(_) | RunError::TooLarge { .. } | RunError::Outside { .. } => {
+                unprocessable(error.to_string())
+            }
+            RunError::Store(error) => error.into(),
+        }
+    }
+}
+
 /// Runs a call of a port off the runtime's worker threads (§2, ARC-synchronous-core §4).
 async fn blocking<T: Send + 'static>(
     call: impl FnOnce() -> Result<T, Failure> + Send + 'static,
@@ -298,19 +345,7 @@ async fn define_scope(
     let scope = json::parse_scope(&name, &body(&bytes)?).map_err(bad)?;
     let definition = services.scopes.clone();
     let defined = scope.clone();
-    blocking(move || {
-        definition
-            .define_scope(&defined)
-            .map_err(|error| match error {
-                DefineError::HopLimitOver { .. } => bad(error.to_string()),
-                DefineError::TooLarge { size, limit } => Failure(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    format!("the scope holds {size} addresses, more than the limit of {limit}"),
-                ),
-                DefineError::Store(error) => error.into(),
-            })
-    })
-    .await?;
+    blocking(move || Ok(definition.define_scope(&defined)?)).await?;
     Ok(axum::Json(json::scope(&scope)).into_response())
 }
 
@@ -380,13 +415,7 @@ async fn take_in(services: &Services, observation: core_model::Observation) -> A
     let batch = Batch {
         observations: vec![observation],
     };
-    let receipt = blocking(move || {
-        intake.submit(batch).map_err(|error| match error {
-            IntakeError::Invalid { .. } => bad(error.to_string()),
-            IntakeError::Store(error) => error.into(),
-        })
-    })
-    .await?;
+    let receipt = blocking(move || Ok(intake.submit(batch)?)).await?;
     let stored = receipt.stored.contains(&id);
     Ok((
         StatusCode::CREATED,
@@ -418,15 +447,7 @@ async fn create(State(services): State<Services>, bytes: Bytes) -> Answer {
         .ok_or_else(|| bad("role must be read, operate, or administer"))?;
     let store = services.tokens.clone();
     let created = name.clone();
-    let secret = blocking(move || {
-        create_token(&*store, &created, role).map_err(|error| match error {
-            TokenError::InvalidName => bad(error.to_string()),
-            TokenError::Taken => Failure(StatusCode::CONFLICT, error.to_string()),
-            TokenError::Random(_) => failed(),
-            TokenError::Store(error) => error.into(),
-        })
-    })
-    .await?;
+    let secret = blocking(move || Ok(create_token(&*store, &created, role)?)).await?;
     Ok((
         StatusCode::CREATED,
         axum::Json(json!({ "name": name, "role": role.name(), "secret": secret.expose() })),
@@ -493,6 +514,8 @@ async fn defined_for_credential(services: &Services, scope: String) -> Result<()
     }
 }
 
+/// The one mapping of a `CredentialError`. It is not a `From`, because its 404 names the
+/// credential of the path.
 fn credential_failure(error: CredentialError, name: &str) -> Failure {
     match error {
         CredentialError::InvalidName => bad(error.to_string()),
@@ -566,15 +589,7 @@ async fn delete_credential(State(services): State<Services>, Path(name): Path<St
 async fn start_run(State(services): State<Services>, bytes: Bytes) -> Answer {
     let (scope, start) = json::parse_run(&body(&bytes)?).map_err(bad)?;
     let runs = services.runs.clone();
-    let status = blocking(move || {
-        runs.start(&scope, start).map_err(|error| match error {
-            RunError::UnknownScope(_) | RunError::TooLarge { .. } | RunError::Outside { .. } => {
-                unprocessable(error.to_string())
-            }
-            RunError::Store(error) => error.into(),
-        })
-    })
-    .await?;
+    let status = blocking(move || Ok(runs.start(&scope, start)?)).await?;
     Ok((StatusCode::ACCEPTED, axum::Json(json::run(&status))).into_response())
 }
 
@@ -587,4 +602,41 @@ async fn run_status(State(services): State<Services>, Path(id): Path<String>) ->
     let status =
         status.ok_or_else(|| Failure(StatusCode::NOT_FOUND, format!("no run is named {id}")))?;
     Ok(axum::Json(json::run(&status)).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use core_app::SealError;
+
+    use super::*;
+
+    /// What a failing port says: the kind of text SQLite gives, naming a table and a token.
+    const CAUSE: &str = "no such table: tokens; the stored hash of token admin is not 32 bytes";
+
+    fn store() -> StoreError {
+        StoreError(CAUSE.into())
+    }
+
+    // Verifies: API-rest-on-axum-with-tokens
+    // Each error of a port that ends in 500 goes through the one mapping into the failure
+    // response, which holds nothing of the cause (§9).
+    #[test]
+    fn every_failure_of_a_port_answers_500_with_nothing_of_its_cause() {
+        let failures: Vec<Failure> = vec![
+            store().into(),
+            QueryError::Store(store()).into(),
+            DefineError::Store(store()).into(),
+            IntakeError::Store(store()).into(),
+            TokenError::Random(CAUSE.into()).into(),
+            TokenError::Store(store()).into(),
+            RunError::Store(store()).into(),
+            credential_failure(CredentialError::Seal(SealError::Random), "c"),
+            credential_failure(CredentialError::Seal(SealError::Refused), "c"),
+            credential_failure(CredentialError::Store(store()), "c"),
+        ];
+        for Failure(status, message) in failures {
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(message, "the server failed");
+        }
+    }
 }

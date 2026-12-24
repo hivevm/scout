@@ -36,6 +36,9 @@ pub fn hash(secret: &str) -> TokenHash {
 }
 
 /// Why a token was not created.
+///
+/// The `Display` of `Random` and `Store` names the cause for the operator of `token create`. The
+/// API answers both with the fixed 500 of its failure response and never shows that `Display`.
 #[derive(Debug)]
 pub enum TokenError {
     /// The name is empty, longer than 64 characters, or holds a character other than a letter, a
