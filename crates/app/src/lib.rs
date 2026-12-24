@@ -111,9 +111,9 @@ impl App {
         Self::open_with(config, clock, None)
     }
 
-    /// Opens the application with the scan dispatch, which discards the credentials and keys it
-    /// keeps after each replacement or deletion of a credential commits
-    /// (SEC-credentials-sealed-in-sqlite §13).
+    /// Opens the application with the scan dispatch behind a [`Gate`] of its own, which discards
+    /// the credentials and keys the dispatch keeps after each replacement or deletion of a
+    /// credential commits (SEC-credentials-sealed-in-sqlite §13). It starts no run.
     ///
     /// # Errors
     ///
@@ -122,14 +122,18 @@ impl App {
         config: &Config,
         dispatch: Arc<dyn ScanDispatch>,
     ) -> Result<Self, OpenError> {
-        Self::open_with(config, Arc::new(SystemClock), Some(dispatch))
+        Self::open_with(
+            config,
+            Arc::new(SystemClock),
+            Some(Arc::new(Gate::new(dispatch))),
+        )
     }
 
     /// Opens the application with the collector, through which its runs dispatch their jobs.
     ///
-    /// The collector sits behind a [`Gate`], which [`App::open_with_dispatch`] hands the keyring: a
-    /// discard after a replacement or a deletion of a credential waits until no job holds
-    /// credentials it opened before (SEC-credentials-sealed-in-sqlite §13).
+    /// The collector sits behind a [`Gate`] that the runs and the keyring share: the keyring closes
+    /// it while it writes a replacement or a deletion of a credential, and discards before it opens
+    /// it again (SEC-credentials-sealed-in-sqlite §13).
     ///
     /// # Errors
     ///
@@ -139,7 +143,7 @@ impl App {
         collector: Arc<dyn ScanDispatch>,
     ) -> Result<Self, OpenError> {
         let gate = Arc::new(Gate::new(collector));
-        let mut app = Self::open_with_dispatch(config, gate.clone())?;
+        let mut app = Self::open_with(config, Arc::new(SystemClock), Some(gate.clone()))?;
         app.runs = runs(&app.repository, &app.core, &app.keyring, Some(gate));
         Ok(app)
     }
@@ -149,13 +153,13 @@ impl App {
     fn open_with(
         config: &Config,
         clock: Arc<dyn Clock>,
-        dispatch: Option<Arc<dyn ScanDispatch>>,
+        gate: Option<Arc<Gate>>,
     ) -> Result<Self, OpenError> {
         let sealer = Arc::new(FileSealer::open(&config.key).map_err(OpenError::Key)?);
         let repository =
             Arc::new(SqliteRepository::open(&config.database, clock).map_err(OpenError::Store)?);
         let keyring =
-            Keyring::open(repository.clone(), sealer, dispatch).map_err(OpenError::Keyring)?;
+            Keyring::open(repository.clone(), sealer, gate).map_err(OpenError::Keyring)?;
         let core = Arc::new(Core::new(repository.clone(), derivers()));
         let keyring = Arc::new(keyring);
         let runs = runs(&repository, &core, &keyring, None);
