@@ -89,8 +89,9 @@ wireless, telephony, and virtualization) become goals when their feature spec is
 7. **G-7** — When an endpoint appears at another switch port, VLAN, or address, the system shall
    record the move with its time.
 8. **G-8** — When devices report neighbours by LLDP, CDP, FDP, or EDP, the system shall form one
-   link per pair of ends, confirmed if both sides report it and one-sided otherwise, with every
-   report as evidence.
+   link per pair of ends it can tell apart, with every report as evidence. A link is confirmed
+   if both ends report it, in conflict if an end reports something else at that port, stale if
+   an end did not answer, and one-sided otherwise.
 9. **G-9** — When the MAC tables of the switches are read, the system shall derive the links that
    no neighbour protocol reports.
 10. **G-10** — When ARP or IPv6 neighbour tables are read, the system shall link each MAC address
