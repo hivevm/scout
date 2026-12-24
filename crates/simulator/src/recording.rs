@@ -20,10 +20,17 @@
 //! - an interface's description by `Uplink` where a neighbour is seen at it, by `Camera 1` on
 //!   elsewhere.
 //!
-//! What names no place stays: the indexes, types, speeds, and states, the system's description and
-//! object identifier, a neighbour's port where it is no MAC, and its description. A kind it does not
-//! know, an identifier it does not know, and an engine ID of another format fail, so that nothing
-//! passes it unread. [`suspicious`] reports what of a recording still looks like real data.
+//! The rest stays as the device answered it: the numbers, the states, the system's description and
+//! object identifier, a component's names, the names of interfaces without a MAC, a neighbour's port
+//! where it is a number, and its description. It fails on what it cannot make up:
+//!
+//! - a kind it does not know, an identifier it does not know, and an engine ID of another format;
+//! - a port whose ID is neither a MAC, an address, nor a number;
+//! - an interface without a MAC not named by letters followed by digits;
+//! - a failure with a reason, or of a step it does not know.
+//!
+//! [`suspicious`] checks every text it keeps against a stated shape, and reports that and what of
+//! a recording still looks like real data, so that `record` writes no text unread.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -130,6 +137,70 @@ fn hex_text(bytes: &[u8]) -> String {
 fn is_port_name(name: &str) -> bool {
     name.strip_prefix("eth")
         .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// The steps a failure may name: those of `adapter-snmp` and of the collector, or none, for the
+/// empty list of a target that answered.
+const STEPS: &[&str] = &[
+    "",
+    core_model::kinds::step::CLIENT,
+    "target",
+    "system",
+    "components",
+    "interfaces",
+    "addresses",
+    "lldp",
+    "cdp",
+];
+
+/// The protocols a neighbour may be seen by.
+const PROTOCOLS: &[&str] = &["lldp", "cdp"];
+
+fn is_digits(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Whether a text is a word of lowercase letters, such as a collector's name or a state.
+fn is_word(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|c| c.is_ascii_lowercase())
+}
+
+/// Whether a name is letters followed by digits, such as `VLAN1`, or empty.
+fn is_letters_then_digits(name: &str) -> bool {
+    let digits = name.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+    name.is_empty() || digits.len() < name.len() && is_digits(digits)
+}
+
+/// Whether a port's label is letters followed by numbers, each after one of `:`, `/`, `.`, or
+/// `-` but the first, such as `LAN:3` or `ge7`, or empty.
+fn is_port_label(label: &str) -> bool {
+    let numbers = label.trim_start_matches(|c: char| c.is_ascii_alphabetic());
+    let numbers = numbers
+        .strip_prefix([':', '/', '.', '-'])
+        .unwrap_or(numbers);
+    label.is_empty()
+        || numbers.len() < label.len() && numbers.split([':', '/', '.', '-']).all(is_digits)
+}
+
+/// Whether a text is one token of a model's or a firmware's name: letters, digits, and `-`, `.`,
+/// `_`, `/`, `(`, `)`, with no space, or empty.
+fn is_model_name(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_ascii_alphanumeric() || "-._/()".contains(c))
+}
+
+/// Whether a text is a run's ID: `run-` and one or two numbers apart by `-`.
+fn is_run(text: &str) -> bool {
+    text.strip_prefix("run-")
+        .is_some_and(|n| n.split('-').count() <= 2 && n.split('-').all(is_digits))
+}
+
+/// Whether a segment of an observation's ID that is no address is a collector's name, a run's ID,
+/// or one or two numbers apart by `-`.
+fn is_id_segment(segment: &str) -> bool {
+    is_word(segment)
+        || is_run(segment)
+        || segment.split('-').count() <= 2 && segment.split('-').all(is_digits)
 }
 
 impl Made {
@@ -251,13 +322,11 @@ impl Made {
         let id = match id_type.as_str() {
             port_id::MAC => self.mac_of(id)?,
             port_id::NETWORK_ADDRESS => self.address_of(id)?,
-            port_id::LOCAL | port_id::INTERFACE_INDEX if id.chars().all(|c| c.is_ascii_digit()) => {
-                id.clone()
+            _ if is_digits(id) => id.clone(),
+            other => {
+                let side = if local { "local" } else { "neighbour's" };
+                return Err(error(format!("a {side} port not anonymized: {other}")));
             }
-            other if local => {
-                return Err(error(format!("a local port not anonymized: {other}")));
-            }
-            _ => id.clone(),
         };
         let description = if local {
             self.description(description)
@@ -290,6 +359,10 @@ impl Made {
                 return Err(error(format!("a port name without its number: {name:?}")));
             }
             name = format!("eth{number}");
+        } else if !is_letters_then_digits(&name) {
+            return Err(error(format!(
+                "an interface without a MAC not named by letters and digits: {name:?}"
+            )));
         }
         Ok(Interface {
             index,
@@ -340,6 +413,14 @@ impl Made {
             reason,
             answered,
         } = failure;
+        if !STEPS.contains(&step.as_str()) {
+            return Err(error(format!("a failure of a step not known: {step:?}")));
+        }
+        if !reason.is_empty() {
+            return Err(error(format!(
+                "a failure with its reason, at step {step:?}"
+            )));
+        }
         Ok(Failure {
             target: self.address_of(&target)?,
             step,
@@ -620,7 +701,25 @@ fn is_made(name: &str, prefix: &str) -> bool {
 ///   `2001:db8::/32`;
 /// - the scope is `lab`, a system name `switch-<n>`, a neighbour's name `neighbour-<n>`, a serial
 ///   number `SERIAL-<n>`, an interface with a MAC is named `eth<n>`, and an interface's or a local
-///   port's description is `Uplink`, `Uplink <n>`, or `Camera <n>`, each where set.
+///   port's description is `Uplink`, `Uplink <n>`, or `Camera <n>`, each where set;
+/// - the text it keeps is of these shapes, each where set:
+///   - a segment of an observation's ID that is no address is a word of lowercase letters (the
+///     collector), `run-` and one or two numbers apart by `-`, or one or two such numbers;
+///   - the source's collector and adapter are words of lowercase letters, and its run is as above;
+///   - an identifier is of a kind the core names;
+///   - the system's description, vendor, and model, and a component's name, class, model, and
+///     firmware, are one token of letters, digits, and `-`, `.`, `_`, `/`, `(`, `)`, with no space;
+///   - the system's object identifier is numbers apart by `.`;
+///   - an interface without a MAC is named by letters followed by digits, such as `VLAN1`, and an
+///     interface's states are words of lowercase letters;
+///   - a neighbour is seen by `lldp` or `cdp`, a port's kind of ID is one `kinds::port_id` names,
+///     and a port's ID is a number, an address, or a MAC;
+///   - a neighbour's port description is letters followed by numbers, each after one of `:`, `/`,
+///     `.`, or `-` but the first, such as `LAN:3`;
+///   - a failure names a step of `adapter-snmp` or of the collector, or none, and no reason.
+///
+/// What it keeps unread are the numbers: the indexes, types, speeds, uptime, services, prefix
+/// lengths, port numbers, kinds' versions, and the time an observation was made.
 #[must_use]
 pub fn suspicious(observations: &[Observation]) -> Vec<String> {
     let mut found = Vec::new();
@@ -675,63 +774,155 @@ fn real_looking(token: &str) -> Option<String> {
     None
 }
 
-/// Why the names, serial numbers, and descriptions of an observation are not made up, if they
-/// are not.
+/// Why the text of a port is not made up or of its shape, if it is not: its ID is a number, an
+/// address, or a MAC, its kind of ID is one `core_model::kinds::port_id` names, and its
+/// description is made up at a local port and a label at a neighbour's.
+fn unmade_port(port: &Port, local: bool, check: &mut impl FnMut(bool, &str, &str)) {
+    use core_model::kinds::port_id;
+    let Port {
+        id,
+        id_type,
+        description,
+        number: _,
+    } = port;
+    let id_types = [
+        port_id::INTERFACE_INDEX,
+        port_id::INTERFACE_NAME,
+        port_id::MAC,
+        port_id::LOCAL,
+        port_id::INTERFACE_ALIAS,
+        port_id::PORT_COMPONENT,
+        port_id::NETWORK_ADDRESS,
+        port_id::AGENT_CIRCUIT_ID,
+    ];
+    check(
+        id_types.contains(&id_type.as_str()),
+        "port's kind of ID",
+        id_type,
+    );
+    let shaped = is_digits(id) || id.parse::<IpAddr>().is_ok() || mac_bytes(id).is_some();
+    check(shaped, "port's ID", id);
+    if local {
+        check(
+            is_made_description(description),
+            "local port's description",
+            description,
+        );
+    } else {
+        check(
+            is_port_label(description),
+            "neighbour's port description",
+            description,
+        );
+    }
+}
+
+/// Whether a description is one [`anonymize`] makes up, or empty.
+fn is_made_description(text: &str) -> bool {
+    text == "Uplink" || is_made(text, "Uplink ") || is_made(text, "Camera ")
+}
+
+/// Why the text of an observation is not made up or of its shape, if it is not. Each field of each
+/// message is named here, as made up, as of a shape, as a number, or as an address or a MAC that
+/// [`real_looking`] reads.
 fn unmade(observation: &Observation) -> Vec<String> {
-    use core_model::kinds;
     let mut found = Vec::new();
     let mut check = |ok: bool, what: &str, value: &str| {
         if !ok {
             found.push(format!("the {what} {value:?}"));
         }
     };
+    let kind = unmade_envelope(observation, &mut check);
+    unmade_payload(kind, &observation.payload, &mut check);
+    found
+}
+
+/// What [`unmade`] finds in the envelope of an observation, and the name of its kind.
+fn unmade_envelope<'a>(
+    observation: &'a Observation,
+    check: &mut impl FnMut(bool, &str, &str),
+) -> &'a str {
+    use core_model::kinds;
     let Observation {
-        id: _,
-        source: _,
+        id,
+        source,
         observed_at_ms: _,
         scope,
         subject,
         kind,
         complete: _,
-        payload,
+        payload: _,
     } = observation;
+    for segment in id.split('/') {
+        let shaped = segment.parse::<IpAddr>().is_ok() || is_id_segment(segment);
+        check(shaped, "segment of the ID", segment);
+    }
+    if let Some(Source {
+        collector,
+        adapter,
+        run,
+    }) = source
+    {
+        check(is_word(collector), "collector", collector);
+        check(is_word(adapter), "adapter", adapter);
+        check(is_run(run), "run", run);
+    }
     check(scope == SCOPE, "scope", scope);
     for Identifier { kind, value } in subject {
         match kind.as_str() {
             kinds::identifier::NAME => check(is_made(value, "switch-"), "name", value),
             kinds::identifier::SERIAL => check(is_made(value, "SERIAL-"), "serial", value),
-            _ => {}
+            kinds::identifier::ADDRESS
+            | kinds::identifier::ENGINE_ID
+            | kinds::identifier::CHASSIS_ID
+            | kinds::identifier::MAC => {}
+            other => check(false, "kind of identifier", other),
         }
     }
-    let description = |d: &str| d == "Uplink" || is_made(d, "Uplink ") || is_made(d, "Camera ");
-    let payload = payload.as_slice();
-    let kind = kind
-        .as_ref()
-        .map_or("", |Kind { name, version: _ }| name.as_str());
+    kind.as_ref()
+        .map_or("", |Kind { name, version: _ }| name.as_str())
+}
+
+/// What [`unmade`] finds in the payload of an observation of the kind named.
+fn unmade_payload(kind: &str, payload: &[u8], check: &mut impl FnMut(bool, &str, &str)) {
+    use core_model::kinds;
     if kind == kinds::SYSTEM.0 {
         let System {
             name,
-            description: _,
-            object_id: _,
+            description,
+            object_id,
             uptime_centiseconds: _,
             services: _,
-            vendor: _,
-            model: _,
+            vendor,
+            model,
         } = System::decode(payload).unwrap_or_default();
         check(is_made(&name, "switch-"), "system name", &name);
+        check(
+            is_model_name(&description),
+            "system description",
+            &description,
+        );
+        let oid = object_id.is_empty() || object_id.split('.').all(is_digits);
+        check(oid, "object identifier", &object_id);
+        check(is_model_name(&vendor), "vendor", &vendor);
+        check(is_model_name(&model), "model", &model);
     } else if kind == kinds::COMPONENT.0 {
         let Component {
-            name: _,
-            class: _,
-            model: _,
+            name,
+            class,
+            model,
             serial_number,
-            firmware: _,
+            firmware,
         } = Component::decode(payload).unwrap_or_default();
+        check(is_model_name(&name), "component's name", &name);
+        check(is_model_name(&class), "component's class", &class);
+        check(is_model_name(&model), "component's model", &model);
         check(
             is_made(&serial_number, "SERIAL-"),
             "serial number",
             &serial_number,
         );
+        check(is_model_name(&firmware), "firmware", &firmware);
     } else if kind == kinds::INTERFACE.0 {
         let Interface {
             index: _,
@@ -739,29 +930,51 @@ fn unmade(observation: &Observation) -> Vec<String> {
             r#type: _,
             mac,
             speed_bps: _,
-            admin_state: _,
-            oper_state: _,
-            description: text,
+            admin_state,
+            oper_state,
+            description,
         } = Interface::decode(payload).unwrap_or_default();
-        check(mac.is_empty() || is_port_name(&name), "port name", &name);
-        check(description(&text), "description", &text);
+        if mac.is_empty() {
+            check(is_letters_then_digits(&name), "interface name", &name);
+        } else {
+            check(is_port_name(&name), "port name", &name);
+        }
+        for state in [&admin_state, &oper_state] {
+            check(state.is_empty() || is_word(state), "state", state);
+        }
+        check(
+            is_made_description(&description),
+            "description",
+            &description,
+        );
     } else if kind == kinds::NEIGHBOR.0 {
         let Neighbor {
             management_addresses: _,
-            protocol: _,
+            protocol,
             local_port,
             chassis_id: _,
-            port: _,
+            port,
             name,
         } = Neighbor::decode(payload).unwrap_or_default();
+        let known = protocol.is_empty() || PROTOCOLS.contains(&protocol.as_str());
+        check(known, "protocol", &protocol);
+        if let Some(local) = &local_port {
+            unmade_port(local, true, check);
+        }
+        if let Some(port) = &port {
+            unmade_port(port, false, check);
+        }
         check(is_made(&name, "neighbour-"), "neighbour's name", &name);
-        let Port {
-            id: _,
-            id_type: _,
-            description: local,
-            number: _,
-        } = local_port.unwrap_or_default();
-        check(description(&local), "local port's description", &local);
+    } else if kind == kinds::FAILURE.0 {
+        let Failure {
+            target: _,
+            step,
+            reason,
+            answered: _,
+        } = Failure::decode(payload).unwrap_or_default();
+        check(STEPS.contains(&step.as_str()), "step", &step);
+        check(reason.is_empty(), "reason", &reason);
+    } else if kind != kinds::REACHABLE.0 && kind != kinds::NET_ADDRESS.0 {
+        check(false, "kind", kind);
     }
-    found
 }

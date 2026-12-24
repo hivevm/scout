@@ -248,3 +248,108 @@ fn anonymizing_refuses_what_it_does_not_know() {
         RecordingError("an identifier not anonymized: location".into())
     );
 }
+
+// Verifies: Q-6
+/// A failure's reason and step, a neighbour's port ID, and the name of an interface without a MAC
+/// are free text it cannot make up, so it refuses them unless they are of a shape it knows.
+#[test]
+fn anonymizing_refuses_free_text() {
+    use core_model::kinds;
+    use core_model::schema::collect::failure::v1::Failure;
+    let refused = |o: Observation| anonymize(&[o]).unwrap_err().0;
+    let with = |kind: (&str, u32), payload: Vec<u8>| {
+        let mut observation = real_looking().remove(0);
+        observation.kind = Some(Kind::of(kind.0, kind.1));
+        observation.payload = payload;
+        observation
+    };
+    let failure = |step: &str, reason: &str| Failure {
+        target: "10.20.30.40".into(),
+        step: step.into(),
+        reason: reason.into(),
+        answered: true,
+    };
+    assert_eq!(
+        refused(with(
+            kinds::FAILURE,
+            failure("interfaces", "timeout of user ops").encode_to_vec()
+        )),
+        "a failure with its reason, at step \"interfaces\""
+    );
+    assert_eq!(
+        refused(with(kinds::FAILURE, failure("vlans", "").encode_to_vec())),
+        "a failure of a step not known: \"vlans\""
+    );
+    let neighbour = Neighbor {
+        port: Some(Port {
+            id: "to core".into(),
+            id_type: kinds::port_id::INTERFACE_ALIAS.into(),
+            ..Port::default()
+        }),
+        ..Neighbor::default()
+    };
+    assert_eq!(
+        refused(with(kinds::NEIGHBOR, neighbour.encode_to_vec())),
+        "a neighbour's port not anonymized: interface-alias"
+    );
+    let vlan = Interface {
+        name: "office vlan".into(),
+        ..Interface::default()
+    };
+    assert!(
+        refused(with(kinds::INTERFACE, vlan.encode_to_vec()))
+            .starts_with("an interface without a MAC not named by letters and digits")
+    );
+}
+
+// Verifies: Q-6
+/// The text it keeps is checked against the shape the doc of `suspicious` states for it, so that
+/// text of another shape is found rather than kept unread.
+#[test]
+fn the_check_finds_kept_text_of_another_shape() {
+    use core_model::kinds;
+    use core_model::schema::inventory::component::v1::Component;
+    let mut observation = real_looking().remove(0);
+    observation.id = "scout/run-1/10.20.30.40/basement rack/0".into();
+    observation.source = Some(Source {
+        collector: "scout at the office".into(),
+        adapter: "snmp".into(),
+        run: "run-1".into(),
+    });
+    observation.payload = System {
+        name: "switch-1".into(),
+        description: "Access switch, 2nd floor".into(),
+        object_id: "1.3.6.1.4.1.890.1.15".into(),
+        ..System::default()
+    }
+    .encode_to_vec();
+    let mut component = observation.clone();
+    component.kind = Some(Kind::of(kinds::COMPONENT.0, kinds::COMPONENT.1));
+    component.payload = Component {
+        name: "Room 4 PSU".into(),
+        ..Component::default()
+    }
+    .encode_to_vec();
+    let mut neighbour = observation.clone();
+    neighbour.kind = Some(Kind::of(kinds::NEIGHBOR.0, kinds::NEIGHBOR.1));
+    neighbour.payload = Neighbor {
+        port: Some(Port {
+            id: "7".into(),
+            id_type: kinds::port_id::LOCAL.into(),
+            description: "to the printer".into(),
+            number: 7,
+        }),
+        ..Neighbor::default()
+    }
+    .encode_to_vec();
+    let found = suspicious(&[observation, component, neighbour]).join("\n");
+    for shape in [
+        "the segment of the ID \"basement rack\"",
+        "the collector \"scout at the office\"",
+        "the system description \"Access switch, 2nd floor\"",
+        "the component's name \"Room 4 PSU\"",
+        "the neighbour's port description \"to the printer\"",
+    ] {
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+}
