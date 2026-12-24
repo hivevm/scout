@@ -26,11 +26,6 @@ none. Few entries that hold beat many that are skimmed; which go is
   asserts an output, a file, a value, or a process, and a pace or a timeout in the crates is tested
   on a clock the test passes in. A case timed in seconds breaks on a loaded runner, as one of the
   runner's did (#78); a time bound only fails a run that hangs.
-- **A skill points at the runner's sensor line** — a skill reads a sensor from its line in
-  `scripts/check-all.sh --verbose`, and names its script only to pass another option, to run it on
-  instruction, to read its report apart from the runner's, as the plain-rules sensor is (#104), or
-  to read it in a loop where a run of the runner costs many times the sensor's, as the dispatcher
-  reads the frontier once per wave.
 - **A test builds its payloads from the generated types** — it encodes a message of `core-model`,
   never writes the bytes by hand. Hand-written bytes stand only in the recorded files under
   `schema/` and where a test needs bytes no schema describes: a field the schema lacks, an unknown
