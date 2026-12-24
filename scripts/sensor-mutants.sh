@@ -24,9 +24,10 @@
 # asks with --by-hand; anywhere else, as in a local run of check-all.sh or of the hooks, it says so
 # and exits at once. The hooks read the runner's list by 'nuc gate', which runs each line whatever
 # condition stands around it, so the sensor decides itself. In CI it reads the pull request's base,
-# which check-all.sh gets by --ci; on a push to main and the weekly run it has no base but the
-# merge base, the head itself, and nothing to mutate. Where cargo-mutants is missing it says so
-# and skips; the Dev Container and the CI job install it at the version they pin.
+# which check-all.sh gets by --ci; a run started by hand on a branch reads the merge base with
+# main; on a push to main and the weekly run that merge base is the head itself, and there is
+# nothing to mutate. Where cargo-mutants is missing it says so and skips; the Dev Container and
+# the CI job install it at the version they pin.
 #
 # Needs cargo and cargo-mutants beside bash and git. Usage:
 #     scripts/sensor-mutants.sh [--root <dir>] [--by-hand] [base]
