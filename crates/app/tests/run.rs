@@ -707,3 +707,94 @@ fn a_credential_that_does_not_open_is_named_in_the_failures_of_the_run() {
     assert_eq!(status.done, ["127.0.0.2"]);
     assert_eq!(*reader.communities.lock().unwrap(), [FAKE_COMMUNITY]);
 }
+
+// Verifies: SEC-credentials-sealed-in-sqlite Q-1
+/// A credential deleted while a job holds it and its dispatch has not ended: the deletion does not
+/// commit until the dispatch ends, so no dispatch goes out with a credential whose deletion
+/// committed; it is answered after the discard.
+#[test]
+fn a_deletion_while_a_job_holds_its_credential_commits_after_the_dispatch_ends() {
+    let reader = Scripted::new();
+    let api = scripted_api(&reader);
+    api.define(&json!({ "ranges": ["127.0.0.5"] }));
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while reader.reading.load(Ordering::SeqCst) == 0 {
+        assert!(Instant::now() < deadline, "the job did not begin");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    let keyring = api.app.keyring();
+    // The reader is released before any assertion, so a failing one does not leave the scope
+    // waiting for a deletion that waits for the job.
+    let listed = std::thread::scope(|scope| {
+        let deleted = scope.spawn(|| keyring.delete_credential("lab-v2c").unwrap());
+        std::thread::sleep(Duration::from_millis(200));
+        let waited = !deleted.is_finished();
+        let listed: Vec<_> = keyring
+            .credentials()
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect();
+        reader.release();
+        assert!(waited, "the deletion did not wait");
+        listed
+    });
+    assert_eq!(
+        listed,
+        ["lab-v2c"],
+        "the deletion committed during the dispatch"
+    );
+    api.completed(&id);
+    assert!(keyring.credentials().unwrap().is_empty());
+    let events = reader.events.lock().unwrap().clone();
+    assert_eq!(events, ["read 127.0.0.5", "end 127.0.0.5", "discard"]);
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// A replacement and a deletion while no job runs are answered as before, each with one discard;
+/// one of a name no credential has is refused without a discard; the gate is free after them, and
+/// a run dispatches with what is stored.
+#[test]
+fn a_change_while_no_job_runs_is_answered_as_before_and_frees_the_gate() {
+    let reader = Scripted::new();
+    reader.release();
+    let api = scripted_api(&reader);
+    api.define(&json!({ "ranges": ["127.0.0.2"] }));
+    let keyring = api.app.keyring();
+    let rotated = Credential::Community(Secret::new(FAKE_ROTATED));
+
+    let entry = keyring
+        .replace_credential("lab-v2c", "lab", &rotated)
+        .unwrap();
+    assert_eq!(entry.name, "lab-v2c");
+    assert_eq!(entry.scope, "lab");
+    assert_eq!(
+        keyring.replace_credential("nowhere", "lab", &rotated).err(),
+        Some(core_app::CredentialError::Unknown)
+    );
+    assert_eq!(
+        keyring.delete_credential("nowhere").err(),
+        Some(core_app::CredentialError::Unknown)
+    );
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    api.completed(&id);
+    keyring.delete_credential("lab-v2c").unwrap();
+    let second = api.start_run(&json!({ "scope": "lab" }));
+    api.completed(&second);
+
+    let events = reader.events.lock().unwrap().clone();
+    assert_eq!(
+        events,
+        [
+            "discard",
+            "read 127.0.0.2",
+            "end 127.0.0.2",
+            "discard",
+            "read 127.0.0.2",
+            "end 127.0.0.2"
+        ]
+    );
+    assert_eq!(*reader.communities.lock().unwrap(), [FAKE_ROTATED]);
+}

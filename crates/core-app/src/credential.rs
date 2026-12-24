@@ -14,7 +14,7 @@ use core_model::{Auth, Cipher, Credential, Digest, Name, Privacy, Secret, Securi
 use zeroize::Zeroizing;
 
 use crate::error::StoreError;
-use crate::ports::ScanDispatch;
+use crate::run::Gate;
 use crate::sealer::{SealError, Sealer};
 
 /// What kind a credential is.
@@ -447,12 +447,12 @@ fn entry_of(name: &str, scope: &str, credential: &Credential) -> CredentialEntry
 }
 
 /// The keyring of the core: it seals each credential before the store keeps it, and opens those of
-/// a scope for a job. After each replacement or deletion it has the scan dispatch discard what it
-/// keeps (§13).
+/// a scope for a job. It writes each replacement or deletion with the gate before the scan dispatch
+/// closed, and has the gate discard what the dispatch keeps before it opens again (§13).
 pub struct Keyring {
     store: Arc<dyn CredentialStore>,
     sealer: Arc<dyn Sealer>,
-    dispatch: Option<Arc<dyn ScanDispatch>>,
+    gate: Option<Arc<Gate>>,
 }
 
 impl Keyring {
@@ -466,7 +466,7 @@ impl Keyring {
     pub fn open(
         store: Arc<dyn CredentialStore>,
         sealer: Arc<dyn Sealer>,
-        dispatch: Option<Arc<dyn ScanDispatch>>,
+        gate: Option<Arc<Gate>>,
     ) -> Result<Self, KeyringError> {
         let fresh = sealer
             .seal(CHECK_PLAINTEXT, CHECK_TAG)
@@ -476,7 +476,7 @@ impl Keyring {
             Ok(plaintext) if plaintext.as_slice() == CHECK_PLAINTEXT => Ok(Self {
                 store,
                 sealer,
-                dispatch,
+                gate,
             }),
             _ => Err(KeyringError::WrongKey),
         }
@@ -500,11 +500,21 @@ impl Keyring {
         })
     }
 
-    /// Has the scan dispatch discard every credential and key it keeps, after a change committed.
-    fn discard(&self) {
-        if let Some(dispatch) = &self.dispatch {
-            dispatch.discard();
+    /// Writes a replacement or a deletion with the gate closed. Where `write` changed a credential,
+    /// the gate discards before it opens again, so no job opens credentials or dispatches between
+    /// the commit and the discard. It closes the gate before it calls the store, and holds no lock
+    /// of the store while it waits for the jobs, which read the store through the keyring. A
+    /// failure of the store opens the gate again with the guard.
+    fn changed(
+        &self,
+        write: impl FnOnce() -> Result<bool, StoreError>,
+    ) -> Result<bool, StoreError> {
+        let closed = self.gate.as_ref().map(|gate| gate.close());
+        let changed = write()?;
+        if let Some(closed) = closed.filter(|_| changed) {
+            closed.discard();
         }
+        Ok(changed)
     }
 
     /// The credentials of the scope, each opened under that scope; one that does not open is left
@@ -552,18 +562,16 @@ impl Credentials for Keyring {
         credential: &Credential,
     ) -> Result<CredentialEntry, CredentialError> {
         let sealed = self.sealed(name, scope, credential)?;
-        if !self.store.replace_sealed(&sealed)? {
+        if !self.changed(|| self.store.replace_sealed(&sealed))? {
             return Err(CredentialError::Unknown);
         }
-        self.discard();
         Ok(sealed.entry)
     }
 
     fn delete_credential(&self, name: &str) -> Result<(), CredentialError> {
-        if !self.store.delete_sealed(name)? {
+        if !self.changed(|| self.store.delete_sealed(name))? {
             return Err(CredentialError::Unknown);
         }
-        self.discard();
         Ok(())
     }
 

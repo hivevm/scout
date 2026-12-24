@@ -8,9 +8,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use core_model::{AddressRange, Batch, Credential, Job, Observation, Scope, kinds};
+use core_model::{AddressRange, Batch, Job, Observation, Scope, kinds};
 
 use crate::core::size;
 use crate::credential::Keyring;
@@ -160,16 +160,31 @@ pub struct RunStatus {
     pub unopened: Vec<(String, String)>,
 }
 
-/// The scan dispatch as a run uses it: a discard waits until no job holds credentials it opened
-/// before the discard, so that no client opened with them outlives it.
+/// The scan dispatch as a run uses it: a job holds the gate open while it uses credentials, and a
+/// change of a credential closes it while it writes.
 ///
-/// The keyring has the gate discard after each replacement or deletion of a credential commits
-/// (SEC-credentials-sealed-in-sqlite §13). A job holds the gate from the moment it opens the
-/// credentials of its scope until its dispatch returns, so a discard either comes before the job
-/// opens them, and the job opens the changed ones, or waits for the job and drops its client.
+/// A job holds the gate from the moment it opens the credentials of its scope until its dispatch
+/// returns. The keyring closes the gate before it writes a replacement or a deletion, holds it
+/// across the commit, and has the gate discard before it opens again
+/// (SEC-credentials-sealed-in-sqlite §13). So no job opens credentials or dispatches between the
+/// commit and the discard: a job either ends before the change commits, or opens the changed
+/// credentials on a client opened after the discard.
 pub struct Gate {
     dispatch: Arc<dyn ScanDispatch>,
     held: RwLock<()>,
+}
+
+/// The gate closed: no job opens credentials or dispatches while it lives.
+pub(crate) struct Closed<'a> {
+    dispatch: &'a dyn ScanDispatch,
+    _all: RwLockWriteGuard<'a, ()>,
+}
+
+impl Closed<'_> {
+    /// Has the scan dispatch drop every credential and key it keeps.
+    pub(crate) fn discard(&self) {
+        self.dispatch.discard();
+    }
 }
 
 impl Gate {
@@ -182,21 +197,20 @@ impl Gate {
         }
     }
 
+    /// Not taken twice by one thread: a thread that reads the lock twice deadlocks once a change
+    /// waits to close it.
     fn hold(&self) -> RwLockReadGuard<'_, ()> {
         self.held.read().unwrap_or_else(PoisonError::into_inner)
     }
-}
 
-impl ScanDispatch for Gate {
-    /// Not called under `hold`: a thread that reads the lock twice deadlocks once a discard waits.
-    fn dispatch(&self, job: &Job, credentials: &[Credential]) -> Batch {
-        let _held = self.hold();
-        self.dispatch.dispatch(job, credentials)
-    }
-
-    fn discard(&self) {
-        let _all = self.held.write().unwrap_or_else(PoisonError::into_inner);
-        self.dispatch.discard();
+    /// Closes the gate once the jobs that hold it end. The caller must hold no lock a job takes
+    /// while it holds the gate, such as one of the store: the job would wait for it, and the
+    /// caller for the job.
+    pub(crate) fn close(&self) -> Closed<'_> {
+        Closed {
+            dispatch: &*self.dispatch,
+            _all: self.held.write().unwrap_or_else(PoisonError::into_inner),
+        }
     }
 }
 
