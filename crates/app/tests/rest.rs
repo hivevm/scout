@@ -395,6 +395,47 @@ fn the_last_unrevoked_administrator_token_is_neither_revoked_nor_deleted() {
     assert_eq!(api.get("/api/v1/tokens", &second).status, 200);
 }
 
+// Verifies: API-rest-on-axum-with-tokens
+/// A token's name follows the rule of a name: the API and the command refuse to create a token
+/// whose name breaks it, saying the rule, and a revocation or a deletion by such a name finds no
+/// token (§7, §10).
+#[test]
+fn a_token_s_name_that_breaks_the_rule_is_refused_or_found_nowhere() {
+    let api = Api::start();
+    let too_long = "t".repeat(65);
+    for name in ["", "a/b", "a b", "\u{1}", "ä", too_long.as_str()] {
+        let body = json!({ "name": name, "role": "read" });
+        let answer = api.send("POST", "/api/v1/tokens", Some(&api.admin), Some(&body));
+        assert_eq!(answer.status, 400, "{name:?}: {}", answer.body);
+        let message = answer.body["error"].as_str().unwrap();
+        assert!(message.starts_with("a token's name"), "{message}");
+        assert!(message.contains("1 to 64 letters"), "{message}");
+    }
+    for name in ["a%2Fb", "a%20b", "%01", "%C3%A4", too_long.as_str()] {
+        let revoke = format!("/api/v1/tokens/{name}/revoke");
+        let answer = api.send("POST", &revoke, Some(&api.admin), None);
+        assert_eq!(answer.status, 404, "{name}: {}", answer.body);
+        let delete = format!("/api/v1/tokens/{name}");
+        let answer = api.send("DELETE", &delete, Some(&api.admin), None);
+        assert_eq!(answer.status, 404, "{name}: {}", answer.body);
+    }
+    let listed = api.get("/api/v1/tokens", &api.admin).body;
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1, "{listed}");
+
+    let refused = std::process::Command::new(env!("CARGO_BIN_EXE_scout"))
+        .args(["token", "create", "read", "a/b", "--database"])
+        .arg(api.dir.path().join("other.db"))
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+    assert!(refused.stdout.is_empty());
+    let message = String::from_utf8(refused.stderr).unwrap();
+    assert!(
+        message.contains("a token's name must be 1 to 64 letters"),
+        "{message}"
+    );
+}
+
 /// The status of one request sent with the token as its bearer, from any thread.
 fn status_of(address: SocketAddr, method: &str, path: &str, token: &str) -> u16 {
     let request = format!(

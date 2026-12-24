@@ -69,14 +69,12 @@ impl std::error::Error for TokenError {}
 ///
 /// Refuses an invalid or a taken name, or fails with the random source or the store.
 pub fn create_token(tokens: &dyn Tokens, name: &str, role: Role) -> Result<Secret, TokenError> {
-    if Name::new(name).is_err() {
-        return Err(TokenError::InvalidName);
-    }
+    let name = Name::new(name).map_err(|InvalidName| TokenError::InvalidName)?;
     let mut bits = [0u8; 32];
     getrandom::fill(&mut bits).map_err(|e| TokenError::Random(e.to_string()))?;
     let secret = Secret(format!("{PREFIX}{}", base64url(&bits)));
     let token = Token {
-        name: name.to_owned(),
+        name,
         role,
         hash: hash(secret.expose()),
         revoked: false,
@@ -138,5 +136,49 @@ mod tests {
             0xf2, 0x00, 0x15, 0xad,
         ];
         assert_eq!(hash("abc"), TokenHash(expected));
+    }
+
+    /// A store that keeps what it is given and changes nothing.
+    #[derive(Default)]
+    struct Kept(std::sync::Mutex<Vec<Token>>);
+
+    impl Tokens for Kept {
+        fn add_token(&self, token: &Token) -> Result<bool, StoreError> {
+            self.0.lock().unwrap().push(token.clone());
+            Ok(true)
+        }
+
+        fn token(&self, _: &TokenHash) -> Result<Option<Token>, StoreError> {
+            Ok(None)
+        }
+
+        fn tokens(&self) -> Result<Vec<Token>, StoreError> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+
+        fn revoke_token(&self, _: &Name) -> Result<core_app::TokenChange, StoreError> {
+            Ok(core_app::TokenChange::Unknown)
+        }
+
+        fn delete_token(&self, _: &Name) -> Result<core_app::TokenChange, StoreError> {
+            Ok(core_app::TokenChange::Unknown)
+        }
+    }
+
+    // Verifies: API-rest-on-axum-with-tokens
+    // The convention "A name with a rule is a type that keeps it": the token port takes the name
+    // that `create_token` built, so no store gets a name unchecked.
+    #[test]
+    fn create_token_stores_the_name_it_built() {
+        let kept = Kept::default();
+        create_token(&kept, "dashboard", Role::Read).unwrap();
+        let stored = kept.tokens().unwrap();
+        let name: &Name = &stored[0].name;
+        assert_eq!(*name, Name::new("dashboard").unwrap());
+        assert!(matches!(
+            create_token(&kept, "a/b", Role::Read),
+            Err(TokenError::InvalidName)
+        ));
+        assert_eq!(kept.tokens().unwrap().len(), 1);
     }
 }

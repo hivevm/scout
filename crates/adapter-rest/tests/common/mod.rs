@@ -63,11 +63,11 @@ impl Tokens for Stub {
         Ok(self.tokens.lock().unwrap().clone())
     }
 
-    fn revoke_token(&self, _: &str) -> Result<TokenChange, StoreError> {
+    fn revoke_token(&self, _: &core_model::Name) -> Result<TokenChange, StoreError> {
         Ok(TokenChange::Unknown)
     }
 
-    fn delete_token(&self, _: &str) -> Result<TokenChange, StoreError> {
+    fn delete_token(&self, _: &core_model::Name) -> Result<TokenChange, StoreError> {
         Ok(TokenChange::Unknown)
     }
 }

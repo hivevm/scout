@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use core_model::Name;
+
 use crate::error::StoreError;
 
 /// What a token may do. Each role may do what the roles before it may.
@@ -61,7 +63,7 @@ impl fmt::Debug for TokenHash {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Token {
     /// Its name, unique among the tokens.
-    pub name: String,
+    pub name: Name,
     /// Its one role.
     pub role: Role,
     /// The hash of its secret.
@@ -112,7 +114,7 @@ pub trait Tokens: Send + Sync {
     /// # Errors
     ///
     /// Fails when the store does.
-    fn revoke_token(&self, name: &str) -> Result<TokenChange, StoreError>;
+    fn revoke_token(&self, name: &Name) -> Result<TokenChange, StoreError>;
 
     /// Deletes the token of the given name. The store must refuse, in the same transaction as the
     /// write, to delete the last unrevoked administrator token (§7).
@@ -120,5 +122,5 @@ pub trait Tokens: Send + Sync {
     /// # Errors
     ///
     /// Fails when the store does.
-    fn delete_token(&self, name: &str) -> Result<TokenChange, StoreError>;
+    fn delete_token(&self, name: &Name) -> Result<TokenChange, StoreError>;
 }

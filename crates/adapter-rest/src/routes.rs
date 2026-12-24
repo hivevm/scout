@@ -22,7 +22,7 @@ use core_app::{
     Role, RunError, StoreError, Token, TokenChange,
 };
 use core_model::topology::EndDevice;
-use core_model::{Batch, DeviceId};
+use core_model::{Batch, DeviceId, Name};
 use serde_json::{Value, json};
 
 use crate::secret::{TokenError, create_token, hash};
@@ -452,16 +452,21 @@ fn changed(change: TokenChange, name: &str) -> Answer {
     }
 }
 
+/// The name of the path, or 404 where it breaks the rule of a name: no token can have it.
+fn token_name(name: &str) -> Result<Name, Failure> {
+    Name::new(name).map_err(|_| not_found(name))
+}
+
 async fn revoke(State(services): State<Services>, Path(name): Path<String>) -> Answer {
     let store = services.tokens.clone();
-    let revoked = name.clone();
+    let revoked = token_name(&name)?;
     let change = blocking(move || Ok(store.revoke_token(&revoked)?)).await?;
     changed(change, &name)
 }
 
 async fn delete(State(services): State<Services>, Path(name): Path<String>) -> Answer {
     let store = services.tokens.clone();
-    let deleted = name.clone();
+    let deleted = token_name(&name)?;
     let change = blocking(move || Ok(store.delete_token(&deleted)?)).await?;
     changed(change, &name)
 }

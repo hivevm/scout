@@ -1379,9 +1379,14 @@ pub fn scopes_are_kept_by_name(repository: &dyn Repository) {
     assert_eq!(repository.scopes().unwrap(), [campus, smaller]);
 }
 
+/// The name of a token in these cases, which keeps the rule.
+fn named(name: &str) -> Name {
+    Name::new(name).unwrap()
+}
+
 fn token(name: &str, role: Role, byte: u8) -> Token {
     Token {
-        name: name.into(),
+        name: named(name),
         role,
         hash: TokenHash([byte; 32]),
         revoked: false,
@@ -1413,8 +1418,14 @@ pub fn a_token_is_kept_by_its_hash(tokens: &dyn Tokens) {
 pub fn a_revoked_token_is_kept_until_deleted(tokens: &dyn Tokens) {
     let reader = token("dashboard", Role::Read, 2);
     assert!(tokens.add_token(&reader).unwrap());
-    assert_eq!(tokens.revoke_token("dashboard").unwrap(), TokenChange::Done);
-    assert_eq!(tokens.revoke_token("nobody").unwrap(), TokenChange::Unknown);
+    assert_eq!(
+        tokens.revoke_token(&named("dashboard")).unwrap(),
+        TokenChange::Done
+    );
+    assert_eq!(
+        tokens.revoke_token(&named("nobody")).unwrap(),
+        TokenChange::Unknown
+    );
     let revoked = Token {
         revoked: true,
         ..reader
@@ -1425,9 +1436,12 @@ pub fn a_revoked_token_is_kept_until_deleted(tokens: &dyn Tokens) {
     );
     assert_eq!(tokens.tokens().unwrap(), [revoked]);
 
-    assert_eq!(tokens.delete_token("dashboard").unwrap(), TokenChange::Done);
     assert_eq!(
-        tokens.delete_token("dashboard").unwrap(),
+        tokens.delete_token(&named("dashboard")).unwrap(),
+        TokenChange::Done
+    );
+    assert_eq!(
+        tokens.delete_token(&named("dashboard")).unwrap(),
         TokenChange::Unknown
     );
     assert_eq!(tokens.token(&TokenHash([2; 32])).unwrap(), None);
@@ -1443,11 +1457,11 @@ pub fn the_last_unrevoked_administrator_token_is_neither_revoked_nor_deleted(tok
     assert!(tokens.add_token(&first).unwrap());
     assert!(tokens.add_token(&token("reader", Role::Read, 2)).unwrap());
     assert_eq!(
-        tokens.revoke_token("first").unwrap(),
+        tokens.revoke_token(&named("first")).unwrap(),
         TokenChange::LastAdministrator
     );
     assert_eq!(
-        tokens.delete_token("first").unwrap(),
+        tokens.delete_token(&named("first")).unwrap(),
         TokenChange::LastAdministrator
     );
     assert_eq!(tokens.token(&TokenHash([1; 32])).unwrap(), Some(first));
@@ -1457,21 +1471,36 @@ pub fn the_last_unrevoked_administrator_token_is_neither_revoked_nor_deleted(tok
             .add_token(&token("second", Role::Administer, 3))
             .unwrap()
     );
-    assert_eq!(tokens.revoke_token("first").unwrap(), TokenChange::Done);
     assert_eq!(
-        tokens.revoke_token("second").unwrap(),
+        tokens.revoke_token(&named("first")).unwrap(),
+        TokenChange::Done
+    );
+    assert_eq!(
+        tokens.revoke_token(&named("second")).unwrap(),
         TokenChange::LastAdministrator
     );
     // A revoked administrator token is not the last unrevoked one: it may be revoked again and
     // deleted.
-    assert_eq!(tokens.revoke_token("first").unwrap(), TokenChange::Done);
-    assert_eq!(tokens.delete_token("first").unwrap(), TokenChange::Done);
     assert_eq!(
-        tokens.delete_token("second").unwrap(),
+        tokens.revoke_token(&named("first")).unwrap(),
+        TokenChange::Done
+    );
+    assert_eq!(
+        tokens.delete_token(&named("first")).unwrap(),
+        TokenChange::Done
+    );
+    assert_eq!(
+        tokens.delete_token(&named("second")).unwrap(),
         TokenChange::LastAdministrator
     );
-    assert_eq!(tokens.revoke_token("reader").unwrap(), TokenChange::Done);
-    assert_eq!(tokens.delete_token("reader").unwrap(), TokenChange::Done);
+    assert_eq!(
+        tokens.revoke_token(&named("reader")).unwrap(),
+        TokenChange::Done
+    );
+    assert_eq!(
+        tokens.delete_token(&named("reader")).unwrap(),
+        TokenChange::Done
+    );
     let left: Vec<_> = tokens
         .tokens()
         .unwrap()
