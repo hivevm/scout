@@ -203,8 +203,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([OPS-rust-toolchain-with-fuzzing](adr/OPS-rust-toolchain-with-fuzzing.md)). It alone may
   depend on libfuzzer-sys. Their seeds, and each input a run failed on, live under
   `crates/adapter-snmp/tests/fuzz/<target>/`, where a regular test replays them.
-  The BER decoding of an SNMP answer, async-snmp in IMEdge's copy, is fuzzed in IMEdge, where it
-  lives, not here (maintainer, 2026-12-24); IMEdge holds no such target yet, as the backlog keeps.
+  The BER decoding of an SNMP answer, async-snmp in IMEdge's copy, is to be fuzzed in IMEdge,
+  where it lives, not here (maintainer, 2026-12-24). IMEdge holds no such target yet, and the
+  backlog entry `the-ber-decoding-of-an-answer-has-no-fuzz-target-in-imedge.md` keeps it open.
 - **`adapter-secrets-file`** — the Sealer: XChaCha20-Poly1305 of RustCrypto under the key of a key
   file of the server, the one crate that names the cipher
   ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)). A sealed value
