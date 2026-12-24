@@ -1,6 +1,6 @@
 # OPS-mutants-on-the-diff: A sensor runs cargo-mutants on the lines a branch changes, so that a test seen to fail is shown, not claimed
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-23
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `.devcontainer/devcontainer.json`, the toolchain steps of `.github/workflows/checks.yml`, `scripts/check-all.sh` where it runs the sensor, the sensor of the Rust workspace under `scripts/` and its self-test, `scripts/host/github/check-pins.sh`, the *Proof* of a hand-off that changes the crates

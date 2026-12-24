@@ -70,7 +70,7 @@ vocabulary in [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 
 The toolchain is Rust in one Cargo workspace, pinned by `rust-toolchain.toml`
 ([OPS-rust-toolchain-with-fuzzing](docs/adr/OPS-rust-toolchain-with-fuzzing.md)). The Dev
-Container installs it with cargo-deny and gitleaks
+Container installs it with cargo-deny, cargo-mutants, and gitleaks
 ([OPS-dev-container](docs/adr/OPS-dev-container.md)).
 [`scripts/check-build.sh`](scripts/check-build.sh) runs all of the steps below that
 `scripts/check-all.sh`, the git hooks, and CI hold a change to.
@@ -87,6 +87,10 @@ Container installs it with cargo-deny and gitleaks
   crates/fuzz <target>`, which that weekly workflow runs for each target
   ([OPS-rust-toolchain-with-fuzzing](docs/adr/OPS-rust-toolchain-with-fuzzing.md)); the nightly
   and the cargo-fuzz it pins are installed by hand
+- **Mutants:** `scripts/sensor-mutants.sh --by-hand`, which runs cargo-mutants on the lines the
+  branch changes under `crates/` and lists each mutant no test catches; CI runs it on every pull
+  request, and a hand-off of a change to the crates states its counts
+  ([OPS-mutants-on-the-diff](docs/adr/OPS-mutants-on-the-diff.md))
 
 ## Usage
 
