@@ -1,6 +1,6 @@
 //! The links of the topology, through its derivation, fed with generated observations and the
-//! devices of the inventory: the cases T1–T9 of the spec, and R2–R5 of the recorded Zyxel
-//! GS1915-26HPv2; and the links set by hand (ARC-hand-set-links-are-corrections).
+//! devices of the inventory: the cases T1–T9 of the spec, and R2–R5 of the Zyxel GS1915-26HPv2,
+//! with made-up port names; and the links set by hand (ARC-hand-set-links-are-corrections).
 
 use core_app::{DeriveInput, Deriver};
 use core_model::kinds::{self, identifier, port_id};
