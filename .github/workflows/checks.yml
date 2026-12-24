@@ -22,7 +22,9 @@ name: Checks
 # sensor reads the hand-off commit at the head (AGENTS.md, section 5) and reports for the reviewer.
 # The mutants sensor runs cargo-mutants only in CI: on a pull request on its diff, and on a run
 # started by hand on the branch's diff against main. It reports the survivors and the counts in
-# the log and never fails the job (OPS-mutants-on-the-diff).
+# the log and never fails the job (OPS-mutants-on-the-diff). It bounds cargo-mutants itself,
+# within the job's timeout-minutes, so that a large diff ends in a report and not in a cancelled
+# job; its header says how the bound leaves the other checks room.
 # A push to main, the weekly run, and a run started by hand name no pull request, and the runner
 # reads as it does locally, but for the mutants sensor.
 # The scripts that run on a human's instruction run here only as their self-tests
