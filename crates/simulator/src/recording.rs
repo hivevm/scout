@@ -24,8 +24,9 @@
 //! and object identifier, a component's names, the names of interfaces without a MAC, a neighbour's
 //! port where it is a number, and its description. It fails on what it cannot make up:
 //!
-//! - a kind it does not know, by its name and its version, so a later version of a kind it knows
-//!   as well, an identifier it does not know, and an engine ID of another format;
+//! - a kind it does not know, read by its name and its version, so a later version of a kind
+//!   it knows too;
+//! - an identifier it does not know, and an engine ID of another format;
 //! - a port whose ID is neither a MAC, an address, nor a number;
 //! - an interface without a MAC not named by letters followed by digits;
 //! - a failure with a reason, or of a step it does not know;
@@ -469,23 +470,22 @@ impl Made {
 
     fn payload(
         &mut self,
-        known: Option<Known>,
+        known: Known,
         kind: &Kind,
         payload: &[u8],
     ) -> Result<Vec<u8>, RecordingError> {
         fn decoded<M: Message + Default>(kind: &Kind, payload: &[u8]) -> Result<M, RecordingError> {
-            M::decode(payload)
-                .map_err(|e| error(format!("a {} that does not decode: {e}", kind.name)))
+            M::decode(payload).map_err(|e| error(format!("a {kind} that does not decode: {e}")))
         }
         Ok(match known {
-            Some(Known::Reachable) => {
+            Known::Reachable => {
                 let Reachable { address } = decoded(kind, payload)?;
                 Reachable {
                     address: self.address_of(&address)?,
                 }
                 .encode_to_vec()
             }
-            Some(Known::System) => {
+            Known::System => {
                 let System {
                     name,
                     description,
@@ -506,7 +506,7 @@ impl Made {
                 }
                 .encode_to_vec()
             }
-            Some(Known::Component) => {
+            Known::Component => {
                 let Component {
                     name,
                     class,
@@ -523,8 +523,8 @@ impl Made {
                 }
                 .encode_to_vec()
             }
-            Some(Known::Interface) => self.interface(decoded(kind, payload)?)?.encode_to_vec(),
-            Some(Known::Address) => {
+            Known::Interface => self.interface(decoded(kind, payload)?)?.encode_to_vec(),
+            Known::Address => {
                 let Address {
                     address,
                     interface_index,
@@ -537,9 +537,8 @@ impl Made {
                 }
                 .encode_to_vec()
             }
-            Some(Known::Neighbor) => self.neighbor(decoded(kind, payload)?)?.encode_to_vec(),
-            Some(Known::Failure) => self.failure(decoded(kind, payload)?)?.encode_to_vec(),
-            None => return Err(error(format!("a kind not anonymized: {kind}"))),
+            Known::Neighbor => self.neighbor(decoded(kind, payload)?)?.encode_to_vec(),
+            Known::Failure => self.failure(decoded(kind, payload)?)?.encode_to_vec(),
         })
     }
 
@@ -562,6 +561,10 @@ impl Made {
         ) = kind
         else {
             return Err(error(format!("an observation without a kind: {id}")));
+        };
+        // A kind it does not know is refused, whether its payload is empty or not.
+        let Some(known) = Known::of(observation) else {
+            return Err(error(format!("a kind not anonymized: {the_kind}")));
         };
         let source = source.as_ref().map(
             |Source {
@@ -595,7 +598,7 @@ impl Made {
             payload: if payload.is_empty() {
                 Vec::new()
             } else {
-                self.payload(Known::of(observation), the_kind, payload)?
+                self.payload(known, the_kind, payload)?
             },
         })
     }
@@ -736,7 +739,7 @@ fn is_made(name: &str, prefix: &str) -> bool {
 ///   starts with `02:00:00`;
 /// - a run of exactly twelve hex digits, or of more with a letter among them, a MAC or an engine
 ///   ID written together, ends in twelve digits that start with `020000`;
-/// - a payload of a kind it knows decodes;
+/// - the kind is one it makes up, by its name and its version, and its payload decodes;
 /// - an IPv4 address is `0.0.0.0` or in `192.0.2.0/24`, and an IPv6 address `::` or in
 ///   `2001:db8::/32`;
 /// - the scope is `lab`, a system name `switch-<n>`, a neighbour's name `neighbour-<n>`, a serial
@@ -759,7 +762,7 @@ fn is_made(name: &str, prefix: &str) -> bool {
 ///   - a failure names a step of `adapter-snmp` or of the collector, or none, and no reason.
 ///
 /// What it keeps unread are the numbers: the indexes, types, speeds, uptime, services, prefix
-/// lengths, port numbers, kinds' versions, and the time an observation was made.
+/// lengths, port numbers, and the time an observation was made.
 #[must_use]
 pub fn suspicious(observations: &[Observation]) -> Vec<String> {
     let mut found = Vec::new();
