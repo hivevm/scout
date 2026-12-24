@@ -48,8 +48,9 @@
 #     (or: bash scripts/check-all.sh …)
 # --ci <target> <base> <head> is how CI hands over the range of a pull request: the branch it goes
 # into and the commits of its base and its head. The scripts that read a range get it, the
-# tests-kept, binding ADRs, plain rules, and review binding sensors and the fixups check. An empty
-# target is no pull request, as on a push or the weekly run, and the runner reads as without it.
+# tests-kept, binding ADRs, plain rules, review binding, and mutants sensors and the fixups check.
+# An empty target is no pull request, as on a push or the weekly run, and the runner reads as
+# without it.
 # With a target, the paths the pull request changes decide which self-tests run, as said above.
 # CHECK_ALL_JOBS=<n> runs at most n checks at once, 1 one after another; the default is the
 # number of processors.
@@ -376,6 +377,11 @@ run "Avoided terms check self-test" scripts/test-check-avoided-terms.sh
 run "Avoided terms check" scripts/check-avoided-terms.sh
 run "Build check self-test" scripts/test-check-build.sh
 run "Build, tests, and lints" scripts/check-build.sh
+# The mutants sensor runs cargo-mutants on the lines a pull request changes in CI only, where it
+# reports in the log and fails nothing (OPS-mutants-on-the-diff). In any other run, the hooks'
+# included, it says so and exits at once; a session runs it with --by-hand before its hand-off.
+run "Mutants sensor self-test" scripts/test-sensor-mutants.sh
+run "Mutants sensor" scripts/sensor-mutants.sh "${range_base[@]}"
 # The fuzz workflow runs the cargo-fuzz targets weekly on a nightly and gates no merge; the build
 # above builds and lints the targets on every push (OPS-rust-toolchain-with-fuzzing §13).
 # Not a gate: .github/workflows/fuzz.yml

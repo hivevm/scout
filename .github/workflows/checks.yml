@@ -20,8 +20,9 @@ name: Checks
 # its head. The tests-kept, binding ADRs, plain rules, and review binding sensors read it, and the
 # fixups check fails a pull request into main that carries a fixup commit. The review binding
 # sensor reads the hand-off commit at the head (AGENTS.md, section 5) and reports for the reviewer.
-# The mutants sensor runs only with the range, so only here and on a pull request: it reports the
-# survivors and the counts in the log and never fails the job (OPS-mutants-on-the-diff).
+# The mutants sensor runs cargo-mutants only in CI, and has a diff to read only on a pull request:
+# it reports the survivors and the counts in the log and never fails the job
+# (OPS-mutants-on-the-diff).
 # A push to main, the weekly run, and a run started by hand name no pull request, and the runner
 # reads as it does locally. The scripts that run on a human's instruction run here only as their
 # self-tests (NUC-checks-are-bash §7).
