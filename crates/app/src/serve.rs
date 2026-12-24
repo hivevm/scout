@@ -31,7 +31,7 @@ use std::time::Duration;
 use adapter_rest::{Listen, ListenError, Tls};
 use collector::Rates;
 
-use crate::{App, Config, OpenError};
+use crate::{App, Config, OpenError, Parts};
 
 /// What the server is started with.
 #[derive(Debug, Clone)]
@@ -214,7 +214,7 @@ pub fn serve(config: &ServeConfig, ready: impl FnOnce(SocketAddr)) -> Result<(),
     config.listen.check().map_err(ServeError::Listen)?;
     let collector = crate::snmp_collector("scout", config.snmp.clone(), config.rates)
         .map_err(ServeError::Collector)?;
-    let app = App::open_with_collector(&config.app, collector).map_err(ServeError::Open)?;
+    let app = App::open(&config.app, Parts::new(collector)).map_err(ServeError::Open)?;
     let server = app.server(&config.listen).map_err(ServeError::Listen)?;
     ready(server.local_addr().map_err(ServeError::Io)?);
     let runtime = tokio::runtime::Runtime::new().map_err(ServeError::Io)?;

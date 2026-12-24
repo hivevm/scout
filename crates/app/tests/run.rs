@@ -6,6 +6,8 @@
 //! address of its own in 127.0.0.0/8 (API-snmp-through-proto-snmp §1). The secrets are obvious
 //! fakes (SEC-secret-scanning).
 
+mod common;
+
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -14,7 +16,7 @@ use std::time::{Duration, Instant};
 
 use adapter_rest::Listen;
 use adapter_snmp::simulator::{Agent, Device, Neighbour};
-use app::{App, Config};
+use app::{App, Config, Parts};
 use collector::{Collector, Pace, Rates, Reader};
 use core_app::{Credentials, Inquiry, Role, ScanDispatch, ScopeDefinition};
 use core_model::kinds::{self, identifier};
@@ -51,7 +53,7 @@ impl Api {
         let key = dir.path().join("scout.key");
         app::create_key(&key).unwrap();
         let config = Config::new(dir.path().join("scout.db"), key);
-        let app = App::open_with_collector(&config, collector).unwrap();
+        let app = App::open(&config, Parts::new(collector)).unwrap();
         let admin = app.create_token("admin", Role::Administer).unwrap();
         let operator = app.create_token("operator", Role::Operate).unwrap();
         let listen = Listen {
@@ -640,7 +642,7 @@ fn a_credential_that_does_not_open_is_named_in_the_failures_of_the_run() {
     app::create_key(&key).unwrap();
     let config = Config::new(dir.path().join("scout.db"), key);
     {
-        let app = App::open(&config).unwrap();
+        let app = App::open(&config, common::idle()).unwrap();
         app.keyring()
             .add_credential(
                 "lab-v2c",
@@ -676,7 +678,7 @@ fn a_credential_that_does_not_open_is_named_in_the_failures_of_the_run() {
         Shared(reader.clone()),
         Rates::default(),
     ));
-    let app = App::open_with_collector(&config, collector).unwrap();
+    let app = App::open(&config, Parts::new(collector)).unwrap();
     app.core()
         .define_scope(&core_model::Scope {
             ranges: vec![

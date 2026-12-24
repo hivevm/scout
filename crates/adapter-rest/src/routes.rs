@@ -557,8 +557,7 @@ async fn delete_credential(State(services): State<Services>, Path(name): Path<St
 
 /// Starts a run over a scope from `{"scope": s, "start": [..]}`: 202 with its status as it begins.
 /// A scope not defined, start ranges over the limit, and a start range not within the allowed
-/// ranges get 422, the second with their size and the limit, the third with the range; a server
-/// without a collector gets 503.
+/// ranges get 422, the second with their size and the limit, the third with the range.
 async fn start_run(State(services): State<Services>, bytes: Bytes) -> Answer {
     let (scope, start) = json::parse_run(&body(&bytes)?).map_err(bad)?;
     let runs = services.runs.clone();
@@ -567,7 +566,6 @@ async fn start_run(State(services): State<Services>, bytes: Bytes) -> Answer {
             RunError::UnknownScope(_) | RunError::TooLarge { .. } | RunError::Outside { .. } => {
                 unprocessable(error.to_string())
             }
-            RunError::NoCollector => Failure(StatusCode::SERVICE_UNAVAILABLE, error.to_string()),
             RunError::Store(error) => error.into(),
         })
     })

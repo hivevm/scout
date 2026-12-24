@@ -73,8 +73,8 @@ impl Tokens for Stub {
 }
 
 impl Runs for Stub {
-    fn start(&self, _: &str, _: Option<Vec<AddressRange>>) -> Result<RunStatus, RunError> {
-        Err(RunError::NoCollector)
+    fn start(&self, scope: &str, _: Option<Vec<AddressRange>>) -> Result<RunStatus, RunError> {
+        Err(RunError::UnknownScope(scope.to_owned()))
     }
 
     fn status(&self, _: &str) -> Option<RunStatus> {

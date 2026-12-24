@@ -1198,3 +1198,56 @@ fn prost_enabled_by_another_feature_of_core_app_fails() {
         );
     }
 }
+
+/// The name of each public function of the source whose result may be an error of the open: each
+/// that opens an application.
+fn openers(source: &str) -> Vec<String> {
+    let code = code_only(source);
+    code.split("pub fn ")
+        .skip(1)
+        .filter(|function| {
+            function
+                .split('{')
+                .next()
+                .is_some_and(|signature| signature.contains("OpenError"))
+        })
+        .map(|function| {
+            function
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// The application opens one way, the way `scout serve` opens it: so every application a test
+/// opens has its keyring discard through the gate of its runs (§13).
+#[test]
+fn one_constructor_opens_the_application_and_scout_serve_calls_it() {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    rust_files(&src, &mut files);
+    let mut found = Vec::new();
+    for file in &files {
+        found.extend(openers(&std::fs::read_to_string(file).unwrap()));
+    }
+    assert_eq!(found, ["open"]);
+    let serve = code_only(&std::fs::read_to_string(src.join("serve.rs")).unwrap());
+    assert!(
+        serve.contains("App::open("),
+        "scout serve opens no App::open"
+    );
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+#[test]
+fn an_opener_is_found_but_not_in_comments_or_strings() {
+    let source = "pub fn open(c: &Config) -> Result<Self, OpenError> {}\n\
+                  // pub fn shown(c: &Config) -> Result<Self, OpenError> {}\n\
+                  pub fn other() -> &'static str { \"OpenError\" }\n\
+                  pub fn opened(\n    c: &Config,\n) -> Result<App, crate::OpenError> {}\n\
+                  fn private() -> Result<Self, OpenError> {}\n";
+    assert_eq!(openers(source), ["open", "opened"]);
+}

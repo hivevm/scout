@@ -2,13 +2,15 @@
 //! (API-rest-on-axum-with-tokens). The client is a few lines of HTTP/1.1 over a TCP stream, so the
 //! tests hold the bytes on the wire, and no crate but `adapter-rest` names an HTTP library.
 
+mod common;
+
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use adapter_rest::{Listen, ListenError};
-use app::{App, Config};
+use app::{App, Config, Parts};
 use collector::{Collector, Pace, Rates, Reader};
 use core_app::{ObservationIntake, Role, ScanDispatch, ScopeDefinition};
 use core_model::kinds::{self, identifier, port_id};
@@ -44,18 +46,14 @@ struct Answer {
 
 impl Api {
     fn start() -> Self {
-        Self::opened(|config| App::open_with_collector(config, Arc::new(quiet())).unwrap())
+        Self::start_with(Arc::new(quiet()))
     }
 
-    /// The API of an application that has the scan dispatch discard what it keeps.
-    fn start_with(dispatch: Arc<dyn ScanDispatch>) -> Self {
-        Self::opened(|config| App::open_with_dispatch(config, dispatch).unwrap())
-    }
-
-    /// The API of an application opened by `open` on the configuration of a new directory.
-    fn opened(open: impl FnOnce(&Config) -> App) -> Self {
+    /// The API of an application whose runs dispatch to the collector, on the configuration of a
+    /// new directory.
+    fn start_with(collector: Arc<dyn ScanDispatch>) -> Self {
         let dir = TempDir::new().unwrap();
-        let app = open(&config(&dir));
+        let app = App::open(&config(&dir), Parts::new(collector)).unwrap();
         let admin = app
             .create_token("admin", Role::Administer)
             .unwrap()
@@ -972,7 +970,7 @@ fn no_response_after_the_creation_holds_a_secret() {
 #[test]
 fn an_address_other_than_loopback_without_a_certificate_is_refused() {
     let dir = TempDir::new().unwrap();
-    let app = App::open(&config(&dir)).unwrap();
+    let app = App::open(&config(&dir), common::idle()).unwrap();
     for address in ["0.0.0.0:0", "192.0.2.1:8443", "[::]:0"] {
         let listen = Listen {
             address: address.parse().unwrap(),
@@ -1015,7 +1013,7 @@ fn the_command_creates_a_token_that_the_api_accepts() {
         "{secret}"
     );
 
-    let app = App::open(&config(&dir)).unwrap();
+    let app = App::open(&config(&dir), common::idle()).unwrap();
     let listen = Listen {
         address: "127.0.0.1:0".parse().unwrap(),
         tls: None,
@@ -1551,24 +1549,67 @@ fn quiet() -> Collector<Discards> {
     )
 }
 
+/// A reader that answers nothing and records each address it reads and each discard, in order.
+struct Recorded(Arc<std::sync::Mutex<Vec<String>>>);
+
+impl Reader for Recorded {
+    fn adapter(&self) -> &str {
+        "recorded"
+    }
+
+    fn read(&self, target: IpAddr, _: &[Credential], _: &Pace<'_>) -> Vec<Observation> {
+        self.0.lock().unwrap().push(format!("read {target}"));
+        Vec::new()
+    }
+
+    fn discard(&self) {
+        self.0.lock().unwrap().push("discard".into());
+    }
+}
+
+// Verifies: SEC-credentials-sealed-in-sqlite
+/// An application a test opens with a collector of its own dispatches its runs to that collector,
+/// and a replacement of a credential has that same collector discard: the keyring and the runs
+/// share one gate in every application (§13).
 #[test]
-fn a_server_opened_without_a_collector_starts_no_run_with_503() {
-    let api = Api::opened(|config| App::open(config).unwrap());
+fn a_run_and_a_replacement_reach_the_collector_the_test_passed() {
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let collector = Collector::new("recorded", Recorded(events.clone()), Rates::default());
+    let api = Api::start_with(Arc::new(collector));
     let operator = api.token("operator", "operate");
     let scope = json!({ "ranges": ["192.0.2.1"] });
     let defined = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
     assert_eq!(defined.status, 200, "{}", defined.body);
+    let body = community_body("lab-v2c", "lab", FAKE_COMMUNITY);
+    let added = api.send("POST", "/api/v1/credentials", Some(&api.admin), Some(&body));
+    assert_eq!(added.status, 201, "{}", added.body);
 
-    let refused = api.send(
+    let started = api.send(
         "POST",
         "/api/v1/runs",
         Some(&operator),
         Some(&json!({ "scope": "lab" })),
     );
+    assert_eq!(started.status, 202, "{}", started.body);
+    let id = started.body["id"].as_str().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while api.get(&format!("/api/v1/runs/{id}"), &operator).body["state"] != "completed" {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the run did not complete"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let rotated = community_body("lab-v2c", "lab", FAKE_ROTATED);
+    let replaced = api.send(
+        "PUT",
+        "/api/v1/credentials/lab-v2c",
+        Some(&api.admin),
+        Some(&rotated),
+    );
+    assert_eq!(replaced.status, 200, "{}", replaced.body);
 
-    assert_eq!(refused.status, 503, "{}", refused.body);
-    let message = refused.body["error"].as_str().unwrap();
-    assert!(message.contains("no collector"), "{message}");
+    assert_eq!(*events.lock().unwrap(), ["read 192.0.2.1", "discard"]);
 }
 
 #[test]

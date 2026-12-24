@@ -2,6 +2,8 @@
 //! repository stores a complete list whole where it differs from the last one of its key, and the
 //! inventory lists what the last complete list names.
 
+mod common;
+
 use app::{App, Config};
 use core_app::{DeviceFilter, Inquiry, ObservationIntake, Page};
 use core_model::schema::inventory::component::v1::Component;
@@ -106,7 +108,7 @@ fn in_memory_the_inventory_lists_what_the_last_complete_list_names() {
 #[test]
 fn on_sqlite_the_inventory_lists_what_the_last_complete_list_names() {
     let dir = TempDir::new().unwrap();
-    let app = App::open(&config(&dir)).unwrap();
+    let app = App::open(&config(&dir), common::idle()).unwrap();
     lists_follow_the_last_complete_list(app.core());
 }
 

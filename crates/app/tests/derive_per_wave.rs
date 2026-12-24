@@ -1,13 +1,15 @@
 //! When a run derives its scope: once at the end of each wave, through the core's runner on the
 //! memory adapter, with a deriver that counts its calls (API-derive-per-wave §16 to §20).
 
+mod common;
+
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use adapter_memory::MemoryRepository;
 use adapter_secrets_file::FileSealer;
 use adapter_sqlite::{SqliteRepository, SystemClock};
-use app::{App, OpenError};
+use app::{App, OpenError, Parts};
 use core_app::{
     Changes, Core, Derivation, DeriveInput, DeriveScope, Derived, Deriver, DeviceFilter, Fault,
     Gate, Inquiry, Keyring, LinkFilter, ObservationIntake, ObservationQuery, Page, Paged,
@@ -537,7 +539,7 @@ fn the_application_does_not_open_where_a_marked_scope_does_not_derive() {
     let key = dir.path().join("scout.key");
     app::create_key(&key).unwrap();
     let config = app::Config::new(dir.path().join("scout.db"), key);
-    drop(App::open(&config).unwrap());
+    drop(App::open(&config, common::idle()).unwrap());
     let database =
         Arc::new(SqliteRepository::open(&config.database, Arc::new(SystemClock)).unwrap());
     database
@@ -551,7 +553,13 @@ fn the_application_does_not_open_where_a_marked_scope_does_not_derive() {
         flaky.fail.store(true, Ordering::SeqCst);
         Arc::new(flaky)
     };
-    let Err(error) = App::open_with(&config, Arc::new(SystemClock), None, failing) else {
+    let Err(error) = App::open(
+        &config,
+        Parts {
+            repository: failing,
+            ..common::idle()
+        },
+    ) else {
         panic!("the application opened");
     };
     assert!(matches!(error, OpenError::Derive(_)), "{error:?}");
@@ -561,7 +569,7 @@ fn the_application_does_not_open_where_a_marked_scope_does_not_derive() {
     );
     assert_eq!(database.marked().unwrap(), ["lab"]);
 
-    let app = App::open(&config).unwrap();
+    let app = App::open(&config, common::idle()).unwrap();
     let listed = app
         .core()
         .devices(&DeviceFilter::default(), Page::default())
