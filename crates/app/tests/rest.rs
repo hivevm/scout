@@ -200,6 +200,8 @@ fn switch(address: &str, other: &str) -> Vec<Observation> {
     let system = System {
         name: format!("sw-{address}"),
         object_id: "1.3.6.1.4.1.890.1.15".into(),
+        // A made-up vendor name, as a source names it.
+        vendor: "Acme".into(),
         ..System::default()
     };
     let interface = Interface {
@@ -283,6 +285,7 @@ fn a_reader_lists_devices_and_links_with_a_filter_and_a_page() {
     assert_eq!(ids(&one), [every[2].clone()]);
     let device = &one.body["items"][0];
     assert_eq!(device["scope"], "lab");
+    assert_eq!(device["vendor"], "Acme");
     assert_eq!(device["interfaces"][0]["name"], "ge1");
     assert!(!device["evidence"].as_array().unwrap().is_empty());
     assert_eq!(

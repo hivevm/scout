@@ -167,6 +167,9 @@ fn assert_switch(batch: &Batch) {
             object_id: "1.3.6.1.4.1.99999.1.1".into(),
             uptime_centiseconds: 123_456,
             services: 6,
+            // An enterprise number the adapter knows no vendor of.
+            vendor: String::new(),
+            model: String::new(),
         }]
     );
     let unit = |name: &str, serial: &str| Component {
@@ -271,6 +274,59 @@ fn a_system_name_serial_and_interface_name_of_octets_that_are_no_text_are_hexade
         .map(|i| i.name)
         .collect();
     assert_eq!(names, ["fd01", "xe2"]);
+}
+
+/// The vendor and the model the system of a switch names, with this object identifier and
+/// description and without ENTITY-MIB.
+fn vendor_and_model(object_id: &[u32], description: &str) -> (String, String) {
+    let mut objects = switch(&[]);
+    objects.insert(
+        oid(&SYSTEM, &[2, 0]),
+        Value::ObjectIdentifier(async_snmp::Oid::from_slice(object_id)),
+    );
+    objects.insert(oid(&SYSTEM, &[1, 0]), text(description));
+    let agent = Agent::start(objects);
+    let [system] = decoded::<System>(&dispatch(&agent), "inventory.system")
+        .try_into()
+        .unwrap();
+    (system.vendor, system.model)
+}
+
+// Verifies: G-3
+#[test]
+fn a_known_enterprise_number_names_its_vendor_and_a_zyxel_names_its_model_in_its_description() {
+    let owned = |vendor: &str, model: &str| (vendor.to_owned(), model.to_owned());
+    // A Zyxel switch without ENTITY-MIB, whose description is its model alone.
+    assert_eq!(
+        vendor_and_model(&[1, 3, 6, 1, 4, 1, 890, 1, 15], "XS-24"),
+        owned("Zyxel", "XS-24")
+    );
+    // A description of more than one word names no model.
+    assert_eq!(
+        vendor_and_model(&[1, 3, 6, 1, 4, 1, 890, 1, 15], "XS-24 Switch"),
+        owned("Zyxel", "")
+    );
+    // A vendor whose description is prose: its name, but no model.
+    assert_eq!(
+        vendor_and_model(
+            &[1, 3, 6, 1, 4, 1, 9, 1, 1],
+            "Cisco IOS Software, Version 15"
+        ),
+        owned("Cisco", "")
+    );
+    assert_eq!(
+        vendor_and_model(&[1, 3, 6, 1, 4, 1, 2636, 1, 1], "Router"),
+        owned("Juniper", "")
+    );
+    // A number the adapter knows no vendor of, and an identifier outside the enterprises.
+    assert_eq!(
+        vendor_and_model(&[1, 3, 6, 1, 4, 1, 99999, 1], "XS-24"),
+        owned("", "")
+    );
+    assert_eq!(
+        vendor_and_model(&[1, 3, 6, 1, 2, 1, 890], "XS-24"),
+        owned("", "")
+    );
 }
 
 // Verifies: G-17

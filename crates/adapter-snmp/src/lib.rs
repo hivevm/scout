@@ -14,6 +14,7 @@ mod read;
 mod session;
 #[cfg(feature = "simulator")]
 pub mod simulator;
+mod vendors;
 
 use std::io;
 use std::net::IpAddr;

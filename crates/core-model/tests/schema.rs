@@ -161,6 +161,30 @@ fn recorded_system_v1_still_decodes() {
             object_id: "1.3.6.1.4.1.890.1.15".into(),
             uptime_centiseconds: 12_345,
             services: 6,
+            vendor: String::new(),
+            model: String::new(),
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas G-3
+/// The bytes recorded before the fields `vendor` and `model` read them as empty: a vendor known by
+/// its number alone, and no model. Those recorded with them read both.
+#[test]
+fn recorded_system_v1_reads_vendor_and_model_empty_before_the_fields_and_set_with_them() {
+    let before = System::decode(recorded("scout.inventory.system.v1").as_slice()).unwrap();
+    assert_eq!((before.vendor.as_str(), before.model.as_str()), ("", ""));
+    let with = System::decode(recorded("scout.inventory.system.v1.vendor").as_slice()).unwrap();
+    assert_eq!(
+        with,
+        System {
+            name: "sw1".into(),
+            description: "XS-24".into(),
+            object_id: "1.3.6.1.4.1.890.1.15".into(),
+            uptime_centiseconds: 12_345,
+            services: 2,
+            vendor: "Acme".into(),
+            model: "XS-24".into(),
         }
     );
 }
