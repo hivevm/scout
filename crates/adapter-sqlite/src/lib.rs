@@ -24,7 +24,8 @@ use core_app::{
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{
-    AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Merge, Observation, Scope,
+    AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Merge, Name, Observation,
+    Scope,
 };
 use prost::Message;
 use rusqlite::types::Value;
@@ -995,12 +996,12 @@ impl Tokens for SqliteRepository {
         settings::tokens(&*self.lock()?)
     }
 
-    fn revoke_token(&self, name: &str) -> Result<TokenChange, StoreError> {
-        settings::revoke_token(&*self.lock()?, name)
+    fn revoke_token(&self, name: &Name) -> Result<TokenChange, StoreError> {
+        settings::revoke_token(&*self.lock()?, name.as_str())
     }
 
-    fn delete_token(&self, name: &str) -> Result<TokenChange, StoreError> {
-        settings::delete_token(&*self.lock()?, name)
+    fn delete_token(&self, name: &Name) -> Result<TokenChange, StoreError> {
+        settings::delete_token(&*self.lock()?, name.as_str())
     }
 }
 

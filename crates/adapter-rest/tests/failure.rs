@@ -82,11 +82,11 @@ impl Tokens for Failing {
         Err(failed())
     }
 
-    fn revoke_token(&self, _: &str) -> Result<TokenChange, StoreError> {
+    fn revoke_token(&self, _: &core_model::Name) -> Result<TokenChange, StoreError> {
         Err(failed())
     }
 
-    fn delete_token(&self, _: &str) -> Result<TokenChange, StoreError> {
+    fn delete_token(&self, _: &core_model::Name) -> Result<TokenChange, StoreError> {
         Err(failed())
     }
 }

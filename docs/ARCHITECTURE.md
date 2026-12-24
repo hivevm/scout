@@ -56,15 +56,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
   inquiry, and the definition of scopes, which refuses allowed ranges of more than 65,536
-  addresses and a hop limit over 16; a scope's name is a `Name` of `core-model`, which keeps the
-  rule a token's name keeps too.
+  addresses and a hop limit over 16; a scope's name, like a token's, is a `Name` of `core-model`,
+  whose constructor alone keeps the rule of a name.
   Outbound: the repository, which takes a batch alone as one unit of work and marks the scopes it
   stored in, and the derivation of one marked scope as another, which removes its mark
   ([API-derive-per-wave](adr/API-derive-per-wave.md)), and keeps the
   scopes by name; the token port, which keeps each token of the API by the SHA-256 hash of its
-  secret, with its name and its one role, and refuses, in the transaction of its write, to revoke
-  or delete the last unrevoked administrator token; the credential store, which keeps each
-  credential
+  secret, with its `Name` and its one role, takes a `Name` to revoke or delete one, and refuses,
+  in the transaction of its write, to revoke or delete the last unrevoked administrator token;
+  the credential store, which keeps each credential
   sealed under its unique name with its scope, its kind, and its user name in clear, and the check
   value of the key; the Sealer, which seals and opens a value bound to its associated data; and the
   scan dispatch, which queries the target of a job with the credentials of its scope, returns the

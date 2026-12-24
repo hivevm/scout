@@ -22,7 +22,7 @@ struct State {
     /// The scopes stored in since their last derivation (API-derive-per-wave §4).
     marked: BTreeSet<String>,
     scopes: BTreeMap<Name, Scope>,
-    tokens: BTreeMap<String, Token>,
+    tokens: BTreeMap<Name, Token>,
     credentials: BTreeMap<String, SealedCredential>,
     check_value: Option<Vec<u8>>,
 }
@@ -232,7 +232,7 @@ impl Tokens for MemoryRepository {
         Ok(self.lock().tokens.values().cloned().collect())
     }
 
-    fn revoke_token(&self, name: &str) -> Result<TokenChange, StoreError> {
+    fn revoke_token(&self, name: &Name) -> Result<TokenChange, StoreError> {
         let mut state = self.lock();
         let outcome = change(&state.tokens, name);
         if outcome == TokenChange::Done
@@ -243,7 +243,7 @@ impl Tokens for MemoryRepository {
         Ok(outcome)
     }
 
-    fn delete_token(&self, name: &str) -> Result<TokenChange, StoreError> {
+    fn delete_token(&self, name: &Name) -> Result<TokenChange, StoreError> {
         let mut state = self.lock();
         let outcome = change(&state.tokens, name);
         if outcome == TokenChange::Done {
@@ -255,7 +255,7 @@ impl Tokens for MemoryRepository {
 
 /// What revoking or deleting the token of the name does, decided under the one lock of the state
 /// that the write holds too (API-rest-on-axum-with-tokens §7).
-fn change(tokens: &BTreeMap<String, Token>, name: &str) -> TokenChange {
+fn change(tokens: &BTreeMap<Name, Token>, name: &Name) -> TokenChange {
     let Some(token) = tokens.get(name) else {
         return TokenChange::Unknown;
     };

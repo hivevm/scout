@@ -118,7 +118,7 @@ pub(crate) fn add_token(connection: &Connection, token: &Token) -> Result<bool, 
         .execute(
             "INSERT INTO tokens (hash, name, role, revoked) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT DO NOTHING",
-            params![hash.0.as_slice(), name, role.name(), revoked],
+            params![hash.0.as_slice(), name.as_str(), role.name(), revoked],
         )
         .map_err(failed)?;
     Ok(added == 1)
@@ -135,6 +135,10 @@ fn into_token(
         .map_err(|_| StoreError(format!("the stored hash of token {name} is not 32 bytes")))?;
     let role = Role::named(&role)
         .ok_or_else(|| StoreError(format!("token {name} has the unknown role {role}")))?;
+    // Only an edit outside the program stores such a name; a token that cannot be named is
+    // refused like a hash that cannot be read.
+    let name = Name::new(&name)
+        .map_err(|e| StoreError(format!("the stored name {name:?} of a token {e}")))?;
     Ok(Token {
         name,
         role,
@@ -233,5 +237,24 @@ mod tests {
         let error = super::scopes(&connection).unwrap_err();
         assert!(error.0.contains("\"a/b\""), "{error:?}");
         assert!(error.0.contains("1 to 64 letters"), "{error:?}");
+    }
+
+    // Verifies: API-rest-on-axum-with-tokens
+    // The convention "A name with a rule is a type that keeps it": a stored token whose name breaks
+    // the rule is refused like a hash not 32 bytes, in the lookup by its hash and in the listing.
+    #[test]
+    fn a_stored_token_whose_name_breaks_the_rule_is_refused() {
+        let (_dir, connection) = database();
+        connection
+            .execute(
+                "INSERT INTO tokens (hash, name, role, revoked) VALUES (?1, 'a/b', 'read', 0)",
+                [[7u8; 32].as_slice()],
+            )
+            .unwrap();
+        let error = super::token(&connection, &core_app::TokenHash([7; 32])).unwrap_err();
+        assert!(error.0.contains("\"a/b\""), "{error:?}");
+        assert!(error.0.contains("1 to 64 letters"), "{error:?}");
+        let error = super::tokens(&connection).unwrap_err();
+        assert!(error.0.contains("\"a/b\""), "{error:?}");
     }
 }

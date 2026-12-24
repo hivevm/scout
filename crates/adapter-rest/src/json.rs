@@ -146,7 +146,7 @@ pub(crate) fn scope(scope: &Scope) -> Value {
 
 /// A token without its secret, which no listing shows (§9).
 pub(crate) fn token(token: &Token) -> Value {
-    json!({ "name": token.name, "role": token.role.name(), "revoked": token.revoked })
+    json!({ "name": token.name.as_str(), "role": token.role.name(), "revoked": token.revoked })
 }
 
 /// A range from a single address, `first-last`, or a prefix `address/length`.
