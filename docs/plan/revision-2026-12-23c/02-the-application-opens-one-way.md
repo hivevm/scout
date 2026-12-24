@@ -42,7 +42,7 @@ exists for a test alone and no application is built half wired.
 - ADRs: SEC-credentials-sealed-in-sqlite (the wiring in `crates/app/`, clause 13),
   ARC-collector-between-core-and-protocols, ARC-synchronous-core (clause 5),
   DEV-agent-harness-of-three (clause 11).
-- Conventions: "A fallback stands only with the test that reaches it".
+- Sensor: the mutants sensor (OPS-mutants-on-the-diff) reports each arm no test reaches.
 - Golden path: `crates/app/tests/golden_path.rs`.
 
 ## Blocked by
