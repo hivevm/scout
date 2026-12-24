@@ -25,7 +25,7 @@ answers "the server failed" by construction, and each handler uses `?`.
 - Touches: `crates/adapter-rest/src/routes.rs`, `crates/adapter-rest/src/secret.rs`,
   `crates/adapter-rest/tests/failure.rs`
 - ADRs: API-rest-on-axum-with-tokens.
-- Conventions: "A fallback stands only with the test that reaches it".
+- Sensor: the mutants sensor (OPS-mutants-on-the-diff) reports each arm no test reaches.
 
 ## Blocked by
 

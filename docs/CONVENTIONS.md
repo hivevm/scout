@@ -40,9 +40,6 @@ none. Few entries that hold beat many that are skimmed; which go is
   and its test splits the facts across reports, fed in both orders where the rule does not rank by
   the order stored. A rule held per report came back across rounds of review in four tickets of
   `snmp-discovery`.
-- **A fallback stands only with the test that reaches it** — a default, a guard, or a match arm a
-  change adds is reached by a test of that change, or it is not written. An arm nothing reaches
-  decides nothing and hides the case it was meant for.
 - **A name with a rule is a type that keeps it** — a value that a rule constrains, such as the name
   of a scope or of a token, is a type whose constructor checks the rule, and a port takes that
   type. A rule that each caller had to remember was missed twice in ticket 06 of `snmp-discovery`:
