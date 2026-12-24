@@ -15,12 +15,14 @@ each survivor on the pull request's checks, without opening the log of the job. 
 the sensor's report, its counts, its survivors, and the line that says the bound ended the run,
 into the summary of the job that GitHub shows on the run. The sensor still fails nothing
 (OPS-mutants-on-the-diff §5). The host's name for the summary stays in the host adapter
-(NUC-host-is-an-adapter): the sensor writes its report to a file it is given, and
-`.github/workflows/checks.yml` hands it the summary file.
+(NUC-host-is-an-adapter): the sensor writes its report to the file that the environment
+variable `MUTANTS_REPORT_FILE` names, as it reads its bound from `MUTANTS_BOUND_SECONDS`, and
+`.github/workflows/checks.yml` sets that variable to the summary file. `scripts/check-all.sh`
+passes the variable through unchanged.
 
 ## Acceptance criteria
 
-- [ ] Given a file named to the sensor for its report, when the sensor runs on a diff with a
+- [ ] Given `MUTANTS_REPORT_FILE` names a file, when the sensor runs on a diff with a
       surviving mutant, then the file holds the counts tested, caught, survived, timed out, and
       unviable, and the survivor by its file, line, and replacement; the self-test
       `scripts/test-sensor-mutants.sh` decides it on its fixture crate.
@@ -28,11 +30,13 @@ into the summary of the job that GitHub shows on the run. The sensor still fails
       bound and the counts so far.
 - [ ] Given the same, when the diff changes no Rust source, or the sensor does not run in this
       run, then the file says so in one line.
-- [ ] Given no file named, when the sensor runs, then it writes no file and its output is as
-      before.
-- [ ] Given `.github/workflows/checks.yml`, then the step that runs `scripts/check-all.sh` hands
-      the sensor GitHub's summary file, and no script outside `scripts/host/github/` and
-      `.github/` names it.
+- [ ] Given `MUTANTS_REPORT_FILE` unset or empty, when the sensor runs, then it writes no file
+      and its output is as before.
+- [ ] Given the tree, when `scripts/test-sensor-mutants.sh` runs, then a case of it reads
+      `.github/workflows/checks.yml` and finds that the step that runs `scripts/check-all.sh` sets
+      `MUTANTS_REPORT_FILE` to `$GITHUB_STEP_SUMMARY`, and a case finds that no file under
+      `scripts/` outside `scripts/host/github/` names `GITHUB_STEP_SUMMARY`; each case is seen to
+      fail on a copy of the workflow without the setting, and on a copy of a script that names it.
 
 ## Read first
 
@@ -54,7 +58,8 @@ unattended, under NUC-large-work-is-planned §10. The maintainer chose on 2026-1
 the job summary that fails nothing, not a gate (question 2 (a) of the revision of 2026-12-24), so
 no ADR is needed.
 
-- Each criterion is decided by the sensor's self-test or by reading the workflow, as listed.
+- Each criterion is decided by a case of the sensor's self-test, as listed; criterion 5 by a case
+  that reads the workflow file.
 - The scope is one sensor, its self-test, and one step of the workflow; a wrong result costs one
   revert.
 - It touches no code that DEV-agent-harness-of-three §11 keeps from unattended work: the sensor

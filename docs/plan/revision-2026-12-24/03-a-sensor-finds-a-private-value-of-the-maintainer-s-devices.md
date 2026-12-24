@@ -24,10 +24,11 @@ line, and reports each place where one of them stands:
 - the changes staged and unstaged of tracked files;
 - the commits of the range a push or a pull request adds, their messages included.
 
-The list lies at `~/.config/scout/private-values`, or at the path that the environment variable
-`SCOUT_PRIVATE_VALUES` names. The maintainer chose a place outside the tree on 2026-12-24
-(question 3 (a) of the revision of 2026-12-24): no `git add` can take it, and no worktree copies
-it.
+The sensor reads the list only at the path that the environment variable `SCOUT_PRIVATE_VALUES`
+names. It has no default path and never looks under `HOME`. The maintainer keeps his list at
+`~/.config/scout/private-values` and sets `SCOUT_PRIVATE_VALUES` to it in his own shell. The
+maintainer chose a place outside the tree on 2026-12-24 (question 3 (a) of the revision of
+2026-12-24): no `git add` can take it, and no worktree copies it.
 
 It compares each value as a fixed string, without regard to case, and, for a MAC address, in the
 forms with colons, with hyphens, with dots in groups of four, and without separators. It names
@@ -36,9 +37,14 @@ value nor a part of it. Without the list it says so in one line and reports noth
 sensor and fails nothing (NUC-checks-are-bash §4); the maintainer chose a sensor first, not a
 check. A later decision may make it a check; that needs a proposed SEC- ADR.
 
-No session reads the maintainer's real list. The session writes and tests the code against lists
-of made-up values that its self-test writes itself, and it points the self-test's `HOME` and
-`SCOUT_PRIVATE_VALUES` at a temporary directory, so no case reads the real list.
+The sensor runs in `scripts/check-all.sh` and the hooks, which every session runs, so the
+variable is what keeps a session from the real list: the sensor reads a list only where
+`SCOUT_PRIVATE_VALUES` is set, the maintainer sets it in his shell, and no session prompt, no
+script of the tree, and no CI step sets it. A session's run of the checks therefore reads no
+list, even on the maintainer's machine where his file exists. The gate stands in the sensor, not
+in an `if` around its line of the runner, since `nuc gate` runs each line of the runner whatever
+condition stands around it. The self-test writes lists of made-up values itself, sets
+`SCOUT_PRIVATE_VALUES` only to them, and points `HOME` at a temporary directory.
 
 ## Acceptance criteria
 
@@ -49,16 +55,22 @@ of made-up values that its self-test writes itself, and it points the self-test'
 - [ ] Given a made-up MAC address in the list, and the same address in each of the four forms, in
       upper and in lower case, in a change, when the sensor runs, then it finds each.
 - [ ] Given `SCOUT_PRIVATE_VALUES` names a made-up list, when the sensor runs, then it reads that
-      list and not the one under `HOME`; given it is unset, then it reads
-      `$HOME/.config/scout/private-values`.
-- [ ] Given no list at either place, when the sensor runs, then it says in one line that it read
-      none and exits 0.
+      list.
+- [ ] Given `SCOUT_PRIVATE_VALUES` unset or empty, and `HOME` at a temporary directory that holds
+      a made-up list at `.config/scout/private-values` with a value a staged change holds, when
+      the sensor runs, then it reports no finding, says in one line that no list is named, and
+      exits 0. This is the setting of every session's run.
+- [ ] Given `SCOUT_PRIVATE_VALUES` names a path where no file is, when the sensor runs, then it
+      says so in one line, reports nothing, and exits 0.
 - [ ] Given a list and a change that holds none of its values, when the sensor runs, then it
       reports nothing and exits 0.
 - [ ] Given a finding, when the sensor runs, then it exits 0 all the same.
 - [ ] Given the sensor runs with every other sensor in `scripts/check-all.sh`, then its line
-      stands there and in the git hooks' list, and CI, where no list exists, reports the one line
-      of the missing list.
+      stands there and in the git hooks' list, and CI, where no variable is set, reports the one
+      line that no list is named.
+- [ ] Given the tree, when the sensor's self-test runs, then a case finds that no file under
+      `scripts/`, `.github/`, `.claude/`, `.agents/`, or `docs/plan/` but the self-test itself
+      assigns or exports `SCOUT_PRIVATE_VALUES`, and sees it fail on a copy that does.
 
 ## Read first
 
@@ -78,7 +90,8 @@ of made-up values that its self-test writes itself, and it points the self-test'
 
 unattended, under NUC-large-work-is-planned §10. The maintainer allowed it on 2026-12-24
 (question 3 of the revision of 2026-12-24). No session reads the real list: not to write the
-code, not to test it, and not to judge a finding.
+code, not to test it, and not to judge a finding. The sensor reads a list only where
+`SCOUT_PRIVATE_VALUES` is set, and no session sets it; criteria 5 and 9 decide that by a test.
 
 - Each criterion is decided by the sensor's self-test, on lists of made-up values.
 - The scope is one new script, its self-test, one line of the runner and of the hooks' list, and
@@ -90,10 +103,13 @@ code, not to test it, and not to judge a finding.
   of the pull request's own run; the revert undoes it. The self-test's cases, each seen to fail
   before the change, prove it right.
 - Stop: the session writes what it found here and hands off in any of these cases:
-  - the sensor reports a finding on the session's own machine, where the maintainer's list may
-    exist; the session opens no line it names and quotes nothing of it;
-  - the code would have to read the real list to be decided;
+  - the sensor, run by the session, reads a list other than one its self-test wrote, or reports
+    a finding outside its self-test, which means `SCOUT_PRIVATE_VALUES` is set in the session's
+    environment; the session opens no line the sensor names, quotes nothing of it, and does not
+    run the sensor again;
+  - the code would have to read the real list to be decided, or to look under `HOME` by default;
   - `scripts/check-all.sh` is still red after three attempts at one cause.
 
-After the merge, the maintainer writes his list and runs the sensor once over the whole history.
+After the merge, the maintainer writes his list, sets `SCOUT_PRIVATE_VALUES` in his shell, and
+runs the sensor once over the whole history.
 That run is his, not a session's.

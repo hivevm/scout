@@ -24,9 +24,17 @@ search of the tree for its title.
 
 - [ ] Given no project self-test that takes a fixture from the project's ADRs or numbers, when
       this ticket closes, then `docs/CONVENTIONS.md` has no entry "A self-test asserts what it
-      builds", and `grep -rn "asserts what it builds"` finds nothing outside the history.
-- [ ] Given a project self-test that takes a fixture from the project's ADRs or numbers, when the
-      session reads it, then the entry stays and the hand-off names the self-test.
+      builds", and `git grep -n "asserts what it builds" -- ':!docs/plan/'` finds nothing. The
+      search leaves out `docs/plan/`, since this ticket names the entry until its closing commit
+      deletes it; the session drops the entry from the *Read first* of an open ticket that cites
+      it, such as ticket 03, by hand.
+- [ ] Given the same, when `scripts/check-docs.sh` runs on the change, then it passes: no link or
+      anchor points at the removed entry.
+
+The reading of the self-tests is a step, not a criterion: the session reports in its hand-off
+each self-test under `scripts/` it read, whether it is the project's or the template's, and
+whether it takes a fixture from the project's ADRs or numbers. The review reads that report
+against the files.
 
 ## Read first
 
@@ -41,8 +49,9 @@ search of the tree for its title.
 
 unattended, under NUC-large-work-is-planned §10. The maintainer has decided which rule goes.
 
-- The search of the tree decides the first criterion; the self-tests the session read, named in
-  the hand-off, decide the second.
+- The search of the tree decides the first criterion, and the docs check the second. The reading
+  of the self-tests is no test (NUC-large-work-is-planned §10, item 1); it stands as a step the
+  hand-off reports, and the review judges it.
 - The scope is one entry and the places that cite it; a wrong result costs one revert.
 - It touches no code that DEV-agent-harness-of-three §11 keeps from unattended work. It counts as
   one ticket under the cap of three.

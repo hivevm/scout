@@ -45,9 +45,14 @@ The inventory writes the number in decimal where it writes it today.
 
 ## Acceptance criteria
 
-- [ ] Given the tree after the change, when it is searched for `1.3.6.1.4.1.` in `crates/*/src`,
-      then one function parses the enterprise number, and `adapter-snmp` and `mod-inventory`
-      call it.
+- [ ] Given the tree after the change, when `crates/*/src` is searched for the functions named
+      `enterprise` and for the prefix `1.3.6.1.4.1.` outside comments, then the one parse of
+      `core-model` and its constant hold the prefix, no function of `adapter-snmp` or
+      `mod-inventory` parses the number, and each caller of a parse today calls the one parse:
+      the two in `vendors.rs`, the one in `sighting.rs`, and the one in
+      `crates/mod-inventory/src/output.rs` (counted on 2026-12-24). Today the prefix stands as a
+      constant in `vendors.rs` and in `sighting.rs`, each beside its own parse; a comment of
+      `mib.rs` names an OID under it and is no parse.
 - [ ] Given each form of the table, when the one parse reads it, then it returns the number or
       none as the list above says; one test case stands for each form.
 - [ ] Given a device whose `sysObjectID` has one leading dot and the number of a known vendor,

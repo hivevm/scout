@@ -1,11 +1,14 @@
 # Ticket: The recorder reads a kind by its name and its version
 
 <!-- Filed by the design revision of 2026-12-24. Evidence: the module `recording` of
-     `crates/simulator/` reads the kind of an observation by its name alone, in four places, and
-     the test of API-lists-in-force-by-order §9 that ticket 01 of revision-2026-12-23c wrote to
-     "catch the next copy" (#41) does not find them, because it looks only for a name and a version
-     compared together. Offends ARC-protobuf-schemas (a breaking change gets a new version) and
-     API-lists-in-force-by-order §9 (the kind is read once, by `Observation::is`). -->
+     `crates/simulator/` reads the kind of an observation by its name alone, in 22 comparisons
+     across four functions, counted on 2026-12-24: two `match` chains of guards
+     `k if k == kinds::X.0`, one `k.name == kinds::NEIGHBOR.0`, and one chain of
+     `if kind == kinds::X.0` and `kind != kinds::X.0`. The test of API-lists-in-force-by-order §9
+     that ticket 01 of revision-2026-12-23c wrote to "catch the next copy" (#41) finds none of
+     them, because it looks only for a name and a version compared together. Offends
+     ARC-protobuf-schemas (a breaking change gets a new version) and API-lists-in-force-by-order §9
+     (the kind is read once, by `Observation::is`). -->
 
 ## What to build
 
@@ -30,8 +33,10 @@ the one reading must find a kind compared by its name alone against a constant o
       `mod-topology` run, then they pass unchanged.
 - [ ] Given a source under `crates/*/src` that compares a kind's name with `kinds::<KIND>.0`
       (by `==`, by `!=`, or as a `match` guard) and no version, when
-      `crates/app/tests/kind_reading.rs` runs, then it fails and names the file; a case of the test
-      puts such a copy into a source and sees it found.
+      `crates/app/tests/kind_reading.rs` runs, then it fails and names the file. This covers each
+      form `recording.rs` holds today: the guard `k if k == kinds::X.0`, the field
+      `k.name == kinds::X.0`, and the bare `kind == kinds::X.0` and `kind != kinds::X.0` of an
+      `if` chain. A case of the test puts a copy of each form into a source and sees it found.
 - [ ] Given the tree after the change, when `crates/app/tests/kind_reading.rs` runs, then it
       passes: no file but `core-model/src/lists.rs` reads a kind by hand.
 
