@@ -88,6 +88,7 @@ schema/               # the Protobuf schemas of observations and jobs, and their
 rust-toolchain.toml   # the pinned Rust version and its components (OPS-rust-toolchain-with-fuzzing)
 deny.toml             # cargo-deny: the allowed licenses, advisories, bans, and sources
 clippy.toml           # clippy: the methods it refuses, std::env::temp_dir among them
+.cargo/mutants.toml   # cargo-mutants: the files the mutants sensor leaves out (OPS-mutants-on-the-diff)
 .gitleaks.toml        # gitleaks: the default rules and those for device credentials
                       # (SEC-secret-scanning)
 .github/workflows/    # checks.yml: one job that calls scripts/check-all.sh with the PR's range
