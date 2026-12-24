@@ -88,8 +88,9 @@ Container installs it with cargo-deny, cargo-mutants, and gitleaks
   ([OPS-rust-toolchain-with-fuzzing](docs/adr/OPS-rust-toolchain-with-fuzzing.md)); the nightly
   and the cargo-fuzz it pins are installed by hand
 - **Mutants:** `scripts/sensor-mutants.sh --by-hand`, which runs cargo-mutants on the lines the
-  branch changes under `crates/` and lists each mutant no test catches; CI runs it on every pull
-  request, and a hand-off of a change to the crates states its counts
+  branch changes under `crates/` and lists each mutant no test catches, within a bound of
+  `MUTANTS_BOUND_SECONDS` seconds, 1200 by default; CI runs it on every pull request, and a
+  hand-off of a change to the crates states its counts
   ([OPS-mutants-on-the-diff](docs/adr/OPS-mutants-on-the-diff.md))
 
 ## Usage

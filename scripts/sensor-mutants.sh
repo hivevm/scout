@@ -29,11 +29,25 @@
 # nothing to mutate. Where cargo-mutants is missing it says so and skips; the Dev Container and
 # the CI job install it at the version they pin.
 #
-# Needs cargo and cargo-mutants beside bash and git. Usage:
-#     scripts/sensor-mutants.sh [--root <dir>] [--by-hand] [base]
+# cargo-mutants runs under a bound of its own, by 'timeout': MUTANTS_BOUND_SECONDS seconds, 1200
+# by default. The CI job ends at the timeout-minutes of .github/workflows/checks.yml, 40, and a
+# run past it fails the required check, which the sensor must not (§5). The job's setup takes
+# about a minute where the cache holds the tools, a few more where cargo-deny and cargo-mutants
+# build from source, and the other checks take about 10 minutes; 20 minutes for the mutants
+# leaves them that and a margin of about 10 for a slow runner or a cold cache. The self-test
+# holds that the default leaves the rest of the job ten minutes. On the signal, cargo-mutants
+# stops, and its outcome files list each mutant it finished, one a line, but not the one it was
+# testing. Where the bound ends the run, the sensor says so by a line of its own with the bound
+# and those counts, lists the survivors so far, and exits 0. 'timeout 0' bounds nothing, so the
+# bound must be a whole number of seconds above zero. Where cargo-mutants outlives the signal by
+# 30 s, 'timeout' kills it, and the sensor reports a cargo-mutants that could not test the change.
+#
+# Needs cargo, cargo-mutants, and timeout of coreutils beside bash and git. Usage:
+#     [MUTANTS_BOUND_SECONDS=<n>] scripts/sensor-mutants.sh [--root <dir>] [--by-hand] [base]
 # Without a base, the merge base of HEAD with origin/main (else main) is used; CI passes the pull
 # request's base. A base of zeros counts as none. Exit code 0 always, except 2 on a base that does
-# not resolve, an argument it does not read, or a root that is no directory.
+# not resolve, an argument it does not read, a root that is no directory, or a bound that is no
+# whole number of seconds above zero.
 
 set -uo pipefail
 
@@ -51,6 +65,12 @@ set -- "${ARGS[@]}"
 by_hand=0
 if [[ "${1:-}" == --by-hand ]]; then by_hand=1; shift; fi
 rest_args "${BASH_SOURCE[0]}" "$usage" 1 "$@"
+bound="${MUTANTS_BOUND_SECONDS:-1200}"
+if [[ ! "$bound" =~ ^[0-9]+$ ]] || ((10#$bound == 0)); then
+  echo "sensor-mutants.sh: MUTANTS_BOUND_SECONDS '$bound' is no whole number of seconds above zero — usage: $usage" >&2
+  exit 2
+fi
+bound=$((10#$bound))
 
 name="Mutants sensor"
 if ((!by_hand)) && [[ "${CI:-}" != true ]]; then
@@ -77,18 +97,25 @@ fi
 
 # cargo-mutants exits 0 where every mutant is caught, 2 on a survivor, 3 on a timeout, 4 on a red
 # baseline, and 1 on an error of its own; it writes one file per outcome, one mutant a line. Where
-# the change holds no mutant it exits 0 and writes none.
+# the change holds no mutant it exits 0 and writes none. 'timeout' exits 124 where the bound ended
+# the run.
 # --test-workspace=true: each mutant is tested by the tests of the whole workspace, not of its own
 # crate alone, since the tests of core-app run in app and in the adapters; without it, a mutant
 # those tests catch is reported as a survivor.
-cargo mutants --in-diff "$tmp/diff" --output "$tmp" --test-workspace=true > "$tmp/log" 2>&1
+timeout --kill-after=30 "$bound" cargo mutants --in-diff "$tmp/diff" --output "$tmp" --test-workspace=true \
+  > "$tmp/log" 2>&1
 rc=$?
 out="$tmp/mutants.out"
 if ((rc == 0)) && [[ ! -f "$out/caught.txt" ]]; then
   echo "$name ($short_base..working tree): the lines the change alters under crates/ hold no mutant — nothing to mutate."
   exit 0
 fi
-if ((rc != 0 && rc != 2 && rc != 3)) || [[ ! -f "$out/caught.txt" ]]; then
+if ((rc == 124)) && [[ ! -f "$out/caught.txt" ]]; then
+  echo "$name ($short_base..working tree): the bound of $bound s (MUTANTS_BOUND_SECONDS) ended the run before cargo-mutants wrote an outcome — its last lines:"
+  grep -v '^[[:space:]]*$' "$tmp/log" | tail -n 10 | sed 's/^/  /'
+  exit 0
+fi
+if ((rc != 0 && rc != 2 && rc != 3 && rc != 124)) || [[ ! -f "$out/caught.txt" ]]; then
   echo "$name ($short_base..working tree): cargo-mutants could not test the change (exit $rc) — its last lines:"
   grep -v '^[[:space:]]*$' "$tmp/log" | tail -n 10 | sed 's/^/  /'
   exit 0
@@ -100,6 +127,9 @@ caught="$(count caught)" missed="$(count missed)" timeout="$(count timeout)" unv
 tested=$((caught + missed + timeout + unviable))
 
 counts="$tested tested: $caught caught, $missed survived, $timeout timed out, $unviable unviable"
+if ((rc == 124)); then
+  counts="the bound of $bound s (MUTANTS_BOUND_SECONDS) ended the run, and the rest of the change is untested — so far $counts"
+fi
 if ((missed == 0)); then
   echo "$name ($short_base..working tree): $counts."
 else

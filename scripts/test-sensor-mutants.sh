@@ -12,6 +12,14 @@
 #     so; it runs cargo-mutants in CI or with --by-hand only; without cargo-mutants it skips; an
 #     error of cargo-mutants is reported; a change that holds no mutant has nothing to mutate; each
 #     outcome is counted; and every one of them exits 0.
+#   - The bound: a stub 'timeout' first on PATH logs the bound it is given and hands the run to
+#     the real one. cargo-mutants runs under the bound of MUTANTS_BOUND_SECONDS, or under the
+#     default, which leaves the rest of the CI job ten minutes of its timeout-minutes where the
+#     workflow of GitHub's adapter stands; a run the bound ends, a stub that hangs after it wrote
+#     two outcomes, is reported by a line that names the bound and the counts written so far,
+#     lists the survivors so far, and exits 0; a run the bound ends before cargo-mutants wrote an
+#     outcome file names the bound too; a bound that is no whole number of seconds above zero
+#     exits 2, since 'timeout 0' bounds nothing.
 #   - Two cases run the real cargo-mutants on a fixture crate: one whose change adds a branch no
 #     test reaches asserts the one survivor by its file and line, and one whose change only adds
 #     a test holds no mutant. Without cargo-mutants they skip with a notice outside CI and fail in
@@ -32,9 +40,19 @@ SENSOR="$ROOT/scripts/sensor-mutants.sh"
 
 # The stub: 'cargo mutants --version' fails where STUB_MISSING is set; 'cargo mutants --in-diff
 # <diff> --output <dir>' copies the diff it was given to STUB_DIFF, writes the outcome files of
-# STUB_OUTCOMES, '<outcome>=<line>' a line, under <dir>/mutants.out, and exits STUB_RC.
+# STUB_OUTCOMES, '<outcome>=<line>' a line, under <dir>/mutants.out, and exits STUB_RC, or, where
+# STUB_HANG is set, hangs and exits 1, as cargo-mutants exits where a signal interrupts it. The
+# stub 'timeout' logs its arguments and hands them to the real one, STUB_TIMEOUT.
 stub="$work/stub"
 mkdir -p "$stub"
+STUB_TIMEOUT="$(command -v timeout)"
+export STUB_TIMEOUT
+cat > "$stub/timeout" <<'EOF'
+#!/usr/bin/env bash
+echo "timeout $*" >> "$STUB_LOG"
+exec "$STUB_TIMEOUT" "$@"
+EOF
+chmod +x "$stub/timeout"
 cat > "$stub/cargo" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
@@ -50,6 +68,7 @@ if [[ -z "${STUB_NO_FILES:-}" ]]; then
   done <<< "${STUB_OUTCOMES:-}"
 fi
 echo "stub cargo-mutants output"
+[[ -n "${STUB_HANG:-}" ]] && { sleep 60; exit 1; }
 exit "${STUB_RC:-0}"
 EOF
 chmod +x "$stub/cargo"
@@ -199,6 +218,38 @@ check "a change whose mutants are all caught exits 0" test "$rc" -eq 0
 says "a change whose mutants are all caught counts them" "1 tested: 1 caught, 0 survived, 0 timed out, 0 unviable."
 check "a change whose mutants are all caught lists no survivor" test -z "$(grep -F 'survived:' <<< "$out")"
 
+# --- the bound --------------------------------------------------------------------------------
+
+d="$(repo bound)"
+printf '%s\n' "$CHANGED_LIB" > "$d/crates/fix/src/lib.rs"
+sense "$d" base
+default="$(sed -n 's/^timeout .* \([0-9][0-9]*\) cargo mutants .*/\1/p' <<< "$log")"
+check "cargo-mutants runs under a bound by default" test -n "$default"
+# The CI job of GitHub's adapter; a project on another host has none, and its bound fits no job.
+workflow="$ROOT/.github/workflows/checks.yml"
+if [[ -f "$workflow" ]]; then
+  minutes="$(sed -n 's/^ *timeout-minutes: *\([0-9][0-9]*\) *$/\1/p' "$workflow" | head -n 1)"
+  check "the default bound leaves the rest of the CI job ten minutes of its timeout-minutes" \
+    test -n "$minutes" -a "${default:-0}" -gt 0 -a "$((${default:-0} + 600))" -le "$((${minutes:-0} * 60))"
+fi
+sense "$d" base MUTANTS_BOUND_SECONDS=300
+check "MUTANTS_BOUND_SECONDS sets the bound" grep -qE '^timeout .* 300 cargo mutants ' <<< "$log"
+sense "$d" base MUTANTS_BOUND_SECONDS=1 STUB_HANG=1 STUB_OUTCOMES="caught=crates/fix/src/lib.rs:7:5: replace above -> bool with true
+missed=crates/fix/src/lib.rs:9:17: delete ! in above"
+check "a run the bound ends exits 0" test "$rc" -eq 0
+says "a run the bound ends names the bound" "the bound of 1 s (MUTANTS_BOUND_SECONDS) ended the run"
+says "a run the bound ends counts what cargo-mutants wrote so far" "so far 2 tested: 1 caught, 1 survived, 0 timed out, 0 unviable"
+says "a run the bound ends lists the survivors so far" "survived: crates/fix/src/lib.rs:9:17: delete ! in above"
+check "a run the bound ends is no failure of cargo-mutants" test -z "$(grep -F 'could not test' <<< "$out")"
+sense "$d" base MUTANTS_BOUND_SECONDS=1 STUB_HANG=1 STUB_NO_FILES=1
+check "a run the bound ends before an outcome file exits 0" test "$rc" -eq 0
+says "a run the bound ends before an outcome file names the bound" \
+  "the bound of 1 s (MUTANTS_BOUND_SECONDS) ended the run before cargo-mutants wrote an outcome"
+for bad in 0 abc 1.5 -3; do
+  sense "$d" base MUTANTS_BOUND_SECONDS="$bad"
+  check "a bound of '$bad' exits 2" test "$rc" -eq 2
+  check "a bound of '$bad' runs no cargo-mutants" test -z "$log"
+done
 
 d="$(repo outside-ci)"
 printf '%s\n' "$CHANGED_LIB" > "$d/crates/fix/src/lib.rs"

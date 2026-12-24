@@ -382,9 +382,10 @@ run "Avoided terms check" scripts/check-avoided-terms.sh
 run "Load test self-test" scripts/test-load-test.sh
 run "Build check self-test" scripts/test-check-build.sh
 run "Build, tests, and lints" scripts/check-build.sh
-# The mutants sensor runs cargo-mutants on the lines a pull request changes in CI only, where it
-# reports in the log and fails nothing (OPS-mutants-on-the-diff). In any other run, the hooks'
-# included, it says so and exits at once; a session runs it with --by-hand before its hand-off.
+# The mutants sensor runs cargo-mutants on the lines a pull request changes in CI only, within a
+# bound of its own, where it reports in the log and fails nothing (OPS-mutants-on-the-diff). In
+# any other run, the hooks' included, it says so and exits at once; a session runs it with
+# --by-hand before its hand-off.
 run "Mutants sensor self-test" scripts/test-sensor-mutants.sh
 run "Mutants sensor" scripts/sensor-mutants.sh "${range_base[@]}"
 # The fuzz workflow runs the cargo-fuzz targets weekly on a nightly and gates no merge; the build
