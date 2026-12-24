@@ -7,9 +7,7 @@
 //! Corp." there and `Zyxel` here. A number not in the table names no vendor, and the inventory
 //! keeps the number.
 
-/// The prefix of an object identifier under which the enterprise number follows:
-/// `iso.org.dod.internet.private.enterprise`.
-const ENTERPRISES: &str = "1.3.6.1.4.1.";
+use core_model::object_id::enterprise;
 
 /// The vendors in view, by their enterprise numbers in the order of the registry.
 const VENDORS: [(u32, &str); 16] = [
@@ -36,16 +34,6 @@ const VENDORS: [(u32, &str); 16] = [
 /// as seen on one (ticket 13 of `snmp-discovery`).
 const ZYXEL: u32 = 890;
 
-/// The enterprise number of a dotted object identifier under the enterprises.
-fn enterprise(object_id: &str) -> Option<u32> {
-    object_id
-        .strip_prefix(ENTERPRISES)?
-        .split('.')
-        .next()?
-        .parse()
-        .ok()
-}
-
 /// The name of the vendor of a dotted object identifier; empty if the adapter knows none.
 pub(crate) fn name(object_id: &str) -> String {
     let number = enterprise(object_id);
@@ -65,5 +53,18 @@ pub(crate) fn model(object_id: &str, description: &str) -> String {
         word.to_owned()
     } else {
         String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Verifies: G-3
+    #[test]
+    fn an_identifier_with_one_leading_dot_names_its_vendor_as_without_it() {
+        assert_eq!(name(".1.3.6.1.4.1.890.1.15"), "Zyxel");
+        assert_eq!(model(".1.3.6.1.4.1.890.1.15", "XS-24"), "XS-24");
+        assert_eq!(name("..1.3.6.1.4.1.890.1.15"), "");
     }
 }

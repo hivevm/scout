@@ -2004,3 +2004,53 @@ fn r1_the_recorded_device_without_components_is_known_by_its_engine_id() {
     assert!(device.addresses.iter().any(|a| a == "192.0.2.1"));
     assert_eq!(device.interfaces.len(), 30);
 }
+
+// Verifies: G-3 G-5
+#[test]
+fn an_identifier_with_one_leading_dot_prefixes_the_serial_with_the_number_its_vendor_was_named_by()
+{
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system_with(System {
+                    object_id: format!(".{ZYXEL}"),
+                    vendor: "Zyxel".into(),
+                    ..System::default()
+                })
+                .chassis("S"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].vendor, "Zyxel");
+    assert_eq!(devices[0].id.0, "lab/serial=890:S");
+
+    // Without a vendor of its own, the inventory names the vendor by the same number.
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(&format!(".{ZYXEL}"))
+                .chassis("S"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].vendor, "890");
+    assert_eq!(devices[0].id.0, "lab/serial=890:S");
+}
+
+// Verifies: G-3 G-5
+#[test]
+fn leading_zeros_in_the_enterprise_arc_are_dropped_from_the_vendor_and_the_serial_prefix() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system("1.3.6.1.4.1.0890.1.15")
+                .chassis("S"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].vendor, "890");
+    assert_eq!(devices[0].id.0, "lab/serial=890:S");
+}

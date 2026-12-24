@@ -51,7 +51,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   to no formatter and zero their memory on drop. Its one function of the lists in force, by the
   order stored, serves every domain module, as does its reading of the run and the kind of an
   observation
-  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its types are generated
+  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its one parse of the
+  enterprise number of an object identifier serves the adapter that names a vendor by it and the
+  inventory that keeps it. Its types are generated
   from the Protobuf files under `schema/` ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a
   payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
