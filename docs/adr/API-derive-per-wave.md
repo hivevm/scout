@@ -153,6 +153,7 @@ We will derive the scope of a run once at the end of each wave, not once per bat
       yields no job derives the last wave.
     - The derivation must commit before the planner yields the next wave.
     - A wave at whose end the scope is not marked must not derive.
+    - Where the derivation of a wave fails, the run goes on to its next wave.
 18. A run must report itself completed only after the derivation of its last wave has returned.
     - A derivation that failed must stand in the run's status as a failure of the server.
     - Its scope stays marked.
