@@ -2024,6 +2024,19 @@ fn an_identifier_with_one_leading_dot_prefixes_the_serial_with_the_number_its_ve
     assert_eq!(devices.len(), 1, "{devices:#?}");
     assert_eq!(devices[0].vendor, "Zyxel");
     assert_eq!(devices[0].id.0, "lab/serial=890:S");
+
+    // Without a vendor of its own, the inventory names the vendor by the same number.
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)])
+                .system(&format!(".{ZYXEL}"))
+                .chassis("S"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].vendor, "890");
+    assert_eq!(devices[0].id.0, "lab/serial=890:S");
 }
 
 // Verifies: G-3 G-5

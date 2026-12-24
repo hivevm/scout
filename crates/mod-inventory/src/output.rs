@@ -171,10 +171,10 @@ fn device(
         identifiers,
         // The source names a vendor and a model where it knows them (Q-4); the inventory keeps the
         // enterprise number of a vendor it names not, and a chassis that names a model wins.
-        vendor: named(system.map(|s| s.vendor.as_str())).map_or_else(
-            || enterprise(&group.object_id).map_or_else(String::new, |n| n.to_string()),
-            str::to_owned,
-        ),
+        vendor: named(system.map(|s| s.vendor.as_str()))
+            .map(str::to_owned)
+            .or_else(|| enterprise(&group.object_id).map(|n| n.to_string()))
+            .unwrap_or_default(),
         model: named(chassis.first().map(|c| c.model.as_str()))
             .or_else(|| named(system.map(|s| s.model.as_str())))
             .unwrap_or_default()

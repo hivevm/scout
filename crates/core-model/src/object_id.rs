@@ -2,10 +2,10 @@
 
 /// The prefix of an object identifier under which the enterprise number follows:
 /// `iso.org.dod.internet.private.enterprise`.
-pub const ENTERPRISES: &str = "1.3.6.1.4.1.";
+const ENTERPRISES: &str = "1.3.6.1.4.1.";
 
 /// The enterprise number of a dotted object identifier under the enterprises: the arc after
-/// [`ENTERPRISES`], or `None` where the identifier names none.
+/// `1.3.6.1.4.1.`, or `None` where the identifier names none.
 ///
 /// - One leading dot, the textual form of tools such as Net-SNMP, is read as without it; several
 ///   leading dots name no number.
@@ -17,7 +17,7 @@ pub const ENTERPRISES: &str = "1.3.6.1.4.1.";
 pub fn enterprise(object_id: &str) -> Option<u32> {
     let dotted = object_id.strip_prefix('.').unwrap_or(object_id);
     let arc = dotted.strip_prefix(ENTERPRISES)?.split('.').next()?;
-    if arc.is_empty() || !arc.bytes().all(|b| b.is_ascii_digit()) {
+    if !arc.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     arc.parse().ok()
