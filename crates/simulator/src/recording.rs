@@ -1,9 +1,9 @@
 //! The recording of a real device: the observations a database of `scout serve` stores of it,
 //! anonymized, as the test data of record of the domain modules (the spec's *Testing decisions*).
 //!
-//! A recording is a text file. Its header names its origin. Each observation follows as one line of
-//! the bytes of its envelope, `scout.envelope.v1.Observation` with its payload, in hex, in the order
-//! stored, below a comment that shows it decoded. Lines that start with `#` are comments.
+//! A recording is a text file. Its header names its origin. Each observation follows as one line
+//! of the bytes of its envelope, `scout.envelope.v1.Observation` with its payload, in hex, in the
+//! order stored, below a comment that shows it decoded. Lines that start with `#` are comments.
 //!
 //! [`anonymize`] replaces every value that could name the device, its network, or its place, by a
 //! made-up one, the same value by the same made-up one throughout, in the order the values first
@@ -17,12 +17,12 @@
 //!   `neighbour-1` on, and a serial number by `SERIAL-1` on;
 //! - the name of an interface that has a MAC by `eth` and the number it ends in, so that the index
 //!   and the number of a port stay as the device numbers them;
-//! - an interface's description by `Uplink` where a neighbour is seen at it, by `Camera 1` on
+//! - an interface's description by `Uplink` where a neighbour is seen at it, by `Port 1` on
 //!   elsewhere.
 //!
-//! The rest stays as the device answered it: the numbers, the states, the system's description and
-//! object identifier, a component's names, the names of interfaces without a MAC, a neighbour's port
-//! where it is a number, and its description. It fails on what it cannot make up:
+//! The rest stays as the device answered it: the numbers, the states, the system's description
+//! and object identifier, a component's names, the names of interfaces without a MAC, a neighbour's
+//! port where it is a number, and its description. It fails on what it cannot make up:
 //!
 //! - a kind it does not know, an identifier it does not know, and an engine ID of another format;
 //! - a port whose ID is neither a MAC, an address, nor a number;
@@ -76,7 +76,7 @@ struct Made {
     neighbours: BTreeMap<String, String>,
     serials: BTreeMap<String, String>,
     descriptions: BTreeMap<String, String>,
-    cameras: usize,
+    ports: usize,
 }
 
 /// The made-up value of `real` in `map`, the next one `make` gives for the count of those before.
@@ -308,10 +308,10 @@ impl Made {
         if real.is_empty() {
             return String::new();
         }
-        let cameras = &mut self.cameras;
+        let ports = &mut self.ports;
         made_up(&mut self.descriptions, &real.to_owned(), |_| {
-            *cameras += 1;
-            Ok(format!("Camera {cameras}"))
+            *ports += 1;
+            Ok(format!("Port {ports}"))
         })
         .unwrap_or_default()
     }
@@ -707,7 +707,7 @@ fn is_made(name: &str, prefix: &str) -> bool {
 ///   `2001:db8::/32`;
 /// - the scope is `lab`, a system name `switch-<n>`, a neighbour's name `neighbour-<n>`, a serial
 ///   number `SERIAL-<n>`, an interface with a MAC is named `eth<n>`, and an interface's or a local
-///   port's description is `Uplink`, `Uplink <n>`, or `Camera <n>`, each where set;
+///   port's description is `Uplink`, `Uplink <n>`, or `Port <n>`, each where set;
 /// - the text it keeps is of these shapes, each where set:
 ///   - a segment of an observation's ID that is no address is a word of lowercase letters (the
 ///     collector), `run-` and one or two numbers apart by `-`, or one or two such numbers;
@@ -831,7 +831,7 @@ fn unmade_port(port: &Port, local: bool, check: &mut impl FnMut(bool, &str, &str
 
 /// Whether a description is one [`anonymize`] makes up, or empty.
 fn is_made_description(text: &str) -> bool {
-    text == "Uplink" || is_made(text, "Uplink ") || is_made(text, "Camera ")
+    text == "Uplink" || is_made(text, "Uplink ") || is_made(text, "Port ")
 }
 
 /// Why the text of an observation is not made up or of its shape, if it is not. Each field of each

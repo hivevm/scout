@@ -67,7 +67,7 @@ fn the_recording_keeps_what_the_rules_of_the_device_read() {
         (at(23).name.as_str(), at(23).description.as_str()),
         ("eth22", "Uplink")
     );
-    assert_eq!(at(1).description, "Camera 1");
+    assert_eq!(at(1).description, "Port 1");
     let [lldp, cdp] = of_kind::<Neighbor>(&observations, kinds::NEIGHBOR)
         .try_into()
         .unwrap();
@@ -199,7 +199,7 @@ fn the_check_finds_real_looking_data_and_anonymizing_leaves_none() {
     assert_eq!(
         shown,
         [
-            (3, "eth2", "02:00:00:00:00:01", "Camera 1"),
+            (3, "eth2", "02:00:00:00:00:01", "Port 1"),
             (2, "eth1", "02:00:00:00:00:01", "Uplink"),
         ]
     );
