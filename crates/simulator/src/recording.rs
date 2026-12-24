@@ -699,9 +699,10 @@ fn is_made(name: &str, prefix: &str) -> bool {
 /// values of [`anonymize`]: each finding names the observation and what it holds. It reads no
 /// real value; it checks these shapes:
 ///
-/// - a MAC, six pairs of hex digits apart by `:` or `-`, starts with `02:00:00`;
-/// - a run of twelve or more hex digits with a letter among them, a MAC or an engine ID written
-///   together, holds `020000`;
+/// - a MAC, six pairs of hex digits or three groups of four, apart by `:`, `-`, `.`, or a space,
+///   starts with `02:00:00`;
+/// - a run of exactly twelve hex digits, or of more with a letter among them, a MAC or an engine
+///   ID written together, holds `020000`;
 /// - an IPv4 address is `0.0.0.0` or in `192.0.2.0/24`, and an IPv6 address `::` or in
 ///   `2001:db8::/32`;
 /// - the scope is `lab`, a system name `switch-<n>`, a neighbour's name `neighbour-<n>`, a serial
@@ -732,7 +733,8 @@ pub fn suspicious(observations: &[Observation]) -> Vec<String> {
         let mut shown = observation.clone();
         shown.payload = Vec::new();
         let text = format!("{shown:?} {}", decoded(observation));
-        for token in text.split(|c: char| !(c.is_ascii_hexdigit() || ":.-".contains(c))) {
+        let tokens = text.split(|c: char| !(c.is_ascii_hexdigit() || ":.- ".contains(c)));
+        for token in tokens {
             if let Some(why) = real_looking(token) {
                 found.push(format!("{}: {why}", observation.id));
             }
@@ -744,37 +746,42 @@ pub fn suspicious(observations: &[Observation]) -> Vec<String> {
     found
 }
 
-/// Why a token of hex digits, `:`, `.`, and `-` looks like a real address, if it does.
+/// Whether hex digits are those of a made-up MAC, written together.
+fn is_made_mac(digits: &str) -> bool {
+    digits.to_ascii_lowercase().starts_with("020000")
+}
+
+/// Why a token of hex digits, `:`, `.`, `-`, and spaces looks like a real address, if it does.
 fn real_looking(token: &str) -> Option<String> {
-    let token = token.trim_matches(|c: char| ":.-".contains(c));
-    for piece in token.split([':', '.', '-']) {
-        if piece.len() >= 12
-            && piece.chars().any(|c| c.is_ascii_alphabetic())
-            && !piece.to_ascii_lowercase().contains("020000")
-        {
+    let token = token.trim_matches(|c: char| ":.- ".contains(c));
+    let pieces: Vec<&str> = token.split([':', '.', '-', ' ']).collect();
+    for piece in &pieces {
+        let together =
+            piece.len() == 12 || piece.len() > 12 && piece.chars().any(|c| c.is_ascii_alphabetic());
+        if together && !piece.to_ascii_lowercase().contains("020000") {
             return Some(format!("hex digits {piece} not of a made-up MAC"));
         }
     }
-    let mac_like = |sep: char| {
-        let pairs: Vec<&str> = token.split(sep).collect();
-        pairs.len() == 6
-            && pairs
-                .iter()
-                .all(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_hexdigit()))
+    let mac_in = |count: usize, length: usize| {
+        pieces.windows(count).any(|window| {
+            window.iter().all(|p| p.len() == length) && !is_made_mac(&window.concat())
+        })
     };
-    if mac_like(':') || mac_like('-') {
-        let lower = token.to_ascii_lowercase().replace('-', ":");
-        return (!lower.starts_with("02:00:00:")).then(|| format!("the MAC {token}"));
+    if mac_in(6, 2) || mac_in(3, 4) {
+        return Some(format!("the MAC {token}"));
     }
-    if let Ok(v4) = token.parse::<Ipv4Addr>() {
-        let made = v4.is_unspecified() || v4.octets()[..3] == [192, 0, 2];
-        return (!made).then(|| format!("the IPv4 address {token}"));
-    }
-    if token.matches(':').count() >= 2
-        && let Ok(v6) = token.parse::<Ipv6Addr>()
-    {
-        let made = v6.is_unspecified() || v6.segments()[..2] == [0x2001, 0xdb8];
-        return (!made).then(|| format!("the IPv6 address {token}"));
+    for word in token.split(' ') {
+        let word = word.trim_matches(|c: char| ":.-".contains(c));
+        if let Ok(v4) = word.parse::<Ipv4Addr>() {
+            let made = v4.is_unspecified() || v4.octets()[..3] == [192, 0, 2];
+            return (!made).then(|| format!("the IPv4 address {word}"));
+        }
+        if word.matches(':').count() >= 2
+            && let Ok(v6) = word.parse::<Ipv6Addr>()
+        {
+            let made = v6.is_unspecified() || v6.segments()[..2] == [0x2001, 0xdb8];
+            return (!made).then(|| format!("the IPv6 address {word}"));
+        }
     }
     None
 }

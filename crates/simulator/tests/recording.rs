@@ -359,3 +359,35 @@ fn the_check_finds_kept_text_of_another_shape() {
         assert!(found.contains(shape), "{shape} is not found in:\n{found}");
     }
 }
+
+// Verifies: Q-6
+/// A MAC written with spaces or dots, and twelve hex digits without a letter, are found too.
+#[test]
+fn the_check_finds_a_mac_however_written() {
+    let mut observations = Vec::new();
+    for (n, description) in [
+        "by 00 13 49 ab cd ef",
+        "by 0013.49ab.cdef",
+        "by 001349123456",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut observation = real_looking().remove(1);
+        observation.id = format!("scout/run-1/192.0.2.1/{n}");
+        observation.payload = Interface {
+            description: description.into(),
+            ..Interface::default()
+        }
+        .encode_to_vec();
+        observations.push(observation);
+    }
+    let found = suspicious(&observations).join("\n");
+    for shape in [
+        "the MAC 00 13 49 ab cd ef",
+        "the MAC 0013.49ab.cdef",
+        "hex digits 001349123456",
+    ] {
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+}
