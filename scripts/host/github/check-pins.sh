@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # Pin check: the tool versions the Dev Container and CI install agree
-# (OPS-rust-toolchain-with-fuzzing, OPS-dev-container, SEC-secret-scanning).
+# (OPS-rust-toolchain-with-fuzzing, OPS-dev-container, SEC-secret-scanning,
+# OPS-mutants-on-the-diff).
 #
 # The versions stand in several places by hand, since the CI job runs no script of its own and
 # the Dev Container installs at its creation. This check reads each and fails where two differ:
@@ -10,6 +11,7 @@
 #             .devcontainer/devcontainer.json;
 #   deny      the version of 'cargo install ... cargo-deny --version <v>' in
 #             .devcontainer/devcontainer.json and in .github/workflows/checks.yml;
+#   mutants   the version of 'cargo install ... cargo-mutants --version <v>' in the same two;
 #   gitleaks  the release version and the SHA-256 of the gitleaks archive in
 #             .devcontainer/devcontainer.json and in .github/workflows/checks.yml.
 #
@@ -64,6 +66,10 @@ deny_re='.*cargo install --locked cargo-deny --version ([0-9][0-9.]*).*'
 same "cargo-deny" "$container" "$(first "$deny_re" "$container")" \
   "$workflow" "$(first "$deny_re" "$workflow")"
 
+mutants_re='.*cargo install --locked cargo-mutants --version ([0-9][0-9.]*).*'
+same "cargo-mutants" "$container" "$(first "$mutants_re" "$container")" \
+  "$workflow" "$(first "$mutants_re" "$workflow")"
+
 version_re='.*gitleaks\/releases\/download\/v([0-9][0-9.]*)\/.*'
 same "gitleaks version" "$container" "$(first "$version_re" "$container")" \
   "$workflow" "$(first "$version_re" "$workflow")"
@@ -75,4 +81,4 @@ if ((errors)); then
   echo "Pin check FAILED ($errors finding(s))." >&2
   exit 1
 fi
-echo "Pin check passed: Rust $toolchain, cargo-deny and gitleaks agree between the Dev Container and CI."
+echo "Pin check passed: Rust $toolchain, cargo-deny, cargo-mutants, and gitleaks agree between the Dev Container and CI."

@@ -4,11 +4,12 @@
 #
 # Each case copies the pins of this repository, rust-toolchain.toml, the Dev Container definition,
 # and the CI workflow, into a fixture directory, changes one pin, and runs the check against it.
-# The copy as it stands passes; a Rust version, a cargo-deny version, a gitleaks version, or a
-# gitleaks checksum that differs fails, and so does a pin that is missing. A directory without
-# rust-toolchain.toml or without a Dev Container definition passes with nothing to compare.
+# The copy as it stands passes; a Rust version, a cargo-deny version, a cargo-mutants version, a
+# gitleaks version, or a gitleaks checksum that differs fails, and so does a pin that is missing.
+# A directory without rust-toolchain.toml or without a Dev Container definition passes with
+# nothing to compare.
 #
-# Verifies: OPS-rust-toolchain-with-fuzzing OPS-dev-container SEC-secret-scanning
+# Verifies: OPS-rust-toolchain-with-fuzzing OPS-dev-container SEC-secret-scanning OPS-mutants-on-the-diff
 # Inputs: scripts/host/github/check-pins.sh scripts/lib/ rust-toolchain.toml .devcontainer/devcontainer.json .github/workflows/checks.yml
 #
 # Usage:
@@ -70,5 +71,17 @@ check "a gitleaks checksum that differs in CI fails" fails "$d"
 d="$(copy missing)"
 change "$d" .github/workflows/checks.yml '/cargo-deny --version/d'
 check "a cargo-deny pin missing from CI fails" fails "$d"
+
+d="$(copy mutants)"
+change "$d" .github/workflows/checks.yml 's/cargo-mutants --version [0-9.]+/cargo-mutants --version 0.0.1/'
+check "a cargo-mutants version that differs in CI fails" fails "$d"
+
+d="$(copy mutants-container)"
+change "$d" .devcontainer/devcontainer.json 's/cargo-mutants --version [0-9.]+/cargo-mutants --version 0.0.1/'
+check "a cargo-mutants version that differs in the Dev Container fails" fails "$d"
+
+d="$(copy mutants-missing)"
+change "$d" .devcontainer/devcontainer.json 's/ && cargo install --locked cargo-mutants --version [0-9.]+//'
+check "a cargo-mutants pin missing from the Dev Container fails" fails "$d"
 
 summary "Pin check self-test"

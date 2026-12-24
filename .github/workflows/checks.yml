@@ -20,6 +20,8 @@ name: Checks
 # its head. The tests-kept, binding ADRs, plain rules, and review binding sensors read it, and the
 # fixups check fails a pull request into main that carries a fixup commit. The review binding
 # sensor reads the hand-off commit at the head (AGENTS.md, section 5) and reports for the reviewer.
+# The mutants sensor runs only with the range, so only here and on a pull request: it reports the
+# survivors and the counts in the log and never fails the job (OPS-mutants-on-the-diff).
 # A push to main, the weekly run, and a run started by hand name no pull request, and the runner
 # reads as it does locally. The scripts that run on a human's instruction run here only as their
 # self-tests (NUC-checks-are-bash §7).
@@ -83,27 +85,30 @@ jobs:
         with:
           args: --version
       # A project's toolchain is set up here, as steps before the runner.
-      # The Rust toolchain rust-toolchain.toml pins, cargo-deny at the version the Dev Container
-      # builds (OPS-rust-toolchain-with-fuzzing, OPS-dev-container), and gitleaks at the version
-      # and checksum the Dev Container installs (SEC-secret-scanning). The cache holds Cargo's
-      # registry, the built cargo-deny, and the target directory, keyed by what decides their
-      # content.
+      # The Rust toolchain rust-toolchain.toml pins, cargo-deny and cargo-mutants at the versions
+      # the Dev Container builds (OPS-rust-toolchain-with-fuzzing, OPS-dev-container,
+      # OPS-mutants-on-the-diff), and gitleaks at the version and checksum the Dev Container
+      # installs (SEC-secret-scanning). The cache holds Cargo's registry, the built cargo-deny and
+      # cargo-mutants, and the target directory, keyed by what decides their content.
       - name: Cache Cargo and the build
         uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/bin/cargo-deny
+            ~/.cargo/bin/cargo-mutants
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: cargo-${{ runner.os }}-deny-0.22.3-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: cargo-${{ runner.os }}-deny-0.22.3-mutants-27.1.0-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: |
-            cargo-${{ runner.os }}-deny-0.22.3-
+            cargo-${{ runner.os }}-deny-0.22.3-mutants-27.1.0-
       - name: Install the Rust toolchain that rust-toolchain.toml pins
         run: rustup toolchain install
       - name: Install cargo-deny
         run: command -v cargo-deny || cargo install --locked cargo-deny --version 0.22.3
+      - name: Install cargo-mutants
+        run: command -v cargo-mutants || cargo install --locked cargo-mutants --version 27.1.0
       - name: Install gitleaks
         run: |
           set -euo pipefail
