@@ -4,7 +4,9 @@
 //! The planner, `mod-discovery`, decides the jobs from the scope, the start ranges, and the
 //! neighbours the run's targets reported so far. Each job opens the credentials of its scope anew,
 //! through the keyring, and the scan dispatch queries its target with them; what it returns goes
-//! through the observation intake, which stores it and derives the inventory and the topology.
+//! through the intake of the runs, which stores it and marks its scope. At the end of each wave,
+//! before it plans the next, the runner derives the inventory and the topology of the marked scope
+//! once (API-derive-per-wave §16, §17).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -15,7 +17,7 @@ use core_model::{AddressRange, Batch, Job, Observation, Scope, kinds};
 use crate::core::size;
 use crate::credential::Keyring;
 use crate::error::StoreError;
-use crate::ports::{ObservationIntake, Repository, SCOPE_LIMIT, ScanDispatch};
+use crate::ports::{Repository, RunIntake, SCOPE_LIMIT, ScanDispatch};
 
 /// How many neighbour steps a run follows at most, whatever hop limit its scope names. A scope's
 /// larger hop limit counts as this bound (the maintainer, 2026-12-23). The core refuses to define a
@@ -147,7 +149,7 @@ pub struct RunStatus {
     pub id: String,
     /// Its scope.
     pub scope: String,
-    /// Whether every job of it is done.
+    /// Whether every job of it is done and the derivation of its last wave returned.
     pub completed: bool,
     /// The targets queried without a failure.
     pub done: Vec<String>,
@@ -244,7 +246,7 @@ impl State {
 /// The steps of the runs of the server. It keeps each run in memory, while the server runs.
 pub struct Runner {
     repository: Arc<dyn Repository>,
-    intake: Arc<dyn ObservationIntake + Send + Sync>,
+    intake: Arc<dyn RunIntake>,
     keyring: Arc<Keyring>,
     gate: Arc<Gate>,
     planner: Box<dyn Planner>,
@@ -257,7 +259,7 @@ impl Runner {
     #[must_use]
     pub fn new(
         repository: Arc<dyn Repository>,
-        intake: Arc<dyn ObservationIntake + Send + Sync>,
+        intake: Arc<dyn RunIntake>,
         keyring: Arc<Keyring>,
         gate: Arc<Gate>,
         planner: Box<dyn Planner>,
@@ -335,12 +337,34 @@ impl Runner {
     }
 
     /// The jobs of the run to dispatch next, each marked open; none where the run is done.
+    ///
+    /// The caller calls it once every job of the wave before has returned. It first derives the
+    /// scope of the run where it is marked, and the derivation commits before it plans, so the call
+    /// that yields no job derives the last wave (API-derive-per-wave §17). A derivation that fails
+    /// stands in the run's status as a failure of the server, and the run goes on; its scope stays
+    /// marked for the next wave (§18).
     #[must_use]
     pub fn next(&self, id: &str) -> Vec<Job> {
+        let Some(scope) = self
+            .runs()
+            .get(id)
+            .map(|state| state.scope.name.to_string())
+        else {
+            return Vec::new();
+        };
+        let derived = self.intake.derive_marked(&scope);
         let mut runs = self.runs();
         let Some(state) = runs.get_mut(id) else {
             return Vec::new();
         };
+        if let Err(error) = derived {
+            state.failed.push(TargetFailure {
+                target: scope.clone(),
+                step: "derive".to_owned(),
+                reason: format!("the scope {scope} was not derived: {error}"),
+                fault: Fault::Server,
+            });
+        }
         let jobs = self.planner.targets(&PlanInput {
             run: id,
             scope: &state.scope,
@@ -413,7 +437,7 @@ impl Runner {
             .filter(|o| o.is(kinds::NEIGHBOR))
             .cloned()
             .collect();
-        self.intake.submit(batch).map_err(|error| {
+        self.intake.take_in(batch).map_err(|error| {
             let reason = format!("the observations were not stored: {error}");
             TargetFailure {
                 target: job.target.clone(),
@@ -425,7 +449,9 @@ impl Runner {
         Ok((failures, reports))
     }
 
-    /// Marks the run completed, and drops what it planned from: its status alone stays.
+    /// Marks the run completed, and drops what it planned from: its status alone stays. The caller
+    /// calls it once [`next`](Self::next) yielded no job, so after the derivation of the last wave
+    /// returned (API-derive-per-wave §18).
     pub fn finish(&self, id: &str) {
         if let Some(state) = self.runs().get_mut(id) {
             state.completed = true;

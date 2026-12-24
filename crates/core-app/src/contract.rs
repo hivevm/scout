@@ -42,6 +42,8 @@ use crate::{
 macro_rules! repository_contract {
     ($fresh:expr) => {
         $crate::repository_contract!(@cases $fresh;
+            an_append_marks_its_scope_and_derives_nothing,
+            a_derivation_replaces_the_results_and_removes_the_mark,
             a_payload_of_an_unknown_kind_comes_back_unchanged,
             a_field_the_schema_lacks_comes_back_unchanged,
             an_unchanged_state_is_not_stored_again,
@@ -49,8 +51,9 @@ macro_rules! repository_contract {
             derived_results_replace_only_their_derive_scope,
             devices_come_in_pages_with_the_total,
             a_device_comes_back_with_every_field,
-            the_derivation_reads_the_batch_it_derives_from,
-            a_failed_derivation_leaves_the_repository_as_it_was,
+            the_derivation_reads_every_observation_of_its_scope,
+            a_failed_derivation_leaves_the_results_and_the_mark,
+            an_append_while_a_derivation_runs_leaves_its_scope_marked,
             a_panicking_derivation_leaves_the_repository_usable,
             the_derivation_reads_the_results_last_committed,
             a_failed_unit_of_work_leaves_the_earlier_results_as_they_were,
@@ -110,9 +113,27 @@ macro_rules! tokens_contract {
 
 type Results = Result<Vec<(DeriveScope, Derived)>, StoreError>;
 
-/// A derivation that derives nothing.
-fn nothing(_: &Changes, _: &dyn Stored) -> Results {
-    Ok(Vec::new())
+/// A derivation that fails.
+fn fail(_: &str, _: &dyn Stored) -> Results {
+    Err(StoreError("the derivation failed".into()))
+}
+
+/// A derivation that panics.
+fn panics(_: &str, _: &dyn Stored) -> Results {
+    panic!("the derivation panicked, as this contract case wants")
+}
+
+/// A derivation that replaces the inventory of `lab` with the devices of the identifiers.
+fn lab_devices(ids: &'static [&'static str]) -> impl Fn(&str, &dyn Stored) -> Results {
+    move |_: &str, _: &dyn Stored| {
+        Ok(vec![(
+            inventory("lab"),
+            Derived {
+                devices: ids.iter().map(|id| device(id, "lab")).collect(),
+                ..Derived::default()
+            },
+        )])
+    }
 }
 
 fn observation(id: &str, kind: Kind, payload: Vec<u8>) -> Observation {
@@ -262,12 +283,94 @@ fn device_ids(repository: &dyn Repository) -> Vec<String> {
         .collect()
 }
 
-/// Stores a batch whose derivation returns the given results.
+/// Stores a batch in `lab`, then derives `lab` by a derivation that returns the given results.
 fn derive_into(repository: &dyn Repository, id: &str, results: Vec<(DeriveScope, Derived)>) {
-    let derive = move |_: &Changes, _: &dyn Stored| Ok(results.clone());
+    let derive = move |_: &str, _: &dyn Stored| Ok(results.clone());
     let mut unique = reachable(id, "192.0.2.10");
     unique.subject = vec![Identifier::of("address", id)];
-    repository.append(&batch(vec![unique]), &derive).unwrap();
+    repository.append(&batch(vec![unique])).unwrap();
+    assert!(repository.derive("lab", &derive).unwrap());
+}
+
+/// Stores a new observation in `lab`, which marks it.
+fn mark_lab(repository: &dyn Repository, id: &str) {
+    let mut unique = reachable(id, "192.0.2.10");
+    unique.subject = vec![Identifier::of("address", id)];
+    let changes = repository.append(&batch(vec![unique])).unwrap();
+    assert_eq!(changes.stored, [id]);
+}
+
+// Verifies: API-derive-per-wave
+/// An append stores its batch, marks the scopes it stored in, each once, and leaves the results as
+/// they were; an append that stores nothing marks no scope.
+pub fn an_append_marks_its_scope_and_derives_nothing(repository: &dyn Repository) {
+    assert!(repository.marked().unwrap().is_empty());
+    let mut office = reachable("o1", "192.0.2.10");
+    office.scope = "office".into();
+    repository.append(&batch(vec![office])).unwrap();
+    assert_eq!(repository.marked().unwrap(), ["office"]);
+    assert!(repository.derive("office", &lab_devices(&["a"])).unwrap());
+    assert!(repository.marked().unwrap().is_empty());
+
+    let changes = repository
+        .append(&batch(vec![
+            reachable("o2", "192.0.2.10"),
+            reachable("o3", "192.0.2.11"),
+        ]))
+        .unwrap();
+    assert_eq!(changes.stored, ["o2", "o3"]);
+    assert_eq!(changes.scopes, ["lab"]);
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
+    assert_eq!(
+        device_ids(repository),
+        ["a"],
+        "the results are as they were"
+    );
+    assert_eq!(all(repository), ["o1", "o2", "o3"]);
+
+    assert!(repository.derive("lab", &lab_devices(&["b"])).unwrap());
+    let unchanged = repository
+        .append(&batch(vec![reachable("o4", "192.0.2.11")]))
+        .unwrap();
+    assert_eq!(unchanged, Changes::default());
+    assert!(repository.marked().unwrap().is_empty(), "nothing stored");
+    let empty = repository.append(&batch(Vec::new())).unwrap();
+    assert_eq!(empty, Changes::default());
+    assert!(repository.marked().unwrap().is_empty(), "an empty batch");
+}
+
+// Verifies: API-derive-per-wave
+/// A derivation of a marked scope replaces its results and removes its mark; a scope not marked
+/// calls no derivation and keeps its results.
+pub fn a_derivation_replaces_the_results_and_removes_the_mark(repository: &dyn Repository) {
+    let called = std::cell::Cell::new(0);
+    let counted = |scope: &str, stored: &dyn Stored| {
+        called.set(called.get() + 1);
+        lab_devices(&["b"])(scope, stored)
+    };
+    assert!(!repository.derive("lab", &counted).unwrap());
+    assert_eq!(called.get(), 0, "an unmarked scope calls no derivation");
+
+    derive_into(
+        repository,
+        "o1",
+        vec![(
+            inventory("lab"),
+            Derived {
+                devices: vec![device("a", "lab")],
+                ..Derived::default()
+            },
+        )],
+    );
+    mark_lab(repository, "o2");
+    assert!(repository.derive("lab", &counted).unwrap());
+    assert_eq!(called.get(), 1);
+    assert_eq!(device_ids(repository), ["b"]);
+    assert!(repository.marked().unwrap().is_empty());
+
+    assert!(!repository.derive("lab", &counted).unwrap());
+    assert_eq!(called.get(), 1, "the mark is gone");
+    assert_eq!(device_ids(repository), ["b"]);
 }
 
 // Verifies: ARC-protobuf-schemas
@@ -275,7 +378,7 @@ fn derive_into(repository: &dyn Repository, id: &str, results: Vec<(DeriveScope,
 pub fn a_payload_of_an_unknown_kind_comes_back_unchanged(repository: &dyn Repository) {
     let payload = vec![0x08, 0x96, 0x01, 0xff]; // bytes no schema describes
     let unknown = observation("o1", Kind::of("vendor.unknown", 1), payload.clone());
-    let changes = repository.append(&batch(vec![unknown]), &nothing).unwrap();
+    let changes = repository.append(&batch(vec![unknown])).unwrap();
     assert_eq!(changes.stored, ["o1"]);
     let stored = repository
         .observations(&ObservationQuery::default())
@@ -294,7 +397,7 @@ pub fn a_field_the_schema_lacks_comes_back_unchanged(repository: &dyn Repository
     .encode_to_vec();
     payload.extend_from_slice(&[0x7a, 0x03, b'n', b'e', b'w']); // field 15, which v1 lacks
     let known = observation("o1", Kind::of("discovery.reachable", 1), payload.clone());
-    repository.append(&batch(vec![known]), &nothing).unwrap();
+    repository.append(&batch(vec![known])).unwrap();
     let stored = repository
         .observations(&ObservationQuery::default())
         .unwrap();
@@ -305,16 +408,16 @@ pub fn a_field_the_schema_lacks_comes_back_unchanged(repository: &dyn Repository
 /// and the change list of its batch is empty.
 pub fn an_unchanged_state_is_not_stored_again(repository: &dyn Repository) {
     let first = repository
-        .append(&batch(vec![reachable("o1", "192.0.2.10")]), &nothing)
+        .append(&batch(vec![reachable("o1", "192.0.2.10")]))
         .unwrap();
     assert_eq!(first.stored, ["o1"]);
     let same = repository
-        .append(&batch(vec![reachable("o2", "192.0.2.10")]), &nothing)
+        .append(&batch(vec![reachable("o2", "192.0.2.10")]))
         .unwrap();
     assert_eq!(same, Changes::default());
     assert_eq!(all(repository), ["o1"]);
     let changed = repository
-        .append(&batch(vec![reachable("o3", "192.0.2.11")]), &nothing)
+        .append(&batch(vec![reachable("o3", "192.0.2.11")]))
         .unwrap();
     assert_eq!(changed.stored, ["o3"]);
     assert_eq!(changed.scopes, ["lab"]);
@@ -332,7 +435,7 @@ pub fn a_query_returns_only_its_scope(repository: &dyn Repository) {
     );
     let wanted = reachable("o1", "192.0.2.10");
     repository
-        .append(&batch(vec![wanted, other_scope, other_kind]), &nothing)
+        .append(&batch(vec![wanted, other_scope, other_kind]))
         .unwrap();
     let query = ObservationQuery {
         scope: Some("lab".into()),
@@ -438,14 +541,19 @@ pub fn a_device_comes_back_with_every_field(repository: &dyn Repository) {
 }
 
 // Verifies: API-derive-per-wave
-/// The derivation is given what the batch stored and reads it before the commit.
-pub fn the_derivation_reads_the_batch_it_derives_from(repository: &dyn Repository) {
-    repository
-        .append(&batch(vec![reachable("o1", "192.0.2.10")]), &nothing)
-        .unwrap();
-    let derive = |changes: &Changes, stored: &dyn Stored| {
-        assert_eq!(changes.stored, ["o2"]);
-        assert_eq!(changes.scopes, ["lab"]);
+/// The derivation is given the marked scope and reads every observation stored of it, those of
+/// each append since the last derivation included.
+pub fn the_derivation_reads_every_observation_of_its_scope(repository: &dyn Repository) {
+    for (id, address) in [("o1", "192.0.2.10"), ("o2", "192.0.2.11")] {
+        repository
+            .append(&batch(vec![reachable(id, address)]))
+            .unwrap();
+    }
+    let mut office = reachable("o3", "192.0.2.10");
+    office.scope = "office".into();
+    repository.append(&batch(vec![office])).unwrap();
+    let derive = |scope: &str, stored: &dyn Stored| {
+        assert_eq!(scope, "lab");
         let query = ObservationQuery {
             scope: Some("lab".into()),
         };
@@ -455,108 +563,104 @@ pub fn the_derivation_reads_the_batch_it_derives_from(repository: &dyn Repositor
             .map(|o| o.id)
             .collect();
         assert_eq!(ids, ["o1", "o2"]);
-        Ok(vec![(
+        lab_devices(&["a"])(scope, stored)
+    };
+    assert!(repository.derive("lab", &derive).unwrap());
+    assert_eq!(device_ids(repository), ["a"]);
+    assert_eq!(repository.marked().unwrap(), ["office"]);
+}
+
+// Verifies: API-derive-per-wave
+/// A derivation that fails leaves the results and the mark as they were, and what the append
+/// stored stays stored; the next derivation of the scope then replaces them.
+pub fn a_failed_derivation_leaves_the_results_and_the_mark(repository: &dyn Repository) {
+    derive_into(
+        repository,
+        "o1",
+        vec![(
             inventory("lab"),
             Derived {
                 devices: vec![device("a", "lab")],
                 ..Derived::default()
             },
-        )])
-    };
-    let changes = repository
-        .append(&batch(vec![reachable("o2", "192.0.2.11")]), &derive)
-        .unwrap();
-    assert_eq!(changes.stored, ["o2"]);
-    assert_eq!(device_ids(repository), ["a"]);
-}
-
-// Verifies: API-derive-per-wave
-/// A derivation that fails after the append leaves the repository as it was, so the same batch
-/// submitted again is stored and derived.
-pub fn a_failed_derivation_leaves_the_repository_as_it_was(repository: &dyn Repository) {
-    let first = vec![(
-        inventory("lab"),
-        Derived {
-            devices: vec![device("a", "lab")],
-            ..Derived::default()
-        },
-    )];
-    derive_into(repository, "o1", first);
-    let before = all(repository);
-    let again = batch(vec![reachable("o2", "192.0.2.11")]);
-    let fail = |_: &Changes, _: &dyn Stored| -> Results {
-        Err(StoreError("the derivation failed".into()))
-    };
-    let error = repository.append(&again, &fail).unwrap_err();
+        )],
+    );
+    mark_lab(repository, "o2");
+    let error = repository.derive("lab", &fail).unwrap_err();
     assert_eq!(error, StoreError("the derivation failed".into()));
-    assert_eq!(all(repository), before);
+    assert_eq!(all(repository), ["o1", "o2"]);
     assert_eq!(device_ids(repository), ["a"]);
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
 
-    let replaced = |_: &Changes, _: &dyn Stored| -> Results {
-        Ok(vec![(
-            inventory("lab"),
-            Derived {
-                devices: vec![device("b", "lab")],
-                ..Derived::default()
-            },
-        )])
-    };
-    let changes = repository.append(&again, &replaced).unwrap();
-    assert_eq!(changes.stored, ["o2"]);
+    assert!(repository.derive("lab", &lab_devices(&["b"])).unwrap());
     assert_eq!(device_ids(repository), ["b"]);
+    assert!(repository.marked().unwrap().is_empty());
 }
 
 // Verifies: API-derive-per-wave
-/// A derivation that panics after the append leaves the repository as it was and usable: one bad
-/// batch does not fail every later call, and the same batch submitted again is stored and derived.
-pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repository) {
-    let first = vec![(
-        inventory("lab"),
-        Derived {
-            devices: vec![device("a", "lab")],
-            ..Derived::default()
-        },
-    )];
-    derive_into(repository, "o1", first);
-    let before = all(repository);
-    let again = batch(vec![reachable("o2", "192.0.2.11")]);
-    let panics = |_: &Changes, _: &dyn Stored| -> Results {
-        panic!("the derivation panicked, as this contract case wants")
-    };
-    let unwound = catch_unwind(AssertUnwindSafe(|| repository.append(&again, &panics)));
-    assert!(unwound.is_err(), "the panic reaches the caller");
-    assert_eq!(all(repository), before);
-    assert_eq!(device_ids(repository), ["a"]);
-
-    let replaced = |_: &Changes, _: &dyn Stored| -> Results {
-        Ok(vec![(
-            inventory("lab"),
-            Derived {
-                devices: vec![device("b", "lab")],
-                ..Derived::default()
-            },
-        )])
-    };
-    let changes = repository.append(&again, &replaced).unwrap();
-    assert_eq!(changes.stored, ["o2"]);
-    assert_eq!(device_ids(repository), ["b"]);
+/// An append that commits while a derivation of its scope runs leaves its scope marked after it:
+/// the adapter holds the mark from reading it to the commit of the derivation. The append runs on
+/// a second thread while the derivation waits for it; an adapter that holds the mark makes the
+/// append wait for the commit, and one that does not lets it commit first, and loses its mark.
+pub fn an_append_while_a_derivation_runs_leaves_its_scope_marked(repository: &dyn Repository) {
+    mark_lab(repository, "o1");
+    let (appended, waited) = std::sync::mpsc::channel();
+    std::thread::scope(|threads| {
+        let derive = |_: &str, _: &dyn Stored| {
+            let appended = appended.clone();
+            threads.spawn(move || {
+                mark_lab(repository, "o2");
+                appended.send(()).unwrap();
+            });
+            // An adapter that holds the mark keeps the append waiting past this.
+            let _ = waited.recv_timeout(Duration::from_millis(200));
+            Ok(Vec::new())
+        };
+        assert!(repository.derive("lab", &derive).unwrap());
+    });
+    assert_eq!(all(repository), ["o1", "o2"]);
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
 }
 
-/// The results a derivation reads back for each derive scope, in the order of `targets`.
+// Verifies: API-derive-per-wave
+/// A derivation that panics leaves the results and the mark as they were and the repository
+/// usable: one bad derivation does not fail every later call, and the next one replaces them.
+pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repository) {
+    derive_into(
+        repository,
+        "o1",
+        vec![(
+            inventory("lab"),
+            Derived {
+                devices: vec![device("a", "lab")],
+                ..Derived::default()
+            },
+        )],
+    );
+    mark_lab(repository, "o2");
+    let unwound = catch_unwind(AssertUnwindSafe(|| repository.derive("lab", &panics)));
+    assert!(unwound.is_err(), "the panic reaches the caller");
+    assert_eq!(all(repository), ["o1", "o2"]);
+    assert_eq!(device_ids(repository), ["a"]);
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
+
+    mark_lab(repository, "o3");
+    assert!(repository.derive("lab", &lab_devices(&["b"])).unwrap());
+    assert_eq!(device_ids(repository), ["b"]);
+    assert!(repository.marked().unwrap().is_empty());
+}
+
+/// The results a derivation of `lab` reads back for each derive scope, in the order of `targets`.
 fn earlier_of(repository: &dyn Repository, targets: Vec<DeriveScope>) -> Vec<Derived> {
     let read = std::cell::RefCell::new(Vec::new());
-    let derive = |_: &Changes, stored: &dyn Stored| -> Results {
+    let derive = |_: &str, stored: &dyn Stored| -> Results {
         for target in &targets {
             read.borrow_mut().push(stored.derived(target)?);
         }
         Ok(Vec::new())
     };
-    let mut unique = reachable("read", "192.0.2.10");
-    unique.subject = vec![Identifier::of(
-        "address",
-        &format!("read-{}", all(repository).len()),
-    )];
-    repository.append(&batch(vec![unique]), &derive).unwrap();
+    mark_lab(repository, &format!("read-{}", all(repository).len()));
+    assert!(repository.derive("lab", &derive).unwrap());
     read.into_inner()
 }
 
@@ -619,16 +723,13 @@ pub fn a_failed_unit_of_work_leaves_the_earlier_results_as_they_were(repository:
         "o1",
         vec![(inventory("lab"), committed.clone())],
     );
-    let again = batch(vec![reachable("o2", "192.0.2.11")]);
-    let fail = |_: &Changes, stored: &dyn Stored| -> Results {
+    mark_lab(repository, "o2");
+    let fails_after_reading = |_: &str, stored: &dyn Stored| -> Results {
         stored.derived(&inventory("lab"))?;
         Err(StoreError("the derivation failed".into()))
     };
-    let panics = |_: &Changes, _: &dyn Stored| -> Results {
-        panic!("the derivation panicked, as this contract case wants")
-    };
-    assert!(repository.append(&again, &fail).is_err());
-    let unwound = catch_unwind(AssertUnwindSafe(|| repository.append(&again, &panics)));
+    assert!(repository.derive("lab", &fails_after_reading).is_err());
+    let unwound = catch_unwind(AssertUnwindSafe(|| repository.derive("lab", &panics)));
     assert!(unwound.is_err(), "the panic reaches the caller");
     assert_eq!(earlier_of(repository, vec![inventory("lab")]), [committed]);
 }
@@ -704,15 +805,15 @@ fn listed(id: &str, run: &str, serial: &str) -> Observation {
 /// each of its entries equals one stored before.
 pub fn a_complete_list_that_differs_is_stored_whole(repository: &dyn Repository) {
     let first = vec![listed("o1", "r1", "X"), listed("o2", "r1", "M")];
-    let stored = repository.append(&batch(first), &nothing).unwrap();
+    let stored = repository.append(&batch(first)).unwrap();
     assert_eq!(stored.stored, ["o1", "o2"]);
     let shorter = repository
-        .append(&batch(vec![listed("o3", "r2", "M")]), &nothing)
+        .append(&batch(vec![listed("o3", "r2", "M")]))
         .unwrap();
     assert_eq!(shorter.stored, ["o3"]);
     assert_eq!(shorter.scopes, ["lab"]);
     let longer = vec![listed("o4", "r3", "M"), listed("o5", "r3", "X")];
-    let stored = repository.append(&batch(longer), &nothing).unwrap();
+    let stored = repository.append(&batch(longer)).unwrap();
     assert_eq!(stored.stored, ["o4", "o5"]);
 }
 
@@ -721,9 +822,9 @@ pub fn a_complete_list_that_differs_is_stored_whole(repository: &dyn Repository)
 /// the change list of its batch is empty; after an incomplete entry of that key it is stored again.
 pub fn an_unchanged_complete_list_is_not_stored_again(repository: &dyn Repository) {
     let first = vec![listed("o1", "r1", "X"), listed("o2", "r1", "M")];
-    repository.append(&batch(first), &nothing).unwrap();
+    repository.append(&batch(first)).unwrap();
     let same = vec![listed("o3", "r2", "M"), listed("o4", "r2", "X")];
-    let unchanged = repository.append(&batch(same), &nothing).unwrap();
+    let unchanged = repository.append(&batch(same)).unwrap();
     assert_eq!(unchanged, Changes::default());
     assert_eq!(all(repository), ["o1", "o2"]);
 
@@ -731,10 +832,10 @@ pub fn an_unchanged_complete_list_is_not_stored_again(repository: &dyn Repositor
         complete: false,
         ..listed("o5", "r3", "N")
     };
-    let stored = repository.append(&batch(vec![added]), &nothing).unwrap();
+    let stored = repository.append(&batch(vec![added])).unwrap();
     assert_eq!(stored.stored, ["o5"]);
     let same = vec![listed("o6", "r4", "X"), listed("o7", "r4", "M")];
-    let stored = repository.append(&batch(same), &nothing).unwrap();
+    let stored = repository.append(&batch(same)).unwrap();
     assert_eq!(stored.stored, ["o6", "o7"]);
 }
 
@@ -743,9 +844,8 @@ pub fn an_unchanged_complete_list_is_not_stored_again(repository: &dyn Repositor
 /// reads it as one complete observation of an empty payload; the same empty list again is not.
 pub fn a_complete_list_with_no_entries_is_stored(repository: &dyn Repository) {
     let first = vec![listed("o1", "r1", "X"), listed("o2", "r1", "M")];
-    repository.append(&batch(first), &nothing).unwrap();
-    let derive = |changes: &Changes, stored: &dyn Stored| {
-        assert_eq!(changes.stored, ["o3"]);
+    repository.append(&batch(first)).unwrap();
+    let derive = |_: &str, stored: &dyn Stored| {
         let last = stored.observations(&ObservationQuery::default())?.pop();
         let last = last.expect("the empty list is stored");
         assert_eq!(last.id, "o3");
@@ -754,11 +854,12 @@ pub fn a_complete_list_with_no_entries_is_stored(repository: &dyn Repository) {
         Ok(Vec::new())
     };
     let empty = repository
-        .append(&batch(vec![listed("o3", "r2", "")]), &derive)
+        .append(&batch(vec![listed("o3", "r2", "")]))
         .unwrap();
     assert_eq!(empty.stored, ["o3"]);
+    assert!(repository.derive("lab", &derive).unwrap());
     let again = repository
-        .append(&batch(vec![listed("o4", "r3", "")]), &nothing)
+        .append(&batch(vec![listed("o4", "r3", "")]))
         .unwrap();
     assert_eq!(again, Changes::default());
 }
@@ -804,7 +905,7 @@ fn in_force(repository: &dyn Repository) -> Vec<String> {
 /// that differ, only the later is stored, as the earlier is not in force after the batch.
 pub fn two_interleaved_runs_of_one_key_keep_the_lists_in_force(repository: &dyn Repository) {
     repository
-        .append(&batch(vec![listed("o1", "r0", "X")]), &nothing)
+        .append(&batch(vec![listed("o1", "r0", "X")]))
         .unwrap();
     let interleaved = vec![
         listed("o2", "r1", "A"),
@@ -812,7 +913,7 @@ pub fn two_interleaved_runs_of_one_key_keep_the_lists_in_force(repository: &dyn 
         listed("o4", "r1", "M"),
         listed("o5", "r2", "A"),
     ];
-    let stored = repository.append(&batch(interleaved), &nothing).unwrap();
+    let stored = repository.append(&batch(interleaved)).unwrap();
     assert_eq!(stored.stored, ["o2", "o4"]);
     assert_eq!(in_force(repository), ["o2", "o4"]);
 
@@ -821,7 +922,7 @@ pub fn two_interleaved_runs_of_one_key_keep_the_lists_in_force(repository: &dyn 
         listed("o7", "r4", "Z"),
         listed("o8", "r3", "M"),
     ];
-    let stored = repository.append(&batch(differing), &nothing).unwrap();
+    let stored = repository.append(&batch(differing)).unwrap();
     assert_eq!(stored.stored, ["o7"]);
     assert_eq!(in_force(repository), ["o7"]);
 }
@@ -832,18 +933,18 @@ pub fn two_interleaved_runs_of_one_key_keep_the_lists_in_force(repository: &dyn 
 /// stored alone.
 pub fn an_incomplete_list_sent_again_unchanged_stores_nothing(repository: &dyn Repository) {
     repository
-        .append(&batch(vec![listed("o1", "r1", "X")]), &nothing)
+        .append(&batch(vec![listed("o1", "r1", "X")]))
         .unwrap();
     let cut = vec![unlisted("o2", "r2", "N"), unlisted("o3", "r2", "P")];
-    let stored = repository.append(&batch(cut), &nothing).unwrap();
+    let stored = repository.append(&batch(cut)).unwrap();
     assert_eq!(stored.stored, ["o2", "o3"]);
     let again = vec![unlisted("o4", "r3", "N"), unlisted("o5", "r3", "P")];
     assert_eq!(
-        repository.append(&batch(again), &nothing).unwrap(),
+        repository.append(&batch(again)).unwrap(),
         Changes::default()
     );
     let known = vec![unlisted("o6", "r4", "X"), unlisted("o7", "r4", "Q")];
-    let stored = repository.append(&batch(known), &nothing).unwrap();
+    let stored = repository.append(&batch(known)).unwrap();
     assert_eq!(stored.stored, ["o7"]);
     assert_eq!(in_force(repository), ["o1", "o2", "o3", "o7"]);
 }
@@ -853,18 +954,18 @@ pub fn an_incomplete_list_sent_again_unchanged_stores_nothing(repository: &dyn R
 /// an entry, so that it stays incomplete, and not at all where it adds none.
 pub fn a_list_with_one_incomplete_entry_is_stored_whole_or_not_at_all(repository: &dyn Repository) {
     repository
-        .append(&batch(vec![listed("o1", "r1", "X")]), &nothing)
+        .append(&batch(vec![listed("o1", "r1", "X")]))
         .unwrap();
     repository
-        .append(&batch(vec![unlisted("o2", "r2", "N")]), &nothing)
+        .append(&batch(vec![unlisted("o2", "r2", "N")]))
         .unwrap();
     let mixed = vec![listed("o3", "r3", "Y"), unlisted("o4", "r3", "N")];
-    let stored = repository.append(&batch(mixed), &nothing).unwrap();
+    let stored = repository.append(&batch(mixed)).unwrap();
     assert_eq!(stored.stored, ["o3", "o4"]);
     assert_eq!(in_force(repository), ["o1", "o2", "o3", "o4"]);
     let known = vec![listed("o5", "r4", "Y"), unlisted("o6", "r4", "X")];
     assert_eq!(
-        repository.append(&batch(known), &nothing).unwrap(),
+        repository.append(&batch(known)).unwrap(),
         Changes::default()
     );
 }
@@ -886,7 +987,7 @@ pub fn pruning_keeps_the_lists_in_force(
         listed("o1", "r1", "X"),
         kept("192.0.2.20", listed("o2", "r1", "A")),
     ];
-    repository.append(&batch(lists), &nothing).unwrap();
+    repository.append(&batch(lists)).unwrap();
     let lists = vec![
         listed("o3", "r2", "X"),
         listed("o4", "r2", "M"),
@@ -894,15 +995,15 @@ pub fn pruning_keeps_the_lists_in_force(
         kept("192.0.2.20", listed("o6", "r3", "C")),
         kept("192.0.2.20", listed("o7", "r2", "D")),
     ];
-    repository.append(&batch(lists), &nothing).unwrap();
+    repository.append(&batch(lists)).unwrap();
     repository
-        .append(&batch(vec![unlisted("o8", "r4", "N")]), &nothing)
+        .append(&batch(vec![unlisted("o8", "r4", "N")]))
         .unwrap();
     for cut in [
         kept("192.0.2.30", unlisted("o9", "r5", "P")),
         kept("192.0.2.30", unlisted("o10", "r6", "Q")),
     ] {
-        repository.append(&batch(vec![cut]), &nothing).unwrap();
+        repository.append(&batch(vec![cut])).unwrap();
     }
     let before = in_force(repository);
     assert_eq!(before, ["o3", "o4", "o6", "o8", "o9", "o10"]);
@@ -1194,18 +1295,18 @@ pub fn a_list_of_two_protocols_is_stored_whole(repository: &dyn Repository) {
         neighbour("o1", "r1", "lldp", "n1"),
         neighbour("o2", "r1", "cdp", "n2"),
     ];
-    repository.append(&batch(first), &nothing).unwrap();
+    repository.append(&batch(first)).unwrap();
     let changed = vec![
         neighbour("o3", "r2", "lldp", "n3"),
         neighbour("o4", "r2", "cdp", "n2"),
     ];
-    let stored = repository.append(&batch(changed), &nothing).unwrap();
+    let stored = repository.append(&batch(changed)).unwrap();
     assert_eq!(stored.stored, ["o3", "o4"]);
     let same = vec![
         neighbour("o5", "r3", "cdp", "n2"),
         neighbour("o6", "r3", "lldp", "n3"),
     ];
-    let unchanged = repository.append(&batch(same), &nothing).unwrap();
+    let unchanged = repository.append(&batch(same)).unwrap();
     assert_eq!(unchanged, Changes::default());
 }
 

@@ -6,12 +6,34 @@ use crate::error::{DefineError, IntakeError, QueryError, StoreError};
 
 /// Inbound: a source submits observations.
 pub trait ObservationIntake {
-    /// Takes a batch in, stores what changed, and derives anew where it changed.
+    /// Takes a batch from outside a run in, stores what changed, and derives each scope of the
+    /// batch that is marked before it returns (API-derive-per-wave §19).
+    ///
+    /// # Errors
+    ///
+    /// Refuses a batch with an invalid observation, or fails with the repository. Where only the
+    /// derivation failed, what the batch changed is stored and its scope stays marked, so the
+    /// next derivation of the scope covers it.
+    fn submit(&self, batch: Batch) -> Result<Receipt, IntakeError>;
+}
+
+/// Inbound: the intake of a run's jobs, which stores each batch and leaves its derivation to the
+/// end of the wave (API-derive-per-wave §16, §17).
+pub trait RunIntake: Send + Sync {
+    /// Takes the batch of a run's job in, stores what changed, and marks its scope, without a
+    /// derivation.
     ///
     /// # Errors
     ///
     /// Refuses a batch with an invalid observation, or fails with the repository.
-    fn submit(&self, batch: Batch) -> Result<Receipt, IntakeError>;
+    fn take_in(&self, batch: Batch) -> Result<Receipt, IntakeError>;
+
+    /// Derives the scope where it is marked, and returns whether it was.
+    ///
+    /// # Errors
+    ///
+    /// Fails with the repository or a derivation; the scope then stays marked.
+    fn derive_marked(&self, scope: &str) -> Result<bool, StoreError>;
 }
 
 /// Inbound: an operator reads what the core derived.
@@ -80,8 +102,8 @@ pub trait ScanDispatch: Send + Sync {
 /// Outbound: where observations and derived results are kept. Its own observations and results are
 /// those stored and committed.
 pub trait Repository: Stored + Send + Sync {
-    /// Stores a batch and the results derived from it as one unit of work
-    /// (API-derive-per-wave §4 and §5).
+    /// Stores a batch alone as one unit of work, and marks each scope it stored an observation of
+    /// (API-derive-per-wave §4). It derives nothing.
     ///
     /// The repository stores an observation only where it changes the lists in force of its key,
     /// the same subject and kind in the same scope (API-lists-in-force-by-order §10), as
@@ -97,14 +119,35 @@ pub trait Repository: Stored + Send + Sync {
     /// A complete list with no entries is one complete observation of its kind that names no
     /// entry, as `core_model::kinds` says. The repository stores and compares it as any list.
     ///
-    /// It then calls `derive` once, with what it
-    /// stored and a view of the store that holds it, and replaces the results of each derive
-    /// scope that `derive` returns. It commits both together, or neither.
+    /// It commits the stored observations and the marks together, or neither. A batch that stores
+    /// nothing marks no scope.
     ///
     /// # Errors
     ///
-    /// Fails when the store or `derive` does. The repository is then as it was before the batch.
-    fn append(&self, batch: &Batch, derive: &Derivation<'_>) -> Result<Changes, StoreError>;
+    /// Fails when the store does. The repository is then as it was before the batch.
+    fn append(&self, batch: &Batch) -> Result<Changes, StoreError>;
+
+    /// Derives the scope as one unit of work of its own where it is marked, and returns whether it
+    /// was (API-derive-per-wave §5).
+    ///
+    /// Where the scope is marked, it calls `derive` once, with the scope and a view of the store,
+    /// replaces the results of each derive scope that `derive` returns, and removes the mark. It
+    /// commits both together, or neither. Where the scope is not marked, it calls nothing.
+    ///
+    /// An append that commits while the derivation runs must leave its scope marked after it: the
+    /// adapter holds the mark from reading it to the commit of the derivation.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the store or `derive` does. The results and the mark are then as they were.
+    fn derive(&self, scope: &str, derive: &Derivation<'_>) -> Result<bool, StoreError>;
+
+    /// The scopes marked, each once, ordered by their name (API-derive-per-wave §21).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the store does.
+    fn marked(&self) -> Result<Vec<String>, StoreError>;
 
     /// Lists the derived devices that match the filter, ordered by their identifier. A filter by
     /// identifier also finds the device that holds it as an alias.
@@ -156,11 +199,10 @@ pub trait Stored {
     fn derived(&self, target: &DeriveScope) -> Result<Derived, StoreError>;
 }
 
-/// The derivation inside a unit of work. From what a batch stored, and a view of the store that
-/// holds it, it returns the results of each derive scope to replace. It must not call the
-/// repository itself.
+/// The derivation inside a unit of work. From the marked scope, and a view of the store, it
+/// returns the results of each derive scope to replace. It must not call the repository itself.
 pub type Derivation<'a> =
-    dyn Fn(&Changes, &dyn Stored) -> Result<Vec<(DeriveScope, Derived)>, StoreError> + 'a;
+    dyn Fn(&str, &dyn Stored) -> Result<Vec<(DeriveScope, Derived)>, StoreError> + 'a;
 
 /// What an intake stored.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

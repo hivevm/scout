@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
-use adapter_sqlite::Clock;
+use adapter_sqlite::{Clock, SqliteRepository, SystemClock};
 use app::{App, Config};
-use core_app::{DeviceFilter, Inquiry, ObservationIntake, Page};
+use core_app::{DeviceFilter, Inquiry, ObservationIntake, Page, Repository};
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::system::v1::System;
@@ -199,4 +199,27 @@ fn config(dir: &TempDir) -> Config {
         app::create_key(&key).unwrap();
     }
     Config::new(dir.path().join("scout.db"), key)
+}
+
+// Verifies: API-derive-per-wave
+/// A database in which a batch was stored without its derivation, as when the server stopped
+/// before a wave ended, is derived when the application opens it, before the first request.
+#[test]
+fn a_marked_scope_is_derived_when_the_application_opens() {
+    let dir = TempDir::new().unwrap();
+    let config = config(&dir);
+    drop(App::open(&config).unwrap());
+    {
+        let repository = SqliteRepository::open(&config.database, Arc::new(SystemClock)).unwrap();
+        let observations = vec![
+            reachable("o1", "192.0.2.10", true),
+            reachable("o2", "192.0.2.11", true),
+        ];
+        repository.append(&Batch { observations }).unwrap();
+        assert_eq!(repository.marked().unwrap(), ["lab"]);
+    }
+    let app = App::open(&config).unwrap();
+    assert_eq!(devices(&app).len(), 2);
+    let repository = SqliteRepository::open(&config.database, Arc::new(SystemClock)).unwrap();
+    assert!(repository.marked().unwrap().is_empty());
 }

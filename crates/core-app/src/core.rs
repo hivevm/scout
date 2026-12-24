@@ -5,8 +5,8 @@ use core_model::{AddressRange, Batch, Device, Scope};
 use crate::derive::{DeriveInput, DeriveScope, Derived, Deriver};
 use crate::error::{DefineError, IntakeError, QueryError, StoreError};
 use crate::ports::{
-    Changes, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery, Page, Paged,
-    Receipt, Repository, SCOPE_LIMIT, ScopeDefinition, ScopedLink, Stored,
+    DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery, Page, Paged, Receipt,
+    Repository, RunIntake, SCOPE_LIMIT, ScopeDefinition, ScopedLink, Stored,
 };
 use crate::run::HOP_LIMIT_BOUND;
 
@@ -26,36 +26,48 @@ impl Core {
         }
     }
 
-    /// The results of every domain module for each scope that changed, derived from the
-    /// observations and the module's own earlier results there, both read from the unit of work
-    /// that stored the changes (API-derive-per-wave §10, §2). The modules derive
-    /// in the order given, each with the devices the modules before it derived for the scope
+    /// Derives each marked scope, in the order of their names (API-derive-per-wave §21).
+    /// `scout serve` calls it once it opened the repository, before it serves a request or starts
+    /// a run.
+    ///
+    /// # Errors
+    ///
+    /// Fails with the first derivation that fails; that scope and those after it stay marked.
+    pub fn derive_every_marked(&self) -> Result<(), StoreError> {
+        for scope in &self.repository.marked()? {
+            self.derive_marked(scope)?;
+        }
+        Ok(())
+    }
+
+    /// The results of every domain module for the scope, derived from its observations and each
+    /// module's own earlier results there, both read from the unit of work of the derivation
+    /// (API-derive-per-wave §10, §11). The modules derive in the order given, each with the
+    /// devices the modules before it derived for the scope
     /// (ARC-topology-derives-after-the-inventory §2).
     fn derive(
         &self,
-        changes: &Changes,
+        scope: &str,
         stored: &dyn Stored,
     ) -> Result<Vec<(DeriveScope, Derived)>, StoreError> {
+        let query = ObservationQuery {
+            scope: Some(scope.to_owned()),
+        };
+        let mut input = DeriveInput {
+            scope: scope.to_owned(),
+            observations: stored.observations(&query)?,
+            ..DeriveInput::default()
+        };
         let mut results = Vec::new();
-        for scope in &changes.scopes {
-            let query = ObservationQuery {
-                scope: Some(scope.clone()),
+        for deriver in &self.derivers {
+            let target = DeriveScope {
+                module: deriver.name().to_owned(),
+                scope: scope.to_owned(),
             };
-            let mut input = DeriveInput {
-                scope: scope.clone(),
-                observations: stored.observations(&query)?,
-                ..DeriveInput::default()
-            };
-            for deriver in &self.derivers {
-                let target = DeriveScope {
-                    module: deriver.name().to_owned(),
-                    scope: scope.clone(),
-                };
-                input.earlier = stored.derived(&target)?;
-                let derived = deriver.derive(&input);
-                input.devices.extend(derived.devices.iter().cloned());
-                results.push((target, derived));
-            }
+            input.earlier = stored.derived(&target)?;
+            let derived = deriver.derive(&input);
+            input.devices.extend(derived.devices.iter().cloned());
+            results.push((target, derived));
         }
         Ok(results)
     }
@@ -84,14 +96,33 @@ fn validate(batch: &Batch) -> Result<(), IntakeError> {
 }
 
 impl ObservationIntake for Core {
+    /// Stores the batch, then derives each scope of it that is marked, so that what it stored is
+    /// listed when it returns (API-derive-per-wave §19). A scope of the batch is derived though the
+    /// batch stored nothing of it, where an earlier derivation of it failed.
     fn submit(&self, batch: Batch) -> Result<Receipt, IntakeError> {
+        let mut scopes: Vec<String> = batch.observations.iter().map(|o| o.scope.clone()).collect();
+        scopes.sort_unstable();
+        scopes.dedup();
+        let receipt = self.take_in(batch)?;
+        for scope in &scopes {
+            self.derive_marked(scope)?;
+        }
+        Ok(receipt)
+    }
+}
+
+impl RunIntake for Core {
+    fn take_in(&self, batch: Batch) -> Result<Receipt, IntakeError> {
         validate(&batch)?;
-        let changes = self
-            .repository
-            .append(&batch, &|changes, stored| self.derive(changes, stored))?;
+        let changes = self.repository.append(&batch)?;
         Ok(Receipt {
             stored: changes.stored,
         })
+    }
+
+    fn derive_marked(&self, scope: &str) -> Result<bool, StoreError> {
+        self.repository
+            .derive(scope, &|scope, stored| self.derive(scope, stored))
     }
 }
 

@@ -1,10 +1,11 @@
 //! The repository in one SQLite database file, through rusqlite with SQLite bundled and called
 //! synchronously (API-derive-per-wave).
 //!
-//! One connection, behind a lock, carries every read and every write (§3). A batch and the
-//! results derived from it commit in one transaction (§4). Each stored observation carries the
-//! time of its transaction from the clock the caller supplies (§6), by which [`prune`] removes
-//! old changes (§7).
+//! One connection, behind a lock, carries every read and every write (§3). A batch and the marks
+//! of its scopes commit in one transaction (§4), and the derivation of a marked scope and the
+//! removal of its mark in another (§5). Each stored observation carries the time of its
+//! transaction from the clock the caller supplies (§7), by which [`prune`] removes old changes
+//! (§8).
 //!
 //! [`prune`]: SqliteRepository::prune
 
@@ -37,9 +38,9 @@ mod topology;
 /// How long a change is kept unless the caller says otherwise: 90 days.
 pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
-/// The version of the schema, kept in `PRAGMA user_version` (§8): one more than the steps of
+/// The version of the schema, kept in `PRAGMA user_version` (§9): one more than the steps of
 /// [`MIGRATIONS`].
-const SCHEMA_VERSION: u32 = 7;
+const SCHEMA_VERSION: u32 = 8;
 
 /// The tables of schema version 1.
 ///
@@ -73,7 +74,7 @@ CREATE INDEX devices_by_id ON devices (id);
 ";
 
 /// The steps from each schema version to the next, the first from version 1 to version 2. Each
-/// step carries the results over (API-derive-per-wave §9).
+/// step carries the results and the marks over (API-derive-per-wave §9).
 ///
 /// - Version 2 adds `device_aliases`, the one place the aliases of a derived device are kept: each
 ///   alias by the device that holds it and its position among that device's aliases, and its
@@ -99,7 +100,10 @@ CREATE INDEX devices_by_id ON devices (id);
 ///   user name, and the credential sealed whole, never a secret in clear; and `credential_check`,
 ///   the one check value of the key the credentials are sealed with
 ///   (SEC-credentials-sealed-in-sqlite §7, §9). Version 6 stored neither, so the step adds no row.
-const MIGRATIONS: [&str; 6] = [
+/// - Version 8 adds `marks`, each scope stored in since its last derivation by its name
+///   (API-derive-per-wave §4, §5). Version 7 derived each batch as it stored it, so no scope of it
+///   waits for a derivation, and the step adds no row. It leaves every other table as it is.
+const MIGRATIONS: [&str; 7] = [
     "
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
@@ -182,6 +186,11 @@ CREATE INDEX credentials_by_scope ON credentials (scope, name);
 CREATE TABLE credential_check (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     sealed BLOB NOT NULL
+);
+",
+    "
+CREATE TABLE marks (
+    scope TEXT PRIMARY KEY
 );
 ",
 ];
@@ -892,16 +901,50 @@ fn device_statements(filter: &DeviceFilter, page: Page) -> listing::Listing {
 }
 
 impl Repository for SqliteRepository {
-    fn append(&self, batch: &Batch, derive: &Derivation<'_>) -> Result<Changes, StoreError> {
+    fn append(&self, batch: &Batch) -> Result<Changes, StoreError> {
         let mut connection = self.lock()?;
         // Dropped without a commit, the transaction rolls back (§4).
         let tx = connection.transaction().map_err(failed)?;
         let changes = store(&tx, batch, millis(self.clock.now()))?;
-        for (target, derived) in derive(&changes, &Unit(&tx))? {
-            replace(&tx, &target, &derived)?;
+        {
+            let mut mark = tx
+                .prepare_cached("INSERT OR IGNORE INTO marks (scope) VALUES (?1)")
+                .map_err(failed)?;
+            for scope in &changes.scopes {
+                mark.execute(params![scope]).map_err(failed)?;
+            }
         }
         tx.commit().map_err(failed)?;
         Ok(changes)
+    }
+
+    fn derive(&self, scope: &str, derive: &Derivation<'_>) -> Result<bool, StoreError> {
+        let mut connection = self.lock()?;
+        // Dropped without a commit, the transaction rolls back, the mark with it (§5).
+        let tx = connection.transaction().map_err(failed)?;
+        let unmarked = tx
+            .prepare_cached("DELETE FROM marks WHERE scope = ?1")
+            .and_then(|mut delete| delete.execute(params![scope]))
+            .map_err(failed)?;
+        if unmarked == 0 {
+            return Ok(false);
+        }
+        for (target, derived) in derive(scope, &Unit(&tx))? {
+            replace(&tx, &target, &derived)?;
+        }
+        tx.commit().map_err(failed)?;
+        Ok(true)
+    }
+
+    fn marked(&self) -> Result<Vec<String>, StoreError> {
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare_cached("SELECT scope FROM marks ORDER BY scope")
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(failed)?;
+        rows.collect::<Result<_, _>>().map_err(failed)
     }
 
     fn devices(&self, filter: &DeviceFilter, page: Page) -> Result<Paged<Device>, StoreError> {

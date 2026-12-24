@@ -58,8 +58,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   inquiry, and the definition of scopes, which refuses allowed ranges of more than 65,536
   addresses and a hop limit over 16; a scope's name is a `Name` of `core-model`, which keeps the
   rule a token's name keeps too.
-  Outbound: the repository, which takes a batch and its derivation as one unit of work
-  ([API-derive-per-wave](adr/API-derive-per-wave.md)) and keeps the
+  Outbound: the repository, which takes a batch alone as one unit of work and marks the scopes it
+  stored in, and the derivation of one marked scope as another, which removes its mark
+  ([API-derive-per-wave](adr/API-derive-per-wave.md)), and keeps the
   scopes by name; the token port, which keeps each token of the API by the SHA-256 hash of its
   secret, with its name and its one role, and refuses, in the transaction of its write, to revoke
   or delete the last unrevoked administrator token; the credential store, which keeps each
@@ -82,11 +83,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   payload; runs a job by opening the credentials of its scope anew and dispatching it through the
   `Gate`, which a job holds from opening its credentials until its dispatch returns, and which a
   change of a credential closes, so no job dispatches between its commit and the discard; hands
-  what came back to the intake, unless a failure of it is the server's, such as the step
-  `client`, which it does not store; and keeps each run's targets done, open, and failed, and the
-  credentials that did not open, in memory, and of a finished run its status alone.
-  The `Core` takes a batch in, stores what changed, and has every domain module derive anew for
-  each scope that changed, from its observations and the module's own earlier results there
+  what came back to the intake of the runs, which stores it and marks its scope without a
+  derivation, unless a failure of it is the server's, such as the step `client`, which it does not
+  store; derives the run's scope where it is marked at the end of each wave, before it plans the
+  next, and names a derivation that failed as a failure of the server; and keeps each run's
+  targets done, open, and failed, and the credentials that did not open, in memory, and of a
+  finished run its status alone.
+  The `Core` takes a batch from outside a run in, stores what changed, and derives each marked
+  scope of the batch before it returns; a derivation has every domain module derive the whole
+  scope anew, from its observations and the module's own earlier results there
   ([API-derive-per-wave](adr/API-derive-per-wave.md)).
   The modules derive in the order `app` wires them, each with the devices the modules before it
   derived for the scope in the same unit of work, so the topology derives after the inventory
@@ -230,13 +235,17 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   link a column a filter finds it by. It keeps the scopes and the tokens, each token by the hash of
   its secret, never the secret. A filter of devices or observations names only the fields it
   sets, so it reads by an index of each; schema version 6 adds the index of a device's scope. It
-  keeps the credentials sealed, from schema version 7, and the check value of the key. It
-  migrates a database of an earlier schema version as it opens it.
+  keeps the credentials sealed, from schema version 7, and the check value of the key, and the
+  marks of the scopes not yet derived, from schema version 8. It migrates a database of an earlier
+  schema version as it opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
   a SQLite file from a `Config` of the database, the key file, and the retention. It reads the key
   file first and refuses to start on one the group or others may use, or on a key that does not
-  open the database's check value, and says why. `App::server` binds the REST API on it.
+  open the database's check value, and says why; it derives each scope marked in the database
+  before it serves, and fails to start where that fails. `App::open_with`, hidden from the docs,
+  takes what makes the core's repository of the database, so that a test hands the start a
+  derivation that fails. `App::server` binds the REST API on it.
   `App::open_with_collector` wires the runs with a collector behind a `Gate`, which the keyring
   closes while it writes a change; `App::open` starts no run. Its binary `scout` has three
   commands: `serve --config <path>`, which serves the API from a file of `name = value` lines with
@@ -258,7 +267,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `crates/app/tests/rest.rs`. A run end to end is tested the same way, over agents of the
   simulator of `adapter-snmp` in the test process, in `crates/app/tests/run.rs`; the binary in
   `crates/app/tests/serve.rs`; the steps of the core's `Runner` with a planner that records what
-  it is asked, in `crates/app/tests/runner.rs`.
+  it is asked, in `crates/app/tests/runner.rs`; when a run derives, with a deriver that counts its
+  calls, in `crates/app/tests/derive_per_wave.rs`.
 
 ## How it runs
 
@@ -267,17 +277,22 @@ lives between them. Only what a newcomer would otherwise reconstruct from code.
 
 An observation travels from a source through `ObservationIntake::submit` into the core. The core
 checks that each observation carries an identifier, a scope, a subject, and a kind with a
-version, and hands the repository the batch with its derivation. In one unit of work, the
-repository stores only what changes the lists in force of the same subject and kind in the same
-scope, as `to_store` of `core-app` decides for every adapter: a complete list, the observations
-of one subject, kind, and run, it compares as a whole with the last complete list before it and
+version, and hands the repository the batch alone. In one unit of work, the repository stores
+only what changes the lists in force of the same subject and kind in the same scope, as
+`to_store` of `core-app` decides for every adapter: a complete list, the observations of one
+subject, kind, and run, it compares as a whole with the last complete list before it and
 stores whole or not at all; an incomplete one adds only what no observation in force holds
 ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). The domain modules select
-the lists in force by one function of `core-model`, by the order stored. Then, for each scope
-that changed, the core reads inside the unit that scope's observations and each module's
+the lists in force by one function of `core-model`, by the order stored. With what it stored, the
+repository marks each scope it stored in, and commits both or neither. A scope is derived where it
+is marked: by the `Runner` once at the end of each wave of a run, by `submit` before it returns
+for a batch from outside a run, and by `App` as it opens, for what a stopped server left marked.
+In the unit of work of that derivation, the core reads the scope's observations and each module's
 results committed there before, has each domain module derive from both, and the repository
-replaces the results of one module for one scope. The repository commits both or neither, so a
-failed derivation leaves the batch unstored. `Inquiry::devices` reads the derived devices from the
+replaces the results of one module for one scope and removes the mark, both or neither, so a
+failed derivation leaves the results and the mark as they were. A query derives nothing; it
+reads the results last committed ([API-derive-per-wave](adr/API-derive-per-wave.md)).
+`Inquiry::devices` reads the derived devices from the
 repository, also by an identifier or an alias; `Inquiry::links` reads the derived links, by a scope
 and an end.
 A request to the REST API passes its bearer token first, before it is routed and before its body
