@@ -398,7 +398,8 @@ fn the_last_unrevoked_administrator_token_is_neither_revoked_nor_deleted() {
 // Verifies: API-rest-on-axum-with-tokens
 /// A token's name follows the rule of a name: the API and the command refuse to create a token
 /// whose name breaks it, saying the rule, and a revocation or a deletion by such a name finds no
-/// token (§7, §10).
+/// token (§10 for the command; the rule is the convention "A name with a rule is a type that keeps
+/// it").
 #[test]
 fn a_token_s_name_that_breaks_the_rule_is_refused_or_found_nowhere() {
     let api = Api::start();
@@ -411,13 +412,23 @@ fn a_token_s_name_that_breaks_the_rule_is_refused_or_found_nowhere() {
         assert!(message.starts_with("a token's name"), "{message}");
         assert!(message.contains("1 to 64 letters"), "{message}");
     }
-    for name in ["a%2Fb", "a%20b", "%01", "%C3%A4", too_long.as_str()] {
+    let paths = [
+        ("a%2Fb", "a/b"),
+        ("a%20b", "a b"),
+        ("%01", "\u{1}"),
+        ("%C3%A4", "ä"),
+        (too_long.as_str(), too_long.as_str()),
+    ];
+    for (name, decoded) in paths {
+        let unknown = format!("no token is named {decoded}");
         let revoke = format!("/api/v1/tokens/{name}/revoke");
         let answer = api.send("POST", &revoke, Some(&api.admin), None);
         assert_eq!(answer.status, 404, "{name}: {}", answer.body);
+        assert_eq!(answer.body["error"], unknown, "{name}");
         let delete = format!("/api/v1/tokens/{name}");
         let answer = api.send("DELETE", &delete, Some(&api.admin), None);
         assert_eq!(answer.status, 404, "{name}: {}", answer.body);
+        assert_eq!(answer.body["error"], unknown, "{name}");
     }
     let listed = api.get("/api/v1/tokens", &api.admin).body;
     assert_eq!(listed["items"].as_array().unwrap().len(), 1, "{listed}");
