@@ -331,6 +331,79 @@ fn an_agent_with_only_the_deprecated_address_table_lists_its_addresses() {
     );
 }
 
+/// The unspecified and loopback addresses an agent may list, as indexes of `ipAddressTable`.
+fn no_device_addresses() -> [Vec<u32>; 4] {
+    let v6 = |last| {
+        let mut index = vec![2, 16];
+        index.extend([0; 15]);
+        index.push(last);
+        index
+    };
+    [
+        vec![1, 4, 0, 0, 0, 0],
+        vec![1, 4, 127, 0, 0, 1],
+        v6(0),
+        v6(1),
+    ]
+}
+
+// Verifies: G-4
+#[test]
+fn an_unspecified_or_loopback_address_an_agent_lists_is_no_address_of_the_device() {
+    let mut objects = switch(&STACK);
+    for index in no_device_addresses() {
+        objects.insert(oid(&IP_ADDRESS, &oid(&[3], &index)), Value::Integer(2));
+    }
+    let agent = Agent::start(objects);
+    let batch = dispatch(&agent);
+    // The addresses of the switch alone, and the device is still the one at the address asked,
+    // a loopback one here: assert_switch holds every subject to it.
+    assert_switch(&batch);
+}
+
+// Verifies: G-4
+#[test]
+fn an_unspecified_or_loopback_address_of_the_deprecated_address_table_is_left_out() {
+    let mut objects: Objects = switch(&STACK)
+        .into_iter()
+        .filter(|(o, _)| !o.starts_with(&IP_ADDRESS))
+        .collect();
+    for address in [[0, 0, 0, 0], [198, 51, 100, 7], [127, 0, 0, 1]] {
+        objects.insert(oid(&IP_ADDR, &oid(&[2], &address)), Value::Integer(2));
+    }
+    let agent = Agent::start(objects);
+    let batch = dispatch(&agent);
+    let listed: Vec<String> = decoded::<Address>(&batch, "net.address")
+        .into_iter()
+        .map(|a| a.address)
+        .collect();
+    assert_eq!(listed, ["198.51.100.7"]);
+}
+
+// Verifies: G-4
+#[test]
+fn an_address_table_of_only_unspecified_addresses_falls_back_to_the_deprecated_one() {
+    let mut objects: Objects = switch(&STACK)
+        .into_iter()
+        .filter(|(o, _)| !o.starts_with(&IP_ADDRESS))
+        .collect();
+    objects.insert(
+        oid(&IP_ADDRESS, &oid(&[3], &[1, 4, 0, 0, 0, 0])),
+        Value::Integer(2),
+    );
+    objects.insert(
+        oid(&IP_ADDR, &oid(&[2], &[198, 51, 100, 7])),
+        Value::Integer(2),
+    );
+    let agent = Agent::start(objects);
+    let batch = dispatch(&agent);
+    let listed: Vec<String> = decoded::<Address>(&batch, "net.address")
+        .into_iter()
+        .map(|a| a.address)
+        .collect();
+    assert_eq!(listed, ["198.51.100.7"]);
+}
+
 /// The secrets a batch must not name.
 fn assert_names_no_secret(batch: &Batch, secrets: &[&str]) {
     let shown = format!("{batch:?}");
