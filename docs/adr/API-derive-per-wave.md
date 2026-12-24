@@ -1,6 +1,6 @@
 # API-derive-per-wave: The repository commits each batch of a run without its derivation and marks its scope, and the core derives each marked scope once per wave, from its observations and its modules' earlier results
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-24
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/adapter-sqlite/`, the Repository port, the observation intake, `Core`, the derive input, and the Deriver of `crates/core-app/` and its contract tests, the steps of a run in `crates/core-app/`, `crates/adapter-memory/`, `crates/mod-*/`, the wiring of the repository and the start of `scout serve` in `crates/app/`, every crate that adds rusqlite
