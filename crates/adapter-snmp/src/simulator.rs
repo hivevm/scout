@@ -168,21 +168,33 @@ impl Serving {
             if self.silent.load(Ordering::SeqCst) {
                 continue;
             }
-            if let Some(answer) = self.answer(&buffer[..size]) {
+            if let Some(answer) = respond(&self.community, &self.objects, &buffer[..size]) {
                 let _ = self.socket.send_to(&answer, from);
             }
         }
     }
+}
 
-    /// The response to a message, or `None` for one it does not answer.
-    fn answer(&self, message: &[u8]) -> Option<Vec<u8>> {
+/// The response of an agent that answers the community with the objects to a message, or `None`
+/// for one it does not answer. It is how a server of many agents on sockets of its own, such as
+/// the simulator binary of the load test, answers as an [`Agent`] does.
+#[must_use]
+pub fn respond(community: &[u8], objects: &Objects, message: &[u8]) -> Option<Vec<u8>> {
+    Lookup(objects).answer(community, message)
+}
+
+/// The objects of one agent, as a message reads them.
+struct Lookup<'a>(&'a Objects);
+
+impl Lookup<'_> {
+    fn answer(&self, own: &[u8], message: &[u8]) -> Option<Vec<u8>> {
         let (tag, body, _) = tlv(message)?;
         if tag != SEQUENCE {
             return None;
         }
         let (version, rest) = integer(body)?;
         let (tag, community, rest) = tlv(rest)?;
-        if version != 1 || tag != OCTET_STRING || community != self.community.as_slice() {
+        if version != 1 || tag != OCTET_STRING || community != own {
             return None;
         }
         let (pdu, body, _) = tlv(rest)?;
@@ -209,19 +221,19 @@ impl Serving {
             GET_BULK => self.bulk(&oids, first, second),
             _ => return None,
         };
-        Some(response(&self.community, request_id, &bindings))
+        Some(response(own, request_id, &bindings))
     }
 
     fn get(&self, oid: &[u32]) -> (Vec<u32>, Answer) {
         let answer = self
-            .objects
+            .0
             .get(oid)
             .map_or(Answer::NoSuchObject, |v| Answer::Value(v.clone()));
         (oid.to_vec(), answer)
     }
 
     fn next(&self, oid: &[u32]) -> (Vec<u32>, Answer) {
-        self.objects
+        self.0
             .range::<[u32], _>((Bound::Excluded(oid), Bound::Unbounded))
             .next()
             .map_or((oid.to_vec(), Answer::EndOfMibView), |(next, value)| {

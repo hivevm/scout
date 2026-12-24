@@ -178,7 +178,16 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   decoding of a query fed with answers a script of bytes makes up, one path per part of the query;
   `fuzz` enables it, so a build of the workspace compiles it, and a build of `app` alone leaves it
   out. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
-  standard library alone, which the end-to-end tests of `app` query.
+  standard library alone, which the end-to-end tests of `app` query, and its function `respond`,
+  which answers a message as such an agent does.
+- **`simulator`** — the binary of the load test of Q-5, of the role other. `simulator serve`
+  answers SNMPv2c for a network of generated devices on consecutive loopback addresses and one
+  shared port, each on a UDP socket of its own that tokio waits on, through `respond` of
+  `adapter-snmp`, so it needs a limit of open files above the devices; a seed fixes the data,
+  so two runs see the same. Each device has the system group, four interfaces, and four LLDP
+  neighbours, a ring and a chord, each link reported from both ends. `simulator census` counts
+  the observations a database stores, by kind, through `SqliteRepository::census`.
+  `scripts/load-test.sh` runs both against `scout serve`, on a human's instruction.
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
   `adapter-snmp`, built and linted on stable with the workspace and run weekly on a pinned nightly
   by `.github/workflows/fuzz.yml`

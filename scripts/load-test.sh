@@ -1,0 +1,252 @@
+#!/usr/bin/env bash
+#
+# The load test of Q-5: two identical runs of 'scout serve' over simulated devices, and the report
+# docs/plan/snmp-discovery/12-load-test.md names.
+#
+# It builds the binaries 'scout' and 'simulator' in release, starts 'simulator serve' with the
+# devices on consecutive loopback addresses from 127.1.0.1 on, one port shared by all, and
+# 'scout serve' with a configuration and a SQLite database of its own in a work directory. Through
+# the REST API it defines the scope 'load' over the devices' range, adds the SNMPv2c community
+# 'FAKE_public' to it, and starts a run, waits until the run completes, and then starts a second,
+# identical one. After each run it reads the observations stored by kind, with 'simulator census',
+# and the size of the database, its WAL file included.
+#
+# The report gives per run the duration, the devices per second, the targets done and failed, the
+# devices and links the API lists, the observations stored, and the size of the database, and
+# then the growth from run 1 to run 2, by kind. The run of 50,000 devices passes Q-5 where its
+# first run takes at most four hours.
+#
+# It runs on a human's instruction, not in scripts/check-all.sh or CI, since one run costs far more
+# than a full run of the checks (NUC-checks-are-bash §7). scripts/test-load-test.sh runs it on a
+# fixture with stubs of cargo, curl, and the two binaries.
+#
+# Bash + coreutils + grep + sed + curl + cargo. Usage:
+#     scripts/load-test.sh [--root <dir>] [--devices <n>] [--seed <n>] [--snmp-port <port>] [--work <dir>]
+# The root defaults to this repository; the devices to 1000, the seed to 1, the port to 16161.
+# Without --work it works in a temporary directory and removes it at the end. The binaries are
+# taken from the release directory of CARGO_TARGET_DIR, else of target/ under the root.
+# It refuses to start where the limit of open files, ulimit -n, is below the devices and 64, since
+# the simulator opens a socket per device. A run that does not complete within five hours, or
+# LOAD_TEST_RUN_DEADLINE_S, fails it.
+# Exit code 0 when both runs completed, 1 when a step failed, 2 on an argument it does not read.
+
+set -uo pipefail
+
+# shellcheck source-path=SCRIPTDIR source=lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/bash.sh"
+
+# shellcheck source-path=SCRIPTDIR source=lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+usage="scripts/load-test.sh [--root <dir>] [--devices <n>] [--seed <n>] [--snmp-port <port>] [--work <dir>]"
+enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
+set -- "${ARGS[@]}"
+
+devices=1000 seed=1 snmp_port=16161 work=""
+while (($#)); do
+  case "$1" in
+    --devices | --seed | --snmp-port | --work)
+      (($# >= 2)) || { echo "load-test.sh: '$1' needs a value — usage: $usage" >&2; exit 2; }
+      case "$1" in
+        --devices) devices="$2" ;;
+        --seed) seed="$2" ;;
+        --snmp-port) snmp_port="$2" ;;
+        --work) work="$2" ;;
+      esac
+      shift 2
+      ;;
+    *) break ;;
+  esac
+done
+rest_args "${BASH_SOURCE[0]}" "$usage" 0 "$@"
+for value in "$devices" "$seed" "$snmp_port"; do
+  [[ "$value" =~ ^[0-9]+$ ]] || { echo "load-test.sh: '$value' is no whole number — usage: $usage" >&2; exit 2; }
+done
+((devices >= 1 && devices <= 65000)) || { echo "load-test.sh: --devices must lie from 1 to 65000" >&2; exit 2; }
+((snmp_port >= 1 && snmp_port <= 65535)) || { echo "load-test.sh: --snmp-port must be a port" >&2; exit 2; }
+# The simulator opens a socket per device, beside a few files of its own; scout counts its files
+# against a limit of its own.
+limit="$(ulimit -n)"
+[[ "$limit" == unlimited ]] || ((limit >= devices + 64)) || {
+  echo "load-test.sh: $devices devices need a limit of open files of at least $((devices + 64)), not $limit (ulimit -n)" >&2
+  exit 1
+}
+
+# The v2c community of the simulated devices, an obvious fake.
+fake_v2c="FAKE_public"
+# A run that takes longer than five hours fails Q-5 anyway; the load test gives up on it then.
+deadline_s="${LOAD_TEST_RUN_DEADLINE_S:-18000}"
+[[ "$deadline_s" =~ ^[0-9]+$ ]] || { echo "load-test.sh: LOAD_TEST_RUN_DEADLINE_S '$deadline_s' is no whole number" >&2; exit 2; }
+RUN_DEADLINE_MS=$((deadline_s * 1000))
+FIRST="127.1.0.1"
+
+# last_address <first> <count> — the address <count>-1 places after <first>.
+last_address() {
+  local a b c d n
+  IFS=. read -r a b c d <<<"$1"
+  n=$(((a << 24) + (b << 16) + (c << 8) + d + $2 - 1))
+  echo "$((n >> 24 & 255)).$((n >> 16 & 255)).$((n >> 8 & 255)).$((n & 255))"
+}
+
+# now_ms — the time in milliseconds.
+now_ms() { echo "$(($(date +%s%N) / 1000000))"; }
+
+fail() { echo "load-test.sh: $*" >&2; exit 1; }
+
+if [[ -z "$work" ]]; then
+  work="$(mktemp -d)" || fail "no temporary directory"
+  remove_work=1
+else
+  mkdir -p "$work" || fail "'$work' does not make a directory"
+  work="$(cd "$work" && pwd)"
+  remove_work=0
+fi
+pids=()
+cleanup() {
+  local pid
+  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null; done
+  for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null; done
+  ((remove_work)) && rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+echo "==> building scout and simulator in release"
+cargo build --release --quiet -p app -p simulator || fail "the build failed"
+bin="${CARGO_TARGET_DIR:-$ROOT/target}/release"
+[[ "$bin" == /* ]] || bin="$ROOT/$bin"
+
+# wait_line <file> <pid> <pattern> <seconds> — the first line of the file that matches, once the
+# process wrote it; fails when the process ended or the time ran out first.
+wait_line() {
+  local file="$1" pid="$2" pattern="$3" deadline=$(($(date +%s) + $4)) line
+  while (($(date +%s) <= deadline)); do
+    line="$(grep -m1 -e "$pattern" "$file" 2>/dev/null)"
+    [[ -n "$line" ]] && { echo "$line"; return 0; }
+    kill -0 "$pid" 2>/dev/null || return 1
+    sleep 0.2
+  done
+  return 1
+}
+
+last="$(last_address "$FIRST" "$devices")"
+echo "==> starting $devices simulated devices, $FIRST-$last, port $snmp_port, seed $seed"
+"$bin/simulator" serve --devices "$devices" --first "$FIRST" --port "$snmp_port" \
+  --community "$fake_v2c" --seed "$seed" >"$work/simulator.log" 2>&1 &
+pids+=($!)
+serving="$(wait_line "$work/simulator.log" "${pids[-1]}" '^serving ' 600)" ||
+  fail "the simulator did not start: $(cat "$work/simulator.log")"
+echo "    $serving"
+
+db="$work/scout.db"
+"$bin/scout" key create "$work/scout.key" >/dev/null || fail "the key was not created"
+token="$("$bin/scout" token create administer load --database "$db")" || fail "no token"
+mkdir -p "$work/state"
+cat >"$work/scout.conf" <<EOF
+database = $db
+key = $work/scout.key
+listen = 127.0.0.1:0
+state = $work/state
+snmp_port = $snmp_port
+EOF
+"$bin/scout" serve --config "$work/scout.conf" >"$work/scout.log" 2>&1 &
+pids+=($!)
+listening="$(wait_line "$work/scout.log" "${pids[-1]}" '^listening on ' 60)" ||
+  fail "scout did not start: $(cat "$work/scout.log")"
+api="http://${listening#listening on }/api/v1"
+echo "==> scout serves $api"
+
+# call <method> <path> [body] — the body of the API's answer; fails on a status of 300 or more.
+call() {
+  local args=(-sS -X "$1" -H "Authorization: Bearer $token" -w '\n%{http_code}')
+  [[ -n "${3:-}" ]] && args+=(-H 'Content-Type: application/json' --data-binary "$3")
+  local out code
+  out="$(curl "${args[@]}" "$api$2")" || fail "$1 $2 did not reach the API"
+  code="${out##*$'\n'}"
+  ((code < 300)) || fail "$1 $2 answered $code: ${out%$'\n'*}"
+  printf '%s\n' "${out%$'\n'*}"
+}
+
+# field <json> <name> — the value of a string or number field of the JSON text.
+field() { sed -n "s/.*\"$2\":\"\{0,1\}\([^\",}]*\).*/\1/p" <<<"$1" | head -n1; }
+
+# count_list <json> <name> — the entries of a list of strings of the JSON text.
+count_list() {
+  local list
+  list="$(sed -n "s/.*\"$2\":\[\([^]]*\)\].*/\1/p" <<<"$1")"
+  [[ -z "$list" ]] && { echo 0; return; }
+  echo $(($(tr -cd ',' <<<"$list" | wc -c) + 1))
+}
+
+call PUT /scopes/load "{\"ranges\":[\"$FIRST-$last\"]}" >/dev/null
+call POST /credentials "{\"name\":\"load-v2c\",\"scope\":\"load\",\"community\":\"$fake_v2c\"}" >/dev/null
+
+# size_of <path> — the bytes of the database file and its WAL file.
+size_of() {
+  local total=0 f
+  for f in "$1" "$1-wal"; do
+    [[ -f "$f" ]] && total=$((total + $(stat -c %s "$f")))
+  done
+  echo "$total"
+}
+
+# run <n> — starts a run, waits for it, and keeps its numbers as run<n>_*.
+run() {
+  local n="$1" started body id status ended
+  echo "==> run $n"
+  started="$(now_ms)"
+  body="$(call POST /runs '{"scope":"load"}')"
+  id="$(field "$body" id)"
+  [[ -n "$id" ]] || fail "the run did not start: $body"
+  while :; do
+    status="$(call GET "/runs/$id")"
+    [[ "$(field "$status" state)" == completed ]] && break
+    (($(now_ms) - started < RUN_DEADLINE_MS)) || fail "run $n did not complete within $((RUN_DEADLINE_MS / 1000)) s"
+    sleep 0.5
+  done
+  ended="$(now_ms)"
+  printf -v "run${n}_ms" '%s' $((ended - started))
+  printf -v "run${n}_done" '%s' "$(count_list "$status" "done")"
+  printf -v "run${n}_failed" '%s' "$(grep -o '"target":' <<<"$status" | wc -l)"
+  printf -v "run${n}_devices" '%s' "$(field "$(call GET '/devices?limit=1')" total)"
+  printf -v "run${n}_links" '%s' "$(field "$(call GET '/links?limit=1')" total)"
+  "$bin/simulator" census --database "$db" >"$work/census-$n.txt" || fail "the census failed"
+  printf -v "run${n}_observations" '%s' "$(sed -n 's/^\([0-9]*\) total$/\1/p' "$work/census-$n.txt")"
+  printf -v "run${n}_bytes" '%s' "$(size_of "$db")"
+}
+
+run 1
+run 2
+
+# rate <devices> <ms> — devices per second, to two places.
+rate() { local r=$(($1 * 100000 / ($2 > 0 ? $2 : 1))); printf '%d.%02d' $((r / 100)) $((r % 100)); }
+
+# seconds <ms> — the milliseconds as seconds, to one place.
+seconds() { printf '%d.%d' $(($1 / 1000)) $(($1 % 1000 / 100)); }
+
+# shellcheck disable=SC2154 # run1_* and run2_* are set by run through printf -v
+{
+  echo
+  echo "Load test: $devices devices, seed $seed"
+  printf '%-22s %16s %16s\n' "" "run 1" "run 2"
+  printf '%-22s %16s %16s\n' "duration (s)" "$(seconds "$run1_ms")" "$(seconds "$run2_ms")"
+  printf '%-22s %16s %16s\n' "devices per second" "$(rate "$devices" "$run1_ms")" "$(rate "$devices" "$run2_ms")"
+  printf '%-22s %16s %16s\n' "targets done" "$run1_done" "$run2_done"
+  printf '%-22s %16s %16s\n' "targets failed" "$run1_failed" "$run2_failed"
+  printf '%-22s %16s %16s\n' "devices listed" "$run1_devices" "$run2_devices"
+  printf '%-22s %16s %16s\n' "links listed" "$run1_links" "$run2_links"
+  printf '%-22s %16s %16s\n' "observations stored" "$run1_observations" "$run2_observations"
+  printf '%-22s %16s %16s\n' "database (bytes)" "$run1_bytes" "$run2_bytes"
+  echo
+  echo "Growth from run 1 to run 2: $((run2_observations - run1_observations)) observations, $((run2_bytes - run1_bytes)) bytes"
+  join -a2 -1 2 -2 2 -e 0 -o 0,1.1,2.1 \
+    <(sed '/ total$/d' "$work/census-1.txt" | sort -k2) \
+    <(sed '/ total$/d' "$work/census-2.txt" | sort -k2) |
+    while read -r kind one two; do
+      printf '  %-28s %+d\n' "$kind" $((two - one))
+    done
+  echo
+  # A run whose time per device grows with the devices stored takes the second line, not the first.
+  echo "Run 1 extrapolated to 50000 devices, linear: $(seconds $((run1_ms * 50000 / devices))) s"
+  echo "Run 1 extrapolated to 50000 devices, quadratic: $(seconds $((run1_ms * 50000 * 50000 / devices / devices))) s"
+}
