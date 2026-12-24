@@ -27,7 +27,8 @@
 //! - a kind it does not know, an identifier it does not know, and an engine ID of another format;
 //! - a port whose ID is neither a MAC, an address, nor a number;
 //! - an interface without a MAC not named by letters followed by digits;
-//! - a failure with a reason, or of a step it does not know.
+//! - a failure with a reason, or of a step it does not know;
+//! - a segment of an observation's ID that reads as a MAC.
 //!
 //! [`suspicious`] checks every text it keeps against a stated shape, and reports that and what of
 //! a recording still looks like real data, so that `record` writes no text unread.
@@ -288,12 +289,16 @@ impl Made {
         })
     }
 
-    /// A segment of an observation's ID: an address or a MAC made up, any other kept.
+    /// A segment of an observation's ID: an address made up, any other kept. No segment of an ID
+    /// is a MAC, so one that reads as a MAC, such as twelve hex digits, fails rather than be taken
+    /// for one.
     fn segment(&mut self, segment: &str) -> Result<String, RecordingError> {
         if segment.parse::<IpAddr>().is_ok() {
             self.address_of(segment)
         } else if mac_bytes(segment).is_some() {
-            self.mac_of(segment)
+            Err(error(format!(
+                "a segment of an ID that reads as a MAC: {segment:?}"
+            )))
         } else {
             Ok(segment.to_owned())
         }

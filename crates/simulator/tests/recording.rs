@@ -247,6 +247,12 @@ fn anonymizing_refuses_what_it_does_not_know() {
         refused(identifier),
         RecordingError("an identifier not anonymized: location".into())
     );
+    let mut hex_segment = real_looking().remove(0);
+    hex_segment.id = "scout/run-1/0013a1b2c3d4/0".into();
+    assert_eq!(
+        refused(hex_segment),
+        RecordingError("a segment of an ID that reads as a MAC: \"0013a1b2c3d4\"".into())
+    );
 }
 
 // Verifies: Q-6
