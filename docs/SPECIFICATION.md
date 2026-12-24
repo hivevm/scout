@@ -89,8 +89,9 @@ wireless, telephony, and virtualization) become goals when their feature spec is
 7. **G-7** — When an endpoint appears at another switch port, VLAN, or address, the system shall
    record the move with its time.
 8. **G-8** — When devices report neighbours by LLDP, CDP, FDP, or EDP, the system shall form one
-   link per pair of ends, confirmed if both sides report it and one-sided otherwise, with every
-   report as evidence.
+   link per pair of ends it can tell apart, with every report as evidence. A link is confirmed
+   if both ends report it, in conflict if an end reports something else at that port, stale if
+   an end did not answer, and one-sided otherwise.
 9. **G-9** — When the MAC tables of the switches are read, the system shall derive the links that
    no neighbour protocol reports.
 10. **G-10** — When ARP or IPv6 neighbour tables are read, the system shall link each MAC address
@@ -109,7 +110,7 @@ wireless, telephony, and virtualization) become goals when their feature spec is
 16. **G-16** — The system shall offer every datum but a credential (Q-1) and every action through
     an API.
 17. **G-17** — When a list was read incompletely or a device did not answer, the system shall
-    remove nothing; it shall mark links and entries as stale instead.
+    remove nothing. It shall mark as stale each link at a device that did not answer.
 
 ## Quality Goals
 
@@ -132,12 +133,13 @@ from the threats below.
   source rejects malformed input without a crash, without a hang, and within bounded memory.
   Measured by fuzz tests of each parser that run without a crash for a set time, in CI or in a
   scheduled job.
-- **Q-2** — Non-intrusiveness: discovery must never disturb the network it observes. The system
-  only reads and never writes a device's configuration. It never contacts an excluded address. It
-  keeps to a configurable rate per collector and per target. Measured by tests that no adapter
-  issues a write operation, that no packet reaches an excluded address, and that a simulated run
-  holds the configured rate, but for the one request a library repeats after a device's agent
-  restarted.
+- **Q-2** — Non-intrusiveness: discovery must never disturb the network it observes. The
+  system only reads and never writes a device's configuration. It never contacts an excluded
+  address. It keeps to a configurable rate per collector and per target. Measured by tests that
+  no adapter issues a write operation, that no packet reaches an excluded address, and that a
+  simulated run holds the configured rate, but for the one request a library repeats after a
+  device's agent restarted, and for a request a library sends together with one of its own at
+  a rate of one per second.
 - **Q-3** — Trustworthy results: a security team acts on what the system says, so the system must
   never overstate. Every derived link, merge, and reachability answer names its evidence. Missing
   data yields "unknown", never "allowed". A failed query is no proof that a device is gone.

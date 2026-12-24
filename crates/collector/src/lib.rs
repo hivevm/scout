@@ -245,7 +245,8 @@ const MARGIN: Duration = Duration::from_millis(1020);
 ///
 /// - At a rate of one per second, a pair (a request that the reader's library sends together
 ///   with one of its own, such as an SNMPv3 engine discovery) is itself two requests in one
-///   second; the rate per target holds for such a pair from two per second on.
+///   second; the rate per target holds for such a pair from two per second on. Q-2 excepts this
+///   pair from its measure of the rate.
 /// - A device whose agent restarted since its last answer gets one request more than the rate,
 ///   once, and so does the collector: the library repeats a request that the device reports as
 ///   outside its time window, and the reader cannot see that coming. Q-2 excepts this repeat

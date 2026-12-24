@@ -74,8 +74,8 @@ The first ticket lays the golden path and its test pattern, which every later ti
     conflict, stale), and its evidence, so that I can judge how far to trust it.
 12. As a security analyst, I want a neighbour that the system cannot query to appear as a
     placeholder, so that the edge of the known network is visible.
-13. As a security analyst, I want a silent device or an incompletely read table to leave its links
-    as stale, not deleted, so that a failure is not mistaken for a change.
+13. As a security analyst, I want an incompletely read table to remove nothing, and a silent device
+    to leave its links as stale, not deleted, so that a failure is not mistaken for a change.
 14. As an operator, I want to set a link, a merge, or a split by hand and have it kept over every
     later run, so that I can correct what discovery gets wrong.
 15. As an administrator, I want API tokens bound to a role, so that a reader cannot start runs or
