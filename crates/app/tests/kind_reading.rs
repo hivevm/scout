@@ -1,7 +1,8 @@
 //! The reading of an observation's kind stands once: `Observation::is` in
 //! `crates/core-model/src/lists.rs`. This test reads the sources under `crates/*/src` and fails
 //! where any other file compares a kind's name and version by hand, as two comparisons or as a
-//! pair (API-lists-in-force-by-order §9).
+//! pair, or compares a kind's name with a constant of `core_model::kinds` and no version
+//! (API-lists-in-force-by-order §9, ARC-protobuf-schemas).
 
 use std::path::{Path, PathBuf};
 
@@ -54,6 +55,40 @@ fn hand_comparisons(text: &str) -> Vec<String> {
             let pair = &rest[..closing(rest)];
             if pair.contains(".name") && pair.contains(".version") {
                 found.push(format!("{op}{pair}"));
+            }
+        }
+    }
+    found
+}
+
+/// The places in `text` that compare a kind's name with a constant of `core_model::kinds` and no
+/// version, each as the text it found: `== kinds::X.0` or `!= kinds::X.0`, in either order. A
+/// `match` guard `k if k == kinds::X.0` is of this form, and so is the field `k.name == kinds::X.0`.
+///
+/// Whitespace is dropped first, as above, and so is a path before `kinds::`, so
+/// `core_model::kinds::X.0` is found as well. The field `.0` must end the constant: `kinds::X.0`
+/// is the name, and `kinds::X.1` the version, which alone reads no kind by its name.
+fn name_comparisons(text: &str) -> Vec<String> {
+    let flat: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let is_path = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == ':';
+    let mut found = Vec::new();
+    for (at, _) in flat.match_indices("kinds::") {
+        let rest = &flat[at..];
+        let path = rest.find(|c: char| !is_path(c)).unwrap_or(rest.len());
+        let Some(tail) = rest[path..].strip_prefix(".0") else {
+            continue;
+        };
+        if tail.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_') {
+            continue;
+        }
+        let constant = &rest[..path + 2];
+        let before = flat[..at].trim_end_matches(is_path);
+        for op in ["==", "!="] {
+            if before.ends_with(op) {
+                found.push(format!("{op}{constant}"));
+            }
+            if tail.starts_with(op) {
+                found.push(format!("{constant}{op}"));
             }
         }
     }
@@ -130,7 +165,10 @@ fn no_crate_but_core_model_compares_a_kind_by_hand() {
         .iter()
         .filter(|path| !path.ends_with(THE_READING))
         .flat_map(|path| {
-            hand_comparisons(&read(path))
+            let text = read(path);
+            let mut found = hand_comparisons(&text);
+            found.extend(name_comparisons(&text));
+            found
                 .into_iter()
                 .map(move |found| format!("{}: {found}", path.display()))
         })
@@ -193,5 +231,47 @@ fn a_copy_put_back_into_mod_discovery_is_found() {
         1,
         "{:?}",
         hand_comparisons(&accessor)
+    );
+}
+
+/// Each form of a reading by the name alone that `simulator`'s recorder held, put back into
+/// `mod-discovery`, is found; a constant's name built into a kind, or its version, is not.
+#[test]
+fn a_reading_by_the_name_alone_put_back_into_mod_discovery_is_found() {
+    let text = read(&crates().join("mod-discovery/src/lib.rs"));
+    assert!(name_comparisons(&text).is_empty());
+    for (form, copy) in [
+        (
+            "a match guard",
+            "fn copy(kind: &str) -> u8 {\n    match kind {\n        k if k == kinds::NEIGHBOR.0 => 1,\n        _ => 0,\n    }\n}\n",
+        ),
+        (
+            "the field",
+            "fn copy(o: &Observation) -> bool {\n    o.kind\n        .as_ref()\n        .is_some_and(|k| k.name == core_model::kinds::NEIGHBOR.0)\n}\n",
+        ),
+        (
+            "an if chain by ==",
+            "fn copy(kind: &str) -> u8 {\n    if kind == kinds::SYSTEM.0 { 1 } else { 0 }\n}\n",
+        ),
+        (
+            "an if chain by !=",
+            "fn copy(kind: &str) -> bool {\n    kind != kinds::REACHABLE.0 && kind != kinds::NET_ADDRESS.0\n}\n",
+        ),
+        (
+            "the constant first",
+            "fn copy(kind: &str) -> bool {\n    kinds::FAILURE.0 == kind\n}\n",
+        ),
+    ] {
+        let found = name_comparisons(&format!("{text}\n{copy}"));
+        let expected = if form == "an if chain by !=" { 2 } else { 1 };
+        assert_eq!(found.len(), expected, "{form}: {found:?}");
+    }
+    let built = format!(
+        "{text}\nfn copy() -> Kind {{\n    Kind::of(kinds::FAILURE.0, kinds::FAILURE.1)\n}}\nfn version(k: &Kind) -> bool {{\n    k.version == kinds::FAILURE.1\n}}\n"
+    );
+    assert!(
+        name_comparisons(&built).is_empty(),
+        "{:?}",
+        name_comparisons(&built)
     );
 }
