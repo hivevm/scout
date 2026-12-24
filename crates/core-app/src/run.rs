@@ -87,8 +87,6 @@ pub enum RunError {
         /// The name of the scope.
         scope: String,
     },
-    /// The server has no collector to dispatch the jobs to.
-    NoCollector,
     /// The repository failed.
     Store(StoreError),
 }
@@ -111,7 +109,6 @@ impl fmt::Display for RunError {
                     " does not lie within the allowed ranges of the scope {scope}"
                 )
             }
-            Self::NoCollector => write!(f, "this server has no collector to run jobs"),
             Self::Store(error) => error.fmt(f),
         }
     }

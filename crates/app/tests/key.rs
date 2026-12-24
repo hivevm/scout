@@ -1,6 +1,8 @@
 //! The key file of the credentials at the start of the application, and the command that makes it
 //! (SEC-credentials-sealed-in-sqlite §3, §4, §9). The secrets are obvious fakes.
 
+mod common;
+
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -37,7 +39,11 @@ fn a_wrong_key_refuses_to_start_and_names_no_secret() {
     let database = dir.path().join("scout.db");
     let right = key(&dir, "right.key");
     {
-        let app = App::open(&Config::new(database.clone(), right.clone())).unwrap();
+        let app = App::open(
+            &Config::new(database.clone(), right.clone()),
+            common::idle(),
+        )
+        .unwrap();
         app.keyring()
             .add_credential(
                 "lab-v2c",
@@ -47,7 +53,11 @@ fn a_wrong_key_refuses_to_start_and_names_no_secret() {
             .unwrap();
     }
     let wrong = key(&dir, "wrong.key");
-    let refused = App::open(&Config::new(database.clone(), wrong.clone())).err();
+    let refused = App::open(
+        &Config::new(database.clone(), wrong.clone()),
+        common::idle(),
+    )
+    .err();
     assert!(
         matches!(refused, Some(OpenError::Keyring(KeyringError::WrongKey))),
         "{refused:?}"
@@ -62,7 +72,7 @@ fn a_wrong_key_refuses_to_start_and_names_no_secret() {
         }
     }
     // The right key still opens it, and the credential with it.
-    let app = App::open(&Config::new(database, right)).unwrap();
+    let app = App::open(&Config::new(database, right), common::idle()).unwrap();
     assert_eq!(app.keyring().for_scope("lab").unwrap().credentials.len(), 1);
 }
 
@@ -76,7 +86,7 @@ fn a_key_file_readable_by_others_refuses_to_start_and_says_why() {
     let path = key(&dir, "scout.key");
     for mode in [0o644, 0o640, 0o604, 0o660] {
         fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
-        let refused = App::open(&Config::new(database.clone(), path.clone())).err();
+        let refused = App::open(&Config::new(database.clone(), path.clone()), common::idle()).err();
         let Some(OpenError::Key(error)) = refused else {
             panic!("{mode:o}: {refused:?}");
         };
@@ -90,7 +100,7 @@ fn a_key_file_readable_by_others_refuses_to_start_and_says_why() {
         );
     }
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-    assert!(App::open(&Config::new(database.clone(), path)).is_ok());
+    assert!(App::open(&Config::new(database.clone(), path), common::idle()).is_ok());
     assert!(database.exists());
 }
 
@@ -128,7 +138,13 @@ fn the_key_command_creates_a_key_file_of_mode_0600_and_refuses_an_existing_path(
     assert!(said.contains("exists"), "{said}");
     assert_eq!(fs::read(&path).unwrap(), key);
 
-    assert!(App::open(&Config::new(dir.path().join("scout.db"), path)).is_ok());
+    assert!(
+        App::open(
+            &Config::new(dir.path().join("scout.db"), path),
+            common::idle()
+        )
+        .is_ok()
+    );
 }
 
 // Verifies: SEC-credentials-sealed-in-sqlite

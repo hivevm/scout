@@ -48,9 +48,34 @@ pub fn core_on(repository: Arc<dyn Repository>) -> Result<Core, StoreError> {
     Ok(core)
 }
 
-/// The repository as it is, for [`App::open_with`].
+/// The repository as it is, for [`Parts::repository`].
 fn as_is(repository: Arc<SqliteRepository>) -> Arc<dyn Repository> {
     repository
+}
+
+/// What an application opens with beside its configuration. `scout serve` passes the collector
+/// of SNMP and keeps the rest as [`Parts::new`] makes it; a test replaces what it needs.
+pub struct Parts {
+    /// The collector through which the runs dispatch their jobs. It sits behind a [`Gate`] that
+    /// the runs and the keyring share (SEC-credentials-sealed-in-sqlite §13).
+    pub collector: Arc<dyn ScanDispatch>,
+    /// The clock the database stamps each stored observation by (API-derive-per-wave §7).
+    pub clock: Arc<dyn Clock>,
+    /// What the core stands on, made of the database: the database as it is. A test of the failing
+    /// start hands a repository whose derivation fails (API-derive-per-wave §21).
+    pub repository: fn(Arc<SqliteRepository>) -> Arc<dyn Repository>,
+}
+
+impl Parts {
+    /// The collector, on the clock of the system and the database as it is.
+    #[must_use]
+    pub fn new(collector: Arc<dyn ScanDispatch>) -> Self {
+        Self {
+            collector,
+            clock: Arc::new(SystemClock),
+            repository: as_is,
+        }
+    }
 }
 
 /// The configuration of the application.
@@ -113,93 +138,45 @@ pub struct App {
 }
 
 impl App {
-    /// Opens the application on the database of the configuration, on the clock of the system,
-    /// with no scan dispatch.
+    /// Opens the application on the database of the configuration, with the parts: the one way an
+    /// application opens, `scout serve`'s and every test's.
+    ///
+    /// It reads the key file before anything else, then opens the database on the clock of the
+    /// parts, and the keyring on it (SEC-credentials-sealed-in-sqlite §4, §9). It derives each
+    /// marked scope of the database through the repository the parts make of it, on which the core
+    /// then stands. The collector sits behind a [`Gate`] that the runs and the keyring share: the
+    /// keyring closes it while it writes a replacement or a deletion of a credential, and discards
+    /// before it opens it again (§13). The runs are the core's runner, planned by `mod-discovery`,
+    /// driven in threads of their own.
     ///
     /// # Errors
     ///
     /// Refuses a key file the group or others have a right on, or not of 32 bytes, and a key that
     /// does not open the database's check value; fails when the database does not open, and where a
     /// scope marked in it does not derive (API-derive-per-wave §21).
-    pub fn open(config: &Config) -> Result<Self, OpenError> {
-        Self::open_with(config, Arc::new(SystemClock), None, as_is)
-    }
-
-    /// Opens the application on the database of the configuration, on the given clock.
-    ///
-    /// # Errors
-    ///
-    /// As [`App::open`].
-    pub fn open_with_clock(config: &Config, clock: Arc<dyn Clock>) -> Result<Self, OpenError> {
-        Self::open_with(config, clock, None, as_is)
-    }
-
-    /// Opens the application with the scan dispatch behind a [`Gate`] of its own, which discards
-    /// the credentials and keys the dispatch keeps after each replacement or deletion of a
-    /// credential commits (SEC-credentials-sealed-in-sqlite §13). It starts no run.
-    ///
-    /// # Errors
-    ///
-    /// As [`App::open`].
-    pub fn open_with_dispatch(
-        config: &Config,
-        dispatch: Arc<dyn ScanDispatch>,
-    ) -> Result<Self, OpenError> {
-        Self::open_with(
-            config,
-            Arc::new(SystemClock),
-            Some(Arc::new(Gate::new(dispatch))),
-            as_is,
-        )
-    }
-
-    /// Opens the application with the collector, through which its runs dispatch their jobs.
-    ///
-    /// The collector sits behind a [`Gate`] that the runs and the keyring share: the keyring closes
-    /// it while it writes a replacement or a deletion of a credential, and discards before it opens
-    /// it again (SEC-credentials-sealed-in-sqlite §13).
-    ///
-    /// # Errors
-    ///
-    /// As [`App::open`].
-    pub fn open_with_collector(
-        config: &Config,
-        collector: Arc<dyn ScanDispatch>,
-    ) -> Result<Self, OpenError> {
-        let gate = Arc::new(Gate::new(collector));
-        let mut app = Self::open_with(config, Arc::new(SystemClock), Some(gate.clone()), as_is)?;
-        app.runs = runs(&app.repository, &app.core, &app.keyring, Some(gate));
-        Ok(app)
-    }
-
-    /// Reads the key file before anything else, then opens the database and the keyring on it
-    /// (§4, §9), and derives each marked scope of the database through the repository `core`
-    /// makes of it, on which the core then stands. Each `open` hands the database as it is; a test
-    /// of the failing start hands a repository whose derivation fails.
-    ///
-    /// # Errors
-    ///
-    /// As [`App::open`].
-    #[doc(hidden)]
-    pub fn open_with(
-        config: &Config,
-        clock: Arc<dyn Clock>,
-        gate: Option<Arc<Gate>>,
-        core: impl FnOnce(Arc<SqliteRepository>) -> Arc<dyn Repository>,
-    ) -> Result<Self, OpenError> {
+    pub fn open(config: &Config, parts: Parts) -> Result<Self, OpenError> {
         let sealer = Arc::new(FileSealer::open(&config.key).map_err(OpenError::Key)?);
-        let repository =
-            Arc::new(SqliteRepository::open(&config.database, clock).map_err(OpenError::Store)?);
-        let keyring =
-            Keyring::open(repository.clone(), sealer, gate).map_err(OpenError::Keyring)?;
-        let core = Arc::new(core_on(core(repository.clone())).map_err(OpenError::Derive)?);
+        let repository = Arc::new(
+            SqliteRepository::open(&config.database, parts.clock).map_err(OpenError::Store)?,
+        );
+        let gate = Arc::new(Gate::new(parts.collector));
+        let keyring = Keyring::open(repository.clone(), sealer, Some(gate.clone()))
+            .map_err(OpenError::Keyring)?;
+        let core =
+            Arc::new(core_on((parts.repository)(repository.clone())).map_err(OpenError::Derive)?);
         let keyring = Arc::new(keyring);
-        let runs = runs(&repository, &core, &keyring, None);
+        let runner = Runner::new(
+            repository.clone(),
+            core.clone(),
+            keyring.clone(),
+            gate,
+            Box::new(Discovery),
+        );
         Ok(Self {
             core,
             repository,
             keyring,
-            runs,
+            runs: Arc::new(run::Driver::new(runner)),
             retention: config.retention,
         })
     }
@@ -226,28 +203,7 @@ impl App {
     }
 }
 
-/// The runs of an application: the core's runner, planned by `mod-discovery`, driven in threads of
-/// their own. Without a gate, it starts no run.
-fn runs(
-    repository: &Arc<SqliteRepository>,
-    core: &Arc<Core>,
-    keyring: &Arc<Keyring>,
-    gate: Option<Arc<Gate>>,
-) -> Arc<dyn Runs> {
-    let Some(gate) = gate else {
-        return Arc::new(run::NoCollector);
-    };
-    let runner = Runner::new(
-        repository.clone(),
-        core.clone(),
-        keyring.clone(),
-        gate,
-        Box::new(Discovery),
-    );
-    Arc::new(run::Driver::new(runner))
-}
-
-/// A collector of SNMP on the settings and the rates, for [`App::open_with_collector`].
+/// A collector of SNMP on the settings and the rates, for [`Parts::new`].
 ///
 /// # Errors
 ///
