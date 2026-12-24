@@ -10,10 +10,12 @@
 #     first on PATH, which logs each command and, for 'cargo mutants', writes the outcome files
 #     the case names: a change without Rust source under crates/ runs no cargo-mutants and says
 #     so; it runs cargo-mutants in CI or with --by-hand only; without cargo-mutants it skips; an
-#     error of cargo-mutants is reported; each outcome is counted; and every one of them exits 0.
-#   - One case runs the real cargo-mutants on a fixture crate whose change adds a branch no test
-#     reaches, and asserts the one survivor by its file and line. Without cargo-mutants that case
-#     skips with a notice outside CI and fails in CI (CI=true), where the job installs it.
+#     error of cargo-mutants is reported; a change that holds no mutant has nothing to mutate; each
+#     outcome is counted; and every one of them exits 0.
+#   - Two cases run the real cargo-mutants on a fixture crate: one whose change adds a branch no
+#     test reaches asserts the one survivor by its file and line, and one whose change only adds
+#     a test holds no mutant. Without cargo-mutants they skip with a notice outside CI and fail in
+#     CI (CI=true), where the job installs it.
 #
 # Verifies: OPS-mutants-on-the-diff NUC-checks-are-bash
 # Inputs: scripts/sensor-mutants.sh scripts/lib/ rust-toolchain.toml
@@ -162,6 +164,13 @@ check "a cargo-mutants that cannot run exits 0" test "$rc" -eq 0
 says "a cargo-mutants that cannot run is named with its exit code" "could not test the change (exit 4)"
 says "a cargo-mutants that cannot run shows its last lines" "stub cargo-mutants output"
 
+d="$(repo no-mutant)"
+printf '%s\n' "$CHANGED_LIB" > "$d/crates/fix/src/lib.rs"
+sense "$d" base STUB_RC=0 STUB_NO_FILES=1
+check "a change that holds no mutant exits 0" test "$rc" -eq 0
+says "a change that holds no mutant says there is nothing to mutate" "hold no mutant — nothing to mutate"
+check "a change that holds no mutant is no failure of cargo-mutants" test -z "$(grep -F 'could not test' <<< "$out")"
+
 d="$(repo counts)"
 printf '%s\n' "$CHANGED_LIB" > "$d/crates/fix/src/lib.rs"
 echo "// a line outside the workspace's crates" > "$d/build.rs"; git -C "$d" add build.rs
@@ -226,6 +235,13 @@ else
   says "a branch no test reaches is the one survivor" "6 tested: 5 caught, 1 survived, 0 timed out, 0 unviable"
   says "the survivor is named by its file and line" "survived: crates/fix/src/lib.rs:9:17: delete ! in above"
   check "the real run leaves the tree as it was" test "$(git -C "$d" status --porcelain)" == " M crates/fix/src/lib.rs"
+
+  d="$(repo real-test-only)"
+  printf '%s\n' "$BASE_LIB" '' '#[test]' 'fn one_is_not_two() {' '    assert_ne!(one(), 2);' '}' \
+    > "$d/crates/fix/src/lib.rs"
+  out="$(bash "$SENSOR" --root "$d" --by-hand base 2>&1)"; rc=$?
+  check "a change that only adds a test exits 0" test "$rc" -eq 0
+  says "a change that only adds a test holds no mutant" "hold no mutant — nothing to mutate"
 fi
 
 summary "Mutants sensor self-test"

@@ -75,10 +75,15 @@ if ! cargo mutants --version > /dev/null 2>&1; then
 fi
 
 # cargo-mutants exits 0 where every mutant is caught, 2 on a survivor, 3 on a timeout, 4 on a red
-# baseline, and 1 on an error of its own; it writes one file per outcome, one mutant a line.
+# baseline, and 1 on an error of its own; it writes one file per outcome, one mutant a line. Where
+# the change holds no mutant it exits 0 and writes none.
 cargo mutants --in-diff "$tmp/diff" --output "$tmp" > "$tmp/log" 2>&1
 rc=$?
 out="$tmp/mutants.out"
+if ((rc == 0)) && [[ ! -f "$out/caught.txt" ]]; then
+  echo "$name ($short_base..working tree): the lines the change alters under crates/ hold no mutant — nothing to mutate."
+  exit 0
+fi
 if ((rc != 0 && rc != 2 && rc != 3)) || [[ ! -f "$out/caught.txt" ]]; then
   echo "$name ($short_base..working tree): cargo-mutants could not test the change (exit $rc) — its last lines:"
   grep -v '^[[:space:]]*$' "$tmp/log" | tail -n 10 | sed 's/^/  /'
