@@ -71,7 +71,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `Keyring` seals a credential whole, behind a byte of its format and bound to its name and scope,
   before the store keeps it; it refuses a key that does not open the check value; it hands a job
   of a scope only the credentials of that scope, each opened under it, and names one that does not
-  open; and after each replacement or deletion it has the scan dispatch discard
+  open; and it writes each replacement or deletion with the `Gate` of the runs closed, and has it
+  discard before it opens again
   ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)).
   The `Runner` offers the steps of a run, which `app` drives in threads of its own
   ([ARC-synchronous-core](adr/ARC-synchronous-core.md)): it begins a run over a defined scope from
@@ -79,10 +80,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   bounded by 16; asks its `Planner` for
   the jobs not yet dispatched and for the failures of what a job returned, since it decodes no
   payload; runs a job by opening the credentials of its scope anew and dispatching it through the
-  `Gate`, whose discard waits for every job that holds credentials it opened; hands what came back
-  to the intake, unless a failure of it is the server's, such as the step `client`, which it does
-  not store; and keeps each run's targets done, open, and failed, and the credentials that did not
-  open, in memory, and of a finished run its status alone.
+  `Gate`, which a job holds from opening its credentials until its dispatch returns, and which a
+  change of a credential closes, so no job dispatches between its commit and the discard; hands
+  what came back to the intake, unless a failure of it is the server's, such as the step
+  `client`, which it does not store; and keeps each run's targets done, open, and failed, and the
+  credentials that did not open, in memory, and of a finished run its status alone.
   The `Core` takes a batch in, stores what changed, and has every domain module derive anew for
   each scope that changed, from its observations and the module's own earlier results there
   ([ARC-derivers-read-their-earlier-results](adr/ARC-derivers-read-their-earlier-results.md)).
@@ -226,10 +228,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   a SQLite file from a `Config` of the database, the key file, and the retention. It reads the key
   file first and refuses to start on one the group or others may use, or on a key that does not
   open the database's check value, and says why. `App::server` binds the REST API on it.
-  `App::open_with_collector` wires the runs with a collector behind a `Gate`, through which the
-  keyring discards; `App::open` starts no run. Its binary `scout` has three commands:
-  `serve --config <path>`, which serves the API from a file of `name = value` lines with the
-  collector of SNMP, and refuses to start on another listen address than loopback without a
+  `App::open_with_collector` wires the runs with a collector behind a `Gate`, which the keyring
+  closes while it writes a change; `App::open` starts no run. Its binary `scout` has three
+  commands: `serve --config <path>`, which serves the API from a file of `name = value` lines with
+  the collector of SNMP, and refuses to start on another listen address than loopback without a
   certificate, and says why, before it opens anything;
   `token create <role> <name> --database <path>`, which prints the secret of a new token once, the
   way to the first administrator token, and `key create <path>`, which makes the key file.
