@@ -36,7 +36,7 @@ use crate::{
 ///
 /// An adapter that prunes adds `prune:` and a closure that prunes what it is given by a retention,
 /// which runs the cases of pruning too. Pruning is a method of the adapter, not of the port
-/// (API-sqlite-transaction-per-batch §7). The memory adapter keeps nothing beyond its process, so
+/// (API-derive-per-wave §8). The memory adapter keeps nothing beyond its process, so
 /// it has no pruning and runs none of them.
 #[macro_export]
 macro_rules! repository_contract {
@@ -346,7 +346,7 @@ pub fn a_query_returns_only_its_scope(repository: &dyn Repository) {
     assert_eq!(ids, ["o1", "o3"]);
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 /// New results of a derive scope replace its earlier ones and leave the other scopes untouched.
 pub fn derived_results_replace_only_their_derive_scope(repository: &dyn Repository) {
     let derived = |devices| Derived {
@@ -437,7 +437,7 @@ pub fn a_device_comes_back_with_every_field(repository: &dyn Repository) {
     assert_eq!(listed.items, [full, bare]);
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 /// The derivation is given what the batch stored and reads it before the commit.
 pub fn the_derivation_reads_the_batch_it_derives_from(repository: &dyn Repository) {
     repository
@@ -470,7 +470,7 @@ pub fn the_derivation_reads_the_batch_it_derives_from(repository: &dyn Repositor
     assert_eq!(device_ids(repository), ["a"]);
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 /// A derivation that fails after the append leaves the repository as it was, so the same batch
 /// submitted again is stored and derived.
 pub fn a_failed_derivation_leaves_the_repository_as_it_was(repository: &dyn Repository) {
@@ -506,7 +506,7 @@ pub fn a_failed_derivation_leaves_the_repository_as_it_was(repository: &dyn Repo
     assert_eq!(device_ids(repository), ["b"]);
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 /// A derivation that panics after the append leaves the repository as it was and usable: one bad
 /// batch does not fail every later call, and the same batch submitted again is stored and derived.
 pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repository) {
@@ -560,7 +560,7 @@ fn earlier_of(repository: &dyn Repository, targets: Vec<DeriveScope>) -> Vec<Der
     read.into_inner()
 }
 
-// Verifies: ARC-derivers-read-their-earlier-results
+// Verifies: API-derive-per-wave
 /// A derivation reads the results the same module last committed for the same derive scope, every
 /// field and the order of its devices, and nothing for a derive scope without results.
 pub fn the_derivation_reads_the_results_last_committed(repository: &dyn Repository) {
@@ -606,7 +606,7 @@ pub fn the_derivation_reads_the_results_last_committed(repository: &dyn Reposito
     );
 }
 
-// Verifies: ARC-derivers-read-their-earlier-results
+// Verifies: API-derive-per-wave
 /// A unit of work that fails, or whose derivation panics, leaves the earlier results as they were
 /// for the next derivation.
 pub fn a_failed_unit_of_work_leaves_the_earlier_results_as_they_were(repository: &dyn Repository) {
@@ -1048,7 +1048,7 @@ fn scopes_of(repository: &dyn Repository, filter: &LinkFilter) -> Vec<String> {
         .collect()
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory ARC-derivers-read-their-earlier-results ARC-hand-set-links-are-corrections
+// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave ARC-hand-set-links-are-corrections
 /// A derived topology comes back as it was derived, every field and the order of every list, read
 /// by the next derivation and listed by the port; a derivation that replaces it leaves only its
 /// own links listed.

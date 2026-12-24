@@ -80,7 +80,7 @@ fn ids(repository: &SqliteRepository) -> Vec<String> {
         .collect()
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 #[test]
 fn a_reopened_database_holds_what_was_stored() {
     let dir = TempDir::new().unwrap();
@@ -115,7 +115,7 @@ fn a_reopened_database_holds_what_was_stored() {
     assert_eq!(again, Changes::default());
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 #[test]
 fn a_database_of_an_unknown_schema_version_is_refused() {
     let dir = TempDir::new().unwrap();
@@ -136,7 +136,7 @@ fn rusqlite_set_user_version(path: &Path, version: u32) {
         .unwrap();
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 #[test]
 fn pruning_at_the_default_retention_keeps_the_latest_state_of_each_subject() {
     let dir = TempDir::new().unwrap();
@@ -156,7 +156,7 @@ fn pruning_at_the_default_retention_keeps_the_latest_state_of_each_subject() {
     assert_eq!(unchanged, Changes::default());
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 #[test]
 fn pruning_at_a_retention_of_30_days_removes_older_changes() {
     let dir = TempDir::new().unwrap();
@@ -210,7 +210,7 @@ fn recorded_bodies(name: &str) -> Vec<Vec<u8>> {
         .collect()
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 /// A device body as schema version 1 stored it still decodes to every field of the device, so a
 /// changed tag of `StoredDevice` fails here before it breaks a database.
 #[test]
@@ -274,7 +274,7 @@ fn read_derived(
     Ok(read.into_inner())
 }
 
-// Verifies: ARC-derivers-read-their-earlier-results
+// Verifies: API-derive-per-wave
 #[test]
 fn pruning_leaves_the_results() {
     let dir = TempDir::new().unwrap();
@@ -330,7 +330,7 @@ CREATE INDEX devices_by_id ON devices (id);
 PRAGMA user_version = 1;
 ";
 
-// Verifies: ARC-derivers-read-their-earlier-results API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 /// A database of schema version 1 opens, and its results carry over: listed, found by their
 /// identifier, and read by the next derivation.
 #[test]
@@ -393,7 +393,7 @@ fn store_all(repository: &SqliteRepository, observations: Vec<Observation>) -> C
         .unwrap()
 }
 
-// Verifies: API-sqlite-transaction-per-batch G-17
+// Verifies: API-derive-per-wave G-17
 /// Pruning keeps every entry of the last complete list of a key, which is its latest state, and
 /// the same list sent again is still found unchanged.
 #[test]
@@ -421,7 +421,7 @@ fn pruning_keeps_the_whole_last_complete_list() {
     assert_eq!(store_all(&repository, same), Changes::default());
 }
 
-// Verifies: API-sqlite-transaction-per-batch G-17
+// Verifies: API-derive-per-wave G-17
 /// Pruning keeps the last complete list of a key whole also when an incomplete entry was stored
 /// after it: the latest state of the key is that list and every entry stored after it.
 #[test]
@@ -450,7 +450,7 @@ fn pruning_keeps_the_last_complete_list_when_an_incomplete_entry_follows_it() {
     assert_eq!(ids(&repository), ["o2", "o3", "o4", "o5"]);
 }
 
-// Verifies: API-sqlite-transaction-per-batch G-17
+// Verifies: API-derive-per-wave G-17
 /// A database of schema version 2 opens with each complete list it stored in one batch as one
 /// list, so the same list sent again is not stored.
 #[test]
@@ -488,7 +488,7 @@ fn a_database_of_schema_version_2_keeps_its_complete_lists() {
     assert_eq!(ids(&repository), ["o1", "o2"]);
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory ARC-derivers-read-their-earlier-results
+// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave
 /// A database of schema version 3 opens with its devices, and then stores and lists a topology.
 #[test]
 fn a_database_of_schema_version_3_opens_with_its_devices_and_stores_a_topology() {
@@ -562,7 +562,7 @@ fn drop_settings(connection: &rusqlite::Connection) {
         .unwrap();
 }
 
-// Verifies: API-sqlite-transaction-per-batch ARC-derivers-read-their-earlier-results
+// Verifies: API-derive-per-wave
 /// A database of schema version 5 opens with its devices and gains the index of their scope, and a
 /// filter by their scope lists them.
 #[test]
@@ -612,7 +612,7 @@ fn a_database_of_schema_version_5_opens_and_lists_its_devices_by_scope() {
     assert_eq!(listed.items, devices);
 }
 
-// Verifies: API-rest-on-axum-with-tokens ARC-derivers-read-their-earlier-results
+// Verifies: API-rest-on-axum-with-tokens API-derive-per-wave
 /// A database of schema version 4 opens with its devices and its links, and then keeps scopes and
 /// tokens.
 #[test]
@@ -670,7 +670,7 @@ fn drop_topology(connection: &rusqlite::Connection) {
     }
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory API-sqlite-transaction-per-batch
+// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave
 /// The bodies of a topology as schema version 4 stored them still decode to every field, read by
 /// the next derivation and listed as links, so a changed tag or state number of a body fails here
 /// before it breaks a database.
@@ -735,7 +735,7 @@ fn a_recorded_topology_of_schema_version_4_still_decodes() {
     assert_eq!(links, topology.links);
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory API-sqlite-transaction-per-batch
+// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave
 /// A topology body that lacks what its item cannot be without fails to read, and is not read as
 /// an item with an empty or a default field.
 #[test]
@@ -864,7 +864,7 @@ fn the_database_file_holds_no_stored_secret() {
     }
 }
 
-// Verifies: SEC-credentials-sealed-in-sqlite API-sqlite-transaction-per-batch
+// Verifies: SEC-credentials-sealed-in-sqlite API-derive-per-wave
 /// A database of schema version 6 opens with its devices, and then keeps sealed credentials and a
 /// check value (§7).
 #[test]

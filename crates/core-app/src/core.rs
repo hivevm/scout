@@ -28,7 +28,7 @@ impl Core {
 
     /// The results of every domain module for each scope that changed, derived from the
     /// observations and the module's own earlier results there, both read from the unit of work
-    /// that stored the changes (ARC-derivers-read-their-earlier-results §1, §2). The modules derive
+    /// that stored the changes (API-derive-per-wave §10, §2). The modules derive
     /// in the order given, each with the devices the modules before it derived for the scope
     /// (ARC-topology-derives-after-the-inventory §2).
     fn derive(

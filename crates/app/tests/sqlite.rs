@@ -55,7 +55,7 @@ fn devices(app: &App) -> Vec<Device> {
         .items
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 #[test]
 fn after_a_restart_the_inquiry_lists_the_same_devices() {
     let dir = TempDir::new().unwrap();
@@ -74,7 +74,7 @@ fn after_a_restart_the_inquiry_lists_the_same_devices() {
     assert_eq!(devices(&app), before);
 }
 
-// Verifies: API-sqlite-transaction-per-batch
+// Verifies: API-derive-per-wave
 #[test]
 fn the_configured_retention_decides_what_pruning_removes() {
     let dir = TempDir::new().unwrap();
@@ -133,7 +133,7 @@ fn answer(run: &str, address: &str, serial: &str) -> Vec<Observation> {
     ]
 }
 
-// Verifies: ARC-derivers-read-their-earlier-results Q-3
+// Verifies: API-derive-per-wave Q-3
 #[test]
 fn a_device_keeps_its_identifier_from_batch_to_batch_and_across_a_restart() {
     let dir = TempDir::new().unwrap();
@@ -158,7 +158,7 @@ fn a_device_keeps_its_identifier_from_batch_to_batch_and_across_a_restart() {
     assert_eq!(found[0].serial_numbers, ["S"]);
 }
 
-// Verifies: ARC-derivers-read-their-earlier-results API-sqlite-transaction-per-batch Q-3
+// Verifies: API-derive-per-wave Q-3
 #[test]
 fn a_device_keeps_its_identifier_after_pruning_removes_the_observation_it_was_founded_on() {
     let dir = TempDir::new().unwrap();

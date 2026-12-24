@@ -1,6 +1,6 @@
 # The `body` of each row of `topology_ports` at schema version 4, one row per line in its position:
 # StoredPort, private to the adapter, as it encodes the ports of core_app::contract::topology("").
 # A database holds these bytes. Never edit them: a change of StoredPort that breaks their decoding
-# needs a new schema version and a migration (API-sqlite-transaction-per-batch §8).
+# needs a new schema version and a migration (API-derive-per-wave §9).
 0a 01 61 12 07 08 01 12 03 67 65 31 1a 06 75 70 6c 69 6e 6b 20 01  # a, ge1 of interface 1, uplink, shared
 0a 01 62 12 08 12 06 70 6f 72 74 20 37  # b, port 7 without an interface

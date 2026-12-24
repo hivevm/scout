@@ -1,7 +1,7 @@
 # The `body` of a row of `devices` at schema version 1: StoredDevice, private to the adapter, as it
 # encodes core_app::contract::device("d1", "lab") without its id and scope. A database holds these
 # bytes. Never edit them: a change of StoredDevice that breaks their decoding needs a new schema
-# version and a migration (API-sqlite-transaction-per-batch §8). One top-level field per line.
+# version and a migration (API-derive-per-wave §9). One top-level field per line.
 0a 15 0a 07 61 64 64 72 65 73 73 12 0a 31 39 32 2e 30 2e 32 2e 31 30  # identifiers
 0a 0c 0a 06 73 65 72 69 61 6c 12 02 64 31  # identifiers
 12 01 39  # vendor

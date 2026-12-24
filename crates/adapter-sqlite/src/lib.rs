@@ -1,5 +1,5 @@
 //! The repository in one SQLite database file, through rusqlite with SQLite bundled and called
-//! synchronously (API-sqlite-transaction-per-batch).
+//! synchronously (API-derive-per-wave).
 //!
 //! One connection, behind a lock, carries every read and every write (§3). A batch and the
 //! results derived from it commit in one transaction (§4). Each stored observation carries the
@@ -73,7 +73,7 @@ CREATE INDEX devices_by_id ON devices (id);
 ";
 
 /// The steps from each schema version to the next, the first from version 1 to version 2. Each
-/// step carries the results over (ARC-derivers-read-their-earlier-results §6).
+/// step carries the results over (API-derive-per-wave §9).
 ///
 /// - Version 2 adds `device_aliases`, the one place the aliases of a derived device are kept: each
 ///   alias by the device that holds it and its position among that device's aliases, and its

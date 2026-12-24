@@ -80,7 +80,7 @@ pub trait ScanDispatch: Send + Sync {
 /// those stored and committed.
 pub trait Repository: Stored + Send + Sync {
     /// Stores a batch and the results derived from it as one unit of work
-    /// (API-sqlite-transaction-per-batch §4).
+    /// (API-derive-per-wave §4 and §5).
     ///
     /// The repository stores an observation only where it changes the lists in force of its key,
     /// the same subject and kind in the same scope (API-lists-in-force-by-order §10), as
@@ -147,7 +147,7 @@ pub trait Stored {
     fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError>;
 
     /// Returns the results of a derive scope as they were last committed, empty where none were
-    /// (ARC-derivers-read-their-earlier-results §3).
+    /// (API-derive-per-wave §12).
     ///
     /// # Errors
     ///

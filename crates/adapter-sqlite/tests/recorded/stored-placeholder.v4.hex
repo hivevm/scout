@@ -1,5 +1,5 @@
 # The `body` of each row of `topology_placeholders` at schema version 4, one row per line in its position:
 # StoredPlaceholder, private to the adapter, as it encodes the placeholders of core_app::contract::topology("").
 # A database holds these bytes. Never edit them: a change of StoredPlaceholder that breaks their decoding
-# needs a new schema version and a migration (API-sqlite-transaction-per-batch §8).
+# needs a new schema version and a migration (API-derive-per-wave §9).
 0a 0c 63 68 61 73 73 69 73 2d 69 64 3a 70 12 0f 0a 0a 63 68 61 73 73 69 73 2d 69 64 12 01 70 12 15 0a 07 61 64 64 72 65 73 73 12 0a 31 39 32 2e 30 2e 32 2e 39 39  # chassis-id:p

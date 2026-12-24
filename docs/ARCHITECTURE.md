@@ -59,7 +59,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   addresses and a hop limit over 16; a scope's name is a `Name` of `core-model`, which keeps the
   rule a token's name keeps too.
   Outbound: the repository, which takes a batch and its derivation as one unit of work
-  ([API-sqlite-transaction-per-batch](adr/API-sqlite-transaction-per-batch.md)) and keeps the
+  ([API-derive-per-wave](adr/API-derive-per-wave.md)) and keeps the
   scopes by name; the token port, which keeps each token of the API by the SHA-256 hash of its
   secret, with its name and its one role, and refuses, in the transaction of its write, to revoke
   or delete the last unrevoked administrator token; the credential store, which keeps each
@@ -85,7 +85,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   open, in memory, and of a finished run its status alone.
   The `Core` takes a batch in, stores what changed, and has every domain module derive anew for
   each scope that changed, from its observations and the module's own earlier results there
-  ([ARC-derivers-read-their-earlier-results](adr/ARC-derivers-read-their-earlier-results.md)).
+  ([API-derive-per-wave](adr/API-derive-per-wave.md)).
   The modules derive in the order `app` wires them, each with the devices the modules before it
   derived for the scope in the same unit of work, so the topology derives after the inventory
   ([ARC-topology-derives-after-the-inventory](adr/ARC-topology-derives-after-the-inventory.md)).
