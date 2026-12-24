@@ -1,0 +1,25 @@
+[package]
+name = "simulator"
+description = "The simulated devices of the load test, many SNMP agents on loopback addresses, and the census of its database"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "simulator"
+path = "src/main.rs"
+
+[dependencies]
+# API-snmp-through-proto-snmp §1: the agents answer through the adapter's simulator module, so the
+# workspace keeps one encoder of SNMP messages for its tests.
+adapter-snmp = { workspace = true, features = ["simulator"] }
+# The census of the stored observations, which the load test reports.
+adapter-sqlite.workspace = true
+# ARC-synchronous-core §3: tokio is the one async runtime; it waits on the socket of every device.
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "net"] }
+
+[lints]
+workspace = true

@@ -275,6 +275,32 @@ impl SqliteRepository {
             .map_err(failed)
     }
 
+    /// How many observations are stored, by their kind, as `name/version`. The load test reports
+    /// it, and the growth of it between two runs.
+    ///
+    /// # Errors
+    ///
+    /// Fails when SQLite does, or on an envelope that does not decode.
+    pub fn census(&self) -> Result<BTreeMap<String, u64>, StoreError> {
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare("SELECT envelope FROM observations")
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, Vec<u8>>(0))
+            .map_err(failed)?;
+        let mut census = BTreeMap::new();
+        for row in rows {
+            let envelope = row.map_err(failed)?;
+            let observation = Observation::decode(envelope.as_slice()).map_err(failed)?;
+            let kind = observation
+                .kind
+                .map_or_else(|| "(no kind)".to_owned(), |kind| kind.to_string());
+            *census.entry(kind).or_insert(0) += 1;
+        }
+        Ok(census)
+    }
+
     /// The connection, also after a derivation panicked under the lock: its transaction rolled
     /// back as it dropped, so a unit of work that unwinds leaves the database as it was. Should
     /// that rollback have failed, it is done here, before the connection serves again.

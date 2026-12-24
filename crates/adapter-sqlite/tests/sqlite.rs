@@ -907,3 +907,20 @@ fn a_database_of_schema_version_6_opens_and_keeps_credentials() {
         .collect();
     assert_eq!(names, ["lab-community", "lab-user"]);
 }
+
+/// The census the load test reports: the stored observations by kind, an unchanged one sent again
+/// not counted twice.
+#[test]
+fn the_census_counts_the_stored_observations_by_kind() {
+    let dir = TempDir::new().unwrap();
+    let repository = open(&dir.path().join("scout.db"), TestClock::new());
+    assert!(repository.census().unwrap().is_empty());
+    store(&repository, reachable("o1", "192.0.2.10", "192.0.2.10"));
+    store(&repository, reachable("o2", "192.0.2.11", "192.0.2.11"));
+    store(&repository, reachable("o3", "192.0.2.11", "192.0.2.11"));
+    let census = repository.census().unwrap();
+    assert_eq!(
+        census.into_iter().collect::<Vec<_>>(),
+        [("discovery.reachable/1".to_owned(), 2)]
+    );
+}
