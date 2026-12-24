@@ -478,6 +478,21 @@ fn a_device_is_listed_with_the_vendor_and_model_its_system_names_and_a_chassis_m
             ("Acme", "model of Unit S1")
         );
     }
+    // A chassis that names no model leaves the model the system names.
+    let unnamed = Component {
+        class: "chassis".into(),
+        serial_number: "S2".into(),
+        ..Component::default()
+    };
+    let unnamed =
+        Probe::new("r2", 2_000, &engine).with(("inventory.component", 1), unnamed.encode_to_vec());
+    let [device] = derive(vec![named("r1", 1_000), unnamed], vec![])
+        .try_into()
+        .unwrap();
+    assert_eq!(
+        (device.vendor.as_str(), device.model.as_str()),
+        ("Acme", "XS-24")
+    );
 }
 
 // Verifies: G-5
