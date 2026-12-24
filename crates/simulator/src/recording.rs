@@ -757,8 +757,8 @@ fn real_looking(token: &str) -> Option<String> {
     let token = token.trim_matches(|c: char| ":.- ".contains(c));
     let pieces: Vec<&str> = token.split([':', '.', '-', ' ']).collect();
     for piece in &pieces {
-        // At least twelve digits, and exactly twelve unless a letter is among them. Written so that
-        // the bound of twelve is checked once: `== 12 || > 12 && letter` let `>` be `>=` alike.
+        // At least twelve digits, and exactly twelve unless a letter is among them. Written so, as
+        // `== 12 || > 12 && letter` let `>` be `>=` alike: that mutant could not be decided.
         let together = piece.len() >= 12
             && (piece.len() == 12 || piece.chars().any(|c| c.is_ascii_alphabetic()));
         if together && !is_made_mac(&piece[piece.len() - 12..]) {
