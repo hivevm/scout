@@ -416,6 +416,10 @@ fn r1_a_device_without_components_is_known_by_its_engine_id() {
                     object_id: ZYXEL.into(),
                     uptime_centiseconds: 12_345,
                     services: 2,
+                    // A source that names neither: the device is listed by its enterprise number,
+                    // and the inventory reads no model out of the description.
+                    vendor: String::new(),
+                    model: String::new(),
                 })
                 .interface(1, "00:13:49:00:00:02")
                 .interface(2, "00:13:49:00:00:03")
@@ -430,6 +434,7 @@ fn r1_a_device_without_components_is_known_by_its_engine_id() {
     assert!(device.conflicts.is_empty());
     assert_eq!(device.id.0, "lab/engine-id=80001f88");
     assert_eq!(device.vendor, "890");
+    assert_eq!(device.model, "");
     assert_eq!(device.device_type, "switch");
     assert_eq!(device.interfaces.len(), 2);
     assert_eq!(
@@ -440,6 +445,39 @@ fn r1_a_device_without_components_is_known_by_its_engine_id() {
             Identifier::of("name", "gs1915"),
         ]
     );
+}
+
+// Verifies: G-3 Q-4
+#[test]
+fn a_device_is_listed_with_the_vendor_and_model_its_system_names_and_a_chassis_model_wins() {
+    let engine = [("address", A), ("engine-id", "80001f88")];
+    let named = |run, at_ms| {
+        Probe::new(run, at_ms, &engine).system_with(System {
+            object_id: ZYXEL.into(),
+            description: "XS-24".into(),
+            vendor: "Zyxel".into(),
+            model: "XS-24".into(),
+            ..System::default()
+        })
+    };
+    // Without ENTITY-MIB, the system names both.
+    let [device] = derive(vec![named("r1", 1_000)], vec![]).try_into().unwrap();
+    assert_eq!(
+        (device.vendor.as_str(), device.model.as_str()),
+        ("Zyxel", "XS-24")
+    );
+    // A chassis that names a model wins, in either order of the two reports of the device.
+    let chassis = || Probe::new("r2", 2_000, &engine).chassis("S1");
+    for probes in [
+        vec![named("r1", 1_000), chassis()],
+        vec![chassis(), named("r1", 1_000)],
+    ] {
+        let [device] = derive(probes, vec![]).try_into().unwrap();
+        assert_eq!(
+            (device.vendor.as_str(), device.model.as_str()),
+            ("Zyxel", "model of Unit S1")
+        );
+    }
 }
 
 // Verifies: G-5

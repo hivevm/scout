@@ -18,6 +18,7 @@ use proto_snmp::{Client, Value, VarBind};
 use crate::Settings;
 use crate::mib::{self, addresses, entity, interfaces, system};
 use crate::session::{Agent, Engines, Session};
+use crate::vendors;
 
 /// The objects of the first request, in this order.
 const FIRST: [&[u32]; 6] = [
@@ -107,9 +108,13 @@ impl<'a> Query<'a> {
             address: self.address.to_owned(),
         };
         self.push(kinds::REACHABLE, true, &reachable);
+        let description = text(value(0));
+        let object_id = dotted(value(1));
         let system = System {
-            description: text(value(0)),
-            object_id: dotted(value(1)),
+            vendor: vendors::name(&object_id),
+            model: vendors::model(&object_id, &description),
+            description,
+            object_id,
             uptime_centiseconds: u64::from(unsigned(value(2))),
             name: text_or_hex(&octets(value(3))),
             services: u32::try_from(integer(value(4))).unwrap_or(0),

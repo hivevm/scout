@@ -168,8 +168,16 @@ fn device(
         first_seen_ms: 0,
         scope: scope.to_owned(),
         identifiers,
-        vendor: enterprise(&group.object_id).unwrap_or_default().to_owned(),
-        model: chassis.first().map(|c| c.model.clone()).unwrap_or_default(),
+        // The source names a vendor and a model where it knows them (Q-4); the inventory keeps the
+        // enterprise number of a vendor it names not, and a chassis that names a model wins.
+        vendor: named(system.map(|s| s.vendor.as_str()))
+            .or_else(|| enterprise(&group.object_id))
+            .unwrap_or_default()
+            .to_owned(),
+        model: named(chassis.first().map(|c| c.model.as_str()))
+            .or_else(|| named(system.map(|s| s.model.as_str())))
+            .unwrap_or_default()
+            .to_owned(),
         device_type: system.map_or("", |s| device_type(s.services)).to_owned(),
         serial_numbers: chassis
             .iter()
@@ -271,4 +279,9 @@ fn merge(merge: &identity::Merge) -> Merge {
         evidence: merge.evidence.iter().cloned().collect(),
         by_hand: merge.by_hand,
     }
+}
+
+/// A name, if it is not empty.
+fn named(name: Option<&str>) -> Option<&str> {
+    name.filter(|n| !n.is_empty())
 }

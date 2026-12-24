@@ -16,4 +16,10 @@ message System {
   uint64 uptime_centiseconds = 4;
   // The layers it serves, as a bit set: 2 forwards frames, 4 routes packets.
   uint32 services = 5;
+  // The name of its vendor, as the source knows it by the enterprise number in `object_id`; empty
+  // if the source knows no name for it.
+  string vendor = 6;
+  // Its model, as the device names it outside its components, such as in its description; empty
+  // if it names none.
+  string model = 7;
 }

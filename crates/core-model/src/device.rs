@@ -33,9 +33,11 @@ pub struct Device {
     /// What it is recognized by: its strong and medium identifiers, its name, and the addresses it
     /// was asked at and holds.
     pub identifiers: Vec<Identifier>,
-    /// The enterprise number of its vendor, from its object identifier; empty if unknown.
+    /// The name of its vendor as its source names it, else the enterprise number of its vendor from
+    /// its object identifier; empty if unknown.
     pub vendor: String,
-    /// Its model, as its first chassis names it; empty if unknown.
+    /// Its model, as its first chassis names it, else as its system answer names it; empty if
+    /// unknown.
     pub model: String,
     /// What it does, from the layers it serves: `router`, `switch`, or empty if unknown.
     pub device_type: String,
