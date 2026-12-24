@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+#
+# Self-test of scripts/load-test.sh.
+#
+# The cases run the load test on a fixture root whose target/release/ holds stubs of 'scout' and
+# 'simulator', with stubs of 'cargo' and 'curl' first on PATH. The stub of curl answers the API as
+# the server would and logs each call; the stub census counts one observation more after the
+# second run, and grows the database by 100 bytes. So the cases decide, without building or
+# querying anything:
+#
+#   - that it defines the scope over the devices' range, adds the community 'FAKE_public' to it,
+#     and starts two runs;
+#   - that the report names the duration, the devices per second, the observations stored, the
+#     size of the database, and the growth from run 1 to run 2, by kind;
+#   - that it stops the processes it started, and removes its work directory unless --work names
+#     one;
+#   - that a step the API refuses fails it, and an argument it does not read exits 2.
+#
+# Verifies: NUC-checks-are-bash
+# Inputs: scripts/load-test.sh scripts/lib/
+#
+# Usage:
+#     scripts/test-load-test.sh
+# Exit code 0 when every case passes, 1 otherwise.
+
+set -uo pipefail
+
+# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
+SCRIPT="$ROOT/scripts/load-test.sh"
+# The v2c community the load test adds, an obvious fake.
+fake="FAKE_public"
+
+stub="$work/stub"
+mkdir -p "$stub"
+cat > "$stub/cargo" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+cat > "$stub/curl" <<'EOF'
+#!/usr/bin/env bash
+method="" body="" url=""
+while (($#)); do
+  case "$1" in
+    -X) method="$2"; shift 2 ;;
+    --data-binary) body="$2"; shift 2 ;;
+    -H | -w) shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+path="/${url#*/api/v1/}"
+echo "$method $path $body" >> "$STUB_LOG"
+answer() { printf '%s\n%s' "$2" "$1"; }
+case "$method $path" in
+  "PUT /scopes/load") answer 200 '{"name":"load"}' ;;
+  "POST /credentials") answer 201 '{"name":"load-v2c"}' ;;
+  "POST /runs")
+    if [[ -n "${STUB_REFUSE_RUN:-}" ]]; then answer 409 '{"error":"refused"}'; else answer 202 '{"id":"run-7","state":"running"}'; fi ;;
+  "GET /runs/run-7") answer 200 '{"done":["127.1.0.1","127.1.0.2","127.1.0.3"],"failed":[],"id":"run-7","open":[],"scope":"load","state":"completed","unopened":[]}' ;;
+  "GET /devices?limit=1") answer 200 '{"items":[{"id":"d1"}],"limit":1,"offset":0,"total":3}' ;;
+  "GET /links?limit=1") answer 200 '{"items":[{"state":"confirmed"}],"limit":1,"offset":0,"total":6}' ;;
+  *) answer 404 '{"error":"no route"}' ;;
+esac
+EOF
+chmod +x "$stub/cargo" "$stub/curl"
+bare="/usr/bin:/bin"
+
+# root <name> — a fixture root with the stub binaries under target/release/, printed as its path.
+root() {
+  local d="$work/$1"
+  mkdir -p "$d/target/release"
+  cat > "$d/target/release/scout" <<'EOF'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "key create") : > "$3" ;;
+  "token create") head -c 1000 /dev/zero > "$6"; echo "FAKE-token-of-the-stub" ;;
+  "serve --config") echo "listening on 127.0.0.1:1"; echo "$$" >> "$STUB_PIDS"; exec sleep 300 ;;
+esac
+EOF
+  cat > "$d/target/release/simulator" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+  serve) echo "serving $3 devices"; echo "$$" >> "$STUB_PIDS"; exec sleep 300 ;;
+  census)
+    n=$(($(cat "$STUB_CENSUS" 2>/dev/null || echo 0) + 1))
+    echo "$n" > "$STUB_CENSUS"
+    head -c 100 /dev/zero >> "$3"
+    printf '10 inventory.system/1\n%s topology.neighbor/1\n%s total\n' $((4 + n)) $((14 + n)) ;;
+esac
+EOF
+  chmod +x "$d/target/release/scout" "$d/target/release/simulator"
+  echo "$d"
+}
+
+# run <root> [args...] — the load test on the root with the stubs; sets out, rc, and calls.
+run() {
+  local d="$1"
+  shift
+  : > "$d.log"; : > "$d.pids"; rm -f "$d.census"
+  out="$(env -u CARGO_TARGET_DIR STUB_LOG="$d.log" STUB_PIDS="$d.pids" STUB_CENSUS="$d.census" \
+    PATH="$stub:$bare" TMPDIR="$work" bash "$SCRIPT" --root "$d" "$@" 2>&1)"; rc=$?
+  calls="$(cat "$d.log")"
+}
+
+# stopped <root> — whether every process the stubs started has ended.
+# shellcheck disable=SC2317,SC2329 # run by check
+stopped() {
+  local pid
+  while read -r pid; do
+    kill -0 "$pid" 2>/dev/null && return 1
+  done < "$1.pids"
+  return 0
+}
+
+# holds <text> — whether the output holds the text.
+# shellcheck disable=SC2317,SC2329 # run by check
+holds() { grep -qF -- "$1" <<< "$out"; }
+
+d="$(root green)"
+run "$d" --devices 3 --snmp-port 16999
+check "two completed runs pass" test "$rc" -eq 0
+check "the scope covers the devices' range" \
+  test -n "$(grep -F 'PUT /scopes/load {"ranges":["127.1.0.1-127.1.0.3"]}' <<< "$calls")"
+check "the community FAKE_public joins the scope" \
+  test -n "$(grep -F "\"scope\":\"load\",\"community\":\"$fake\"" <<< "$calls")"
+check "two runs start" test "$(grep -c '^POST /runs ' <<< "$calls")" -eq 2
+check "the report names the duration" holds "duration (s)"
+check "the report names the devices per second" holds "devices per second"
+check "the report names the observations stored of each run" \
+  test -n "$(grep -E '^observations stored +15 +16$' <<< "$out")"
+check "the report names the size of the database of each run" \
+  test -n "$(grep -E '^database \(bytes\) +1100 +1200$' <<< "$out")"
+check "the report names the targets done and the devices and links listed" \
+  test -n "$(grep -E '^targets done +3 +3$' <<< "$out")" -a \
+  -n "$(grep -E '^devices listed +3 +3$' <<< "$out")" -a -n "$(grep -E '^links listed +6 +6$' <<< "$out")"
+check "the report names the growth from run 1 to run 2" \
+  holds "Growth from run 1 to run 2: 1 observations, 100 bytes"
+check "the growth is named by kind" \
+  test -n "$(grep -E '^  topology.neighbor/1 +\+1$' <<< "$out")" -a \
+  -n "$(grep -E '^  inventory.system/1 +\+0$' <<< "$out")"
+check "the report extrapolates run 1 to 50000 devices, linear and quadratic" \
+  test -n "$(grep -E '^Run 1 extrapolated to 50000 devices, linear: [0-9]+\.[0-9] s$' <<< "$out")" -a \
+  -n "$(grep -E '^Run 1 extrapolated to 50000 devices, quadratic: [0-9]+\.[0-9] s$' <<< "$out")"
+check "the processes it started are stopped" stopped "$d"
+check "the temporary work directory is removed" \
+  test -z "$(find "$work" -mindepth 1 -maxdepth 1 -name 'tmp.*' -print -quit)"
+
+d="$(root octets)"
+run "$d" --devices 300 --work "$work/kept"
+check "a range of 300 devices crosses into the next octet" \
+  test -n "$(grep -F '"ranges":["127.1.0.1-127.1.1.44"]' <<< "$calls")"
+check "a work directory given is kept with the census of each run" \
+  test -f "$work/kept/census-1.txt" -a -f "$work/kept/census-2.txt"
+
+d="$(root refused)"
+STUB_REFUSE_RUN=1 run "$d" --devices 3
+check "a run the API refuses fails the load test" test "$rc" -eq 1
+check "the failure names the answer" holds "POST /runs answered 409"
+check "the processes are stopped after a failure too" stopped "$d"
+
+for args in "--verbose" "--devices abc" "--devices 0" "--snmp-port 70000" "extra" "--devices"; do
+  # shellcheck disable=SC2086 # each case is its words
+  run "$d" $args
+  check "the argument '$args' exits 2" test "$rc" -eq 2
+done
+
+summary "Load test self-test"

@@ -375,6 +375,11 @@ run "Secret scan self-test" scripts/test-check-secrets.sh
 run "Secret scan" scripts/check-secrets.sh
 run "Avoided terms check self-test" scripts/test-check-avoided-terms.sh
 run "Avoided terms check" scripts/check-avoided-terms.sh
+# The load test of Q-5 builds the binaries in release and runs the server over thousands of
+# simulated devices on a human's instruction, for its cost (NUC-checks-are-bash §7); its self-test
+# runs here.
+# On instruction: scripts/load-test.sh
+run "Load test self-test" scripts/test-load-test.sh
 run "Build check self-test" scripts/test-check-build.sh
 run "Build, tests, and lints" scripts/check-build.sh
 # The mutants sensor runs cargo-mutants on the lines a pull request changes in CI only, where it
