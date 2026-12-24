@@ -36,7 +36,7 @@ use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
-use core_model::{Identifier, Observation};
+use core_model::{Identifier, Kind, Observation, Source};
 use prost::Message;
 
 /// The scope every observation of a recording is in.
@@ -199,8 +199,11 @@ impl Made {
 
     fn identifier(&mut self, identifier: &Identifier) -> Result<Identifier, RecordingError> {
         use core_model::kinds::identifier as kind;
-        let value = &identifier.value;
-        let value = match identifier.kind.as_str() {
+        let Identifier {
+            kind: identifier_kind,
+            value,
+        } = identifier;
+        let value = match identifier_kind.as_str() {
             kind::ADDRESS => self.address_of(value)?,
             kind::ENGINE_ID => self.engine_id(value)?,
             kind::CHASSIS_ID | kind::MAC => self.mac_of(value)?,
@@ -208,7 +211,10 @@ impl Made {
             kind::SERIAL => Self::named(&mut self.serials, value, "SERIAL-"),
             other => return Err(error(format!("an identifier not anonymized: {other}"))),
         };
-        Ok(Identifier::of(&identifier.kind, &value))
+        Ok(Identifier {
+            kind: identifier_kind.clone(),
+            value,
+        })
     }
 
     /// A segment of an observation's ID: an address or a MAC made up, any other kept.
@@ -236,156 +242,237 @@ impl Made {
 
     fn port(&mut self, port: &Port, local: bool) -> Result<Port, RecordingError> {
         use core_model::kinds::port_id;
-        let id = match port.id_type.as_str() {
-            port_id::MAC => self.mac_of(&port.id)?,
-            port_id::NETWORK_ADDRESS => self.address_of(&port.id)?,
-            port_id::LOCAL | port_id::INTERFACE_INDEX
-                if port.id.chars().all(|c| c.is_ascii_digit()) =>
-            {
-                port.id.clone()
+        let Port {
+            id,
+            id_type,
+            description,
+            number,
+        } = port;
+        let id = match id_type.as_str() {
+            port_id::MAC => self.mac_of(id)?,
+            port_id::NETWORK_ADDRESS => self.address_of(id)?,
+            port_id::LOCAL | port_id::INTERFACE_INDEX if id.chars().all(|c| c.is_ascii_digit()) => {
+                id.clone()
             }
             other if local => {
                 return Err(error(format!("a local port not anonymized: {other}")));
             }
-            _ => port.id.clone(),
+            _ => id.clone(),
         };
         let description = if local {
-            self.description(&port.description)
+            self.description(description)
         } else {
-            port.description.clone()
+            description.clone()
         };
         Ok(Port {
             id,
+            id_type: id_type.clone(),
             description,
-            ..port.clone()
+            number: *number,
+        })
+    }
+
+    fn interface(&mut self, interface: Interface) -> Result<Interface, RecordingError> {
+        let Interface {
+            index,
+            mut name,
+            r#type,
+            mut mac,
+            speed_bps,
+            admin_state,
+            oper_state,
+            description,
+        } = interface;
+        if !mac.is_empty() {
+            mac = self.mac_of(&mac)?;
+            let number = name.trim_start_matches(|c: char| !c.is_ascii_digit());
+            if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
+                return Err(error(format!("a port name without its number: {name:?}")));
+            }
+            name = format!("eth{number}");
+        }
+        Ok(Interface {
+            index,
+            name,
+            r#type,
+            mac,
+            speed_bps,
+            admin_state,
+            oper_state,
+            description: self.description(&description),
+        })
+    }
+
+    fn neighbor(&mut self, neighbor: Neighbor) -> Result<Neighbor, RecordingError> {
+        let Neighbor {
+            management_addresses,
+            protocol,
+            local_port,
+            chassis_id,
+            port,
+            name,
+        } = neighbor;
+        let chassis_id = if chassis_id.is_empty() {
+            String::new()
+        } else {
+            self.mac_of(&chassis_id)?
+        };
+        Ok(Neighbor {
+            management_addresses: management_addresses
+                .iter()
+                .map(|a| self.address_of(a))
+                .collect::<Result<_, _>>()?,
+            protocol,
+            local_port: local_port
+                .as_ref()
+                .map(|p| self.port(p, true))
+                .transpose()?,
+            chassis_id,
+            port: port.as_ref().map(|p| self.port(p, false)).transpose()?,
+            name: Self::named(&mut self.neighbours, &name, "neighbour-"),
+        })
+    }
+
+    fn failure(&mut self, failure: Failure) -> Result<Failure, RecordingError> {
+        let Failure {
+            target,
+            step,
+            reason,
+            answered,
+        } = failure;
+        Ok(Failure {
+            target: self.address_of(&target)?,
+            step,
+            reason,
+            answered,
         })
     }
 
     fn payload(&mut self, kind: &str, payload: &[u8]) -> Result<Vec<u8>, RecordingError> {
         use core_model::kinds;
-        let undecoded =
-            |e: prost::DecodeError| error(format!("a {kind} that does not decode: {e}"));
+        fn decoded<M: Message + Default>(kind: &str, payload: &[u8]) -> Result<M, RecordingError> {
+            M::decode(payload).map_err(|e| error(format!("a {kind} that does not decode: {e}")))
+        }
         Ok(match kind {
             k if k == kinds::REACHABLE.0 => {
-                let reachable = Reachable::decode(payload).map_err(undecoded)?;
+                let Reachable { address } = decoded(kind, payload)?;
                 Reachable {
-                    address: self.address_of(&reachable.address)?,
+                    address: self.address_of(&address)?,
                 }
                 .encode_to_vec()
             }
             k if k == kinds::SYSTEM.0 => {
-                let system = System::decode(payload).map_err(undecoded)?;
+                let System {
+                    name,
+                    description,
+                    object_id,
+                    uptime_centiseconds,
+                    services,
+                    vendor,
+                    model,
+                } = decoded(kind, payload)?;
                 System {
-                    name: Self::named(&mut self.systems, &system.name, "switch-"),
-                    ..system
+                    name: Self::named(&mut self.systems, &name, "switch-"),
+                    description,
+                    object_id,
+                    uptime_centiseconds,
+                    services,
+                    vendor,
+                    model,
                 }
                 .encode_to_vec()
             }
             k if k == kinds::COMPONENT.0 => {
-                let component = Component::decode(payload).map_err(undecoded)?;
+                let Component {
+                    name,
+                    class,
+                    model,
+                    serial_number,
+                    firmware,
+                } = decoded(kind, payload)?;
                 Component {
-                    serial_number: Self::named(
-                        &mut self.serials,
-                        &component.serial_number,
-                        "SERIAL-",
-                    ),
-                    ..component
+                    name,
+                    class,
+                    model,
+                    serial_number: Self::named(&mut self.serials, &serial_number, "SERIAL-"),
+                    firmware,
                 }
                 .encode_to_vec()
             }
             k if k == kinds::INTERFACE.0 => {
-                let interface = Interface::decode(payload).map_err(undecoded)?;
-                let mut name = interface.name.clone();
-                let mut mac = interface.mac.clone();
-                if !mac.is_empty() {
-                    mac = self.mac_of(&mac)?;
-                    let number = name.trim_start_matches(|c: char| !c.is_ascii_digit());
-                    if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
-                        return Err(error(format!("a port name without its number: {name:?}")));
-                    }
-                    name = format!("eth{number}");
-                }
-                Interface {
-                    name,
-                    mac,
-                    description: self.description(&interface.description),
-                    ..interface
-                }
-                .encode_to_vec()
+                self.interface(decoded(kind, payload)?)?.encode_to_vec()
             }
             k if k == kinds::NET_ADDRESS.0 => {
-                let address = Address::decode(payload).map_err(undecoded)?;
+                let Address {
+                    address,
+                    interface_index,
+                    prefix_length,
+                } = decoded(kind, payload)?;
                 Address {
-                    address: self.address_of(&address.address)?,
-                    ..address
+                    address: self.address_of(&address)?,
+                    interface_index,
+                    prefix_length,
                 }
                 .encode_to_vec()
             }
-            k if k == kinds::NEIGHBOR.0 => {
-                let neighbor = Neighbor::decode(payload).map_err(undecoded)?;
-                let chassis_id = if neighbor.chassis_id.is_empty() {
-                    String::new()
-                } else {
-                    self.mac_of(&neighbor.chassis_id)?
-                };
-                Neighbor {
-                    management_addresses: neighbor
-                        .management_addresses
-                        .iter()
-                        .map(|a| self.address_of(a))
-                        .collect::<Result<_, _>>()?,
-                    local_port: neighbor
-                        .local_port
-                        .as_ref()
-                        .map(|p| self.port(p, true))
-                        .transpose()?,
-                    chassis_id,
-                    port: neighbor
-                        .port
-                        .as_ref()
-                        .map(|p| self.port(p, false))
-                        .transpose()?,
-                    name: Self::named(&mut self.neighbours, &neighbor.name, "neighbour-"),
-                    ..neighbor
-                }
-                .encode_to_vec()
-            }
-            k if k == kinds::FAILURE.0 => {
-                let failure = Failure::decode(payload).map_err(undecoded)?;
-                Failure {
-                    target: self.address_of(&failure.target)?,
-                    ..failure
-                }
-                .encode_to_vec()
-            }
+            k if k == kinds::NEIGHBOR.0 => self.neighbor(decoded(kind, payload)?)?.encode_to_vec(),
+            k if k == kinds::FAILURE.0 => self.failure(decoded(kind, payload)?)?.encode_to_vec(),
             other => return Err(error(format!("a kind not anonymized: {other}"))),
         })
     }
 
     fn observation(&mut self, observation: &Observation) -> Result<Observation, RecordingError> {
-        let kind = observation
-            .kind
-            .as_ref()
-            .ok_or_else(|| error(format!("an observation without a kind: {}", observation.id)))?;
+        let Observation {
+            id,
+            source,
+            observed_at_ms,
+            scope: _,
+            subject,
+            kind,
+            complete,
+            payload,
+        } = observation;
+        let Some(Kind {
+            name: kind_name,
+            version,
+        }) = kind
+        else {
+            return Err(error(format!("an observation without a kind: {id}")));
+        };
+        let source = source.as_ref().map(
+            |Source {
+                 collector,
+                 adapter,
+                 run,
+             }| Source {
+                collector: collector.clone(),
+                adapter: adapter.clone(),
+                run: run.clone(),
+            },
+        );
         Ok(Observation {
-            id: observation
-                .id
+            id: id
                 .split('/')
                 .map(|s| self.segment(s))
                 .collect::<Result<Vec<_>, _>>()?
                 .join("/"),
+            source,
+            observed_at_ms: *observed_at_ms,
             scope: SCOPE.to_owned(),
-            subject: observation
-                .subject
+            subject: subject
                 .iter()
                 .map(|i| self.identifier(i))
                 .collect::<Result<_, _>>()?,
-            payload: if observation.payload.is_empty() {
+            kind: Some(Kind {
+                name: kind_name.clone(),
+                version: *version,
+            }),
+            complete: *complete,
+            payload: if payload.is_empty() {
                 Vec::new()
             } else {
-                self.payload(&kind.name, &observation.payload)?
+                self.payload(kind_name, payload)?
             },
-            ..observation.clone()
         })
     }
 }
@@ -598,56 +685,82 @@ fn unmade(observation: &Observation) -> Vec<String> {
             found.push(format!("the {what} {value:?}"));
         }
     };
-    check(observation.scope == SCOPE, "scope", &observation.scope);
-    for identifier in &observation.subject {
-        match identifier.kind.as_str() {
-            kinds::identifier::NAME => {
-                check(
-                    is_made(&identifier.value, "switch-"),
-                    "name",
-                    &identifier.value,
-                );
-            }
-            kinds::identifier::SERIAL => {
-                check(
-                    is_made(&identifier.value, "SERIAL-"),
-                    "serial",
-                    &identifier.value,
-                );
-            }
+    let Observation {
+        id: _,
+        source: _,
+        observed_at_ms: _,
+        scope,
+        subject,
+        kind,
+        complete: _,
+        payload,
+    } = observation;
+    check(scope == SCOPE, "scope", scope);
+    for Identifier { kind, value } in subject {
+        match kind.as_str() {
+            kinds::identifier::NAME => check(is_made(value, "switch-"), "name", value),
+            kinds::identifier::SERIAL => check(is_made(value, "SERIAL-"), "serial", value),
             _ => {}
         }
     }
     let description = |d: &str| d == "Uplink" || is_made(d, "Uplink ") || is_made(d, "Camera ");
-    let payload = observation.payload.as_slice();
-    let kind = observation.kind.as_ref().map_or("", |k| k.name.as_str());
+    let payload = payload.as_slice();
+    let kind = kind
+        .as_ref()
+        .map_or("", |Kind { name, version: _ }| name.as_str());
     if kind == kinds::SYSTEM.0 {
-        let system = System::decode(payload).unwrap_or_default();
-        check(
-            is_made(&system.name, "switch-"),
-            "system name",
-            &system.name,
-        );
+        let System {
+            name,
+            description: _,
+            object_id: _,
+            uptime_centiseconds: _,
+            services: _,
+            vendor: _,
+            model: _,
+        } = System::decode(payload).unwrap_or_default();
+        check(is_made(&name, "switch-"), "system name", &name);
     } else if kind == kinds::COMPONENT.0 {
-        let serial = Component::decode(payload).unwrap_or_default().serial_number;
-        check(is_made(&serial, "SERIAL-"), "serial number", &serial);
+        let Component {
+            name: _,
+            class: _,
+            model: _,
+            serial_number,
+            firmware: _,
+        } = Component::decode(payload).unwrap_or_default();
+        check(
+            is_made(&serial_number, "SERIAL-"),
+            "serial number",
+            &serial_number,
+        );
     } else if kind == kinds::INTERFACE.0 {
-        let interface = Interface::decode(payload).unwrap_or_default();
-        let named = interface.mac.is_empty() || is_port_name(&interface.name);
-        check(named, "port name", &interface.name);
-        check(
-            description(&interface.description),
-            "description",
-            &interface.description,
-        );
+        let Interface {
+            index: _,
+            name,
+            r#type: _,
+            mac,
+            speed_bps: _,
+            admin_state: _,
+            oper_state: _,
+            description: text,
+        } = Interface::decode(payload).unwrap_or_default();
+        check(mac.is_empty() || is_port_name(&name), "port name", &name);
+        check(description(&text), "description", &text);
     } else if kind == kinds::NEIGHBOR.0 {
-        let neighbor = Neighbor::decode(payload).unwrap_or_default();
-        check(
-            is_made(&neighbor.name, "neighbour-"),
-            "neighbour's name",
-            &neighbor.name,
-        );
-        let local = neighbor.local_port.unwrap_or_default().description;
+        let Neighbor {
+            management_addresses: _,
+            protocol: _,
+            local_port,
+            chassis_id: _,
+            port: _,
+            name,
+        } = Neighbor::decode(payload).unwrap_or_default();
+        check(is_made(&name, "neighbour-"), "neighbour's name", &name);
+        let Port {
+            id: _,
+            id_type: _,
+            description: local,
+            number: _,
+        } = local_port.unwrap_or_default();
         check(description(&local), "local port's description", &local);
     }
     found
