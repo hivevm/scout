@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-24
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** `crates/adapter-sqlite/`, the Repository port, the observation intake, `Core`, the derive input, and the Deriver of `crates/core-app/` and its contract tests, the steps of a run in `crates/core-app/`, `crates/adapter-memory/`, `crates/mod-*/`, the wiring of the repository and the driver of the runs in `crates/app/`, every crate that adds rusqlite
+- **Applies to:** `crates/adapter-sqlite/`, the Repository port, the observation intake, `Core`, the derive input, and the Deriver of `crates/core-app/` and its contract tests, the steps of a run in `crates/core-app/`, `crates/adapter-memory/`, `crates/mod-*/`, the wiring of the repository and the start of `scout serve` in `crates/app/`, every crate that adds rusqlite
 - **Supersedes:** [API-sqlite-transaction-per-batch](API-sqlite-transaction-per-batch.md), [ARC-derivers-read-their-earlier-results](ARC-derivers-read-their-earlier-results.md)
 
 ## Context
@@ -51,9 +51,7 @@ The intake, as of this proposal:
   at most one wave more than its hop limit, 17 under the bound of `HOP_LIMIT_BOUND`. A run over a
   range alone holds one wave.
 - The REST adapter writes a correction and a link set by hand as a batch of one observation, through
-  the same `submit`. An operator who sets a link expects to list it in the next request.
-- The collector returns its batch to the runner. It calls no intake itself
-  ([ARC-collector-between-core-and-protocols §4](ARC-collector-between-core-and-protocols.md)).
+  the same `submit`.
 - A run belongs to one scope, and the collector stamps that scope on each observation of its jobs.
 
 The forces:
@@ -64,13 +62,9 @@ The forces:
   its own observations overstates the run.
 - **Q-6** (offline testability): when a derivation runs must follow from the steps of a run, not
   from a clock, so that a test decides it.
-- [ARC-synchronous-core §5](ARC-synchronous-core.md): `app` drives a run, and the core offers its
-  steps as synchronous functions. The end of a wave is such a step.
-- [ARC-ports-and-adapters §9](ARC-ports-and-adapters.md): a domain module derives from its input
-  alone. Whatever a derivation covers, its input is the whole scope, as today.
-- [ARC-topology-derives-after-the-inventory §2](ARC-topology-derives-after-the-inventory.md): the
-  topology reads the devices the inventory derived in the same unit of work. That holds in a unit
-  of work of the derivation as it holds in one of the batch.
+- Results are state, not output: a device gets its identifier when it is first seen and keeps
+  it (the maintainer, 2026-12-22), and pruning may delete the observations it was founded on.
+  So a module reads its own earlier results (clauses 10 to 15).
 - A crash between the commit of a batch and its derivation leaves observations without results.
   The rejected alternative of API-sqlite-transaction-per-batch, a mark of a pending scope, is the
   way back. Its cost there was state the repository and the core agree on. Here that cost buys the
@@ -86,6 +80,10 @@ the move of its citations at the acceptance:
   and 8 becomes 9.
 - [ARC-derivers-read-their-earlier-results](ARC-derivers-read-their-earlier-results.md): clauses
   1 to 5 become clauses 10 to 14. Clause 6 becomes clause 15, with its sub-clauses in 8 and 9.
+
+[ARC-topology-derives-after-the-inventory](ARC-topology-derives-after-the-inventory.md) stays in
+force, though its Decision sentence says "of the same batch". Each of its clauses holds in the unit
+of work of a derivation.
 
 ## Decision
 
@@ -151,8 +149,10 @@ We will derive the scope of a run once at the end of each wave, not once per bat
 17. At the end of each wave, the run must derive its scope once by clause 5, where the scope is
     marked.
     - The end of a wave is when every job of the wave has returned.
+    - `Runner::next` of `core-app` must derive the marked scope before it plans. So the call that
+      yields no job derives the last wave.
     - The derivation must commit before the planner yields the next wave.
-    - A wave that stored nothing must not derive.
+    - A wave at whose end the scope is not marked must not derive.
 18. A run must report itself completed only after the derivation of its last wave has returned.
     - A derivation that failed must stand in the run's status as a failure of the server.
     - Its scope stays marked.
@@ -161,8 +161,9 @@ We will derive the scope of a run once at the end of each wave, not once per bat
     - That derivation covers every observation of the scope, a running wave's included.
 20. A query of devices or links must return the results as last committed. Nothing derives at the
     time of a query.
-21. `app` must derive each marked scope after it opens the repository, before it serves a request
-    or starts a run.
+21. `scout serve` must derive each marked scope after it opens the repository, before it serves a
+    request or starts a run.
+    - A derivation that fails there must fail the start.
 
 **Out of scope:**
 
@@ -181,9 +182,6 @@ We will derive the scope of a run once at the end of each wave, not once per bat
 
 - Whether the mark is a flag per scope, a counter, or the identifier of the last observation
   stored. No ADR, as long as clauses 4 and 5 hold.
-- Whether the step at the end of a wave is a function of the runner that `app` calls, or part of
-  `Runner::next`. No ADR, as long as clause 17 holds and
-  [ARC-synchronous-core §5](ARC-synchronous-core.md) does.
 - Whether the intake of a run is a second method of the observation intake or a port of its own.
   No ADR.
 - Whether reads go through a second, read-only connection in WAL mode. No ADR.
@@ -194,6 +192,8 @@ We will derive the scope of a run once at the end of each wave, not once per bat
 - Whether the earlier results are the whole `Derived` value or a part a module names. No ADR.
 - Whether an adapter stores the earlier results in the table it lists devices from or in a table
   of its own. No ADR, as long as clause 12 holds.
+- How a domain module derives a new identifier from the first observation that founded a device.
+  No ADR, as long as clause 14 holds.
 
 ## Alternatives considered
 
@@ -213,18 +213,13 @@ We will derive the scope of a run once at the end of each wave, not once per bat
   most every so often. It brings a clock into when a result exists, against Q-6. Under a steady
   intake it either never fires or needs a second bound. A completed run then says nothing about
   its results, against Q-3.
-- **Derive every N batches** — bounds the work by a count that no part of a run names. A run's end
-  needs a derivation anyway, and N is a setting to tune against each network.
+- **Derive every N batches** — a count no step of a run names.
 - **Buffer a wave's batches in memory, and append them at the wave's end** — one transaction per
-  wave, and no mark. A crash loses what the wave observed, the buffer of a range of 50,000 grows
-  with it, and `Runner::run_job` would change, which the agent harness keeps from unattended work.
+  wave, and no mark. A crash loses what the wave observed, and the buffer of a range of 50,000
+  grows with it.
 - **Derive outside the lock, on a snapshot** — the workers would not wait on the derivation. It
   needs a second connection that writes or a merge of results, against clause 3, and each batch
   still derives its whole scope.
-- **A PostgreSQL adapter** — it would parallelise the writes, but each batch would still derive
-  its whole scope. It changes the constant, not the order.
-- **No decision** — the load test fails by a factor of about 30, and the run of 50,000 devices is
-  not made.
 
 The alternatives of API-sqlite-transaction-per-batch on the store carry over as they stood: sqlx
 with SQLite, rusqlite on the SQLite of the host, diesel, a retention by the time a source observed,
@@ -235,10 +230,6 @@ identity of a device carry over too.
 
 - Ticket 12 of snmp-discovery, `docs/plan/snmp-discovery/12-load-test.md` on the branch
   `ticket/snmp-discovery/12-load-test`, its sections *Measurements* and *Where the time goes*.
-- The code as of this proposal: `Core::submit` and `Core::derive` in
-  `crates/core-app/src/core.rs`, `Runner` and `Gate` in `crates/core-app/src/run.rs`, `drive` in
-  `crates/app/src/run.rs`, `take_in` in `crates/adapter-rest/src/routes.rs`, and `hops` in
-  `crates/mod-discovery/src/lib.rs`.
 - The Sources of API-sqlite-transaction-per-batch, as they stood: rusqlite 0.44.0, libsqlite3-sys
   0.41.0 with SQLite 3.55.0 bundled, and the SQLite documentation on one writer, atomic commit,
   and `PRAGMA user_version`. They were not checked again for this proposal.
@@ -256,21 +247,28 @@ identity of a device carry over too.
 - Positive: an append holds the lock only to store, so the workers of a run wait on the store for
   less time.
 - Positive: a crash loses no observation and leaves no scope underived for longer than the next
-  start of `app`, which serves Q-3.
-- Positive: when a derivation runs follows from the steps of a run, so tests decide it without a
-  clock, which serves Q-6.
-- Negative / trade-offs: during a wave, the devices and links of its scope are those of the wave
-  before. A device the wave queried is not listed until the wave ends.
+  start of `scout serve`, which serves Q-3.
+- Negative / trade-offs: reads and appends still wait on the one connection while a derivation
+  runs. That is rarer now but longer, about 17 s at the design target, for every query, every
+  job's append, and every credential write.
+- Negative / trade-offs: a device a wave queried is not listed until the wave ends. A run over a
+  range alone is one wave, so it lists nothing new until it completes, up to 4 h at the design
+  target. Only a run that follows neighbours shows results wave by wave.
 - Negative / trade-offs: a correction or a link set by hand derives its whole scope at once, about
-  17 s at the design target if linear. The REST request waits that long.
+  17 s at the design target if linear. The REST request waits that long, and so do the 32 workers
+  of a run. A script that sets 100 links takes about 28 min.
+- Negative / trade-offs: the results are not a function of the observations alone. A lost
+  results table loses the identifiers, and so does a store rebuilt from observations. A backup
+  must hold the results.
+- Negative / trade-offs: a fix of a module's rules applies to what it derives next, on top of the
+  earlier results. It does not rename what was handed out.
 - Negative / trade-offs: the repository keeps the marks as state of its own, which both adapters,
   the schema of `adapter-sqlite`, and the contract tests carry.
-- Negative / trade-offs: the port, the intake, the runner, the driver, and the start of `app` change
-  together.
 - Follow-ups: the load test again at 5,000 and 50,000 devices, which decides whether SQLite holds.
 - Follow-ups: a derivation by the subjects a batch changed, if one derivation of a scope grows
   too slow for a correction by hand.
 - Follow-ups: how the REST API shows that a scope is marked.
+- Follow-ups: when `app` runs pruning. Nothing calls `App::prune` yet.
 
 ## Enforcement
 
@@ -292,17 +290,19 @@ identity of a device carry over too.
 - The architecture test fails on a crate other than `adapter-sqlite` that depends on rusqlite, and
   on rusqlite without the feature `bundled` (clause 1). It cites this ADR.
 - The tests of the runner in `core-app`, with the memory adapter and a deriver that counts its
-  calls, cite this ADR. They decide the order of Q-5:
+  calls, cite this ADR. They decide how often a run derives:
   - a run of many jobs in one wave derives its scope once, at the wave's end (clauses 16 and 17);
   - a run of three waves derives at most three times, and each derivation commits before the next
     wave is planned (clause 17);
   - a second run that stores nothing derives nothing (clause 17);
+  - after a derivation that failed, the next wave of the scope derives it, though the wave
+    stored nothing (clauses 17 and 18);
   - when a run reports itself completed, the devices hold every observation of the run (clause 18);
   - a derivation that fails stands in the run's status, and the scope stays marked (clause 18).
 - A test of `core-app` cites this ADR: a batch submitted outside a run is listed in the devices or
   links when its intake returns (clause 19).
-- A test of `app` cites this ADR: a database with a marked scope is derived when `app` opens it,
-  before the first request (clause 21).
+- A test of `app` cites this ADR: a database with a marked scope is derived when `scout serve`
+  opens it, before the first request. A derivation that fails there fails the start (clause 21).
 - The tests of `mod-inventory` that derive from generated observations and earlier results cite
   this ADR:
   - a device keeps its identifier after its founding observations are gone (clause 13);
@@ -312,5 +312,5 @@ identity of a device carry over too.
   nothing in CI.
 
 **Not mechanically decidable:** clause 3, because the number of connections that write is a
-property of the code at run time. Clause 15 beyond pruning, because a schema migration that drops
-the results is code not yet written. Review holds both.
+property of the code at run time. The bullet of clause 9 and clause 15, because a schema migration
+that drops the results is code not yet written. Review holds both.
