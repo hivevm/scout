@@ -1,6 +1,7 @@
 //! The links of the topology, through its derivation, fed with generated observations and the
 //! devices of the inventory: the cases T1–T9 of the spec, and R2–R5 of the Zyxel GS1915-26HPv2,
-//! with made-up port names; and the links set by hand (ARC-hand-set-links-are-corrections).
+//! with made-up port names and from its recording; and the links set by hand
+//! (ARC-hand-set-links-are-corrections).
 
 use core_app::{DeriveInput, Deriver};
 use core_model::kinds::{self, identifier, port_id};
@@ -1535,4 +1536,119 @@ fn a_silent_device_leaves_a_link_set_by_hand_in_its_state() {
     let topology = seen.derive(&[a(), b()]);
     assert_eq!(topology.links.len(), 1);
     assert_eq!(topology.links[0].state, State::ByHand);
+}
+
+/// The observations of the Zyxel GS1915-26HPv2 by SNMPv2c, as `simulator record` wrote them,
+/// anonymized, in the order stored, and the switch as the inventory lists it from them: known by
+/// the identifiers its observations name, with the interfaces it recorded. A domain module derives
+/// no other's devices, so the test builds it.
+fn recorded_zyxel() -> (Vec<Observation>, Device) {
+    let observations: Vec<Observation> =
+        include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex")
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                let bytes: Vec<u8> = (0..line.len())
+                    .step_by(2)
+                    .map(|i| u8::from_str_radix(&line[i..i + 2], 16).unwrap())
+                    .collect();
+                Observation::decode(bytes.as_slice()).unwrap()
+            })
+            .collect();
+    let interface = Some(Kind::of(kinds::INTERFACE.0, kinds::INTERFACE.1));
+    let device = Device {
+        id: DeviceId(RECORDED.into()),
+        scope: "lab".into(),
+        identifiers: observations[0].subject.clone(),
+        interfaces: observations
+            .iter()
+            .filter(|o| o.kind == interface)
+            .map(|o| Interface::decode(o.payload.as_slice()).unwrap())
+            .collect(),
+        ..Device::default()
+    };
+    (observations, device)
+}
+
+/// The identifier the inventory gives the recorded switch, by its engine ID.
+const RECORDED: &str = "lab/engine-id=8000037a03020000000001";
+
+/// The topology of the recording.
+fn recorded_topology() -> Topology {
+    let (observations, zyxel) = recorded_zyxel();
+    let derived = Links.derive(&DeriveInput {
+        scope: "lab".into(),
+        observations,
+        devices: vec![zyxel],
+        ..DeriveInput::default()
+    });
+    assert!(derived.devices.is_empty(), "the topology derives no device");
+    derived.topology
+}
+
+// Verifies: G-8 Q-6
+/// R2 from the recording: the neighbour is seen at the local port 23, which is ifIndex 23, named
+/// by the number one below.
+#[test]
+fn r2_the_recorded_local_port_resolves_to_its_interface_and_takes_no_name_from_its_number() {
+    let topology = recorded_topology();
+    assert_eq!(topology.links[0].ends[0], end(RECORDED, 23, "eth22"));
+}
+
+// Verifies: G-8 Q-6
+#[test]
+fn r3_the_recorded_neighbour_port_named_by_a_mac_is_shown_by_its_description() {
+    let topology = recorded_topology();
+    assert_eq!(
+        topology.links[0].ends[1].port,
+        PortRef {
+            interface: None,
+            name: "LAN:3".into(),
+        }
+    );
+}
+
+// Verifies: G-8 Q-6
+#[test]
+fn r4_the_recorded_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided_link() {
+    let topology = recorded_topology();
+    assert_eq!(topology.links.len(), 1);
+    assert_eq!(topology.links[0].state, State::OneSided);
+    assert_eq!(
+        topology.links[0].ends[1].device,
+        EndDevice::Placeholder("chassis-id:02:00:00:00:00:02".into())
+    );
+    assert_eq!(topology.placeholders.len(), 1);
+    assert_eq!(
+        topology.placeholders[0].identifiers,
+        [
+            Identifier::of(identifier::CHASSIS_ID, "02:00:00:00:00:02"),
+            Identifier::of(identifier::ADDRESS, "192.0.2.2"),
+            Identifier::of(identifier::ADDRESS, "192.0.2.3"),
+            Identifier::of(identifier::ADDRESS, "2001:db8::2"),
+            Identifier::of(identifier::NAME, "neighbour-1"),
+        ]
+    );
+}
+
+// Verifies: G-8 Q-6
+/// R5 from the recording: the three ports described as cameras have no neighbour, and derive no
+/// link and no port of the topology.
+#[test]
+fn r5_the_recorded_port_descriptions_alone_derive_no_link() {
+    let (_, zyxel) = recorded_zyxel();
+    let described = zyxel
+        .interfaces
+        .iter()
+        .filter(|i| i.description.starts_with("Camera"))
+        .count();
+    assert_eq!(described, 3);
+    let topology = recorded_topology();
+    assert_eq!(topology.links.len(), 1);
+    let ports: Vec<_> = topology
+        .ports
+        .iter()
+        .map(|p| (p.port.name.as_str(), p.description.as_str()))
+        .collect();
+    assert_eq!(ports, [("eth22", "Uplink")]);
 }

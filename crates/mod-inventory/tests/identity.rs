@@ -1,5 +1,6 @@
-//! The identity rules of the inventory, through its deriver, fed with generated observations: the
-//! cases I1–I7 and R1 of the spec, weak identifiers, and merges and splits by hand.
+//! The identity rules of the inventory, through its deriver, fed with generated observations and
+//! with the recording of the Zyxel GS1915-26HPv2: the cases I1–I7 and R1 of the spec, weak
+//! identifiers, and merges and splits by hand.
 
 use core_app::{DeriveInput, Derived, Deriver};
 use core_model::schema::collect::failure::v1::Failure;
@@ -411,7 +412,7 @@ fn r1_a_device_without_components_is_known_by_its_engine_id() {
         vec![
             Probe::new("r1", 1_000, &[("address", A), ("engine-id", "80001f88")])
                 .system_with(System {
-                    name: "gs1915".into(),
+                    name: "access-1".into(),
                     description: "GS1915-26HPv2".into(),
                     object_id: ZYXEL.into(),
                     uptime_centiseconds: 12_345,
@@ -442,7 +443,7 @@ fn r1_a_device_without_components_is_known_by_its_engine_id() {
         [
             Identifier::of("address", A),
             Identifier::of("engine-id", "80001f88"),
-            Identifier::of("name", "gs1915"),
+            Identifier::of("name", "access-1"),
         ]
     );
 }
@@ -1958,4 +1959,48 @@ fn an_interface_keeps_the_description_the_device_lists() {
     let devices = derive(vec![probe], vec![]);
     assert_eq!(devices.len(), 1, "{devices:#?}");
     assert_eq!(devices[0].interfaces, [described]);
+}
+
+/// The observations of the Zyxel GS1915-26HPv2 by SNMPv2c, as `simulator record` wrote them,
+/// anonymized, in the order stored: each line that is no comment is one envelope in hex.
+fn recorded_zyxel() -> Vec<Observation> {
+    include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex")
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let bytes: Vec<u8> = (0..line.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&line[i..i + 2], 16).unwrap())
+                .collect();
+            Observation::decode(bytes.as_slice()).unwrap()
+        })
+        .collect()
+}
+
+// Verifies: G-3 G-4 G-5 Q-6
+/// R1 from the recording: the switch answers no ENTITY-MIB, so it has no component and no serial
+/// number, and it is known by its engine ID. Its system names no vendor, as the reader of the run
+/// named none yet, so it is listed by its enterprise number.
+#[test]
+fn r1_the_recorded_device_without_components_is_known_by_its_engine_id() {
+    let devices = derive_all(recorded_zyxel());
+    let [device] = devices.as_slice() else {
+        panic!("one device: {devices:#?}");
+    };
+    assert!(device.components.is_empty());
+    assert!(device.serial_numbers.is_empty());
+    assert!(device.conflicts.is_empty());
+    assert_eq!(device.id.0, "lab/engine-id=8000037a03020000000001");
+    assert_eq!(device.vendor, "890");
+    assert_eq!(device.device_type, "switch");
+    assert_eq!(
+        device.identifiers,
+        [
+            Identifier::of("address", "192.0.2.1"),
+            Identifier::of("engine-id", "8000037a03020000000001"),
+            Identifier::of("name", "switch-1"),
+        ]
+    );
+    assert!(device.addresses.iter().any(|a| a == "192.0.2.1"));
+    assert_eq!(device.interfaces.len(), 30);
 }
