@@ -369,6 +369,7 @@ fn the_check_finds_a_mac_however_written() {
         "by 00 13 49 ab cd ef",
         "by 0013.49ab.cdef",
         "by 001349123456",
+        "by 00020000aabb",
     ]
     .into_iter()
     .enumerate()
@@ -387,7 +388,18 @@ fn the_check_finds_a_mac_however_written() {
         "the MAC 00 13 49 ab cd ef",
         "the MAC 0013.49ab.cdef",
         "hex digits 001349123456",
+        "hex digits 00020000aabb",
     ] {
         assert!(found.contains(shape), "{shape} is not found in:\n{found}");
     }
+}
+
+// Verifies: Q-6
+/// A payload of a kind the check knows that does not decode is a finding, not a pass.
+#[test]
+fn the_check_finds_a_payload_that_does_not_decode() {
+    let mut observation = real_looking().remove(1);
+    observation.payload = vec![0xff, 0xff, 0xff];
+    let found = suspicious(&[observation]).join("\n");
+    assert!(found.contains("payload"), "{found}");
 }

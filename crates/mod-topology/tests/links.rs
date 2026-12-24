@@ -1632,8 +1632,8 @@ fn r4_the_recorded_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided
 }
 
 // Verifies: G-8 Q-6
-/// R5 from the recording: the three ports described but the uplink have no neighbour, and derive no
-/// link and no port of the topology.
+/// R5 from the recording: the three ports described other than the uplink have no neighbour, and
+/// derive no link and no port of the topology.
 #[test]
 fn r5_the_recorded_port_descriptions_alone_derive_no_link() {
     let (_, zyxel) = recorded_zyxel();

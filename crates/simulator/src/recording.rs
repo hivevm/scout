@@ -7,7 +7,7 @@
 //!
 //! [`anonymize`] replaces every value that could name the device, its network, or its place, by a
 //! made-up one, the same value by the same made-up one throughout, in the order the values first
-//! appear:
+//! appear, but that the descriptions of the uplinks are numbered first, over the neighbours seen:
 //!
 //! - a MAC by `02:00:00:00:00:01` on, locally administered, and an engine ID of the MAC format by
 //!   the same enterprise and that MAC;
@@ -702,7 +702,8 @@ fn is_made(name: &str, prefix: &str) -> bool {
 /// - a MAC, six pairs of hex digits or three groups of four, apart by `:`, `-`, `.`, or a space,
 ///   starts with `02:00:00`;
 /// - a run of exactly twelve hex digits, or of more with a letter among them, a MAC or an engine
-///   ID written together, holds `020000`;
+///   ID written together, ends in twelve digits that start with `020000`;
+/// - a payload of a kind it knows decodes;
 /// - an IPv4 address is `0.0.0.0` or in `192.0.2.0/24`, and an IPv6 address `::` or in
 ///   `2001:db8::/32`;
 /// - the scope is `lab`, a system name `switch-<n>`, a neighbour's name `neighbour-<n>`, a serial
@@ -758,7 +759,7 @@ fn real_looking(token: &str) -> Option<String> {
     for piece in &pieces {
         let together =
             piece.len() == 12 || piece.len() > 12 && piece.chars().any(|c| c.is_ascii_alphabetic());
-        if together && !piece.to_ascii_lowercase().contains("020000") {
+        if together && !is_made_mac(&piece[piece.len() - 12..]) {
             return Some(format!("hex digits {piece} not of a made-up MAC"));
         }
     }
@@ -895,6 +896,18 @@ fn unmade_envelope<'a>(
         .map_or("", |Kind { name, version: _ }| name.as_str())
 }
 
+/// The payload decoded, or the default after a finding that it does not decode.
+fn decoded_or<T: prost::Message + Default>(
+    kind: &str,
+    payload: &[u8],
+    check: &mut impl FnMut(bool, &str, &str),
+) -> T {
+    T::decode(payload).unwrap_or_else(|_| {
+        check(false, "payload", kind);
+        T::default()
+    })
+}
+
 /// What [`unmade`] finds in the payload of an observation of the kind named.
 fn unmade_payload(kind: &str, payload: &[u8], check: &mut impl FnMut(bool, &str, &str)) {
     use core_model::kinds;
@@ -907,7 +920,7 @@ fn unmade_payload(kind: &str, payload: &[u8], check: &mut impl FnMut(bool, &str,
             services: _,
             vendor,
             model,
-        } = System::decode(payload).unwrap_or_default();
+        } = decoded_or::<System>(kind, payload, check);
         check(is_made(&name, "switch-"), "system name", &name);
         check(
             is_model_name(&description),
@@ -925,7 +938,7 @@ fn unmade_payload(kind: &str, payload: &[u8], check: &mut impl FnMut(bool, &str,
             model,
             serial_number,
             firmware,
-        } = Component::decode(payload).unwrap_or_default();
+        } = decoded_or::<Component>(kind, payload, check);
         check(is_model_name(&name), "component's name", &name);
         check(is_model_name(&class), "component's class", &class);
         check(is_model_name(&model), "component's model", &model);
@@ -945,7 +958,7 @@ fn unmade_payload(kind: &str, payload: &[u8], check: &mut impl FnMut(bool, &str,
             admin_state,
             oper_state,
             description,
-        } = Interface::decode(payload).unwrap_or_default();
+        } = decoded_or::<Interface>(kind, payload, check);
         if mac.is_empty() {
             check(is_letters_then_digits(&name), "interface name", &name);
         } else {
@@ -967,7 +980,7 @@ fn unmade_payload(kind: &str, payload: &[u8], check: &mut impl FnMut(bool, &str,
             chassis_id: _,
             port,
             name,
-        } = Neighbor::decode(payload).unwrap_or_default();
+        } = decoded_or::<Neighbor>(kind, payload, check);
         let known = protocol.is_empty() || PROTOCOLS.contains(&protocol.as_str());
         check(known, "protocol", &protocol);
         if let Some(local) = &local_port {
@@ -983,7 +996,7 @@ fn unmade_payload(kind: &str, payload: &[u8], check: &mut impl FnMut(bool, &str,
             step,
             reason,
             answered: _,
-        } = Failure::decode(payload).unwrap_or_default();
+        } = decoded_or::<Failure>(kind, payload, check);
         check(STEPS.contains(&step.as_str()), "step", &step);
         check(reason.is_empty(), "reason", &reason);
     } else if kind != kinds::REACHABLE.0 && kind != kinds::NET_ADDRESS.0 {
