@@ -29,8 +29,8 @@ wherever the system compares it:
   starting range in mapped form goes to the IPv4 address.
 - `device_of` in `crates/mod-topology/src/by_hand.rs` reads the value of a placeholder of the
   kind `address` in its canonical form. So a link set by hand whose end names
-  `address:::ffff:192.0.2.10` meets the derived placeholder `address:192.0.2.10`, and the device
-  at `192.0.2.10`. The end keeps its name as set (ARC-hand-set-links-are-corrections §4).
+  `address:::ffff:192.0.2.10` ends at the device at `192.0.2.10`. Where no device holds the
+  address, the end stays as named (ARC-hand-set-links-are-corrections §4).
 - `identifier::names_no_device` in `crates/core-model/src/kinds.rs` reads an IPv6 address with a
   zone, such as `fe80::1%eth0`, by the address before the `%`. So a chassis ID with a zone that
   names no device joins no two neighbours.
@@ -42,7 +42,8 @@ changes.
 
 Out of scope: a device founded at a mapped address before the change keeps its identifier
 `address:::ffff:…` (clause 14 of API-devices-merge-by-identifier-strength). No stored observation
-is rewritten.
+is rewritten. A hand-set end `address:::ffff:…` that no device holds does not join the derived
+placeholder `address:…` of the same address. The backlog holds it.
 
 ## Acceptance criteria
 
