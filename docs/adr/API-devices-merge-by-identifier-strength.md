@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-25
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** `crates/mod-inventory/`, `DeviceId`, `Device`, `Alias`, and `Merge` of `crates/core-model/`, the rating of identifiers in `crates/core-model/src/kinds.rs`, `schema/scout/inventory/correction/v1/`, the device filter by an identifier or an alias in the Repository port of `crates/core-app/` and its contract tests
+- **Applies to:** `crates/mod-inventory/`, `DeviceId`, `Device`, `Alias`, and `Merge` of `crates/core-model/`, the rating of identifiers in `crates/core-model/src/kinds.rs`, `schema/scout/inventory/correction/v1/`, the device filter by an identifier or an alias in the Repository port of `crates/core-app/` and its contract tests, the functions of `crates/core-model/` that decide what names no device and what a device's own list leaves out, and their readers in `crates/mod-topology/` and `crates/mod-discovery/`
 
 ## Context
 
@@ -186,6 +186,28 @@ first identifier, with those merged into it as aliases.
     - A merge by hand must join every device that holds an identifier or a device of either side,
       also where their strong identifiers contradict.
 20. A side named by a device must outlast the device's move to another address.
+
+**What names no device.**
+
+21. An address that names no device must count as no identifier, beside the virtual MAC address
+    of clause 2.
+    - `core-model` must decide in one place what names no device and what a device's own list
+      leaves out.
+    - It must read an address in its canonical form, so an IPv4-mapped address counts as its
+      IPv4 address.
+    - The unspecified address and a link-local address name no device, in IPv4 and in IPv6.
+    - `mod-topology` must drop a chassis ID and each management address that name no device from
+      the identifiers of a neighbour. It must drop them before the lookup and before a placeholder.
+    - A neighbour left with no identifier must give no link and no placeholder.
+    - `mod-discovery` must drop each address that names no device from the addresses of a report,
+      so that the address joins no two reports.
+    - `mod-topology` and `mod-discovery` must read a management address in its canonical form.
+    - A loopback address must stay an identifier of a neighbour.
+    - `mod-inventory` must leave the unspecified and loopback addresses out of the addresses a
+      device lists, their IPv4-mapped forms included.
+    - `mod-inventory` must list each other address in the form the device lists it. A device thus
+      keeps a link-local address it lists.
+    - A device must keep each address it was asked at.
 
 **Out of scope:**
 
