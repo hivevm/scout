@@ -66,15 +66,16 @@ forms() {
   fi
 }
 
-# leaks <output> <value...> — whether the output holds a run of five characters of a value, in
-# any case and any form of a MAC address.
+# leaks <output> <value...> — whether the output holds a run of five characters of a value, or a
+# shorter value whole, in any case and any form of a MAC address.
 leaks() {
-  local out="${1,,}" v f i
+  local out="${1,,}" v f i k
   shift
   for v in "$@"; do
     while IFS= read -r f; do
-      for ((i = 0; i + 5 <= ${#f}; i++)); do
-        [[ "$out" == *"${f:i:5}"* ]] && return 0
+      k=$((${#f} < 5 ? ${#f} : 5))
+      for ((i = 0; i + k <= ${#f}; i++)); do
+        [[ "$out" == *"${f:i:k}"* ]] && return 0
       done
     done < <(forms "$v")
   done
@@ -126,6 +127,19 @@ while IFS= read -r line; do
         git -C "$d" commit -q -m work ;;
       edit) write "$d" "${arg%% *}" "${arg#* }" ;;
       message) git -C "$d" commit -q --allow-empty -m "$(printf '%b' "$arg")" ;;
+      config) git -C "$d" config "${arg%% *}" "${arg#* }" ;;
+      touch) : > "$d/$arg"; git -C "$d" add -- "$arg" ;;
+      merge)
+        git -C "$d" switch -q -c side main; write "$d" side.txt side; git -C "$d" add side.txt
+        git -C "$d" commit -q -m side; git -C "$d" switch -q work
+        git -C "$d" merge -q --no-ff --no-commit side > /dev/null 2>&1
+        write "$d" "${arg%% *}" "${arg#* }"; git -C "$d" add -- "${arg%% *}"
+        git -C "$d" commit -q -m merge ;;
+      conflict)
+        git -C "$d" switch -q -c side; write "$d" base.txt theirs; git -C "$d" commit -q -am side
+        git -C "$d" switch -q work; write "$d" base.txt ours; git -C "$d" commit -q -am ours
+        git -C "$d" merge -q side > /dev/null 2>&1
+        write "$d" base.txt "$arg" ;;
       *) echo "fixture table: unknown step '$step' in: $line" >&2; exit 2 ;;
     esac
   done <<< "${tree//; /$'\n'}"
@@ -168,8 +182,7 @@ expect 0 "without a list, a base that names no commit is not read" "[private/lis
 
 # The runner runs the sensor, and with it the hooks, whose 'nuc gate' reads the runner's list; the
 # line hands it no variable (criterion 9).
-# shellcheck disable=SC2016 # the line of the runner, read as it stands
-check "the runner runs the sensor" grep -qxF 'run "Private values sensor" scripts/sensor-private-values.sh "${range_base[@]}"' "$ROOT/scripts/check-all.sh"
+check "the runner runs the sensor" grep -qxF 'run "Private values sensor" scripts/sensor-private-values.sh' "$ROOT/scripts/check-all.sh"
 check "the runner runs the self-test" grep -qxF 'run "Private values sensor self-test" scripts/test-sensor-private-values.sh' "$ROOT/scripts/check-all.sh"
 
 # Where no variable is set, as in CI and every session's run, the sensor on this repository says

@@ -257,7 +257,6 @@ declare -A ranged=(
   [scripts/sensor-plain-rules.sh]="--require B0"
   [scripts/sensor-review-binding.sh]="B0 H0"
   [scripts/sensor-mutants.sh]="B0"
-  [scripts/sensor-private-values.sh]="B0"
   [scripts/check-fixups.sh]="T0 B0 H0"
 )
 d="$(repo ci)"

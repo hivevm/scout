@@ -15,8 +15,8 @@
 #
 # A subject 'HEAD' or 'HEAD~<n>' reads as the short hash of that commit of the fixture. Every case
 # expects exit code 0, a finding's included: the sensor fails nothing. Every case also expects
-# that the output holds no run of five characters of any value its tree writes into a list, in
-# any case and in any of the forms of a MAC address.
+# that the output holds no run of five characters of any value its tree writes into a list, nor a
+# shorter value whole, in any case and in any of the forms of a MAC address.
 #
 # A blank line, or one that starts with '#' after any blanks, is a comment; any other line that
 # is not a case stops the self-test and names the line.
@@ -37,6 +37,12 @@
 #   commit <file> <text>  the same, committed with the message 'work'
 #   edit <file> <text>    the file, committed before, written with the text and left unstaged
 #   message <text>        an empty commit whose message is the text, '\n' breaking the line
+#   config <key> <value>  the git setting of the fixture
+#   touch <file>          the file written empty and staged
+#   merge <file> <text>   a branch off main of one commit merged into work, the file written
+#                         with the text and committed with the merge
+#   conflict <text>       base.txt changed on work and on a branch off it, the branch merged into
+#                         work with a conflict, and base.txt written with the text, unmerged
 
 # The list is named, read, and each place is named without the value (criteria 1, 4, 8).
 private/value:staged @ notes.txt:2 | a staged change names the file and the line | list Qzv7-Kellerraum-Xw; stage notes.txt first\nthe Qzv7-Kellerraum-Xw rack\nlast
@@ -46,7 +52,7 @@ private/value:commit @ HEAD @ cfg.txt:2 | a commit of the range names the commit
 private/value:path @ HEAD | a path that holds a value is withheld and named as a place | list Plw-Dachboden-93; commit hosts/plw-dachboden-93.txt x
 lines 2 & private/value:staged @ notes.txt:1 | a line that holds two values is one place | list Qzv7-Kellerraum-Xw; list Plw-Dachboden-93; stage notes.txt Qzv7-Kellerraum-Xw Plw-Dachboden-93
 private/value:staged @ notes.txt:2 | comments and blank lines of the list are no values | comment # the rack in the cellar; comment \s; list Qzv7-Kellerraum-Xw; stage notes.txt # the rack\nQzv7-Kellerraum-Xw
-lines 2 & private/value:staged @ z.txt:1 | a hunk that removes a line ends where its counts say | list Qzv7-Kellerraum-Xw; commit base.txt a\nb\nc; stage base.txt a\nB\nc; stage z.txt Qzv7-Kellerraum-Xw
+lines 2 & private/value:staged @ z.txt:1 | a hunk that removes a line ends before the next file | list Qzv7-Kellerraum-Xw; commit base.txt a\nb\nc; stage base.txt a\nB\nc; stage z.txt Qzv7-Kellerraum-Xw
 lines 2 & private/value:staged @ notes.txt:1 | an added line that starts with ++ is no file header | list Qzv7-Kellerraum-Xw; stage notes.txt ++ Qzv7-Kellerraum-Xw
 
 # A value in a message of a commit of the range (criterion 2).
@@ -66,3 +72,22 @@ lines 1 & private/list:unnamed & !private/value:staged | the variable empty: the
 lines 1 & private/list:absent & !private/value:staged | the variable names a path where no file is | homelist Qzv7-Kellerraum-Xw; missing; stage notes.txt Qzv7-Kellerraum-Xw
 lines 1 & private/list:empty | a list without a value | comment # nothing yet; stage notes.txt Qzv7-Kellerraum-Xw
 private/value:staged @ notes.txt:2 & !private/value:staged @ notes.txt:1 & lines 2 | the named list is read, not the one under HOME | homelist Qzv7-Kellerraum-Xw; list Plw-Dachboden-93; stage notes.txt Qzv7-Kellerraum-Xw\nPlw-Dachboden-93
+
+# What git writes beside the diff, and the paths it names: no value reaches the output, and every
+# new path is read, whatever the user's git settings.
+private/value:path @ HEAD & lines 3 | a warning of git that names a path is not printed | list Qzv7-Kellerraum-Xw; commit hosts/qzv7-kellerraum-xw.txt a; config core.autocrlf input; edit hosts/qzv7-kellerraum-xw.txt a\r\nb\r
+private/value:path & private/value:staged @ 1 & lines 3 | a path git quotes is withheld, not printed escaped | list Keller"raum-99; stage Keller"raum-99.txt the Keller"raum-99 rack
+private/value:path & lines 2 | an empty new file whose path holds a value | list Qzv7-Kellerraum-Xw; touch qzv7-kellerraum-xw.empty
+private/value:path & lines 2 | a binary new file whose path holds a value | list Qzv7-Kellerraum-Xw; stage qzv7-kellerraum-xw.bin \0\0\1x
+private/value:staged @ dump.bin:2 & lines 2 | a value inside a binary file | list Qzv7-Kellerraum-Xw; stage dump.bin \0\0\1\nQzv7-Kellerraum-Xw
+private/value:staged @ a/in.txt:1 & lines 2 | diff.noprefix: a path under a/ keeps it | list Qzv7-Kellerraum-Xw; config diff.noprefix true; stage a/in.txt Qzv7-Kellerraum-Xw
+private/value:staged @ b/in.txt:1 & lines 2 | diff.noprefix: a path under b/ keeps it | list Qzv7-Kellerraum-Xw; config diff.noprefix true; stage b/in.txt Qzv7-Kellerraum-Xw
+private/value:staged @ notes.txt:1 & !private/value:staged @ i/notes.txt:1 & !private/value:staged @ c/notes.txt:1 & lines 2 | diff.mnemonicPrefix does not change the place | list Qzv7-Kellerraum-Xw; config diff.mnemonicPrefix true; stage notes.txt Qzv7-Kellerraum-Xw
+
+# A letter outside ASCII is compared as it is written; the ASCII letters beside it in any case.
+private/value:staged @ notes.txt:1 | a value with an upper-case umlaut is found as it is written | list GARTENHÄUSL-3; stage notes.txt GARTENHÄUSL-3\nx
+private/value:staged @ notes.txt:1 | a value with an umlaut is found with its ASCII letters in another case | list Büro-Switch-7; stage notes.txt BüRO-SWITCH-7
+
+# Merges: what a merge itself adds, and a conflicted file.
+private/value:commit @ HEAD @ added.txt:1 & lines 2 | a line a merge commit adds itself | list Qzv7-Kellerraum-Xw; merge added.txt Qzv7-Kellerraum-Xw
+private/value:unstaged @ base.txt:2 & lines 2 | a conflicted file names the line | list Qzv7-Kellerraum-Xw; conflict x\nQzv7-Kellerraum-Xw
