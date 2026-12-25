@@ -273,7 +273,8 @@ None.
 
 - Positive: a rule that the identifier of every device rests on stands in a decision, and a
   change of it needs a superseding ADR.
-- Positive: the two differences from the spec become explicit, and the maintainer decided them.
+- Positive: the two differences from the spec and the case it is silent on become explicit, and
+  the maintainer decided them.
 - Negative / trade-offs: the record is long. Clauses 9, 10, and 12 carry branches that the spec
   did not have, which a reader has to follow to know a device's name.
 - Follow-ups: the tests named under *Enforcement* cite this ADR with a `Verifies:` marker once it
@@ -281,7 +282,8 @@ None.
 - Follow-ups: six rules lack a test of their own in `crates/mod-inventory/tests/identity.rs`.
   These are a virtual MAC address as a chassis ID (clause 2), and a medium identifier against a
   contradicting strong one (clauses 6 and 7). The third is a sighting that shares identifiers
-  with several devices, which join it or stay apart (clause 7). The fourth is a sighting that
+  with two devices that contradict each other, which stay apart with a conflict on each
+  (clause 7). The fourth is a sighting that
   contradicts the device it shares an identifier with and is recognized by its address
   (clause 9). The fifth is the identifier of a device asked at no address (clause 12). The sixth
   is a correction by hand that names a device by an alias (clause 18).
@@ -304,6 +306,13 @@ The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name:
 - Clause 6: `a_shared_base_mac_merges`,
   `undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices`.
 - Clause 7: `i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both`.
+  Of a sighting that clauses 5 and 6 join to several devices:
+  - the device at the address first, and the split by hand:
+    `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves`;
+  - the device founded first, and the merge of each further device:
+    `undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices`;
+  - the same identifiers and no address:
+    `two_devices_no_split_tells_apart_are_not_joined_without_a_merge`.
 - Clause 8: `a_weak_identifier_alone_merges_no_two_devices`,
   `an_address_a_device_lists_recognizes_no_device`,
   `a_module_moved_between_two_devices_does_not_merge_them`.
