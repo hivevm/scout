@@ -88,6 +88,10 @@ read as today. The backlog holds both.
     `targets.rs`;
   - `a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_address` of
     `links.rs`.
+- The new tests of `targets.rs` and `links.rs` cite the criteria their golden path cites, without
+  the ADR: `Verifies: G-2 Q-2` in `targets.rs`, `Verifies: G-8` in `links.rs`. A new test in
+  another file cites what the tests beside it cite. This ticket changes no ADR, proposed or
+  accepted.
 
 ## Blocked by
 
@@ -107,4 +111,5 @@ unattended, under NUC-large-work-is-planned §10:
   undoes it.
 - Stop: the session writes what it found here and hands off where an existing assertion other
   than the one in `scope.rs` this ticket names would change, where `crates/adapter-sqlite/` or an
-  ADR in force would have to change, or where the checks stay red after three attempts.
+  ADR, proposed or accepted, would have to change, or where the checks stay red after three
+  attempts.
