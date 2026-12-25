@@ -288,7 +288,8 @@ here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
 
 - Clause 1: `i7_one_engine_id_at_two_addresses_is_one_device`,
   `i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses`,
-  `a_shared_base_mac_merges`, `a_weak_identifier_alone_merges_no_two_devices`.
+  `a_shared_base_mac_merges`, `a_shared_chassis_id_merges`,
+  `a_weak_identifier_alone_merges_no_two_devices`.
 - Clause 2: `i5_devices_sharing_a_virtual_router_mac_are_not_merged`,
   `a_virtual_router_mac_as_a_chassis_id_merges_no_two_devices`.
 - Clause 3: `i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both`.
@@ -298,7 +299,7 @@ here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
   `i7_one_engine_id_at_two_addresses_is_one_device`,
   `r1_a_device_without_components_is_known_by_its_engine_id`,
   `i4_a_stack_of_three_units_is_one_device_with_three_serial_numbers`.
-- Clause 6: `a_shared_base_mac_merges`,
+- Clause 6: `a_shared_base_mac_merges`, `a_shared_chassis_id_merges`,
   `undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices`,
   `a_shared_base_mac_against_two_serial_numbers_is_two_devices_and_a_conflict_on_each`.
 - Clause 7: `i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both`,
