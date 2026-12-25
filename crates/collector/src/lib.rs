@@ -3,7 +3,7 @@
 //!
 //! It speaks to the core through jobs and observations, and takes the credentials of a job beside
 //! it as a parameter that has no serialized form (ARC-collector-between-core-and-protocols §5).
-//! It sits behind the scan dispatch port; in this spec it runs in the server's process.
+//! It sits behind the scan dispatch port, and runs in the server's process.
 
 use std::collections::HashMap;
 use std::net::IpAddr;

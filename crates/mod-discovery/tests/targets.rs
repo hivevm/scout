@@ -1,5 +1,8 @@
 //! The targets of a run, through the deriver of discovery, fed with a scope and generated
-//! observations: the cases D1–D4 of the spec, the hop limit, and exclusions that overlap a range.
+//! observations: the cases D1–D4, which decide that an excluded address and a neighbour outside
+//! every range get no job, that a failure for wrong credentials repeats no job in the run, and
+//! that a neighbour reported twice gets one job; the hop limit; and exclusions that overlap a
+//! range.
 
 use std::collections::HashSet;
 

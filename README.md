@@ -97,8 +97,13 @@ Container installs it with cargo-deny, cargo-mutants, and gitleaks
 
 ## Usage
 
-Nothing to use yet: the first feature, SNMP discovery with the network-device inventory and the
-links from LLDP and CDP behind an API, is being planned under `docs/plan/`.
+`scout serve --config <path>` starts the server, which discovers by SNMP and serves the
+network-device inventory and the links from LLDP and CDP through its REST API. The module comment
+of [`crates/app/src/serve.rs`](crates/app/src/serve.rs) describes the configuration file, and
+that of [`crates/app/src/main.rs`](crates/app/src/main.rs) the commands that make the key file
+the server needs and the tokens its clients send. The routes of the API, each with the role it
+needs, stand in `ROUTES` of
+[`crates/adapter-rest/src/routes.rs`](crates/adapter-rest/src/routes.rs).
 
 ## Template
 

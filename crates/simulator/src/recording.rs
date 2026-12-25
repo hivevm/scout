@@ -1,13 +1,14 @@
 //! The recording of a real device: the observations a database of `scout serve` stores of it,
-//! anonymized, as the test data of record of the domain modules (the spec's *Testing decisions*).
+//! anonymized, as the test data of record of the domain modules, which are tested through their
+//! deriver from generated and recorded observations.
 //!
 //! A recording is a text file. Its header names its origin. Each observation follows as one line
 //! of the bytes of its envelope, `scout.envelope.v1.Observation` with its payload, in hex, in the
 //! order stored, below a comment that shows it decoded. Lines that start with `#` are comments.
 //!
 //! [`anonymize`] replaces every value that could name the device, its network, or its place, by a
-//! made-up one (as the spec's *Provenance* constraint asks of the data of our own devices), the
-//! same value by the same made-up one throughout, in the order the values first
+//! made-up one (as the specification's *Provenance* constraint asks of the data of our own
+//! devices), the same value by the same made-up one throughout, in the order the values first
 //! appear, but that the descriptions of the uplinks are numbered first, over the neighbours seen:
 //!
 //! - a MAC by `02:00:00:00:00:01` on, locally administered, and an engine ID of the MAC format by
