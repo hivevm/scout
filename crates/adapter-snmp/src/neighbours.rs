@@ -195,7 +195,7 @@ fn network_address(bytes: &[u8]) -> String {
 }
 
 /// The management address of the rest of an index of `lldpRemManAddrTable` after the neighbour's:
-/// its family, its length, and its octets.
+/// its family, its length, and its octets. The unspecified address is none, by `of_neighbour`.
 fn management_address(rest: &[u32]) -> Option<String> {
     let (family, rest) = rest.split_first()?;
     let (length, octets) = rest.split_first()?;
@@ -206,7 +206,15 @@ fn management_address(rest: &[u32]) -> Option<String> {
     if usize::try_from(*length).ok()? != octets.len() {
         return None;
     }
-    Some(ip(*family, &octets)?.to_string())
+    of_neighbour(ip(*family, &octets)?).map(|ip| ip.to_string())
+}
+
+/// A management address a neighbour announces, unless it is the unspecified address, which names
+/// no device and would join every two neighbours that announce it. A loopback address stays, unlike
+/// one of a device's own addresses: the devices of the simulator live on `127.0.0.0/8` and announce
+/// their neighbours there.
+fn of_neighbour(ip: IpAddr) -> Option<IpAddr> {
+    (!ip.is_unspecified()).then_some(ip)
 }
 
 /// An IP address of an address family of IANA.
@@ -223,11 +231,12 @@ fn ip(family: u32, octets: &[u8]) -> Option<IpAddr> {
 }
 
 /// The address of a CDP neighbour by its `CiscoNetworkProtocol` and its length: IPv4 of 4 octets,
-/// IPv6 of 16.
+/// IPv6 of 16. The unspecified address is none, by `of_neighbour`.
 fn cdp_address(kind: i32, octets: &[u8]) -> Option<IpAddr> {
-    match kind {
+    let ip = match kind {
         cdp::IP => <[u8; 4]>::try_from(octets).ok().map(IpAddr::from),
         cdp::IPV6 => <[u8; 16]>::try_from(octets).ok().map(IpAddr::from),
         _ => None,
-    }
+    };
+    of_neighbour(ip?)
 }
