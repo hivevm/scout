@@ -6,7 +6,9 @@ syntax = "proto3";
 package scout.topology.neighbor.v1;
 
 message Neighbor {
-  // The management addresses the neighbour announces, in their textual form.
+  // The management addresses the neighbour announces, in their textual form. A reporter leaves
+  // out the unspecified address, which names no single device; an observation stored before
+  // 2026-12-25 may still hold it.
   repeated string management_addresses = 1;
   // The protocol that reported the neighbour, such as `lldp` or `cdp`.
   string protocol = 2;
