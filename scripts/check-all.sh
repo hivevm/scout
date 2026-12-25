@@ -48,7 +48,8 @@
 #     (or: bash scripts/check-all.sh …)
 # --ci <target> <base> <head> is how CI hands over the range of a pull request: the branch it goes
 # into and the commits of its base and its head. The scripts that read a range get it, the
-# tests-kept, binding ADRs, plain rules, review binding, and mutants sensors and the fixups check.
+# tests-kept, binding ADRs, plain rules, review binding, private values, and mutants sensors and the
+# fixups check.
 # An empty target is no pull request, as on a push or the weekly run, and the runner reads as
 # without it.
 # With a target, the paths the pull request changes decide which self-tests run, as said above.
@@ -373,6 +374,11 @@ run "Shell lint" scripts/check-shell.sh
 # there is none.
 run "Secret scan self-test" scripts/test-check-secrets.sh
 run "Secret scan" scripts/check-secrets.sh
+# The private values sensor reads the maintainer's list of the values of his devices only where
+# his own shell names it; no line here, no session, and no CI step does, so their runs say in one
+# line that no list is named.
+run "Private values sensor self-test" scripts/test-sensor-private-values.sh
+run "Private values sensor" scripts/sensor-private-values.sh "${range_base[@]}"
 run "Avoided terms check self-test" scripts/test-check-avoided-terms.sh
 run "Avoided terms check" scripts/check-avoided-terms.sh
 # The load test of Q-5 builds the binaries in release and runs the server over thousands of

@@ -212,6 +212,22 @@ form and by the command of the `review` skill's
   which a run elsewhere does not read. So each ticket measures in its own worktree, and the
   `feat/` branch that gathers it adds the tokens of the ticket's hand-off to its own.
 
+### Private values
+
+The maintainer keeps the values his own devices report and that no commit may carry, such as
+their names, addresses, and ports, in a list outside the tree, at
+`~/.config/scout/private-values`: no `git add` takes it and no worktree copies it. The list holds
+one value a line; a blank line and one that starts with `#` are none. A MAC address is written
+in any one of its forms. He names the list in his own shell, by a line such as
+`export SCOUT_PRIVATE_VALUES="$HOME/.config/scout/private-values"` in its start file; no file of
+the repository names it. [`scripts/sensor-private-values.sh`](scripts/sensor-private-values.sh)
+then reports, in his runs of the checks and his hooks, each file and line of the staged and
+unstaged changes, and each commit of the range a push adds by the file and line or the line of its
+message, where a value of the list stands, without printing the value. Every other run, a
+session's and CI's, names no list, and the sensor says so in one line. To read the whole history
+once, he runs it with the first commit as its base and `HEAD` as its head, which reads every commit
+after the first.
+
 ## Git hooks
 
 Git does not version its hooks, so the repository keeps them under [`.githooks/`](.githooks/).
