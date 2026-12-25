@@ -14,9 +14,6 @@ none. Few entries that hold beat many that are skimmed; which go is
   the crates, found by its old wording and by the citations of its anchor. A link check sees the
   anchor, never a sentence that restates it, and a statement a fix left false was the reviews' most
   frequent finding.
-- **A self-test asserts what it builds** — it takes its fixtures from the tree it copies or writes
-  them itself, never from the template's own ADRs, scripts, or numbers, so it holds in a derived
-  project and after a normalization.
 - **A check's cases are a table** — a new or changed case goes into the table before the code
   that meets it. A case expects a key, a rule identifier and a reason word that the message ends
   in, such as `[docs/adr-index:twice]`, and the data of the finding, never its wording, so that

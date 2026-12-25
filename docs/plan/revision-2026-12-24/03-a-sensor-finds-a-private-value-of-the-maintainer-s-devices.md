@@ -78,7 +78,7 @@ condition stands around it. The self-test writes lists of made-up values itself,
   `CONTRIBUTING.md` (where the maintainer keeps the list, and how)
 - NUC-checks-are-bash, SEC-secret-scanning (what the secret scan covers and where it stops),
   `SECURITY.md`.
-- `docs/CONVENTIONS.md`, "A check's cases are a table" and "A self-test asserts what it builds".
+- `docs/CONVENTIONS.md`, "A check's cases are a table".
 - The golden path it copies: `scripts/check-secrets.sh`, which reads the staged, the unstaged,
   and the history, and redacts what it finds.
 
