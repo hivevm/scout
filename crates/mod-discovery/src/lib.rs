@@ -56,7 +56,7 @@ pub struct NotQueried {
 /// Why no job queries a neighbour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
-    /// It announced no address.
+    /// It announced no address that names a device (API-devices-merge-by-identifier-strength §21).
     NoAddress,
     /// An address it announced, or that a report of the run names together with one of them, lies
     /// in an exclusion.
