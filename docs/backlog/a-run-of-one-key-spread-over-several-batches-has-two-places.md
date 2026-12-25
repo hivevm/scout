@@ -14,6 +14,8 @@ In both, the domain and the repository disagree on the list in force until pruni
 then changes what the domain derives. The collector sends each run of a key in one batch, so it
 does neither; a source at the intake can. The session of ticket 01 of the revision of 2026-12-23
 (2) named it under its doubts, and its review widened it. Neither ran it.
+Since ticket 03 of the revision of 2026-12-25 the server prunes after each run, so the
+disagreement no longer waits for a call of `App::prune`.
 
 Two candidates: the intake refuses a batch that names a run of a key stored before, or the run
 gains an identifier of the batch where the source names none.
