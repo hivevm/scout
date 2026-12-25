@@ -89,8 +89,10 @@ Container installs it with cargo-deny, cargo-mutants, and gitleaks
   and the cargo-fuzz it pins are installed by hand
 - **Mutants:** `scripts/sensor-mutants.sh --by-hand`, which runs cargo-mutants on the lines the
   branch changes under `crates/` and lists each mutant no test catches, within a bound of
-  `MUTANTS_BOUND_SECONDS` seconds, 1200 by default; CI runs it on every pull request, and a
-  hand-off of a change to the crates states its counts
+  `MUTANTS_BOUND_SECONDS` seconds, 1200 by default, and appends its report to the file
+  `MUTANTS_REPORT_FILE` names where `MUTANTS_REPORT_ROOT` names the work tree it reads; CI runs
+  it on every pull request and puts that report on the job summary, and a hand-off of a change to
+  the crates states its counts
   ([OPS-mutants-on-the-diff](docs/adr/OPS-mutants-on-the-diff.md))
 
 ## Usage
