@@ -24,8 +24,8 @@ collector, or the adapters.
   A range whose ends differ in family after that is refused, as a range of two families is today.
   `AddressRange::contains` reads the address it is given in its canonical form. So a range, an
   exclusion, or a starting range written in mapped form holds the IPv4 addresses, through the
-  REST adapter and through a scope stored before the change. `crates/adapter-sqlite/` does not
-  change: it builds its ranges through `AddressRange::new`.
+  REST adapter and through a scope stored before the change. `crates/adapter-sqlite/src/` does
+  not change: `StoredRange::into_range` builds its ranges through `AddressRange::new`.
 - `mod-discovery` then plans no job at an address that an exclusion in mapped form names, and
   queries a device asked at a mapped address no second time at its IPv4 address. Each job of a
   starting range in mapped form goes to the IPv4 address.
@@ -66,7 +66,13 @@ read as today. The backlog holds both.
 - [ ] Given the REST adapter, when a scope is written with the range `::ffff:192.0.2.0/120`,
       then the scope it answers names the range in IPv4 form. A test of
       `crates/adapter-rest/tests/` decides it.
-- [ ] Given the change, when `git diff --stat origin/main...HEAD -- crates/adapter-sqlite/
+- [ ] Given a scope body recorded at the base before `AddressRange` changes, with the range
+      `::ffff:192.0.2.10-::ffff:192.0.2.12` and the exclusion `::ffff:192.0.2.11`, written into
+      the table `scopes`, when the scopes are listed, then the range is `192.0.2.10` to
+      `192.0.2.12` and the exclusion `192.0.2.11`. A test of
+      `crates/adapter-sqlite/tests/sqlite.rs` decides it, with the body as a file under
+      `crates/adapter-sqlite/tests/recorded/`, as the recorded device bodies there.
+- [ ] Given the change, when `git diff --stat origin/main...HEAD -- crates/adapter-sqlite/src/
       crates/simulator/recorded/` runs, then it shows nothing.
 - [ ] Given the change, when `scripts/check-docs.sh` and `scripts/check-all.sh` run, then they
       pass.
@@ -75,8 +81,8 @@ read as today. The backlog holds both.
 
 - Touches: `crates/core-model/src/scope.rs`, `crates/mod-discovery/tests/targets.rs`,
   `crates/mod-topology/src/by_hand.rs`, `crates/mod-topology/tests/`,
-  `crates/adapter-rest/tests/`, `docs/ARCHITECTURE.md` (the entries of `core-model`,
-  `mod-discovery`, and `mod-topology`).
+  `crates/adapter-rest/tests/`, `crates/adapter-sqlite/tests/`, `docs/ARCHITECTURE.md` (the
+  entries of `core-model`, `mod-discovery`, and `mod-topology`).
 - `docs/adr/API-devices-merge-by-identifier-strength.md`, clause 21;
   `docs/adr/ARC-hand-set-links-are-corrections.md`, clause 4 of the *Decision*.
 - `parse_range` in `crates/adapter-rest/src/json.rs`, which builds a range through
@@ -101,15 +107,16 @@ read as today. The backlog holds both.
 
 unattended, under NUC-large-work-is-planned §10:
 
-- A test decides each of criteria 1 to 6, the search criterion 7, and the checks criterion 8.
+- A test decides each of criteria 1 to 7, the search criterion 8, and the checks criterion 9.
 - The scope is one constructor, one comparison, and one lookup; a wrong result costs one revert.
 - It touches no code that stores, encrypts, decrypts, assigns, or hands out credentials
-  (DEV-agent-harness-of-three §11): `crates/adapter-sqlite/`, which holds the tokens, does not
-  change. It counts as one ticket under the cap of three.
+  (DEV-agent-harness-of-three §11): `crates/adapter-sqlite/src/`, which holds the tokens, does
+  not change. The test and the recorded body under `crates/adapter-sqlite/tests/` read a stored
+  scope and no credential. It counts as one ticket under the cap of three.
 - A wrong result shows as a failing test of the targets, the links, or the REST adapter, or as an
   existing expectation that changes, which the review reads against this ticket; the revert
   undoes it.
 - Stop: the session writes what it found here and hands off where an existing assertion other
-  than the one in `scope.rs` this ticket names would change, where `crates/adapter-sqlite/` or an
-  ADR, proposed or accepted, would have to change, or where the checks stay red after three
+  than the one in `scope.rs` this ticket names would change, where `crates/adapter-sqlite/src/`
+  or an ADR, proposed or accepted, would have to change, or where the checks stay red after three
   attempts.
