@@ -30,7 +30,15 @@ spec and deleted it. No decision in force holds the rules since:
 - `docs/ARCHITECTURE.md` describes them in the entry of `mod-inventory`, below the ADRs.
 
 This ADR records the rules as the spec decided them and as the tests of
-`crates/mod-inventory/tests/identity.rs` hold them on `main` at 78da8a3. It decides nothing new.
+`crates/mod-inventory/tests/identity.rs` hold them on `main` at 78da8a3. Clauses 1 to 20 decide
+nothing new.
+
+Clause 21 is new. A neighbour may announce an address that names no single device: the
+unspecified address, its IPv4-mapped form, or a link-local address, as a management address or
+as a chassis ID. The topology took it for an identifier, so two neighbours met as one
+placeholder, and a run counted two reports as one device. A database written before the adapter
+left such an address out still holds it. The maintainer decided on 2026-12-25 that the rule
+stands in this ADR, beside clause 2, and not in an ADR of its own.
 
 ### Differences between the code and the spec
 
@@ -301,6 +309,9 @@ None.
   the maintainer decided them.
 - Negative / trade-offs: the record is long. Clauses 9, 10, and 12 carry branches that the spec
   did not have, which a reader has to follow to know a device's name.
+- Negative / trade-offs: clause 21 binds `mod-topology` and `mod-discovery`, which the title does
+  not name. A neighbour known only by an address that names no device gives no link and no
+  placeholder, so its report shows nowhere in the topology.
 - Positive: each test named under *Enforcement* cites this ADR with a `Verifies:` marker, so the
   traceability check passes once the ADR is accepted.
 
