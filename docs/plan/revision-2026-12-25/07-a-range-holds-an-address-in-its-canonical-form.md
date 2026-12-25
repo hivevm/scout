@@ -15,8 +15,10 @@
 
 ## What to build
 
-An address in IPv4-mapped form, such as `::ffff:192.0.2.20`, must mean its IPv4 address
-wherever the system compares it:
+An address in IPv4-mapped form, such as `::ffff:192.0.2.20`, must mean its IPv4 address in the
+ranges of a scope, in the targets of a run, and at a hand-set end that names a device by its
+address. The class was looked for in `mod-discovery` and `mod-topology`, not in `core-app`, the
+collector, or the adapters.
 
 - `AddressRange::new` in `crates/core-model/src/scope.rs` stores each end in its canonical form.
   A range whose ends differ in family after that is refused, as a range of two families is today.
