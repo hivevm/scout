@@ -31,10 +31,11 @@ collector, or the adapters.
 - `mod-discovery` then plans no job at an address that an exclusion in mapped form names, and
   queries a device asked at a mapped address no second time at its IPv4 address. Each job of a
   starting range in mapped form goes to the IPv4 address.
-- `device_of` in `crates/mod-topology/src/by_hand.rs` reads the value of a placeholder of the
-  kind `address` in its canonical form. So a link set by hand whose end names
-  `address:::ffff:192.0.2.10` ends at the device at `192.0.2.10`. Where no device holds the
-  address, the end stays as named (ARC-hand-set-links-are-corrections §4).
+- `device_of` in `crates/mod-topology/src/by_hand.rs` looks the value of a placeholder of
+  the kind `address` up as written, and where no device holds it, in its canonical form.
+  So a link set by hand whose end names `address:::ffff:192.0.2.10` ends at the device at
+  `192.0.2.10`, and still ends at a device that holds `address:::ffff:192.0.2.10`. Where
+  no device holds either, the end stays as named (ARC-hand-set-links-are-corrections §4).
 
 The existing assertion `assert!(!range.contains(ip("::ffff:192.0.2.11")))` of
 `a_range_holds_its_ends_and_what_lies_between` in `scope.rs` pins the old rule. It becomes an
@@ -65,6 +66,11 @@ read as today. The backlog holds each of these three cases.
 - [ ] Given a link set by hand whose end names the placeholder `address:::ffff:192.0.2.10`, and
       a device asked at `192.0.2.10`, when the topology is derived, then the end is at that
       device. A test of `crates/mod-topology/tests/` decides it.
+- [ ] Given a link set by hand whose end names the placeholder
+      `address:::ffff:192.0.2.10`, and a device that holds the identifier
+      `address:::ffff:192.0.2.10`, when the topology is derived, then the end is at that
+      device. A test of `crates/mod-topology/tests/links.rs` decides it. It passes before
+      the change and pins what must stay.
 - [ ] Given the REST adapter, when a scope is written with the range `::ffff:192.0.2.0/120`,
       then the listing of the scopes names the range `192.0.2.0-192.0.2.255`. A test of
       `crates/app/tests/rest.rs`, beside `a_scope_is_defined_listed_and_refused_over_the_limit`,
@@ -110,7 +116,7 @@ read as today. The backlog holds each of these three cases.
 
 unattended, under NUC-large-work-is-planned §10:
 
-- A test decides each of criteria 1 to 7, the search criterion 8, and the checks criterion 9.
+- A test decides each of criteria 1 to 8, the search criterion 9, and the checks criterion 10.
 - The scope is one constructor, one comparison, and one lookup; a wrong result costs one revert.
 - It touches no code that stores, encrypts, decrypts, assigns, or hands out credentials
   (DEV-agent-harness-of-three §11): `crates/adapter-sqlite/src/`, which holds the tokens, does
