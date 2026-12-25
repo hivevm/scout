@@ -1964,7 +1964,7 @@ fn an_interface_keeps_the_description_the_device_lists() {
 /// The recording by SNMPv2c of the Zyxel GS1915-26HPv2.
 const V2C: &str = include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex");
 
-/// The recording by SNMPv3 of the same switch.
+/// The recording by SNMPv3 of the Zyxel GS1915-26HPv2.
 const V3: &str = include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v3.hex");
 
 /// The observations of a recording of the Zyxel GS1915-26HPv2, as `simulator record` wrote them,
