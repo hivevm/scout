@@ -84,6 +84,37 @@ git -C "${d:?}" rm -q src/app.py
 commit "$d" "drop a source file"
 expect 0 "a deleted source file is not a test" "$d" "nothing to report"
 
+# A ticket and a backlog entry are deleted by the branch that lands them or turns them into a
+# ticket (NUC-large-work-is-planned, clauses 5 and 8). A 'test' or a 'spec' in their names makes
+# neither a test file. The paths are left out from the root only: a test file under a directory
+# of the same names elsewhere is still one.
+d="$(repo plan-and-backlog-deleted)"
+mkdir -p "$d/docs/plan/revision" "$d/docs/backlog"
+printf '# a ticket\n' > "$d/docs/plan/revision/01-the-tests-of-a-claim-say-what-they-decide.md"
+printf '# a ticket\n' > "$d/docs/plan/revision/06-an-unspecified-address-is-left-out.md"
+printf '# an entry\n' > "$d/docs/backlog/the-latest-test-reads-a-spec.md"
+commit "$d" "a spec with two tickets and a backlog entry"
+git -C "${d:?}" tag planned
+git -C "${d:?}" rm -q -r docs/plan docs/backlog
+commit "$d" "the tickets land and the entry is resolved"
+expect 0 "a deleted ticket or backlog entry whose name holds test or spec is no test file" "$d" "nothing to report" planned
+
+d="$(repo plan-named-elsewhere)"
+mkdir -p "$d/src/docs/plan" "$d/src/docs/backlog"
+printf 'def test_c():\n    assert True\n' > "$d/src/docs/plan/c_test.py"
+printf 'def test_d():\n    assert True\n' > "$d/src/docs/backlog/d_test.py"
+commit "$d" "tests under directories named like the plan and the backlog"
+git -C "${d:?}" tag planned
+git -C "${d:?}" rm -q -r src/docs
+commit "$d" "drop them"
+expect 0 "a test file under a docs/plan or docs/backlog below the root is still one" "$d" "2 finding(s)" planned
+
+d="$(repo test-moved-into-plan)"
+mkdir -p "$d/docs/plan/x"
+git -C "${d:?}" mv tests/a_test.py docs/plan/x/01-a_test.py
+commit "$d" "move a test into the plan"
+expect 0 "a test file moved into the plan is moved out of the tests" "$d" "moved out of the tests: tests/a_test.py -> docs/plan/x/01-a_test.py"
+
 d="$(repo skip-added)"
 printf "it.skip('c', () => {});\n" >> "$d/src/b.spec.ts"
 commit "$d" "skip a test"

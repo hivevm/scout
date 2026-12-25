@@ -11,6 +11,9 @@
 #      case — the convention every toolchain of the catalogue entry Toolchain shares
 #      (.agents/skills/propose-adr/concepts/toolchain.md), and a heuristic: a
 #      deleted 'manifest.json' is reported too, and the reviewer sees at once that it is none.
+#      A path under 'docs/plan/' or 'docs/backlog/' at the root is none: the branch that lands a
+#      ticket or resolves an entry must delete its file (NUC-large-work-is-planned, clauses 5 and
+#      8), and a 'test' or a 'spec' in its name, as in 'unspecified', makes it no test.
 #      A deletion, or a rename to a path that is no longer one, is a finding.
 #   2. Markers: an added line that carries a skip or focus marker of one of those toolchains,
 #      read only in the files of that toolchain, by extension (MARKERS below): a Rust method
@@ -62,8 +65,12 @@ if [[ "$(git rev-parse "$base^{commit}")" == "$(git rev-parse "$head^{commit}")"
   exit 0
 fi
 
-# is_test_path <path> — a segment or the basename contains 'test' or 'spec', in any case.
-is_test_path() { [[ "${1,,}" =~ (^|/)[^/]*(test|spec)[^/]*(/|$) ]]; }
+# is_test_path <path> — a segment or the basename contains 'test' or 'spec', in any case, and the
+# path lies outside the plan and the backlog at the root.
+is_test_path() {
+  case "$1" in docs/plan/* | docs/backlog/*) return 1 ;; esac
+  [[ "${1,,}" =~ (^|/)[^/]*(test|spec)[^/]*(/|$) ]]
+}
 
 findings=()
 
