@@ -36,9 +36,10 @@ nothing new.
 Clause 21 is new. A neighbour may announce an address that names no single device: the
 unspecified address, its IPv4-mapped form, or a link-local address, as a management address or
 as a chassis ID. The topology took it for an identifier, so two neighbours met as one
-placeholder, and a run counted two reports as one device. A database written before the adapter
-left such an address out still holds it. The maintainer decided on 2026-12-25 that the rule
-stands in this ADR, beside clause 2, and not in an ADR of its own.
+placeholder, and a run counted two reports as one device. A device listed the unspecified or a
+loopback address among its own where a database written before the adapter left them out still
+holds it. The maintainer decided on 2026-12-25 that the rule stands in this ADR, beside clause 2,
+and not in an ADR of its own.
 
 ### Differences between the code and the spec
 
@@ -201,9 +202,8 @@ first identifier, with those merged into it as aliases.
     virtual MAC address of clause 2. It must count as no address of a report in a run either.
     - `core-model` must decide in one place what names no device and what a device's own list
       leaves out.
-    - The SNMP adapter may keep its filters of what a reporter leaves out.
-    - It must read an address in its canonical form, so an IPv4-mapped address counts as its
-      IPv4 address.
+    - `core-model` must read an address in its canonical form, so an IPv4-mapped address
+      counts as its IPv4 address.
     - The unspecified address and a link-local address name no device, in IPv4 and in IPv6.
     - `mod-topology` must drop a chassis ID and each management address that name no device from
       the identifiers of a neighbour. It must drop them before the lookup and before a placeholder.
@@ -218,6 +218,7 @@ first identifier, with those merged into it as aliases.
       keeps a link-local address it lists.
     - A device must keep each address it was asked at, among its addresses and as its
       identifier.
+    - The SNMP adapter may keep its filters of what a reporter leaves out.
 
 **Out of scope:**
 
