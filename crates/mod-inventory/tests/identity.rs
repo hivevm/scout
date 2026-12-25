@@ -409,6 +409,25 @@ fn i5_devices_sharing_a_virtual_router_mac_are_not_merged() {
 
 // Verifies: API-devices-merge-by-identifier-strength G-5
 #[test]
+fn a_shared_chassis_id_merges() {
+    let chassis = "00:13:49:00:00:01";
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A), ("chassis-id", chassis)]).system(ZYXEL),
+            Probe::new("r1", 1_001, &[("address", B), ("chassis-id", chassis)]).system(ZYXEL),
+        ],
+        vec![],
+    );
+    assert_eq!(
+        which(&devices),
+        [format!("lab/chassis-id={chassis} at [{A} {B}]")],
+        "{devices:#?}"
+    );
+    assert!(devices[0].conflicts.is_empty());
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5
+#[test]
 fn a_virtual_router_mac_as_a_chassis_id_merges_no_two_devices() {
     for mac in [
         "00:00:5e:00:01:07",
