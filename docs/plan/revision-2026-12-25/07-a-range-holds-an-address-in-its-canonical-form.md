@@ -1,0 +1,110 @@
+# Ticket: A range holds an address in its canonical form
+
+<!-- Filed by the second design revision of 2026-12-25, the revision of the spec
+     neighbour-reports. Made from the backlog entry
+     `docs/backlog/a-range-written-in-ipv4-mapped-form-holds-no-ipv4-address.md`, which the commit
+     that files this ticket deletes. Evidence: finding 1 of review round 1 of ticket 01 of
+     neighbour-reports, a must-fix, and its lesser findings 5 and 10. Since that ticket,
+     mod-discovery and mod-topology read an announced address in its canonical form, and the
+     ranges, the exclusions, and a hand-set end compare it as written. That is a rule each caller
+     has to remember, which the convention "A name with a rule is a type that keeps it" answers.
+     The entry left open whether `AddressRange` refuses a mapped form or stores it in canonical
+     form. The revision decided by recommendation that it stores it in canonical form, because the
+     REST adapter accepts the mapped form today and no client then breaks. The maintainer may
+     overturn that (.scratch/questions.md of the revision). -->
+
+## What to build
+
+An address in IPv4-mapped form, such as `::ffff:192.0.2.20`, must mean its IPv4 address
+wherever the system compares it:
+
+- `AddressRange::new` in `crates/core-model/src/scope.rs` stores each end in its canonical form.
+  A range whose ends differ in family after that is refused, as a range of two families is today.
+  `AddressRange::contains` reads the address it is given in its canonical form. So a range, an
+  exclusion, or a starting range written in mapped form holds the IPv4 addresses, through the
+  REST adapter and through a scope stored before the change. `crates/adapter-sqlite/` does not
+  change: it builds its ranges through `AddressRange::new`.
+- `mod-discovery` then plans no job at an address that an exclusion in mapped form names, and
+  queries a device asked at a mapped address no second time at its IPv4 address. Each job of a
+  starting range in mapped form goes to the IPv4 address.
+- `device_of` in `crates/mod-topology/src/by_hand.rs` reads the value of a placeholder of the
+  kind `address` in its canonical form. So a link set by hand whose end names
+  `address:::ffff:192.0.2.10` meets the derived placeholder `address:192.0.2.10`, and the device
+  at `192.0.2.10`. The end keeps its name as set (ARC-hand-set-links-are-corrections §4).
+- `identifier::names_no_device` in `crates/core-model/src/kinds.rs` reads an IPv6 address with a
+  zone, such as `fe80::1%eth0`, by the address before the `%`. So a chassis ID with a zone that
+  names no device joins no two neighbours.
+
+The existing assertion `assert!(!range.contains(ip("::ffff:192.0.2.11")))` of
+`a_range_holds_its_ends_and_what_lies_between` in `scope.rs` pins the old rule. It becomes an
+assertion that the range holds that address. It is the one existing assertion this ticket
+changes.
+
+Out of scope: a device founded at a mapped address before the change keeps its identifier
+`address:::ffff:…` (clause 14 of API-devices-merge-by-identifier-strength). No stored observation
+is rewritten.
+
+## Acceptance criteria
+
+- [ ] Given the range `::ffff:192.0.2.10-::ffff:192.0.2.12`, when it is built, then its first
+      and last addresses are `192.0.2.10` and `192.0.2.12`, and it holds `192.0.2.11` and
+      `::ffff:192.0.2.11`.
+- [ ] Given the range `::fffe:ffff:ffff-::ffff:0.0.0.5`, when it is built, then it is refused.
+- [ ] Given the allowed range `192.0.2.1-192.0.2.30`, the exclusion `::ffff:192.0.2.20`, and a
+      target that reports a neighbour announcing `::ffff:192.0.2.20`, when the run is planned,
+      then no job goes to `192.0.2.20`, and the neighbour is named as not queried with the reason
+      `Excluded`. A test of `crates/mod-discovery/tests/targets.rs` decides it.
+- [ ] Given a starting range `::ffff:192.0.2.2` and a target that reports a neighbour at
+      `::ffff:192.0.2.2`, when the run is planned, then one job goes to `192.0.2.2` and no second
+      one follows. A test of `targets.rs` decides it.
+- [ ] Given a link set by hand whose end names the placeholder `address:::ffff:192.0.2.10`, and
+      a device asked at `192.0.2.10`, when the topology is derived, then the end is at that
+      device. A test of `crates/mod-topology/tests/` decides it.
+- [ ] Given two neighbours that announce the chassis ID `fe80::1%eth0`, when the topology is
+      derived, then they are two placeholders, not one. A test of `links.rs` decides it.
+- [ ] Given the REST adapter, when a scope is written with the range `::ffff:192.0.2.0/120`,
+      then the scope it answers names the range in IPv4 form. A test of
+      `crates/adapter-rest/tests/` decides it.
+- [ ] Given the change, when `git diff --stat origin/main...HEAD -- crates/adapter-sqlite/
+      crates/simulator/recorded/` runs, then it shows nothing.
+- [ ] Given the change, when `scripts/check-docs.sh` and `scripts/check-all.sh` run, then they
+      pass.
+
+## Read first
+
+- Touches: `crates/core-model/src/scope.rs`, `crates/core-model/src/kinds.rs`,
+  `crates/mod-discovery/tests/targets.rs`, `crates/mod-topology/src/by_hand.rs`,
+  `crates/mod-topology/tests/`, `crates/adapter-rest/tests/`, `docs/ARCHITECTURE.md` (the
+  entries of `core-model`, `mod-discovery`, and `mod-topology`).
+- `docs/adr/API-devices-merge-by-identifier-strength.md`, clause 21;
+  `docs/adr/ARC-hand-set-links-are-corrections.md`, clause 4 of the *Decision*.
+- `parse_range` in `crates/adapter-rest/src/json.rs`, which builds a range through
+  `AddressRange::new` and needs no change.
+- `docs/CONVENTIONS.md`: "A name with a rule is a type that keeps it", "A rule changes everywhere
+  it is stated", and "A rule about a device holds for the device, not for one report of it".
+- The golden path, two tests:
+  - `a_neighbour_announcing_an_ipv4_mapped_address_is_queried_at_the_ipv4_address` of
+    `targets.rs`;
+  - `a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_address` of
+    `links.rs`.
+
+## Blocked by
+
+- None (can start immediately)
+
+## Mode
+
+unattended, under NUC-large-work-is-planned §10:
+
+- A test decides each of criteria 1 to 7, the search criterion 8, and the checks criterion 9.
+- The scope is one constructor, one comparison, one lookup, and one parse; a wrong result costs
+  one revert.
+- It touches no code that stores, encrypts, decrypts, assigns, or hands out credentials
+  (DEV-agent-harness-of-three §11): `crates/adapter-sqlite/`, which holds the tokens, does not
+  change. It counts as one ticket under the cap of three.
+- A wrong result shows as a failing test of the targets, the links, or the REST adapter, or as an
+  existing expectation that changes, which the review reads against this ticket; the revert
+  undoes it.
+- Stop: the session writes what it found here and hands off where an existing assertion other
+  than the one in `scope.rs` this ticket names would change, where `crates/adapter-sqlite/` or an
+  ADR in force would have to change, or where the checks stay red after three attempts.
