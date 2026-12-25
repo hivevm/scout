@@ -37,12 +37,24 @@ the overview words as the code does:
   identifiers alone that were asked at the address;
 - the spec takes a new identifier from the observations that founded the device; the code takes
   it from the scope and the best strong or medium identifier of the device, or, known by weak
-  identifiers alone, from the first address it was asked at and its sysObjectID.
+  identifiers alone, from the first address it was asked at, or else the first identifier of its
+  subject, and its sysObjectID where known.
 
-Where the code and the spec disagree, the session names the
-difference in the ADR's *Context* and in its hand-off, and the maintainer decides it; it changes
-no code. Its *Enforcement* names the tests of `crates/mod-inventory/tests/identity.rs` that hold
-each rule, by name.
+Three doc comments state these rules in an older form:
+
+- the doc comment of `anchor` (`crates/mod-inventory/src/output.rs:40-41`) and that of
+  `DeviceId` (`crates/core-model/src/device.rs:12-14`) name the first address and the object
+  identifier, without the first identifier of the subject for a device asked at no address, and
+  without "where known";
+- the module comment of `crates/mod-inventory/src/identity.rs:5-6` recognizes a sighting as the
+  holder of its address "if their object identifiers agree", without "or one is unknown".
+
+The session corrects the three comments to the wording of the overview.
+
+Where the code and the spec disagree, the session names the difference in the ADR's *Context*
+and in its hand-off, and the maintainer decides it; it changes no behaviour of the code. Its
+*Enforcement* names the tests of `crates/mod-inventory/tests/identity.rs` that hold each rule, by
+name.
 
 The maintainer reviews the ADR and flips its status; the session does not.
 
@@ -57,12 +69,16 @@ The maintainer reviews the ADR and flips its status; the session does not.
       `scripts/check-docs.sh` run, then they pass.
 - [ ] Given the change, when `docs/ARCHITECTURE.md` is read, then the entry of `mod-inventory`
       links the ADR where it states the identity rules.
+- [ ] Given the change, when the doc comments of `anchor` and `DeviceId` and the module
+      comment of `crates/mod-inventory/src/identity.rs` are read, then each states its rule as
+      the overview does, and `git diff origin/main -- crates/` changes no line outside a comment.
 - [ ] Given the change, when `scripts/check-all.sh` runs, then it passes.
 
 ## Read first
 
 - Touches: `docs/adr/` (one new file and the index), `docs/ARCHITECTURE.md` (the entry of
-  `mod-inventory`).
+  `mod-inventory`), the three doc comments in `crates/mod-inventory/src/output.rs`,
+  `crates/mod-inventory/src/identity.rs`, and `crates/core-model/src/device.rs`.
 - The skill `propose-adr`; `docs/adr/README.md`, its mechanics; NUC-adrs-are-named-by-category.
 - `git show 5fcdd0d:docs/plan/snmp-discovery/spec.md`, the section *Device identity* and the
   goal G-5.
