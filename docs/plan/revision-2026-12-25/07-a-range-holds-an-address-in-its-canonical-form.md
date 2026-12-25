@@ -45,7 +45,7 @@ Out of scope: a device founded at a mapped address before the change keeps its i
 `address:::ffff:…` (clause 14 of API-devices-merge-by-identifier-strength). No stored observation
 is rewritten. A hand-set end `address:::ffff:…` that no device holds does not join the derived
 placeholder `address:…` of the same address. A chassis ID with a zone, such as `fe80::1%eth0`, is
-read as today. The backlog holds both.
+read as today. The backlog holds each of these three cases.
 
 ## Acceptance criteria
 
