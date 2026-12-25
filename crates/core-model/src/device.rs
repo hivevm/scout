@@ -9,9 +9,10 @@ use crate::schema::inventory::interface::v1::Interface;
 /// (API-derive-per-wave): when it gains a stronger identifier, when a stack
 /// gains a unit, and when another device is merged into it, whose identifier becomes an alias.
 ///
-/// The inventory derives a new one from the observations that found the device: its scope and its
-/// best identifier, an engine ID first, then a serial number, a chassis ID, and a MAC address; or,
-/// known by weak identifiers alone, the first address it was asked at and its object identifier.
+/// The inventory derives a new one from its scope and its best strong or medium identifier, an
+/// engine ID first, then a serial number, a chassis ID, and a MAC address; or, known by weak
+/// identifiers alone, from the first address it was asked at, or else the first identifier of its
+/// subject, and its object identifier where known.
 /// One already handed out is told apart by `~2`, `~3`, and so on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct DeviceId(pub String);

@@ -3,10 +3,10 @@
 //! Sightings are taken in the order they were seen. A strong or a medium identifier joins a
 //! sighting to the device that holds it, unless a strong identifier contradicts or a split by hand
 //! forbids it. A sighting with weak identifiers alone is recognized as the device that holds its
-//! address now, if their object identifiers agree, or else as the device founded last of those
-//! known by weak identifiers alone that were asked there; it never joins two devices. A sighting
-//! with a stronger identifier claims only a device known by weak identifiers alone that holds its
-//! address now. A merge by hand comes last and wins.
+//! address now, if their object identifiers agree or one is unknown, or else as the device founded
+//! last of those known by weak identifiers alone that were asked there; it never joins two devices.
+//! A sighting with a stronger identifier claims only a device known by weak identifiers alone that
+//! holds its address now. A merge by hand comes last and wins.
 //!
 //! A merge records as its sides what does not move with an address, so that a split of one
 //! against the other keeps the two devices apart in later runs, also where they move: the strong
@@ -350,9 +350,9 @@ impl<'a> Rules<'a> {
     /// It is the device that holds the address now, if it is known by weak identifiers alone or
     /// the sighting is. Failing that, a sighting with weak identifiers alone is recognized by the
     /// device founded last of those known by weak identifiers alone that were asked there, such as
-    /// one a split by hand keeps from the holder. Its object identifier must agree; a sighting
-    /// without an answer of its own carries that of the last answer of its subject, so this is
-    /// mostly the device asked there last.
+    /// one a split by hand keeps from the holder. Its object identifier must agree, or one of the
+    /// two be unknown; a sighting without an answer of its own carries that of the last answer of
+    /// its subject, so this is mostly the device asked there last.
     fn holder_for(&self, sighting: usize) -> Option<(usize, String)> {
         let s = &self.sightings[sighting];
         let ids = s.all_ids();

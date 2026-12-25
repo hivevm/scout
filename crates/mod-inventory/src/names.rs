@@ -15,7 +15,8 @@
 //!   aliases. So a merge keeps the identifier of the device seen first, and after a split by hand
 //!   an alias goes with the side whose evidence it came with, never to the other side.
 //! - A group that gets none, new or split off without an alias of its own, gets a new identifier
-//!   from what founded it. One handed out before is told apart by `~2`, `~3`, and so on.
+//!   from its anchor, as `anchor` in `output.rs` states it, not from the sighting that founded
+//!   it alone. One handed out before is told apart by `~2`, `~3`, and so on.
 //!
 //! An alias then rests on the observations of the sightings that continue it, and of each later
 //! sighting of the same subject that continues no name of the group. A device was first seen at
