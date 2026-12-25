@@ -135,9 +135,9 @@ unattended, under NUC-large-work-is-planned §10:
 - A wrong result shows as a failing test of the targets, the links, the REST seam, or the store, or
   as an existing expectation that changes, which the review reads against this ticket; the revert
   undoes it. One corner breaks by design: a scope stored before the change whose range runs from
-  outside the mapped block into it, such as `::fffe:ffff:ffff-::ffff:0.0.0.5`, loads today and then
-  fails to load. Only a range written as `first-last` reaches it. The listing of the scopes fails
-  with a `StoreError` that names the range, and lists no other scope either
+  outside the mapped block into it or out of it, such as `::fffe:ffff:ffff-::ffff:0.0.0.5`, loads
+  today and then fails to load. Only a range written as `first-last` reaches it. The listing of
+  the scopes fails with a `StoreError` that names the range, and lists no other scope either
   (`StoredRange::into_range` and `scopes` in `crates/adapter-sqlite/src/settings.rs`); the revert
   undoes it too.
 - Stop: the session writes what it found here and hands off where an existing assertion other
