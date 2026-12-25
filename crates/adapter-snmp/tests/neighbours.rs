@@ -752,3 +752,109 @@ fn an_lldp_system_name_of_octets_that_are_no_text_is_hexadecimal() {
         .collect();
     assert_eq!(names, ["ff01", "fe01"]);
 }
+
+/// Announces each address of `addresses`, family and octets, as a management address of the
+/// LLDP neighbour of the index.
+fn with_management_addresses(objects: &mut Objects, index: [u32; 3], addresses: &[(u32, &[u8])]) {
+    for (family, address) in addresses {
+        let length = u32::try_from(address.len()).unwrap();
+        let rest: Vec<u32> = [*family, length]
+            .into_iter()
+            .chain(address.iter().map(|n| u32::from(*n)))
+            .collect();
+        // `lldpRemManAddrIfSubtype` ifIndex(2).
+        objects.insert(
+            oid(&LLDP_REM_MAN_ADDR, &oid(&oid(&[3], &index), &rest)),
+            Value::Integer(2),
+        );
+    }
+}
+
+// Verifies: G-8
+/// The unspecified address names no neighbour: two that each announce it would be joined by it.
+#[test]
+fn an_unspecified_lldp_management_address_is_left_out_and_the_others_stay() {
+    let mut objects = device();
+    let index = [0, 2, 1];
+    with_neighbour(
+        &mut objects,
+        index,
+        (7, text("AP-0042")),
+        (PORT_NAME, text("eth0")),
+    );
+    with_management_addresses(
+        &mut objects,
+        index,
+        &[(1, &[0, 0, 0, 0]), (2, &[0; 16]), (1, &[192, 0, 2, 5])],
+    );
+    let batch = dispatch(&Agent::start(objects));
+    let addresses: Vec<Vec<String>> = complete(&batch, "lldp")
+        .into_iter()
+        .map(|n| n.management_addresses)
+        .collect();
+    assert_eq!(addresses, [vec!["192.0.2.5".to_owned()]]);
+}
+
+// Verifies: G-8
+#[test]
+fn a_cdp_neighbour_of_the_unspecified_address_arrives_with_no_management_address() {
+    let mut objects = device();
+    with_cdp_neighbour(&mut objects);
+    // `cdpCacheAddress` of the neighbour at interface 3: `0.0.0.0`.
+    objects.insert(oid(&CDP_CACHE, &[4, 3, 1]), octets(&[0, 0, 0, 0]));
+    let batch = dispatch(&Agent::start(objects));
+    assert_eq!(failures(&batch), []);
+    assert_eq!(
+        complete(&batch, "cdp"),
+        [Neighbor {
+            management_addresses: vec![],
+            protocol: "cdp".into(),
+            local_port: port("3", "interface-index", "", 0),
+            chassis_id: String::new(),
+            port: port("GigabitEthernet0/2", "interface-name", "", 0),
+            name: "edge-2".into(),
+        }]
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn a_cdp_neighbour_of_the_unspecified_ipv6_address_arrives_with_no_management_address() {
+    let mut objects = device();
+    with_cdp_neighbour(&mut objects);
+    // `CiscoNetworkProtocol` ipv6(20), and `cdpCacheAddress` `::`.
+    objects.insert(oid(&CDP_CACHE, &[3, 3, 1]), Value::Integer(20));
+    objects.insert(oid(&CDP_CACHE, &[4, 3, 1]), octets(&[0; 16]));
+    let batch = dispatch(&Agent::start(objects));
+    let addresses: Vec<Vec<String>> = complete(&batch, "cdp")
+        .into_iter()
+        .map(|n| n.management_addresses)
+        .collect();
+    assert_eq!(addresses, [Vec::<String>::new()]);
+}
+
+// Verifies: G-8
+/// Unlike a device's own addresses, a neighbour's loopback address stays: the devices of the
+/// simulator live on `127.0.0.0/8` and announce their neighbours there.
+#[test]
+fn a_loopback_management_address_of_an_lldp_or_cdp_neighbour_stays() {
+    let mut objects = device();
+    let index = [0, 2, 1];
+    with_neighbour(
+        &mut objects,
+        index,
+        (7, text("AP-0042")),
+        (PORT_NAME, text("eth0")),
+    );
+    with_management_addresses(&mut objects, index, &[(1, &[127, 0, 0, 2])]);
+    with_cdp_neighbour(&mut objects);
+    objects.insert(oid(&CDP_CACHE, &[4, 3, 1]), octets(&[127, 0, 0, 3]));
+    let batch = dispatch(&Agent::start(objects));
+    for (protocol, address) in [("lldp", "127.0.0.2"), ("cdp", "127.0.0.3")] {
+        let addresses: Vec<Vec<String>> = complete(&batch, protocol)
+            .into_iter()
+            .map(|n| n.management_addresses)
+            .collect();
+        assert_eq!(addresses, [vec![address.to_owned()]], "{protocol}");
+    }
+}
