@@ -246,7 +246,9 @@ None.
 - The code at 78da8a3: `crates/mod-inventory/src/identity.rs`, `names.rs`, `output.rs`, and
   `sighting.rs`, and `strength` in `crates/core-model/src/kinds.rs`.
 - The virtual MAC addresses of clause 2, as `is_virtual_router_mac` in
-  `crates/mod-inventory/src/sighting.rs` cites them, each read again on 2026-12-25:
+  `crates/mod-inventory/src/sighting.rs` checks them, each read again on 2026-12-25. Its comment
+  cites the two RFCs as below. For HSRP version 2 it names Cisco's *Configuring HSRP* and *HSRP
+  for IPv6*; the chapters of the guide below state the same ranges.
   - RFC 5798, section 7.3: `00-00-5E-00-01-{VRID}` for VRRP over IPv4 and `00-00-5E-00-02-{VRID}`
     over IPv6 (<https://www.rfc-editor.org/rfc/rfc5798>);
   - RFC 2281, section 6.1: `0000.0C07.ACXX` for HSRP version 1
