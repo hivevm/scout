@@ -80,7 +80,10 @@ read as today. The backlog holds each of these three cases.
       the table `scopes`, when the scopes are listed, then the range is `192.0.2.10` to
       `192.0.2.12` and the exclusion `192.0.2.11`. A test of
       `crates/adapter-sqlite/tests/sqlite.rs` decides it, with the body as a file under
-      `crates/adapter-sqlite/tests/recorded/`, as the recorded device bodies there.
+      `crates/adapter-sqlite/tests/recorded/`, as the recorded device bodies there. The session
+      records the body before it changes `scope.rs`. The file's comment names the commit it was
+      recorded at, and its two ranges read `::ffff:192.0.2.10` to `::ffff:192.0.2.12` and
+      `::ffff:192.0.2.11` in the bytes.
 - [ ] Given the change, when `git diff --stat origin/main...HEAD -- crates/adapter-sqlite/src/
       crates/simulator/recorded/` runs, then it shows nothing.
 - [ ] Given the change, when `scripts/check-docs.sh` and `scripts/check-all.sh` run, then they
