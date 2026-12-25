@@ -342,6 +342,16 @@ fn payload_violations(crates: &[Krate]) -> Vec<String> {
 
 /// Strips line comments, block comments, and string literals well enough to find keywords.
 fn code_only(source: &str) -> String {
+    strip(source, false)
+}
+
+/// Strips line comments and block comments, and keeps string literals, well enough to find names.
+fn without_comments(source: &str) -> String {
+    strip(source, true)
+}
+
+/// Strips line comments and block comments, and string literals unless `strings` keeps them.
+fn strip(source: &str, strings: bool) -> String {
     let mut out = String::with_capacity(source.len());
     let mut chars = source.chars().peekable();
     while let Some(c) = chars.next() {
@@ -370,13 +380,17 @@ fn code_only(source: &str) -> String {
             }
             ('"', _) => {
                 let mut escaped = false;
+                out.push('"');
                 for next in chars.by_ref() {
                     if next == '"' && !escaped {
                         break;
                     }
                     escaped = next == '\\' && !escaped;
+                    if strings {
+                        out.push(next);
+                    }
                 }
-                out.push_str("\"\"");
+                out.push('"');
             }
             _ => out.push(c),
         }
@@ -396,6 +410,58 @@ fn async_violations(file: &str, source: &str) -> Vec<String> {
         for word in ["async", "Future", "IntoFuture"] {
             if words.contains(&word) {
                 found.push(format!("{file}:{}: {word} in a core crate", number + 1));
+            }
+        }
+    }
+    found
+}
+
+/// The names of protocols and vendors that the core must not name (Q-4): the protocols of
+/// discovery, and the vendors that `adapter-snmp` knows by their enterprise numbers.
+const ADAPTER_NAMES: &[&str] = &[
+    "snmp",
+    "lldp",
+    "cdp",
+    "fdp",
+    "edp",
+    "Cisco",
+    "HP",
+    "D-Link",
+    "AVM",
+    "Zyxel",
+    "Extreme Networks",
+    "Huawei",
+    "Juniper",
+    "Netgear",
+    "TP-Link",
+    "Fortinet",
+    "Aruba",
+    "MikroTik",
+    "Arista",
+    "Ubiquiti",
+    "HPE",
+];
+
+/// The words of a text in lower case, split at each character that is not alphanumeric, so that
+/// `lldp_port` and `D-Link` are two words each.
+fn words(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// Each name of `ADAPTER_NAMES` in the code of one source file outside comments, matched as a
+/// word or a run of words in any case (Q-4).
+fn name_violations(file: &str, source: &str) -> Vec<String> {
+    let code = without_comments(source);
+    let mut found = Vec::new();
+    for (number, line) in code.lines().enumerate() {
+        let line_words = words(line);
+        for name in ADAPTER_NAMES {
+            let wanted = words(name);
+            if line_words.windows(wanted.len()).any(|w| w == wanted) {
+                found.push(format!("{file}:{}: {name} in a core crate", number + 1));
             }
         }
     }
@@ -499,7 +565,8 @@ fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-// Verifies: ARC-ports-and-adapters ARC-collector-between-core-and-protocols OPS-rust-toolchain-with-fuzzing API-derive-per-wave
+// Verifies: ARC-ports-and-adapters ARC-collector-between-core-and-protocols Q-4
+// Verifies: OPS-rust-toolchain-with-fuzzing API-derive-per-wave
 #[test]
 fn the_workspace_keeps_the_dependency_rules() {
     let crates = workspace();
@@ -514,6 +581,22 @@ fn the_workspace_keeps_the_dependency_rules() {
     let mut found = dependency_violations(&crates, &allowlist());
     found.extend(placement_violations(&crates, &workspace_root()));
     found.extend(sqlite_violations(&crates));
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+// Verifies: Q-4
+#[test]
+fn the_core_names_no_protocol_or_vendor() {
+    let mut found = Vec::new();
+    for krate in workspace().iter().filter(|c| is_core(&c.name)) {
+        let mut files = Vec::new();
+        rust_files(&krate.manifest.parent().unwrap().join("src"), &mut files);
+        assert!(!files.is_empty(), "{}: the sources were read", krate.name);
+        for file in files {
+            let source = std::fs::read_to_string(&file).unwrap();
+            found.extend(name_violations(&file.display().to_string(), &source));
+        }
+    }
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
@@ -791,6 +874,43 @@ fn a_quote_in_a_char_literal_hides_no_async_code() {
         async_violations("f.rs", source),
         ["f.rs:2: async in a core crate"]
     );
+}
+
+// Verifies: Q-4
+#[test]
+fn a_protocol_or_vendor_name_in_the_code_of_the_core_is_found_in_any_case_as_a_word() {
+    let source = "\
+pub fn f() -> &'static str {
+    \"lldp\"
+}
+let lldp_port = SNMP;
+let vendor = \"tp-link\";
+let shape = \"extreme\";
+let made = \"proto-a\";
+let inside = \"slldpx\";
+";
+    assert_eq!(
+        name_violations("f.rs", source),
+        [
+            "f.rs:2: lldp in a core crate",
+            "f.rs:4: snmp in a core crate",
+            "f.rs:4: lldp in a core crate",
+            "f.rs:5: TP-Link in a core crate",
+        ]
+    );
+}
+
+// Verifies: Q-4
+#[test]
+fn a_protocol_or_vendor_name_in_a_comment_of_the_core_passes() {
+    let source = "\
+//! Read by SNMP, as `proto-snmp` does.
+/// The neighbours of LLDP and CDP.
+pub fn f() {} // Cisco, after Net-SNMP
+/* Zyxel
+   Juniper */
+";
+    assert_eq!(name_violations("f.rs", source), Vec::<String>::new());
 }
 
 // Verifies: API-derive-per-wave
