@@ -68,7 +68,9 @@ contradict each other. Clause 7 words it as `place` in `crates/mod-inventory/src
 does it. The sighting joins the device that holds an address it was asked at, or else the device
 founded first, and the other devices merge into that one or stay apart. So a medium identifier
 of a device at the address wins over a strong identifier of a device elsewhere. The maintainer
-decides the case at the acceptance.
+answered the case on 2026-12-25: the code's rule stands as clause 7 states it. *Alternatives
+considered* names the preference for the strongest shared identifier as rejected, with the
+reason.
 
 Two further limits the maintainer accepted on 2026-12-22 stand as backlog entries, not as
 differences:
@@ -231,6 +233,14 @@ None.
   - A reachability answer and the answer of the query are two sightings of one derivation. This
     form would name such a device by its address, which moves on to other devices, for no gain a
     test shows.
+- **Join a sighting that shares identifiers with several devices to the device that shares the
+  strongest identifier with it, and take the address only between equals.** The maintainer
+  rejected it on 2026-12-25, and kept clause 7.
+  - The address the sighting was asked at is the evidence that the device at that address is the
+    one answering there now.
+  - This form would move a device's sighting to another device by an engine ID that the
+    contradiction already shows to be shared by two devices.
+  - Either way both devices name a conflict, so neither form hides the case.
 - **Fold the rules into a successor of
   [API-derive-per-wave](API-derive-per-wave.md).** That ADR decides when the core derives and
   what a module reads. The identity rules are one module's, and would make its successor two
