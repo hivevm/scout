@@ -24,7 +24,9 @@
 //! and object identifier, a component's names, the names of interfaces without a MAC, a neighbour's
 //! port where it is a number, and its description. It fails on what it cannot make up:
 //!
-//! - a kind it does not know, an identifier it does not know, and an engine ID of another format;
+//! - a kind it does not know, read by its name and its version, so a later version of a kind
+//!   it knows too;
+//! - an identifier it does not know, and an engine ID of another format;
 //! - a port whose ID is neither a MAC, an address, nor a number;
 //! - an interface without a MAC not named by letters followed by digits;
 //! - a failure with a reason, or of a step it does not know;
@@ -138,6 +140,38 @@ fn hex_text(bytes: &[u8]) -> String {
 fn is_port_name(name: &str) -> bool {
     name.strip_prefix("eth")
         .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// A kind it makes up. An observation is of one by its kind's name and version, read through
+/// `Observation::is` (API-lists-in-force-by-order §9); one of a version it does not know, whose
+/// payload may be another message (ARC-protobuf-schemas), is of none.
+#[derive(Clone, Copy)]
+enum Known {
+    Reachable,
+    System,
+    Component,
+    Interface,
+    Address,
+    Neighbor,
+    Failure,
+}
+
+impl Known {
+    /// The kind it makes up that the observation is of, if any.
+    fn of(observation: &Observation) -> Option<Self> {
+        use core_model::kinds;
+        [
+            (Self::Reachable, kinds::REACHABLE),
+            (Self::System, kinds::SYSTEM),
+            (Self::Component, kinds::COMPONENT),
+            (Self::Interface, kinds::INTERFACE),
+            (Self::Address, kinds::NET_ADDRESS),
+            (Self::Neighbor, kinds::NEIGHBOR),
+            (Self::Failure, kinds::FAILURE),
+        ]
+        .into_iter()
+        .find_map(|(known, kind)| observation.is(kind).then_some(known))
+    }
 }
 
 /// The steps a failure may name: those of `adapter-snmp` and of the collector, or none, for the
@@ -434,20 +468,24 @@ impl Made {
         })
     }
 
-    fn payload(&mut self, kind: &str, payload: &[u8]) -> Result<Vec<u8>, RecordingError> {
-        use core_model::kinds;
-        fn decoded<M: Message + Default>(kind: &str, payload: &[u8]) -> Result<M, RecordingError> {
+    fn payload(
+        &mut self,
+        known: Known,
+        kind: &Kind,
+        payload: &[u8],
+    ) -> Result<Vec<u8>, RecordingError> {
+        fn decoded<M: Message + Default>(kind: &Kind, payload: &[u8]) -> Result<M, RecordingError> {
             M::decode(payload).map_err(|e| error(format!("a {kind} that does not decode: {e}")))
         }
-        Ok(match kind {
-            k if k == kinds::REACHABLE.0 => {
+        Ok(match known {
+            Known::Reachable => {
                 let Reachable { address } = decoded(kind, payload)?;
                 Reachable {
                     address: self.address_of(&address)?,
                 }
                 .encode_to_vec()
             }
-            k if k == kinds::SYSTEM.0 => {
+            Known::System => {
                 let System {
                     name,
                     description,
@@ -468,7 +506,7 @@ impl Made {
                 }
                 .encode_to_vec()
             }
-            k if k == kinds::COMPONENT.0 => {
+            Known::Component => {
                 let Component {
                     name,
                     class,
@@ -485,10 +523,8 @@ impl Made {
                 }
                 .encode_to_vec()
             }
-            k if k == kinds::INTERFACE.0 => {
-                self.interface(decoded(kind, payload)?)?.encode_to_vec()
-            }
-            k if k == kinds::NET_ADDRESS.0 => {
+            Known::Interface => self.interface(decoded(kind, payload)?)?.encode_to_vec(),
+            Known::Address => {
                 let Address {
                     address,
                     interface_index,
@@ -501,9 +537,8 @@ impl Made {
                 }
                 .encode_to_vec()
             }
-            k if k == kinds::NEIGHBOR.0 => self.neighbor(decoded(kind, payload)?)?.encode_to_vec(),
-            k if k == kinds::FAILURE.0 => self.failure(decoded(kind, payload)?)?.encode_to_vec(),
-            other => return Err(error(format!("a kind not anonymized: {other}"))),
+            Known::Neighbor => self.neighbor(decoded(kind, payload)?)?.encode_to_vec(),
+            Known::Failure => self.failure(decoded(kind, payload)?)?.encode_to_vec(),
         })
     }
 
@@ -518,12 +553,18 @@ impl Made {
             complete,
             payload,
         } = observation;
-        let Some(Kind {
-            name: kind_name,
-            version,
-        }) = kind
+        let Some(
+            the_kind @ Kind {
+                name: kind_name,
+                version,
+            },
+        ) = kind
         else {
             return Err(error(format!("an observation without a kind: {id}")));
+        };
+        // A kind it does not know is refused, whether its payload is empty or not.
+        let Some(known) = Known::of(observation) else {
+            return Err(error(format!("a kind not anonymized: {the_kind}")));
         };
         let source = source.as_ref().map(
             |Source {
@@ -557,7 +598,7 @@ impl Made {
             payload: if payload.is_empty() {
                 Vec::new()
             } else {
-                self.payload(kind_name, payload)?
+                self.payload(known, the_kind, payload)?
             },
         })
     }
@@ -573,10 +614,7 @@ pub fn anonymize(observations: &[Observation]) -> Result<Vec<Observation>, Recor
     let mut values = Made::default();
     // The description of a port a neighbour is seen at is an uplink's, named first.
     for observation in observations {
-        let neighbour = observation
-            .kind
-            .as_ref()
-            .is_some_and(|k| k.name == core_model::kinds::NEIGHBOR.0);
+        let neighbour = observation.is(core_model::kinds::NEIGHBOR);
         if !neighbour {
             continue;
         }
@@ -614,19 +652,17 @@ const ORIGIN: &str = "# Origin: ";
 
 /// The payload of an observation decoded, for a reader of a recording.
 fn decoded(observation: &Observation) -> String {
-    use core_model::kinds;
     let payload = observation.payload.as_slice();
-    let kind = observation.kind.as_ref().map_or("", |k| k.name.as_str());
-    let shown = match kind {
+    let shown = match Known::of(observation) {
         _ if payload.is_empty() => Ok("(no entry)".to_owned()),
-        k if k == kinds::REACHABLE.0 => Reachable::decode(payload).map(|p| format!("{p:?}")),
-        k if k == kinds::SYSTEM.0 => System::decode(payload).map(|p| format!("{p:?}")),
-        k if k == kinds::COMPONENT.0 => Component::decode(payload).map(|p| format!("{p:?}")),
-        k if k == kinds::INTERFACE.0 => Interface::decode(payload).map(|p| format!("{p:?}")),
-        k if k == kinds::NET_ADDRESS.0 => Address::decode(payload).map(|p| format!("{p:?}")),
-        k if k == kinds::NEIGHBOR.0 => Neighbor::decode(payload).map(|p| format!("{p:?}")),
-        k if k == kinds::FAILURE.0 => Failure::decode(payload).map(|p| format!("{p:?}")),
-        _ => Ok(format!("{payload:?}")),
+        Some(Known::Reachable) => Reachable::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::System) => System::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::Component) => Component::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::Interface) => Interface::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::Address) => Address::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::Neighbor) => Neighbor::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::Failure) => Failure::decode(payload).map(|p| format!("{p:?}")),
+        None => Ok(format!("{payload:?}")),
     };
     shown.unwrap_or_else(|e| format!("(does not decode: {e})"))
 }
@@ -703,7 +739,7 @@ fn is_made(name: &str, prefix: &str) -> bool {
 ///   starts with `02:00:00`;
 /// - a run of exactly twelve hex digits, or of more with a letter among them, a MAC or an engine
 ///   ID written together, ends in twelve digits that start with `020000`;
-/// - a payload of a kind it knows decodes;
+/// - the kind is one it makes up, by its name and its version, and its payload decodes;
 /// - an IPv4 address is `0.0.0.0` or in `192.0.2.0/24`, and an IPv6 address `::` or in
 ///   `2001:db8::/32`;
 /// - the scope is `lab`, a system name `switch-<n>`, a neighbour's name `neighbour-<n>`, a serial
@@ -726,7 +762,7 @@ fn is_made(name: &str, prefix: &str) -> bool {
 ///   - a failure names a step of `adapter-snmp` or of the collector, or none, and no reason.
 ///
 /// What it keeps unread are the numbers: the indexes, types, speeds, uptime, services, prefix
-/// lengths, port numbers, kinds' versions, and the time an observation was made.
+/// lengths, port numbers, and the time an observation was made.
 #[must_use]
 pub fn suspicious(observations: &[Observation]) -> Vec<String> {
     let mut found = Vec::new();
@@ -848,15 +884,17 @@ fn unmade(observation: &Observation) -> Vec<String> {
         }
     };
     let kind = unmade_envelope(observation, &mut check);
-    unmade_payload(kind, &observation.payload, &mut check);
+    unmade_payload(
+        Known::of(observation),
+        &kind,
+        &observation.payload,
+        &mut check,
+    );
     found
 }
 
-/// What [`unmade`] finds in the envelope of an observation, and the name of its kind.
-fn unmade_envelope<'a>(
-    observation: &'a Observation,
-    check: &mut impl FnMut(bool, &str, &str),
-) -> &'a str {
+/// What [`unmade`] finds in the envelope of an observation, and its kind, named with its version.
+fn unmade_envelope(observation: &Observation, check: &mut impl FnMut(bool, &str, &str)) -> String {
     use core_model::kinds;
     let Observation {
         id,
@@ -894,8 +932,7 @@ fn unmade_envelope<'a>(
             other => check(false, "kind of identifier", other),
         }
     }
-    kind.as_ref()
-        .map_or("", |Kind { name, version: _ }| name.as_str())
+    kind.as_ref().map_or_else(String::new, ToString::to_string)
 }
 
 /// The payload decoded, or the default after a finding that it does not decode.
@@ -910,98 +947,109 @@ fn decoded_or<T: prost::Message + Default>(
     })
 }
 
-/// What [`unmade`] finds in the payload of an observation of the kind named.
-fn unmade_payload(kind: &str, payload: &[u8], check: &mut impl FnMut(bool, &str, &str)) {
-    use core_model::kinds;
-    if kind == kinds::SYSTEM.0 {
-        let System {
-            name,
-            description,
-            object_id,
-            uptime_centiseconds: _,
-            services: _,
-            vendor,
-            model,
-        } = decoded_or::<System>(kind, payload, check);
-        check(is_made(&name, "switch-"), "system name", &name);
-        check(
-            is_model_name(&description),
-            "system description",
-            &description,
-        );
-        let oid = object_id.is_empty() || object_id.split('.').all(is_digits);
-        check(oid, "object identifier", &object_id);
-        check(is_model_name(&vendor), "vendor", &vendor);
-        check(is_model_name(&model), "model", &model);
-    } else if kind == kinds::COMPONENT.0 {
-        let Component {
-            name,
-            class,
-            model,
-            serial_number,
-            firmware,
-        } = decoded_or::<Component>(kind, payload, check);
-        check(is_model_name(&name), "component's name", &name);
-        check(is_model_name(&class), "component's class", &class);
-        check(is_model_name(&model), "component's model", &model);
-        check(
-            is_made(&serial_number, "SERIAL-"),
-            "serial number",
-            &serial_number,
-        );
-        check(is_model_name(&firmware), "firmware", &firmware);
-    } else if kind == kinds::INTERFACE.0 {
-        let Interface {
-            index: _,
-            name,
-            r#type: _,
-            mac,
-            speed_bps: _,
-            admin_state,
-            oper_state,
-            description,
-        } = decoded_or::<Interface>(kind, payload, check);
-        if mac.is_empty() {
-            check(is_letters_then_digits(&name), "interface name", &name);
-        } else {
-            check(is_port_name(&name), "port name", &name);
+/// What [`unmade`] finds in the payload of an observation of the kind it makes up given, or that
+/// it is of none, by the kind named.
+fn unmade_payload(
+    known: Option<Known>,
+    kind: &str,
+    payload: &[u8],
+    check: &mut impl FnMut(bool, &str, &str),
+) {
+    match known {
+        Some(Known::System) => {
+            let System {
+                name,
+                description,
+                object_id,
+                uptime_centiseconds: _,
+                services: _,
+                vendor,
+                model,
+            } = decoded_or::<System>(kind, payload, check);
+            check(is_made(&name, "switch-"), "system name", &name);
+            check(
+                is_model_name(&description),
+                "system description",
+                &description,
+            );
+            let oid = object_id.is_empty() || object_id.split('.').all(is_digits);
+            check(oid, "object identifier", &object_id);
+            check(is_model_name(&vendor), "vendor", &vendor);
+            check(is_model_name(&model), "model", &model);
         }
-        for state in [&admin_state, &oper_state] {
-            check(state.is_empty() || is_word(state), "state", state);
+        Some(Known::Component) => {
+            let Component {
+                name,
+                class,
+                model,
+                serial_number,
+                firmware,
+            } = decoded_or::<Component>(kind, payload, check);
+            check(is_model_name(&name), "component's name", &name);
+            check(is_model_name(&class), "component's class", &class);
+            check(is_model_name(&model), "component's model", &model);
+            check(
+                is_made(&serial_number, "SERIAL-"),
+                "serial number",
+                &serial_number,
+            );
+            check(is_model_name(&firmware), "firmware", &firmware);
         }
-        check(
-            is_made_description(&description),
-            "description",
-            &description,
-        );
-    } else if kind == kinds::NEIGHBOR.0 {
-        let Neighbor {
-            management_addresses: _,
-            protocol,
-            local_port,
-            chassis_id: _,
-            port,
-            name,
-        } = decoded_or::<Neighbor>(kind, payload, check);
-        let known = protocol.is_empty() || PROTOCOLS.contains(&protocol.as_str());
-        check(known, "protocol", &protocol);
-        if let Some(local) = &local_port {
-            unmade_port(local, true, check);
+        Some(Known::Interface) => {
+            let Interface {
+                index: _,
+                name,
+                r#type: _,
+                mac,
+                speed_bps: _,
+                admin_state,
+                oper_state,
+                description,
+            } = decoded_or::<Interface>(kind, payload, check);
+            if mac.is_empty() {
+                check(is_letters_then_digits(&name), "interface name", &name);
+            } else {
+                check(is_port_name(&name), "port name", &name);
+            }
+            for state in [&admin_state, &oper_state] {
+                check(state.is_empty() || is_word(state), "state", state);
+            }
+            check(
+                is_made_description(&description),
+                "description",
+                &description,
+            );
         }
-        if let Some(port) = &port {
-            unmade_port(port, false, check);
+        Some(Known::Neighbor) => {
+            let Neighbor {
+                management_addresses: _,
+                protocol,
+                local_port,
+                chassis_id: _,
+                port,
+                name,
+            } = decoded_or::<Neighbor>(kind, payload, check);
+            let known = protocol.is_empty() || PROTOCOLS.contains(&protocol.as_str());
+            check(known, "protocol", &protocol);
+            if let Some(local) = &local_port {
+                unmade_port(local, true, check);
+            }
+            if let Some(port) = &port {
+                unmade_port(port, false, check);
+            }
+            check(is_made(&name, "neighbour-"), "neighbour's name", &name);
         }
-        check(is_made(&name, "neighbour-"), "neighbour's name", &name);
-    } else if kind == kinds::FAILURE.0 {
-        let Failure {
-            target: _,
-            step,
-            reason,
-            answered: _,
-        } = decoded_or::<Failure>(kind, payload, check);
-        check(STEPS.contains(&step.as_str()), "step", &step);
-        check(reason.is_empty(), "reason", &reason);
-    } else if kind != kinds::REACHABLE.0 && kind != kinds::NET_ADDRESS.0 {
-        check(false, "kind", kind);
+        Some(Known::Failure) => {
+            let Failure {
+                target: _,
+                step,
+                reason,
+                answered: _,
+            } = decoded_or::<Failure>(kind, payload, check);
+            check(STEPS.contains(&step.as_str()), "step", &step);
+            check(reason.is_empty(), "reason", &reason);
+        }
+        Some(Known::Reachable | Known::Address) => {}
+        None => check(false, "kind", kind),
     }
 }

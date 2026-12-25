@@ -230,12 +230,17 @@ fn anonymizing_refuses_what_it_does_not_know() {
     let refused = |o: Observation| anonymize(&[o]).unwrap_err();
     assert_eq!(
         refused(unknown.clone()),
-        RecordingError("a kind not anonymized: inventory.vlan".into())
+        RecordingError("a kind not anonymized: inventory.vlan/1".into())
     );
     // The message is what `simulator record` prints when it refuses.
     assert_eq!(
         refused(unknown.clone()).to_string(),
-        "a kind not anonymized: inventory.vlan"
+        "a kind not anonymized: inventory.vlan/1"
+    );
+    unknown.payload = Vec::new();
+    assert_eq!(
+        refused(unknown.clone()),
+        RecordingError("a kind not anonymized: inventory.vlan/1".into())
     );
     let mut text_engine = real_looking().remove(0);
     text_engine.subject[1] = Identifier::of("engine-id", "80001f8804736f6d65");
@@ -432,13 +437,22 @@ fn the_check_finds_a_mac_however_written() {
 }
 
 // Verifies: Q-6
-/// A payload of a kind the check knows that does not decode is a finding, not a pass.
+/// A payload of a kind the check knows that does not decode is a finding, not a pass, and
+/// anonymizing refuses it. Both name the kind with its version.
 #[test]
 fn the_check_finds_a_payload_that_does_not_decode() {
     let mut observation = real_looking().remove(1);
     observation.payload = vec![0xff, 0xff, 0xff];
-    let found = suspicious(&[observation]).join("\n");
-    assert!(found.contains("payload"), "{found}");
+    let found = suspicious(std::slice::from_ref(&observation)).join("\n");
+    assert!(
+        found.contains("the payload \"inventory.interface/1\""),
+        "{found}"
+    );
+    let refused = anonymize(&[observation]).unwrap_err().0;
+    assert!(
+        refused.starts_with("a inventory.interface/1 that does not decode: "),
+        "{refused}"
+    );
 }
 
 /// An observation of `real_looking` of the kind given, with the payload given.
@@ -447,6 +461,79 @@ fn with(kind: (&str, u32), payload: Vec<u8>) -> Observation {
     observation.kind = Some(Kind::of(kind.0, kind.1));
     observation.payload = payload;
     observation
+}
+
+// Verifies: Q-6
+/// Each kind it makes up is read by its name and its version: a later version of it, whose
+/// payload it cannot know, is refused as a kind it does not know, named with its version, shown
+/// as its bytes, and found by the check.
+#[test]
+fn anonymizing_refuses_a_version_it_does_not_know() {
+    use core_model::kinds;
+    use core_model::schema::collect::failure::v1::Failure;
+    use core_model::schema::discovery::reachable::v1::Reachable;
+    use core_model::schema::inventory::component::v1::Component;
+    let payloads = [
+        (
+            kinds::REACHABLE,
+            Reachable {
+                address: "10.20.30.40".into(),
+            }
+            .encode_to_vec(),
+        ),
+        (
+            kinds::SYSTEM,
+            System {
+                name: "access-3".into(),
+                ..System::default()
+            }
+            .encode_to_vec(),
+        ),
+        (
+            kinds::COMPONENT,
+            Component {
+                serial_number: "S1234".into(),
+                ..Component::default()
+            }
+            .encode_to_vec(),
+        ),
+        (kinds::INTERFACE, real_looking().remove(1).payload),
+        (kinds::NET_ADDRESS, real_looking().remove(3).payload),
+        (kinds::NEIGHBOR, real_looking().remove(4).payload),
+        (
+            kinds::FAILURE,
+            Failure {
+                target: "10.20.30.40".into(),
+                step: "target".into(),
+                ..Failure::default()
+            }
+            .encode_to_vec(),
+        ),
+    ];
+    for ((name, version), payload) in payloads {
+        assert!(
+            anonymize(&[with((name, version), payload.clone())]).is_ok(),
+            "{name}/{version}"
+        );
+        let later = [with((name, version + 1), payload.clone())];
+        let kind = format!("{name}/{}", version + 1);
+        assert_eq!(
+            anonymize(&later),
+            Err(RecordingError(format!("a kind not anonymized: {kind}")))
+        );
+        // An entry that is gone, with an empty payload, is refused all the same.
+        assert_eq!(
+            anonymize(&[with((name, version + 1), Vec::new())]),
+            Err(RecordingError(format!("a kind not anonymized: {kind}")))
+        );
+        let found = suspicious(&later).join("\n");
+        assert!(found.contains(&format!("the kind {kind:?}")), "{found}");
+        let rendered = render("test", &later);
+        assert!(
+            rendered.contains(&format!("\n# {payload:?}\n")),
+            "{rendered}"
+        );
+    }
 }
 
 // Verifies: Q-6
