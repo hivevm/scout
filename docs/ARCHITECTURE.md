@@ -122,13 +122,12 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   identifier from its scope and its best strong or medium identifier, or, known by weak identifiers
   alone, from the first address it was asked at, or else the first identifier of its subject, and
   its sysObjectID where known. Nothing random enters it, and one handed out before is told apart by
-  a suffix. A split keeps the identifier on the side seen
-  first, and a side without an alias of its own gets a new one. A side of a correction named by a
-  device outlasts the device's move to another address. Its components, interfaces, and listed
-  addresses are those of its lists in force, each list keyed by subject and kind within the
-  device and ranked by the order stored: a complete list replaces the lists stored before it, an
-  incomplete one only adds, and a device lists those of all its subjects together
-  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
+  a suffix. A split keeps the identifier on the side seen first, and a side without an alias of its
+  own gets a new one. A side of a correction named by a device outlasts the device's move to another
+  address. Its components, interfaces, and listed addresses are those of its lists in force, each
+  list keyed by subject and kind within the device and ranked by the order stored: a complete list
+  replaces the lists stored before it, an incomplete one only adds, and a device lists those of all
+  its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
