@@ -105,7 +105,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   every adapter of the repository passes, for the adapters' dev-dependencies alone.
 - **`mod-inventory`** — a domain module: derives devices from observations by their identifiers.
   It reads the observations of a scope into sightings, one per subject and run, in the order
-  they were seen, and assigns them to devices by the identity rules of the spec: strong and
+  they were seen, and assigns them to devices by its identity rules: strong and
   medium identifiers merge unless a strong one contradicts, a weak one never merges two devices,
   and a correction by hand wins. The sides of a correction name identifiers, or devices by the
   identifiers the inventory gave them. Each device names the merges and conflicts it rests on. A
