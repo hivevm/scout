@@ -55,9 +55,11 @@ placeholder `address:…` of the same address. The backlog holds it.
       target that reports a neighbour announcing `::ffff:192.0.2.20`, when the run is planned,
       then no job goes to `192.0.2.20`, and the neighbour is named as not queried with the reason
       `Excluded`. A test of `crates/mod-discovery/tests/targets.rs` decides it.
-- [ ] Given a starting range `::ffff:192.0.2.2` and a target that reports a neighbour at
-      `::ffff:192.0.2.2`, when the run is planned, then one job goes to `192.0.2.2` and no second
-      one follows. A test of `targets.rs` decides it.
+- [ ] Given the allowed ranges `192.0.2.1-192.0.2.30` and
+      `::ffff:192.0.2.1-::ffff:192.0.2.30` and the starting range `::ffff:192.0.2.2`, when the
+      run is planned, then its one job goes to `192.0.2.2`. Given that this target then reports a
+      neighbour announcing `::ffff:192.0.2.2`, when the run is planned again, then no job
+      follows. A test of `targets.rs` decides it.
 - [ ] Given a link set by hand whose end names the placeholder `address:::ffff:192.0.2.10`, and
       a device asked at `192.0.2.10`, when the topology is derived, then the end is at that
       device. A test of `crates/mod-topology/tests/` decides it.
