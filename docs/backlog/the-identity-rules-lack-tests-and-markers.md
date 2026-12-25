@@ -27,9 +27,10 @@ no line outside a comment under `crates/`, so it added no test.
 
 The ADR is proposed, so no `Verifies:` marker cites it yet, and the traceability check passes.
 Once the maintainer accepts it, the check fails on an accepted ADR that no marker cites
-(NUC-decisions-cite-tests §3). The acceptance therefore needs the markers first: each test its
-*Enforcement* names must carry `Verifies: API-devices-merge-by-identifier-strength`, and so must
-the six tests above once they exist.
+(NUC-decisions-cite-tests §3). The acceptance therefore needs a marker first; one marker lets the
+check pass. Each test its *Enforcement* names is to carry
+`Verifies: API-devices-merge-by-identifier-strength`, and so are the six tests above once they
+exist, so that each test names the decision it holds.
 
 Related, by the same review (lesser finding 14):
 `i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both`, named for
