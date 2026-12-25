@@ -42,7 +42,8 @@ names no device and what a device's own list leaves out, and their readers in
 `crates/mod-topology/` and `crates/mod-discovery/`. The clause names the three readers. The
 session commits the clause first, in a commit that changes nothing outside `docs/adr/`, and stops
 for the maintainer's review of it (see *Mode*). After the implementation, it names the tests of
-this ticket under *Enforcement* in a second commit of ADRs only.
+this ticket under *Enforcement* in a second commit of ADRs only, and corrects the sentence of
+*Enforcement* that names `identity.rs` alone.
 
 ## Acceptance criteria
 
@@ -63,7 +64,7 @@ this ticket under *Enforcement* in a second commit of ADRs only.
       management address `fe80::1`, when the topology derives, then it gives no link and no
       placeholder for it.
 - [ ] Given a neighbour that announces a loopback management address, when the topology derives,
-      then that address still finds its device, as the existing tests of the links hold.
+      then that address still finds its device; a new test of the links pins it.
 - [ ] Given a run whose reports name two neighbours with distinct addresses in the allowed ranges
       that share `fe80::1`, one of them in an exclusion, when the run plans, then the other one
       gets its job.
@@ -146,6 +147,7 @@ NUC-large-work-is-planned §10 and DEV-agent-harness-of-three §11, each answere
   - the maintainer has not reviewed the clause's commit;
   - a criterion needs a stored observation rewritten, or the adapter's filters changed;
   - an existing test of the links, the targets, or the identity has to change its expectation
-    beyond that test and the changes the spec's *Existing behaviour* names;
+    beyond `an_address_a_device_lists_recognizes_no_device` and the changes the spec's *Existing
+    behaviour* names;
   - the clause cannot be worded so that clauses 1 to 20 keep their numbers;
   - `scripts/check-all.sh` is still red after three attempts at one cause.
