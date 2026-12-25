@@ -97,8 +97,7 @@ fn drive(runner: &Runner, id: &str) {
 
 impl After {
     /// Prunes once the run of the identifier completed. A prune that failed is logged once, by the
-    /// run and the error of the store, which names no value of an observation, and fails nothing of
-    /// the run.
+    /// run and the error of the store, and fails nothing of the run.
     fn run(&self, id: &str) {
         if let Err(error) = (self.prune)() {
             (self.log)(&format!("the prune after the run {id} failed: {error}"));
