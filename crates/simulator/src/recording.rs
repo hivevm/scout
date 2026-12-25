@@ -6,7 +6,8 @@
 //! order stored, below a comment that shows it decoded. Lines that start with `#` are comments.
 //!
 //! [`anonymize`] replaces every value that could name the device, its network, or its place, by a
-//! made-up one, the same value by the same made-up one throughout, in the order the values first
+//! made-up one (as the spec's *Provenance* constraint asks of the data of our own devices), the
+//! same value by the same made-up one throughout, in the order the values first
 //! appear, but that the descriptions of the uplinks are numbered first, over the neighbours seen:
 //!
 //! - a MAC by `02:00:00:00:00:01` on, locally administered, and an engine ID of the MAC format by
