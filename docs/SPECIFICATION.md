@@ -200,6 +200,11 @@ rediscovered as a rejected alternative in an ADR.
   - Device data and OIDs come from vendor documentation, from MIBs within their terms of use, and
     from our own devices.
   - Test data is recorded by us.
+  - Data of our own devices enters the repository only with every value made up that could name
+    a device, its network, or its site: addresses, MAC addresses and the engine IDs that hold
+    them, names, descriptions, locations, contacts, and serial numbers. The shape of an answer
+    may stay: its ports and indexes, the MIBs it lacks, and the form of each value. This holds
+    for every tracked file and every commit message, not only for the recordings.
   - Every rule and every data source names its origin.
 - **Standards:** SNMP v2c and v3, LLDP, CDP, FDP, EDP, STP, OSPF, BGP, the standard MIBs, and IPv6
   Neighbor Discovery.
