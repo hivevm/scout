@@ -43,15 +43,17 @@
 # default taken. Where cargo-mutants outlives the signal by 30 s, 'timeout' kills it, and the
 # sensor reports that as the bound too.
 #
-# Where MUTANTS_REPORT_FILE names a file, the sensor appends the report it prints there too, as
-# Markdown, each mutant in a code span: the counts, the survivors, the line of the bound, or the
-# one line that says why it tested nothing. The host's CI sets the variable to the file its job
-# summary reads, so that the report stands on the pull request (NUC-host-is-an-adapter: the
-# host's name for that file stands in its adapter only). Unset or empty, the sensor writes no
-# file; a file it cannot write it names, and it goes on.
+# Where MUTANTS_REPORT_FILE names a file and MUTANTS_REPORT_ROOT names the top level of the work
+# tree the sensor reads, the sensor appends the report it prints there too, as Markdown, each
+# mutant in a code span: the counts, the survivors, the line of the bound, or the one line that
+# says why it tested nothing. The host's CI sets the file to one its job summary reads and the
+# root to the job's work tree, so that the report stands on the pull request and the report of a
+# fixture, another tree, does not (NUC-host-is-an-adapter: the host's name for the summary stands
+# in its adapter only). Either variable unset or empty, or a root that is another tree, and the
+# sensor writes no file and says nothing of it; a file it cannot write it names, and it goes on.
 #
-# Needs cargo, cargo-mutants, and timeout of coreutils beside bash and git. Usage:
-#     [MUTANTS_BOUND_SECONDS=<n>] [MUTANTS_REPORT_FILE=<file>] \
+# Needs cargo, cargo-mutants, realpath and timeout of coreutils beside bash and git. Usage:
+#     [MUTANTS_BOUND_SECONDS=<n>] [MUTANTS_REPORT_FILE=<file> MUTANTS_REPORT_ROOT=<dir>] \
 #       scripts/sensor-mutants.sh [--root <dir>] [--by-hand] [base]
 # Without a base, the merge base of HEAD with origin/main (else main) is used; CI passes the pull
 # request's base. A base of zeros counts as none. Exit code 0 always, except 2 on a base that does
@@ -75,9 +77,20 @@ if [[ "${1:-}" == --by-hand ]]; then by_hand=1; shift; fi
 rest_args "${BASH_SOURCE[0]}" "$usage" 1 "$@"
 name="Mutants sensor"
 # The report file, which MUTANTS_REPORT_FILE names: the sensor appends its report to it, as
-# Markdown. Unset or empty, it names none. One that cannot be written is named, and the report
-# stands in the output alone: the sensor fails nothing (OPS-mutants-on-the-diff §5).
+# Markdown. Unset or empty, it names none. It names none either unless MUTANTS_REPORT_ROOT names
+# the top level of the work tree the sensor reads, both resolved by realpath: a self-test that runs
+# a copy of the sensor or of the runner on a fixture inherits both variables, and its fixture is
+# another tree, so its report stays out of the file. Such a run says nothing of it. One that
+# cannot be written is named, and the report stands in the output alone: the sensor fails nothing
+# (OPS-mutants-on-the-diff §5).
 report_file="${MUTANTS_REPORT_FILE:-}"
+if [[ -n "$report_file" ]]; then
+  top="$(git rev-parse --show-toplevel 2> /dev/null)"
+  [[ -z "$top" ]] || top="$(realpath -e -- "$top" 2> /dev/null)"
+  report_root="${MUTANTS_REPORT_ROOT:-}"
+  [[ -z "$report_root" ]] || report_root="$(realpath -e -- "$report_root" 2> /dev/null)"
+  [[ -n "$top" && "$report_root" == "$top" ]] || report_file=""
+fi
 if [[ -n "$report_file" ]] && ! : 2> /dev/null >> "$report_file"; then
   echo "$name: MUTANTS_REPORT_FILE '$report_file' cannot be written — the report stands in this output alone."
   report_file=""

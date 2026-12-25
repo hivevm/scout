@@ -23,9 +23,12 @@
 #   - The report file: where MUTANTS_REPORT_FILE names one, the sensor appends to it the counts,
 #     each survivor and timeout in a code span, and the line of the bound, or the one line that
 #     says why it tested nothing, and its output stays as it is without the file; unset or empty,
-#     it writes none; a file it cannot write is named, and the run goes on (exit 0). The env of the
-#     step of the host's workflow that runs the runner sets the variable to a file in the runner's
-#     temporary directory, and the step after it appends that file, where it exists, to the
+#     it writes none; a file it cannot write is named, and the run goes on (exit 0). It writes the
+#     file only where MUTANTS_REPORT_ROOT names the top level of the tree it reads, by another path
+#     too; where the root names another tree, a directory inside it, or nothing, it writes none and
+#     its output stays as it is. The env of the step of the host's workflow that runs the runner
+#     sets the file to one in the runner's temporary directory and the root to the job's
+#     workspace, and the step after it appends that file, where it exists, to the
 #     host's summary file whether the runner's step passed or failed; no script under scripts/
 #     outside a host's adapter names that file's variable; each is seen to fail on a copy that
 #     breaks it.
@@ -46,9 +49,10 @@ set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 SENSOR="$ROOT/scripts/sensor-mutants.sh"
-# CI sets MUTANTS_REPORT_FILE to its job summary; a case of this self-test names its own file, so
-# that no fixture's report reaches the summary.
-unset MUTANTS_REPORT_FILE
+# CI sets MUTANTS_REPORT_FILE to a file its job summary reads and MUTANTS_REPORT_ROOT to its work
+# tree; a case of this self-test names its own file and root, so that no fixture's report reaches
+# the summary.
+unset MUTANTS_REPORT_FILE MUTANTS_REPORT_ROOT
 
 # The stub: 'cargo mutants --version' fails where STUB_MISSING is set; 'cargo mutants --in-diff
 # <diff> --output <dir>' copies the diff it was given to STUB_DIFF, writes the outcome files of
@@ -147,16 +151,17 @@ repo() {
 }
 
 # sense <dir> [base] [env...] — run the sensor with the stub first on PATH and the options of
-# opts; sets out, rc, and log, the cargo commands it ran, and report, the file <dir>.report as the
-# run left it, which a case names by MUTANTS_REPORT_FILE="$d.report".
+# opts and with MUTANTS_REPORT_ROOT naming <dir>, which an env of the case overrides; sets out, rc,
+# and log, the cargo commands it ran, and report, the file <dir>.report as the run left it, which a
+# case names by MUTANTS_REPORT_FILE="$d.report".
 sense() {
   local dir="$1" base="${2-base}"
   shift 2
   fixture "$dir"
   : > "$dir.log"
   rm -f "$dir.report"
-  out="$(env STUB_LOG="$dir.log" STUB_DIFF="$dir.diff" PATH="$stub:$PATH" "$@" \
-    bash "$SENSOR" --root "$dir" "${opts[@]}" ${base:+"$base"} 2>&1)"; rc=$?
+  out="$(env STUB_LOG="$dir.log" STUB_DIFF="$dir.diff" PATH="$stub:$PATH" MUTANTS_REPORT_ROOT="$dir" \
+    "$@" bash "$SENSOR" --root "$dir" "${opts[@]}" ${base:+"$base"} 2>&1)"; rc=$?
   log="$(cat "$dir.log")"
   report="$(cat "$dir.report" 2> /dev/null)"
 }
@@ -266,7 +271,8 @@ check "the run with a report file leaves the tree as it was" \
  M crates/fix/src/lib.rs"
 echo "a line written before the sensor" > "$d.report"
 env STUB_LOG="$d.log" STUB_DIFF="$d.diff" PATH="$stub:$PATH" STUB_RC=3 STUB_OUTCOMES="$outcomes" \
-  MUTANTS_REPORT_FILE="$d.report" bash "$SENSOR" --root "$d" --by-hand base > /dev/null 2>&1
+  MUTANTS_REPORT_FILE="$d.report" MUTANTS_REPORT_ROOT="$d" \
+  bash "$SENSOR" --root "$d" --by-hand base > /dev/null 2>&1
 check "the report is appended to what the file held" \
   test "$(head -n 1 "$d.report")" == "a line written before the sensor" -a "$(wc -l < "$d.report")" -gt 1
 sense "$d" base STUB_RC=3 STUB_OUTCOMES="$outcomes" MUTANTS_REPORT_FILE=
@@ -278,6 +284,33 @@ says "a report file that cannot be written is named" \
   "MUTANTS_REPORT_FILE '$d.no-such-dir/report' cannot be written"
 says "a report file that cannot be written leaves the report in the output" \
   "6 tested: 2 caught, 2 survived, 1 timed out, 1 unviable"
+# MUTANTS_REPORT_ROOT: the report is written where it names the tree's top level, by another path
+# too, and not where it names another tree, a directory inside the tree, or nothing.
+ln -s "$d" "$d.link"
+sense "$d" base STUB_RC=3 STUB_OUTCOMES="$outcomes" MUTANTS_REPORT_FILE="$d.report" \
+  MUTANTS_REPORT_ROOT="$d.link"
+reports "the report is written where MUTANTS_REPORT_ROOT names the tree by another path" \
+  "6 tested: 2 caught, 2 survived, 1 timed out, 1 unviable"
+other="$(repo other-tree)"
+sense "$d" base STUB_RC=3 STUB_OUTCOMES="$outcomes" MUTANTS_REPORT_FILE="$d.report" \
+  MUTANTS_REPORT_ROOT="$other"
+check "where MUTANTS_REPORT_ROOT names another tree the sensor exits 0" test "$rc" -eq 0
+check "where MUTANTS_REPORT_ROOT names another tree the sensor writes no report file" test ! -e "$d.report"
+check "where MUTANTS_REPORT_ROOT names another tree the output is as it is without a report file" \
+  test "$out" == "$unset_out"
+sense "$d" base STUB_RC=3 STUB_OUTCOMES="$outcomes" MUTANTS_REPORT_FILE="$d.report" \
+  MUTANTS_REPORT_ROOT="$d/crates"
+check "where MUTANTS_REPORT_ROOT names a directory inside the tree the sensor writes no report file" \
+  test ! -e "$d.report"
+sense "$d" base STUB_RC=3 STUB_OUTCOMES="$outcomes" MUTANTS_REPORT_FILE="$d.report" MUTANTS_REPORT_ROOT=
+check "where MUTANTS_REPORT_ROOT is empty the sensor writes no report file" test ! -e "$d.report"
+rm -f "$d.report"
+out="$(env -u MUTANTS_REPORT_ROOT STUB_LOG="$d.log" STUB_DIFF="$d.diff" PATH="$stub:$PATH" STUB_RC=3 \
+  STUB_OUTCOMES="$outcomes" MUTANTS_REPORT_FILE="$d.report" bash "$SENSOR" --root "$d" --by-hand base 2>&1)"
+rc=$?
+check "without MUTANTS_REPORT_ROOT the sensor exits 0" test "$rc" -eq 0
+check "without MUTANTS_REPORT_ROOT the sensor writes no report file" test ! -e "$d.report"
+check "without MUTANTS_REPORT_ROOT the output is as it is without a report file" test "$out" == "$unset_out"
 
 d="$(repo clean)"
 printf '%s\n' "$CHANGED_LIB" > "$d/crates/fix/src/lib.rs"
@@ -399,6 +432,19 @@ sets_report() {
   [[ "$(report_env "$(step "$1" 0)")" =~ ^\$\{\{[[:space:]]*runner\.temp[[:space:]]*\}\}/[^[:space:]]+$ ]]
 }
 
+# root_env <lines> — the value a step's env gives MUTANTS_REPORT_ROOT; none prints nothing.
+# shellcheck disable=SC2317,SC2329 # run by check
+root_env() {
+  sed -n 's/^[[:space:]]*MUTANTS_REPORT_ROOT:[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p' <<< "$1" | head -n 1
+}
+
+# sets_root <workflow> — the env of the runner's step sets MUTANTS_REPORT_ROOT to the job's
+# workspace, the work tree the runner reads.
+# shellcheck disable=SC2317,SC2329 # run by check
+sets_root() {
+  [[ "$(root_env "$(step "$1" 0)")" =~ ^\$\{\{[[:space:]]*github\.workspace[[:space:]]*\}\}$ ]]
+}
+
 # always_after <workflow> — the step after the runner's runs whether that step passed or failed.
 # shellcheck disable=SC2317,SC2329 # run by check
 always_after() {
@@ -429,23 +475,28 @@ names_summary() {
 if [[ -f "$workflow" ]]; then
   check "the runner's step sets MUTANTS_REPORT_FILE in its env to a file in the runner's temp directory" \
     sets_report "$workflow"
+  check "the runner's step sets MUTANTS_REPORT_ROOT in its env to the job's workspace" \
+    sets_root "$workflow"
   check "the step after the runner's runs whether the runner's step passed or failed" \
     always_after "$workflow"
   check "the step after the runner's appends that file, where it exists, to the host's summary file" \
     appends_report "$workflow"
-  # Copies that break one each: the runner's env without the variable, the next step without
-  # 'if: always()', the next step naming another file.
+  # Copies that break one each: the runner's env without the file's variable, or without the
+  # root's, the next step without 'if: always()', the next step naming another file.
   awk '/^[[:space:]]*MUTANTS_REPORT_FILE:/ && !done { done = 1; next } { print }' "$workflow" \
     > "$work/checks-without.yml"
+  sed '/^[[:space:]]*MUTANTS_REPORT_ROOT:/d' "$workflow" > "$work/checks-without-root.yml"
   sed '/^[[:space:]]*if:[[:space:]]*always()[[:space:]]*$/d' "$workflow" > "$work/checks-not-always.yml"
   awk '/^[[:space:]]*MUTANTS_REPORT_FILE:/ && ++seen == 2 { sub(/mutants-report/, "other-report") } { print }' \
     "$workflow" > "$work/checks-other-file.yml"
-  for copy in without not-always other-file; do
+  for copy in without without-root not-always other-file; do
     check "the copy of the workflow '$copy' differs from it" \
       test "$(cat "$work/checks-$copy.yml")" != "$(cat "$workflow")"
   done
   check "a workflow whose runner's step does not set MUTANTS_REPORT_FILE is seen" \
     fails sets_report "$work/checks-without.yml"
+  check "a workflow whose runner's step does not set MUTANTS_REPORT_ROOT is seen" \
+    fails sets_root "$work/checks-without-root.yml"
   check "a workflow whose step after the runner's runs only on success is seen" \
     fails always_after "$work/checks-not-always.yml"
   check "a workflow whose step after the runner's appends another file is seen" \
@@ -473,7 +524,8 @@ if ! cargo mutants --version > /dev/null 2>&1; then
 else
   d="$(repo real)"
   printf '%s\n' "$CHANGED_LIB" > "$d/crates/fix/src/lib.rs"
-  out="$(MUTANTS_REPORT_FILE="$d.report" bash "$SENSOR" --root "$d" --by-hand base 2>&1)"; rc=$?
+  out="$(MUTANTS_REPORT_FILE="$d.report" MUTANTS_REPORT_ROOT="$d" \
+    bash "$SENSOR" --root "$d" --by-hand base 2>&1)"; rc=$?
   report="$(cat "$d.report" 2> /dev/null)"
   check "a branch no test reaches exits 0" test "$rc" -eq 0
   says "a branch no test reaches is the one survivor" "6 tested: 5 caught, 1 survived, 0 timed out, 0 unviable"

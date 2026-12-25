@@ -126,14 +126,16 @@ jobs:
       # sensors read as their head; the review binding sensor and the fixups check read the
       # pull request's own head.
       # The mutants sensor appends its report to the file MUTANTS_REPORT_FILE names, here a file
-      # in the runner's temporary directory. The step after the runner's appends that file, where
-      # it exists, to its own summary, which GitHub groups into the job summary on the run's
-      # summary page; it runs whether the runner's step passed or failed. The summary file's
-      # variable is a default variable, which the env context does not hold, and the runner's
-      # 'run' line stays the one line github/check-lists reads; the runner context is available
-      # in a step's env (GitHub's docs: "Adding a job summary" of "Workflow commands for GitHub
-      # Actions" and the "Variables reference", read on 2026-12-24; "Context availability" of the
-      # "Contexts reference", read on 2026-12-25).
+      # in the runner's temporary directory, where MUTANTS_REPORT_ROOT names the tree it reads,
+      # here the job's workspace, into which the checkout puts the repository; a fixture a
+      # self-test runs the sensor on is another tree and writes none. The step after the runner's
+      # appends that file, where it exists, to its own summary, which GitHub groups into the job
+      # summary on the run's summary page; it runs whether the runner's step passed or failed.
+      # The summary file's variable is a default variable, which the env context does not hold,
+      # and the runner's 'run' line stays the one line github/check-lists reads; the runner and
+      # github contexts are available in a step's env (GitHub's docs: "Adding a job summary" of
+      # "Workflow commands for GitHub Actions" and the "Variables reference", read on 2026-12-24;
+      # "Context availability" of the "Contexts reference", read on 2026-12-25).
       - name: Run the checks, the sensors, and the self-tests
         run: bash scripts/check-all.sh --verbose --ci "$INTO" "$BASE" "$HEAD_SHA"
         env:
@@ -141,6 +143,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           MUTANTS_REPORT_FILE: ${{ runner.temp }}/mutants-report.md
+          MUTANTS_REPORT_ROOT: ${{ github.workspace }}
       - name: Put the report of the mutants sensor on the job summary
         if: always()
         run: if [[ -f "$MUTANTS_REPORT_FILE" ]]; then cat "$MUTANTS_REPORT_FILE" >> "$GITHUB_STEP_SUMMARY"; fi
