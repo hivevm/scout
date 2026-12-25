@@ -64,8 +64,9 @@ read as today. The backlog holds both.
       a device asked at `192.0.2.10`, when the topology is derived, then the end is at that
       device. A test of `crates/mod-topology/tests/` decides it.
 - [ ] Given the REST adapter, when a scope is written with the range `::ffff:192.0.2.0/120`,
-      then the scope it answers names the range in IPv4 form. A test of
-      `crates/adapter-rest/tests/` decides it.
+      then the listing of the scopes names the range `192.0.2.0-192.0.2.255`. A test of
+      `crates/app/tests/rest.rs`, beside `a_scope_is_defined_listed_and_refused_over_the_limit`,
+      decides it.
 - [ ] Given a scope body recorded at the base before `AddressRange` changes, with the range
       `::ffff:192.0.2.10-::ffff:192.0.2.12` and the exclusion `::ffff:192.0.2.11`, written into
       the table `scopes`, when the scopes are listed, then the range is `192.0.2.10` to
@@ -81,7 +82,7 @@ read as today. The backlog holds both.
 
 - Touches: `crates/core-model/src/scope.rs`, `crates/mod-discovery/tests/targets.rs`,
   `crates/mod-topology/src/by_hand.rs`, `crates/mod-topology/tests/`,
-  `crates/adapter-rest/tests/`, `crates/adapter-sqlite/tests/`, `docs/ARCHITECTURE.md` (the
+  `crates/app/tests/rest.rs`, `crates/adapter-sqlite/tests/`, `docs/ARCHITECTURE.md` (the
   entries of `core-model`, `mod-discovery`, and `mod-topology`).
 - `docs/adr/API-devices-merge-by-identifier-strength.md`, clause 21;
   `docs/adr/ARC-hand-set-links-are-corrections.md`, clause 4 of the *Decision*.
@@ -113,12 +114,12 @@ unattended, under NUC-large-work-is-planned §10:
   (DEV-agent-harness-of-three §11): `crates/adapter-sqlite/src/`, which holds the tokens, does
   not change. The test and the recorded body under `crates/adapter-sqlite/tests/` read a stored
   scope and no credential. It counts as one ticket under the cap of three.
-- A wrong result shows as a failing test of the targets, the links, or the REST adapter, or as an
-  existing expectation that changes, which the review reads against this ticket; the revert
+- A wrong result shows as a failing test of the targets, the links, the REST seam, or the store, or
+  as an existing expectation that changes, which the review reads against this ticket; the revert
   undoes it. One corner breaks by design: a scope stored before the change whose range runs from
-  outside the mapped block into it, such as `::fffe:ffff:ffff-::ffff:0.0.0.5`, loads today and
-  then fails to load. Only a range written as `first-last` reaches it. The listing of the scopes
-  shows it as a `StoreError` that names the range (`StoredRange::into_range` in
+  outside the mapped block into it, such as `::fffe:ffff:ffff-::ffff:0.0.0.5`, loads today and then
+  fails to load. Only a range written as `first-last` reaches it. The listing of the scopes shows it
+  as a `StoreError` that names the range (`StoredRange::into_range` in
   `crates/adapter-sqlite/src/settings.rs`); the revert undoes it too.
 - Stop: the session writes what it found here and hands off where an existing assertion other
   than the one in `scope.rs` this ticket names would change, where `crates/adapter-sqlite/src/`
