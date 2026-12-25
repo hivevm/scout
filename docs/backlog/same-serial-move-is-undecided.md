@@ -13,5 +13,6 @@ A rule that decides it needs evidence beyond the serial number, such as a base M
 or the address the other device still answers at.
 
 **Where:** `crates/mod-inventory/src/` (the rules that place a sighting); the section *Device
-identity* of `docs/plan/snmp-discovery/spec.md`, which states that the device founded first gets
-the sighting.
+identity* of the spec snmp-discovery, which states that the device founded first gets the
+sighting. The spec closed on 2026-12-25; its last text is `docs/plan/snmp-discovery/spec.md` at
+5fcdd0d.
