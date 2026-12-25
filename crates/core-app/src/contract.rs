@@ -734,7 +734,7 @@ pub fn a_failed_unit_of_work_leaves_the_earlier_results_as_they_were(repository:
     assert_eq!(earlier_of(repository, vec![inventory("lab")]), [committed]);
 }
 
-// Verifies: G-5 Q-3
+// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
 /// A filter by an identifier finds the one device of that identifier, or the one that holds it as
 /// an alias, and nothing for an identifier no device has had.
 pub fn a_device_is_found_by_its_identifier_or_an_alias(repository: &dyn Repository) {
