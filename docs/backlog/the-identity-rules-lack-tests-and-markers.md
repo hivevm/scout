@@ -11,10 +11,9 @@ the second found the case of several devices. Six rules have no test of their ow
   `mac` alone;
 - a medium identifier against a contradicting strong one, which gives two devices and a conflict
   on each (clauses 6 and 7);
-- a sighting that shares identifiers with several devices: it joins the device that holds an
-  address it was asked at, or else the device founded first, and each other device merges into
-  that one, or stays apart where the two contradict, a split by hand keeps them apart, or both
-  hold the same strong and medium identifiers and no address (clause 7);
+- a sighting that shares identifiers with two devices that contradict each other: it joins
+  one of them, the other stays apart, and each names a conflict (clause 7); existing tests
+  hold the order of the devices, the merge, and the two other cases that keep a device apart;
 - a sighting that shares an identifier with a device it contradicts, and is recognized by an
   address it was asked at as the device known by that address alone (clause 9);
 - the identifier of a device whose first sighting was asked at no address: its scope, the first
