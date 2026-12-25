@@ -272,8 +272,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   before it serves, and fails to start where that fails. `App::open` is the one way it opens, with
   the `Parts` beside the `Config`: the collector, which it wires behind a `Gate` that the runs and
   the keyring share, and which the keyring closes while it writes a change; the clock of the
-  database; and what makes the core's repository of the database, so that a test hands the start
-  a derivation that fails. `scout serve` passes the collector of SNMP and keeps the rest as
+  database; what makes the core's repository of the database, so that a test hands the start
+  a derivation that fails; and the prune after each run and the log of a prune that failed, which
+  a test watches or makes fail. `scout serve` passes the collector of SNMP and keeps the rest as
   `Parts::new` makes it. `App::server` binds the REST API on it. Its binary `scout` has three
   commands: `serve --config <path>`, which serves the API from a file of `name = value` lines with
   the collector of SNMP, and refuses to start on another listen address than loopback without a
@@ -337,8 +338,11 @@ of the server alone, which must be backed up apart from it: a lost key file lose
 credential.
 `App::prune` deletes the changes older than the retention, keeping the lists in force of each
 subject and kind in each scope: its last complete list whole and each incomplete observation
-stored after it, or, of a key without a complete list, each of its observations. Nothing calls it
-on a schedule yet.
+stored after it, or, of a key without a complete list, each of its observations. The server
+prunes at the end of each run: its driver prunes once in the run's thread, after the run's status
+reads completed, through the repository's one connection. A prune that fails is logged to the
+standard error by the run and the store's error, and fails nothing of the run. The repository
+grows only through runs and corrections by hand, so no timer prunes.
 
 A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start ranges. The
 `Runner` of `core-app` begins it, and `app` drives it in a thread of its own, wave by wave: it asks
@@ -346,7 +350,8 @@ A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start
 `Runner::run_job`, which opens the credentials of the job's scope, dispatches the job through the
 `Gate` to the collector, and submits what came back to the intake, which stores it and derives
 the inventory and the topology. The neighbours each target reported feed the next wave; the run
-completes when the planner yields no job. `GET /api/v1/runs/{id}` shows its targets done, open,
-and failed, each failure as the target's or the server's, and the credentials that did not open.
+completes when the planner yields no job, and its driver then prunes. `GET /api/v1/runs/{id}`
+shows its targets done, open, and failed, each failure as the target's or the server's, and the
+credentials that did not open.
 A run's status lives in memory alone and is gone when the server stops; what it observed stays in
 the repository.

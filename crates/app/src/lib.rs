@@ -53,6 +53,13 @@ fn as_is(repository: Arc<SqliteRepository>) -> Arc<dyn Repository> {
     repository
 }
 
+/// How the database prunes the changes older than a retention: through the repository's one
+/// connection, for [`Parts::prune`] (API-derive-per-wave §3, §8).
+pub type Prune = dyn Fn(&SqliteRepository, Duration) -> Result<usize, StoreError> + Send + Sync;
+
+/// Where the server writes what no request answers, for [`Parts::log`].
+pub type Log = dyn Fn(&str) + Send + Sync;
+
 /// What an application opens with beside its configuration. `scout serve` passes the collector
 /// of SNMP and keeps the rest as [`Parts::new`] makes it; a test replaces what it needs.
 pub struct Parts {
@@ -64,6 +71,11 @@ pub struct Parts {
     /// What the core stands on, made of the database: the database as it is. A test of the failing
     /// start hands a repository whose derivation fails (API-derive-per-wave §21).
     pub repository: fn(Arc<SqliteRepository>) -> Arc<dyn Repository>,
+    /// How the driver prunes the database once each time a run completes: the database's own
+    /// prune. A test wraps it to see it run, or replaces it with one that fails.
+    pub prune: Arc<Prune>,
+    /// Where a prune that failed is logged: the standard error. A test counts what it logs.
+    pub log: Arc<Log>,
 }
 
 impl Parts {
@@ -74,6 +86,8 @@ impl Parts {
             collector,
             clock: Arc::new(SystemClock),
             repository: as_is,
+            prune: Arc::new(SqliteRepository::prune),
+            log: Arc::new(|message| eprintln!("scout: {message}")),
         }
     }
 }
@@ -147,7 +161,9 @@ impl App {
     /// then stands. The collector sits behind a [`Gate`] that the runs and the keyring share: the
     /// keyring closes it while it writes a replacement or a deletion of a credential, and discards
     /// before it opens it again (§13). The runs are the core's runner, planned by `mod-discovery`,
-    /// driven in threads of their own.
+    /// driven in threads of their own; once each time a run completes, its driver prunes the
+    /// changes older than the configured retention by the prune of the parts, and logs a prune
+    /// that failed by the log of the parts.
     ///
     /// # Errors
     ///
@@ -165,6 +181,9 @@ impl App {
         let core =
             Arc::new(core_on((parts.repository)(repository.clone())).map_err(OpenError::Derive)?);
         let keyring = Arc::new(keyring);
+        let pruned = repository.clone();
+        let retention = config.retention;
+        let prune = Box::new(move || (parts.prune)(&pruned, retention));
         let runner = Runner::new(
             repository.clone(),
             core.clone(),
@@ -176,7 +195,7 @@ impl App {
             core,
             repository,
             keyring,
-            runs: Arc::new(run::Driver::new(runner)),
+            runs: Arc::new(run::Driver::new(runner, prune, parts.log)),
             retention: config.retention,
         })
     }

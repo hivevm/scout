@@ -1,18 +1,25 @@
-//! The application on a SQLite database file: what it derived outlives a restart, and the
-//! configuration sets how long changes are kept.
+//! The application on a SQLite database file: what it derived outlives a restart, the
+//! configuration sets how long changes are kept, and the server prunes once each time a run
+//! completes.
 
 mod common;
 
-use std::sync::Arc;
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use adapter_sqlite::{Clock, SqliteRepository, SystemClock};
 use app::{App, Config, Parts};
-use core_app::{DeviceFilter, Inquiry, ObservationIntake, Page, Repository};
+use core_app::{
+    DeviceFilter, Inquiry, ObservationIntake, Page, Repository, RunStatus, ScopeDefinition,
+    StoreError,
+};
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::system::v1::System;
+use core_model::{AddressRange, Name, Scope};
 use core_model::{Batch, Device, Identifier, Kind, Observation, Source};
 use prost::Message;
 use tempfile::TempDir;
@@ -238,4 +245,177 @@ fn a_marked_scope_is_derived_when_the_application_opens() {
     assert_eq!(devices(&app).len(), 2);
     let repository = SqliteRepository::open(&config.database, Arc::new(SystemClock)).unwrap();
     assert!(repository.marked().unwrap().is_empty());
+}
+
+/// Defines the scope `lab` with one address, which no stored observation names, so that a run of
+/// it changes nothing the prune of a test decides on.
+fn define_lab(app: &App) {
+    let address = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 200));
+    let scope = Scope {
+        ranges: vec![AddressRange::new(address, address).unwrap()],
+        ..Scope::named(Name::new("lab").unwrap())
+    };
+    app.core().define_scope(&scope).unwrap();
+}
+
+/// Starts a run over `lab` and returns its identifier.
+fn start_run(app: &App) -> String {
+    app.services().runs.start("lab", None).unwrap().id
+}
+
+/// The status of the run once it reads completed. The deadline only guards a run that hangs.
+fn completed(app: &App, id: &str) -> RunStatus {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let status = app.services().runs.status(id).unwrap();
+        if status.completed {
+            return status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the run did not complete: {status:?}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Parts on the clock whose prune is the database's own, and which send what each prune returned.
+fn watched(clock: &Arc<TestClock>) -> (Parts, Receiver<Result<usize, StoreError>>) {
+    let (sender, pruned) = mpsc::channel();
+    let sender = Mutex::new(sender);
+    let parts = Parts {
+        clock: clock.clone(),
+        prune: Arc::new(move |repository: &SqliteRepository, retention| {
+            let result = repository.prune(retention);
+            sender.lock().unwrap().send(result.clone()).unwrap();
+            result
+        }),
+        ..common::idle()
+    };
+    (parts, pruned)
+}
+
+/// What the prune after a run returned. The deadline only guards a prune that never comes.
+fn after_the_run(pruned: &Receiver<Result<usize, StoreError>>) -> Result<usize, StoreError> {
+    pruned
+        .recv_timeout(Duration::from_secs(60))
+        .expect("no prune after the run")
+}
+
+// Verifies: API-derive-per-wave API-lists-in-force-by-order
+/// A server on the default retention prunes its old changes when a run completes, without anyone
+/// calling the prune, and keeps the lists in force of the subject.
+#[test]
+fn a_completed_run_prunes_the_changes_older_than_the_retention() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
+    let (parts, pruned) = watched(&clock);
+    let app = App::open(&config(&dir), parts).unwrap();
+    define_lab(&app);
+    // Two states of one subject: the first is a change, the second the list in force.
+    for observation in [
+        reachable("o1", "192.0.2.10", false),
+        reachable("o2", "192.0.2.10", true),
+    ] {
+        app.core()
+            .submit(Batch {
+                observations: vec![observation],
+            })
+            .unwrap();
+    }
+    let before = devices(&app);
+    assert_eq!(before.len(), 1);
+    clock.advance(91 * DAY);
+    let id = start_run(&app);
+    assert_eq!(after_the_run(&pruned).unwrap(), 1);
+    assert!(completed(&app, &id).completed);
+    assert_eq!(app.prune().unwrap(), 0, "the change outlived the run");
+    // A batch of another subject derives the scope anew, from what the prune kept.
+    let observations = vec![reachable("o3", "192.0.2.11", true)];
+    app.core().submit(Batch { observations }).unwrap();
+    let after = devices(&app);
+    let kept = after
+        .iter()
+        .find(|device| device.id == before[0].id)
+        .unwrap_or_else(|| panic!("the device of the list in force is gone: {after:#?}"));
+    assert!(kept.evidence.contains(&"o2".to_owned()), "{kept:#?}");
+    assert!(!kept.evidence.contains(&"o1".to_owned()), "{kept:#?}");
+}
+
+// Verifies: API-derive-per-wave
+/// The prune after a run removes by the configured retention and the clock passed in: a change of
+/// 31 days goes under a retention of 30, and one of 29 days stays.
+#[test]
+fn the_prune_after_a_run_removes_by_the_configured_retention() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
+    let mut config = config(&dir);
+    config.retention = 30 * DAY;
+    let (parts, pruned) = watched(&clock);
+    let app = App::open(&config, parts).unwrap();
+    define_lab(&app);
+    let change = |old: &str, new: &str, address: &str| {
+        for observation in [
+            reachable(old, address, false),
+            reachable(new, address, true),
+        ] {
+            app.core()
+                .submit(Batch {
+                    observations: vec![observation],
+                })
+                .unwrap();
+        }
+    };
+    change("o1", "o2", "192.0.2.10");
+    clock.advance(2 * DAY);
+    change("o3", "o4", "192.0.2.11");
+    // The change of o1 is 31 days old now, the change of o3 29 days.
+    clock.advance(29 * DAY);
+    let id = start_run(&app);
+    assert_eq!(after_the_run(&pruned).unwrap(), 1);
+    assert!(completed(&app, &id).completed);
+    clock.advance(2 * DAY);
+    assert_eq!(
+        app.prune().unwrap(),
+        1,
+        "the change of 29 days did not stay"
+    );
+}
+
+// Verifies: API-derive-per-wave
+/// A prune that fails fails nothing of the run: its status reads completed before the prune
+/// returns, as without the prune, and the failure is logged once.
+#[test]
+fn a_prune_that_fails_leaves_the_run_completed_and_is_logged_once() {
+    let dir = TempDir::new().unwrap();
+    let (release, released) = mpsc::channel::<()>();
+    let released = Mutex::new(released);
+    let (sender, logs) = mpsc::channel();
+    let sender = Mutex::new(sender);
+    let logged = Arc::new(Mutex::new(Vec::new()));
+    let kept = logged.clone();
+    let parts = Parts {
+        // The prune waits until the test saw the run completed, then fails.
+        prune: Arc::new(move |_: &SqliteRepository, _| {
+            released.lock().unwrap().recv().unwrap();
+            Err(StoreError("database is locked".into()))
+        }),
+        log: Arc::new(move |message: &str| {
+            kept.lock().unwrap().push(message.to_owned());
+            sender.lock().unwrap().send(()).unwrap();
+        }),
+        ..common::idle()
+    };
+    let app = App::open(&config(&dir), parts).unwrap();
+    define_lab(&app);
+    let id = start_run(&app);
+    assert!(completed(&app, &id).completed);
+    release.send(()).unwrap();
+    logs.recv_timeout(Duration::from_secs(60))
+        .expect("the failed prune was not logged");
+    let logged = logged.lock().unwrap().clone();
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert!(logged[0].contains(&id), "{logged:?}");
+    assert!(logged[0].contains("database is locked"), "{logged:?}");
+    assert!(completed(&app, &id).completed);
 }
