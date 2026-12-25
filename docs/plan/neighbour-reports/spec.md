@@ -55,7 +55,7 @@ Stored observations are evidence and stay as stored; no migration rewrites them.
 modules read them through the new rule at each derivation, so a database written before the rule
 needs nothing. The next complete list of a subject replaces a bad one anyway.
 
-Two changes are visible beyond the entries:
+Three changes are visible beyond the entries:
 
 - A neighbour that announces an address in its IPv4-mapped form is queried at the IPv4
   address, where that lies in an allowed range and in no exclusion. Today no job queries
@@ -64,14 +64,13 @@ Two changes are visible beyond the entries:
 - A neighbour whose only identifier was an address that names no device forms no link and no
   placeholder (question 5). G-8 forms links per pair of ends it can tell apart, and such an end
   cannot be told apart.
+- A device no longer lists an unspecified or loopback address in its IPv4-mapped form, which
+  the adapter lets through.
 
 A link set by hand that names a placeholder by such an identifier keeps its end as named
 (ARC-hand-set-links-are-corrections §4); the placeholder itself is no longer listed.
 
 A device keeps listing the link-local addresses it reports among its own, as today.
-
-A device no longer lists an unspecified or loopback address in its IPv4-mapped form, which the
-adapter lets through.
 
 ## Goals served
 
