@@ -10,5 +10,8 @@ address on 2026-12-23 and sent the table to the backlog.
 A fix reads `cdpCtAddressTable` after `cdpCacheTable` when the cache has rows, as LLDP reads its
 management address table, and joins its rows by `cdpCacheIfIndex` and `cdpCacheDeviceIndex`.
 
+On 2026-12-25 the maintainer answered that the first CDP vendor is not near (question 4 of the
+review of the plan of the spec neighbour-reports), so that spec left this entry here.
+
 **Where:** `cdp` in `crates/adapter-snmp/src/neighbours.rs`; the columns in
 `crates/adapter-snmp/src/mib.rs`.
