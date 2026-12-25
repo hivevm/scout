@@ -68,42 +68,53 @@ fn the_recording_holds_nothing_that_looks_like_real_data() {
 #[test]
 fn the_recording_keeps_what_the_rules_of_the_device_read() {
     for (file, text, _) in RECORDINGS {
-        // Shown with the failure, as the assertions below do not name the file.
-        eprintln!("{file}");
-        keeps_what_the_rules_of_the_device_read(parse(text).unwrap().1);
+        let (_, observations) = parse(text).unwrap_or_else(|e| panic!("{file}: {e}"));
+        keeps_what_the_rules_of_the_device_read(file, observations);
     }
 }
 
-fn keeps_what_the_rules_of_the_device_read(observations: Vec<Observation>) {
+/// Asserts what R1–R5 read of the observations of `file`; each assertion names `file`.
+fn keeps_what_the_rules_of_the_device_read(file: &str, observations: Vec<Observation>) {
     use core_model::kinds;
     let [system] = of_kind::<System>(&observations, kinds::SYSTEM)
         .try_into()
-        .unwrap();
-    assert_eq!(system.object_id, "1.3.6.1.4.1.890.1.15");
-    assert_eq!(system.description, "GS1915-26HPv2");
+        .unwrap_or_else(|systems| panic!("{file}: one system: {systems:?}"));
+    assert_eq!(system.object_id, "1.3.6.1.4.1.890.1.15", "{file}");
+    assert_eq!(system.description, "GS1915-26HPv2", "{file}");
     let components: Vec<_> = observations
         .iter()
         .filter(|o| o.kind == Some(Kind::of(kinds::COMPONENT.0, kinds::COMPONENT.1)))
         .collect();
-    assert_eq!(components.len(), 1);
-    assert!(components[0].payload.is_empty(), "the empty list alone");
+    assert_eq!(components.len(), 1, "{file}");
+    assert!(
+        components[0].payload.is_empty(),
+        "{file}: the empty list alone"
+    );
     let interfaces = of_kind::<Interface>(&observations, kinds::INTERFACE);
-    let at = |index: u32| interfaces.iter().find(|i| i.index == index).unwrap();
+    let at = |index: u32| {
+        interfaces
+            .iter()
+            .find(|i| i.index == index)
+            .unwrap_or_else(|| panic!("{file}: no interface at ifIndex {index}"))
+    };
     assert_eq!(
         (at(23).name.as_str(), at(23).description.as_str()),
-        ("eth22", "Uplink")
+        ("eth22", "Uplink"),
+        "{file}"
     );
-    assert_eq!(at(1).description, "Port 1");
+    assert_eq!(at(1).description, "Port 1", "{file}");
     let [lldp, cdp] = of_kind::<Neighbor>(&observations, kinds::NEIGHBOR)
         .try_into()
-        .unwrap();
-    assert_eq!(cdp.protocol, "cdp");
-    let local = lldp.local_port.unwrap();
-    assert_eq!((local.id.as_str(), local.number), ("23", 23));
-    let port = lldp.port.unwrap();
-    assert_eq!(port.id_type, kinds::port_id::MAC);
-    assert_eq!(port.id, lldp.chassis_id);
-    assert_eq!(port.description, "LAN:3");
+        .unwrap_or_else(|neighbors| panic!("{file}: two neighbours: {neighbors:?}"));
+    assert_eq!(cdp.protocol, "cdp", "{file}");
+    let local = lldp
+        .local_port
+        .unwrap_or_else(|| panic!("{file}: no local port"));
+    assert_eq!((local.id.as_str(), local.number), ("23", 23), "{file}");
+    let port = lldp.port.unwrap_or_else(|| panic!("{file}: no port"));
+    assert_eq!(port.id_type, kinds::port_id::MAC, "{file}");
+    assert_eq!(port.id, lldp.chassis_id, "{file}");
+    assert_eq!(port.description, "LAN:3", "{file}");
 }
 
 /// A query of a device with real-looking values: a MAC of a vendor's range, private addresses, and
