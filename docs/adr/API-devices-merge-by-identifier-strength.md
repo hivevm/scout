@@ -189,8 +189,8 @@ first identifier, with those merged into it as aliases.
 
 **What names no device.**
 
-21. An address that names no device must count as no identifier, beside the virtual MAC address
-    of clause 2.
+21. An address that names no device must count as no identifier of a neighbour and as no
+    address of a report in a run, beside the virtual MAC address of clause 2.
     - `core-model` must decide in one place what names no device and what a device's own list
       leaves out.
     - It must read an address in its canonical form, so an IPv4-mapped address counts as its
@@ -207,7 +207,8 @@ first identifier, with those merged into it as aliases.
       device lists, their IPv4-mapped forms included.
     - `mod-inventory` must list each other address in the form the device lists it. A device thus
       keeps a link-local address it lists.
-    - A device must keep each address it was asked at.
+    - A device must keep each address it was asked at, among its addresses and as its
+      identifier.
 
 **Out of scope:**
 
