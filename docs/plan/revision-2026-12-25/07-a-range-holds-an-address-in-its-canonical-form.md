@@ -11,7 +11,9 @@
      The entry left open whether `AddressRange` refuses a mapped form or stores it in canonical
      form. The revision decided by recommendation that it stores it in canonical form, because the
      REST adapter accepts the mapped form today and no client then breaks. The maintainer may
-     overturn that; the hand-off of the revision names the choice. -->
+     overturn that; the hand-off of the revision names the choice. The ticket runs unattended on
+     clause 21 of the proposed API-devices-merge-by-identifier-strength, which the maintainer has
+     not reviewed. -->
 
 ## What to build
 
