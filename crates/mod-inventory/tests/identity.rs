@@ -301,8 +301,66 @@ fn i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming
     assert_eq!(second.conflicts.len(), 1, "{second:#?}");
     assert_eq!(second.conflicts[0].identifier, engine);
     assert_eq!(second.conflicts[0].other, first.id);
-    assert!(!first.conflicts[0].evidence.is_empty());
+    assert_names_the_evidence_of_both(&first.conflicts[0], first, second);
+    assert_names_the_evidence_of_both(&second.conflicts[0], first, second);
     assert!(first.merges.is_empty() && second.merges.is_empty());
+}
+
+/// Asserts that a conflict names the evidence of both devices: some of each, and none of another.
+fn assert_names_the_evidence_of_both(conflict: &core_model::Conflict, a: &Device, b: &Device) {
+    use std::collections::BTreeSet;
+    let of = |d: &Device| -> BTreeSet<String> { d.evidence.iter().cloned().collect() };
+    let evidence: BTreeSet<String> = conflict.evidence.iter().cloned().collect();
+    assert!(!evidence.is_disjoint(&of(a)), "{conflict:#?} {a:#?}");
+    assert!(!evidence.is_disjoint(&of(b)), "{conflict:#?} {b:#?}");
+    assert!(
+        evidence.is_subset(&of(a).union(&of(b)).cloned().collect()),
+        "{conflict:#?}"
+    );
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+#[test]
+fn a_sighting_that_bridges_two_contradicting_devices_joins_the_first_and_both_name_a_conflict() {
+    let (engine, mac, c) = ("80001f88", "00:13:49:00:00:01", "192.0.2.12");
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A), ("engine-id", engine)])
+                .system(ZYXEL)
+                .chassis("S1"),
+            Probe::new("r1", 1_001, &[("address", B), ("mac", mac)])
+                .system(ZYXEL)
+                .chassis("S2"),
+            // Shares the engine ID with the first device and the base MAC with the second, and
+            // contradicts neither; the two contradict each other once it joins the first.
+            Probe::new(
+                "r2",
+                2_000,
+                &[("address", c), ("engine-id", engine), ("mac", mac)],
+            )
+            .system(ZYXEL),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    let first = holding(&devices, "S1");
+    let second = holding(&devices, "S2");
+    assert_eq!(first.addresses, [A, c]);
+    assert_eq!(second.addresses, [B]);
+    let by: Vec<_> = first.merges.iter().map(|m| m.by.clone()).collect();
+    assert_eq!(
+        by,
+        [Some(Identifier::of("engine-id", engine))],
+        "{first:#?}"
+    );
+    assert!(second.merges.is_empty(), "{second:#?}");
+    let shared = Identifier::of("mac", mac);
+    for (device, other) in [(first, second), (second, first)] {
+        assert_eq!(device.conflicts.len(), 1, "{device:#?}");
+        assert_eq!(device.conflicts[0].identifier, shared);
+        assert_eq!(device.conflicts[0].other, other.id);
+        assert_names_the_evidence_of_both(&device.conflicts[0], first, second);
+    }
 }
 
 // Verifies: G-4 G-5
@@ -349,6 +407,35 @@ fn i5_devices_sharing_a_virtual_router_mac_are_not_merged() {
     }
 }
 
+// Verifies: API-devices-merge-by-identifier-strength G-5
+#[test]
+fn a_virtual_router_mac_as_a_chassis_id_merges_no_two_devices() {
+    for mac in [
+        "00:00:5e:00:01:07",
+        "00:00:5E:00:02:07",
+        "0000.0c07.ac01",
+        "00:00:0c:9f:f0:01",
+        "0005.73a0.0fff",
+    ] {
+        let devices = derive(
+            vec![
+                Probe::new("r1", 1_000, &[("address", A), ("chassis-id", mac)]).system(ZYXEL),
+                Probe::new("r1", 1_000, &[("address", B), ("chassis-id", mac)]).system(ZYXEL),
+            ],
+            vec![],
+        );
+        assert_eq!(
+            which(&devices),
+            [
+                format!("lab/address={A}/object={ZYXEL} at [{A}]"),
+                format!("lab/address={B}/object={ZYXEL} at [{B}]"),
+            ],
+            "{mac}"
+        );
+        assert!(devices.iter().all(|d| d.conflicts.is_empty()));
+    }
+}
+
 // Verifies: G-5
 #[test]
 fn a_shared_base_mac_merges() {
@@ -362,6 +449,36 @@ fn a_shared_base_mac_merges() {
     );
     assert_eq!(devices.len(), 1, "{devices:#?}");
     assert_eq!(devices[0].addresses, [A, B]);
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+#[test]
+fn a_shared_base_mac_against_two_serial_numbers_is_two_devices_and_a_conflict_on_each() {
+    let mac = "00:13:49:00:00:01";
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A), ("mac", mac)])
+                .system(ZYXEL)
+                .chassis("S1"),
+            Probe::new("r1", 1_000, &[("address", B), ("mac", mac)])
+                .system(ZYXEL)
+                .chassis("S2"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    let first = holding(&devices, "S1");
+    let second = holding(&devices, "S2");
+    assert_eq!(first.addresses, [A]);
+    assert_eq!(second.addresses, [B]);
+    assert!(first.merges.is_empty() && second.merges.is_empty());
+    let shared = Identifier::of("mac", mac);
+    for (device, other) in [(first, second), (second, first)] {
+        assert_eq!(device.conflicts.len(), 1, "{device:#?}");
+        assert_eq!(device.conflicts[0].identifier, shared);
+        assert_eq!(device.conflicts[0].other, other.id);
+        assert_names_the_evidence_of_both(&device.conflicts[0], first, second);
+    }
 }
 
 // Verifies: G-5 G-13
@@ -729,6 +846,25 @@ fn a_device_known_by_weak_identifiers_alone_is_named_by_the_address_asked() {
     assert_eq!(devices[0].id.0, format!("lab/address={B}/object={ZYXEL}"));
 }
 
+// Verifies: API-devices-merge-by-identifier-strength G-5
+#[test]
+fn a_device_asked_at_no_address_is_named_by_the_first_identifier_of_its_subject() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("name", "N")]).system(ZYXEL),
+            Probe::new("r1", 1_000, &[("name", "M")]).interface(1, ""),
+        ],
+        vec![],
+    );
+    assert_eq!(
+        which(&devices),
+        [
+            "lab/name=M at []".to_owned(),
+            format!("lab/name=N/object={ZYXEL} at []"),
+        ]
+    );
+}
+
 // Verifies: G-13
 #[test]
 fn a_correction_by_hand_matches_the_addresses_a_device_holds() {
@@ -1045,6 +1181,48 @@ fn an_identified_sighting_claims_no_device_that_lost_its_address() {
         "{devices:#?}"
     );
     assert_every_merge_has_two_sides(&observations);
+}
+
+// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-5 Q-3
+#[test]
+fn a_contradicting_sighting_is_recognized_as_the_device_known_by_its_address_alone() {
+    let engine = "80001f88";
+    let after = derive_batches(vec![
+        [
+            probe(Probe::new("r1", 1_000, &[("address", A)]).reachable(A)),
+            probe(
+                Probe::new("r1", 1_001, &[("address", B), ("engine-id", engine)])
+                    .system(ZYXEL)
+                    .chassis("S1"),
+            ),
+        ]
+        .concat(),
+        // Shares the engine ID with the device at B, contradicts it by its serial number, and
+        // was asked at A, which the device known by its address alone holds.
+        probe(
+            Probe::new("r2", 2_000, &[("address", A), ("engine-id", engine)])
+                .system(ZYXEL)
+                .chassis("S2"),
+        ),
+    ]);
+    let devices = &after[1];
+    assert_eq!(
+        named(devices),
+        [
+            format!("lab/address={A} aka [] at [{A}]"),
+            format!("lab/engine-id={engine} aka [] at [{B}]"),
+        ],
+        "{devices:#?}"
+    );
+    let recognized = holding(devices, "S2");
+    let other = holding(devices, "S1");
+    assert_eq!(recognized.first_seen_ms, 1_000);
+    let shared = Identifier::of("engine-id", engine);
+    for (device, other) in [(recognized, other), (other, recognized)] {
+        assert_eq!(device.conflicts.len(), 1, "{device:#?}");
+        assert_eq!(device.conflicts[0].identifier, shared);
+        assert_eq!(device.conflicts[0].other, other.id);
+    }
 }
 
 // Verifies: G-5 G-13
@@ -1943,6 +2121,55 @@ fn a_merge_by_hand_names_devices_by_their_identifiers() {
         ["lab/serial=890:S aka [lab/serial=890:T] at [192.0.2.10 192.0.2.11]"],
         "{:#?}",
         after[2]
+    );
+}
+
+// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+#[test]
+fn a_merge_by_hand_names_a_device_by_an_alias() {
+    let device = |run, at_ms, address, serial| {
+        probe(
+            Probe::new(run, at_ms, &[("address", address)])
+                .system(ZYXEL)
+                .chassis(serial),
+        )
+    };
+    let merge = |id, at_ms, first: &str, second: &str| {
+        let mut join = split_devices(id, at_ms, &[first], &[second]);
+        let mut payload = Correction::decode(join.payload.as_slice()).unwrap();
+        payload.set_action(Action::Merge);
+        join.payload = payload.encode_to_vec();
+        join
+    };
+    let c = "192.0.2.12";
+    let after = derive_batches(vec![
+        [device("r1", 1_000, A, "S"), device("r1", 1_001, B, "T")].concat(),
+        vec![merge("join", 2_000, "lab/serial=890:S", "lab/serial=890:T")],
+        device("r3", 3_000, c, "U"),
+        // The device of S and T, named by the alias T.
+        vec![merge(
+            "join-alias",
+            4_000,
+            "lab/serial=890:T",
+            "lab/serial=890:U",
+        )],
+    ]);
+    assert_eq!(
+        named(&after[2]),
+        [
+            format!("lab/serial=890:S aka [lab/serial=890:T] at [{A} {B}]"),
+            format!("lab/serial=890:U aka [] at [{c}]"),
+        ],
+        "{:#?}",
+        after[2]
+    );
+    assert_eq!(
+        named(&after[3]),
+        [format!(
+            "lab/serial=890:S aka [lab/serial=890:T lab/serial=890:U] at [{A} {B} {c}]"
+        )],
+        "{:#?}",
+        after[3]
     );
 }
 
