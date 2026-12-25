@@ -31,8 +31,9 @@ This ADR records the rules as the spec decided them and as the tests of
 ### Differences between the code and the spec
 
 The revision found two places where the code, the tests, and the overview say more than the
-spec, or other than it. The *Decision* below words both as the code does. The maintainer decides
-each, in the questions of the hand-off:
+spec, or other than it. The *Decision* below words both as the code does. The maintainer
+answered both on 2026-12-25: the code's rules stand as clauses 9, 10, and 12 state them.
+*Alternatives considered* names the spec's wording of each as rejected, with the reasons:
 
 1. **The recognition of a device without other identifiers.**
    - The spec: "A device without other identifiers is recognized by the same IP address, scope,
@@ -172,9 +173,27 @@ None.
 - **Leave the rules in `docs/ARCHITECTURE.md` alone.** The overview describes the system below
   the ADRs and changes with it. A rule every client of the API relies on would then change in a
   refactoring without a decision.
-- **Word the rules as the spec did, where the code differs.** The *Decision* would then state two
-  rules no test holds, and the code would have to change to match. The maintainer may still
-  choose this for either difference, by the questions of the hand-off.
+- **Word the recognition by address as the spec did: the same IP address, scope, and
+  sysObjectID.** The maintainer rejected both forms of it on 2026-12-25, and kept clauses 9
+  and 10.
+  - Require the same sysObjectID, so that a sighting or a device with none is never recognized by
+    its address. This would split a reachability answer from the answer of the same address that
+    follows it in the same run
+    (`an_address_that_answered_becomes_the_device_queried_there`). It would also take the
+    identifier from a device known by its address that answers with a serial number
+    (`a_device_known_by_its_address_keeps_its_identifier_when_it_answers_with_a_serial_number`).
+  - Drop the fallback of clause 10, so that a weak sighting that a split by hand keeps from the
+    holder founds a new device each run. An undone claim would then grow a new device every run
+    (`an_undone_claim_stays_two_devices_run_after_run`).
+- **Word the identifier of a new device as the spec did: from the observations that founded
+  it.** The identifier would come from the founding sighting alone, so that a device founded by
+  its address and joined by a serial number in the same derivation is named by its address. The
+  maintainer rejected it on 2026-12-25, and kept clause 12.
+  - Clause 14 keeps an identifier once a derivation handed it out. So clause 12 changes a name
+    only in a derivation that names the device for the first time.
+  - A reachability answer and the answer of the query are two sightings of one derivation. This
+    form would name such a device by its address, which moves on to other devices, for no gain a
+    test shows.
 - **Fold the rules into a successor of
   [API-derive-per-wave](API-derive-per-wave.md).** That ADR decides when the core derives and
   what a module reads. The identity rules are one module's, and would make its successor two
@@ -197,7 +216,7 @@ None.
 
 - Positive: a rule that the identifier of every device rests on stands in a decision, and a
   change of it needs a superseding ADR.
-- Positive: the two differences from the spec become explicit, and the maintainer decides them.
+- Positive: the two differences from the spec become explicit, and the maintainer decided them.
 - Negative / trade-offs: the record is long. Clauses 9, 10, and 12 carry branches that the spec
   did not have, which a reader has to follow to know a device's name.
 - Follow-ups: the tests named under *Enforcement* cite this ADR with a `Verifies:` marker once it
