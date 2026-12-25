@@ -203,8 +203,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `simulator record` writes the recording of a real device from a database of `scout serve`,
   through `SqliteRepository::every_observation`, anonymized by its module `recording`, which
   makes up every value that could name the device or its network and refuses what still looks
-  like real data. The recording of the Zyxel GS1915-26HPv2 is
-  `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex`.
+  like real data. The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
+  `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex` and
+  `crates/simulator/recorded/zyxel-gs1915-26hpv2.v3.hex`.
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
   `adapter-snmp`, built and linted on stable with the workspace and run weekly on a pinned nightly
   by `.github/workflows/fuzz.yml`

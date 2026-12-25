@@ -11,7 +11,7 @@ real recording, not only from generated data.
 
 - [x] Given the real device and its credentials, when a run covers it by v2c, then the device and
       its links match R1–R5.
-- [ ] Given the same device by v3, then the result is the same.
+- [x] Given the same device by v3, then the result is the same.
 - [x] The recording is committed anonymized: every value that could name the device or its
       network is made up. It holds no credential, and `scripts/check-secrets.sh` passes on it.
 - [x] The tests of R1–R5 in the domain modules run from the anonymized recording and pass.
