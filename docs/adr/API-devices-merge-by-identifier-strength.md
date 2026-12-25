@@ -23,6 +23,10 @@ spec and deleted it. No decision in force holds the rules since:
   superseded by [API-derive-per-wave](API-derive-per-wave.md), left out "the rules by which
   `mod-inventory` keeps an identifier, records an alias, and gives a new one, which the feature
   spec and its ticket decide". Its successor does not state them either.
+  [API-derive-per-wave](API-derive-per-wave.md) leaves how a module derives a new identifier out
+  of its scope, with no ADR, as long as its clause 14 holds. It words that rule as the spec did,
+  "from the first observation that founded a device". Clause 12 below records the rule and keeps
+  that clause 14.
 - `docs/ARCHITECTURE.md` describes them in the entry of `mod-inventory`, below the ADRs.
 
 This ADR records the rules as the spec decided them and as the tests of
@@ -53,11 +57,11 @@ answered both on 2026-12-25: the code's rules stand as clauses 9, 10, and 12 sta
      randomness."
    - The code (`anchor` in `crates/mod-inventory/src/output.rs`): the scope and the best strong or
      medium identifier of the device, by the time it is first derived. A device known by weak
-     identifiers alone takes the first address it was asked at, or else the first identifier of
-     its subject, and its sysObjectID where known.
+     identifiers alone takes the first address of its first sighting, the one that sorts first as
+     text, or else the first identifier of its subject, and its sysObjectID where known.
    - So a device founded by its address whose later sighting in the same derivation brings a
      serial number is named by the serial number, not by the founding address. A device known by
-     its address and named so in an earlier derivation keeps that name (clause 9).
+     its address and named so in an earlier derivation keeps that name (clause 14).
 
 Two further limits the maintainer accepted on 2026-12-22 stand as backlog entries, not as
 differences:
@@ -93,14 +97,15 @@ first identifier, with those merged into it as aliases.
    contradict.
 7. Where a sighting and a device share a strong or medium identifier and contradict, the sighting
    must not join the device.
-   - Each of the two devices must name a conflict with the shared identifier, the other device,
-     and the evidence of both.
+   - The device the sighting joins or founds must name a conflict.
+   - The device the sighting contradicts must name a conflict too.
+   - Each conflict must name the shared identifier, the other device, and the evidence of both.
 8. Weak identifiers alone must never merge two devices.
    - An address that a device only lists, and was not asked at, must recognize no device.
 
 **The recognition by address.**
 
-9. A sighting without a shared strong or medium identifier must be recognized by an address it was
+9. A sighting that clauses 5 and 6 join to no device must be recognized by an address it was
    asked at in the scope. It must be recognized as the device that holds that address now, where
    all of these hold:
    - the sighting or that device is known by weak identifiers alone;
@@ -117,10 +122,12 @@ first identifier, with those merged into it as aliases.
 12. A new device must take its identifier from these, in this order:
     - its scope and its best strong or medium identifier, an engine ID first, then a serial
       number, a chassis ID, and a MAC address;
-    - known by weak identifiers alone, its scope and the first address it was asked at, and its
-      sysObjectID where known;
-    - asked at no address, its scope and the first identifier of its subject, and its sysObjectID
-      where known.
+    - known by weak identifiers alone, its scope and the first address of its first sighting;
+    - known by weak identifiers alone, with a first sighting asked at no address, its scope and
+      the first identifier of its subject.
+
+    The first address is the one that sorts first as text. A device known by weak identifiers
+    alone must also take its sysObjectID where known.
 13. Nothing random may enter an identifier.
     - The same observations derived from no earlier results must give the same identifiers.
     - An identifier handed out before must be told apart by `~2`, `~3`, and so on.
@@ -133,7 +140,10 @@ first identifier, with those merged into it as aliases.
 
 15. A merge must keep the identifier of the device seen first, by the time each was first seen.
     - The identifier of the other device must become an alias, with the evidence it came with.
-    - Each merge must name its evidence, and the two sides a split by hand undoes it by.
+    - Each merge must name its evidence.
+    - A merge by the rules must name the two sides a split by hand undoes it by.
+    - A merge by hand must name the identifiers of the two sides of its correction. Where the
+      correction names devices alone, the merge names no sides.
 16. A query of devices by an identifier must find the device that holds it as its own or as an
     alias.
 17. A split by hand must keep the identifier on the side seen first.
@@ -162,7 +172,10 @@ first identifier, with those merged into it as aliases.
 - when and from what the inventory derives, which [API-derive-per-wave](API-derive-per-wave.md)
   decides;
 - how a link names its ends, which
-  [ARC-hand-set-links-are-corrections](ARC-hand-set-links-are-corrections.md) decides.
+  [ARC-hand-set-links-are-corrections](ARC-hand-set-links-are-corrections.md) decides;
+- how two corrections by hand stand to each other. The schema `inventory.correction/1` states
+  that the latest correction of a subject counts. The code applies a merge by hand under another
+  subject after every split, and checks it against none.
 
 ## Latitude
 
@@ -208,9 +221,17 @@ None.
   and Q-3 of the specification.
 - The code at 78da8a3: `crates/mod-inventory/src/identity.rs`, `names.rs`, `output.rs`, and
   `sighting.rs`, and `strength` in `crates/core-model/src/kinds.rs`.
-- RFC 5798, section 7.3, for the virtual MAC addresses of VRRP, and RFC 2281, section 6.1, for
-  those of HSRP version 1, as `is_virtual_router_mac` in `crates/mod-inventory/src/sighting.rs`
-  cites them. The author did not consult them again for this record.
+- The virtual MAC addresses of clause 2, as `is_virtual_router_mac` in
+  `crates/mod-inventory/src/sighting.rs` cites them, each read again on 2026-12-25:
+  - RFC 5798, section 7.3: `00-00-5E-00-01-{VRID}` for VRRP over IPv4 and `00-00-5E-00-02-{VRID}`
+    over IPv6 (<https://www.rfc-editor.org/rfc/rfc5798>);
+  - RFC 2281, section 6.1: `0000.0C07.ACXX` for HSRP version 1
+    (<https://www.rfc-editor.org/rfc/rfc2281>);
+  - Cisco, *First Hop Redundancy Protocols Configuration Guide*, chapter *HSRP Version 2*:
+    `0000.0C9F.F000` to `0000.0C9F.FFFF`
+    (<https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/ipapp_fhrp/configuration/xe-16/fhp-xe-16-book/fhp-hsrp-v2.html>);
+  - the same guide, chapter *HSRP for IPv6*: `0005.73A0.0000` to `0005.73A0.0FFF`
+    (<https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/ipapp_fhrp/configuration/xe-16/fhp-xe-16-book/ip6-fhrp-hsrp-xe.html>).
 
 ## Consequences
 
@@ -221,10 +242,12 @@ None.
   did not have, which a reader has to follow to know a device's name.
 - Follow-ups: the tests named under *Enforcement* cite this ADR with a `Verifies:` marker once it
   is accepted, since the check fails on an accepted ADR that no marker cites.
-- Follow-ups: three rules lack a test of their own in `crates/mod-inventory/tests/identity.rs`.
-  These are a medium identifier against a contradicting strong one (clauses 6 and 7), and the
-  identifier of a device asked at no address (clause 12). The third is a merge by hand across a
-  contradiction of devices that are named by their identifiers (clause 19).
+- Follow-ups: five rules lack a test of their own in `crates/mod-inventory/tests/identity.rs`.
+  These are a virtual MAC address as a chassis ID (clause 2), and a medium identifier against a
+  contradicting strong one (clauses 6 and 7). The third is a sighting that contradicts the
+  device it shares an identifier with and is recognized by its address (clause 9). The fourth
+  is the identifier of a device asked at no address (clause 12). The fifth is a correction by
+  hand that names a device by an alias (clause 18).
 
 ## Enforcement
 
@@ -236,7 +259,7 @@ The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name:
 - Clause 2: `i5_devices_sharing_a_virtual_router_mac_are_not_merged`.
 - Clause 3: `i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both`.
 - Clause 4:
-  `two_devices_merged_keep_the_identifier_of_the_one_seen_first_and_the_other_as_an_alias`.
+  `i2_another_serial_number_at_the_same_address_is_a_new_device_that_takes_the_address`.
 - Clause 5: `i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses`,
   `i7_one_engine_id_at_two_addresses_is_one_device`,
   `r1_a_device_without_components_is_known_by_its_engine_id`,
@@ -284,14 +307,16 @@ The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name:
   `after_a_split_an_alias_goes_with_the_side_whose_evidence_it_came_with`,
   `a_device_merged_twice_and_split_once_keeps_the_alias_of_the_side_that_stays`,
   `an_alias_inherited_through_two_merges_goes_back_with_its_side`,
-  `a_device_split_off_is_first_seen_at_its_own_earliest_sighting`.
+  `a_device_split_off_is_first_seen_at_its_own_earliest_sighting`,
+  `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves`.
 - Clause 18: `a_merge_by_hand_names_devices_by_their_identifiers`,
   `a_correction_by_hand_matches_the_addresses_a_device_holds`.
 - Clause 19: `a_merge_by_hand_wins_over_a_contradiction`,
   `i6_devices_split_by_hand_stay_split_when_a_new_run_reports_them_again`,
   `a_merge_by_hand_after_a_split_keeps_the_identifier_of_the_device_seen_first`,
   `undoing_a_merge_by_hand_restores_both_devices`,
-  `a_device_that_holds_both_sides_of_a_split_counts_for_the_stronger_one`.
+  `a_device_that_holds_both_sides_of_a_split_counts_for_the_stronger_one`,
+  `a_merge_by_hand_names_devices_by_their_identifiers`.
 - Clause 20: `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves`.
 
 The case of *Out of scope* that this ADR leaves undecided stands in
