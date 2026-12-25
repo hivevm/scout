@@ -63,6 +63,13 @@ answered both on 2026-12-25: the code's rules stand as clauses 9, 10, and 12 sta
      serial number is named by the serial number, not by the founding address. A device known by
      its address and named so in an earlier derivation keeps that name (clause 14).
 
+The spec does not speak of a sighting that shares identifiers with several devices, two of which
+contradict each other. Clause 7 words it as `place` in `crates/mod-inventory/src/identity.rs`
+does it. The sighting joins the device that holds an address it was asked at, or else the device
+founded first, and the other devices merge into that one or stay apart. So a medium identifier
+of a device at the address wins over a strong identifier of a device elsewhere. The maintainer
+decides the case at the acceptance.
+
 Two further limits the maintainer accepted on 2026-12-22 stand as backlog entries, not as
 differences:
 
@@ -92,14 +99,31 @@ first identifier, with those merged into it as aliases.
 
 4. The inventory must assign sightings to devices in the order they were seen.
 5. A sighting that shares a strong identifier with a device must join that device, unless the two
-   contradict.
+   contradict or clause 7 keeps the device apart.
 6. A sighting that shares a medium identifier with a device must join that device, unless the two
-   contradict.
+   contradict or clause 7 keeps the device apart.
 7. Where a sighting and a device share a strong or medium identifier and contradict, the sighting
    must not join the device.
    - The device the sighting joins or founds must name a conflict.
    - The device the sighting contradicts must name a conflict too.
    - Each conflict must name the shared identifier, the other device, and the evidence of both.
+
+   Clauses 5 and 6 may join a sighting to several devices. The sighting must then join one of
+   them, and each other one must merge into it or stay apart:
+   - The inventory must take those devices in this order: first the devices that hold an address
+     the sighting was asked at now, then the rest. It must take each part by the time the
+     inventory founded the device. A device that took in another device counts by its own
+     founding.
+   - The sighting must join the first device of that order.
+   - Each further device must merge into the first device, in that order, unless one of these
+     holds between the two as they stand then:
+     - the two contradict;
+     - a split by hand keeps the two apart;
+     - the two hold the same strong and medium identifiers, and neither holds an address now.
+   - A further device that contradicts the first device must stay apart, and each of the two
+     must name a conflict.
+   - A further device that a split by hand or the same identifiers keep apart must stay apart
+     without a conflict.
 8. Weak identifiers alone must never merge two devices.
    - An address that a device only lists, and was not asked at, must recognize no device.
 
@@ -242,12 +266,13 @@ None.
   did not have, which a reader has to follow to know a device's name.
 - Follow-ups: the tests named under *Enforcement* cite this ADR with a `Verifies:` marker once it
   is accepted, since the check fails on an accepted ADR that no marker cites.
-- Follow-ups: five rules lack a test of their own in `crates/mod-inventory/tests/identity.rs`.
+- Follow-ups: six rules lack a test of their own in `crates/mod-inventory/tests/identity.rs`.
   These are a virtual MAC address as a chassis ID (clause 2), and a medium identifier against a
-  contradicting strong one (clauses 6 and 7). The third is a sighting that contradicts the
-  device it shares an identifier with and is recognized by its address (clause 9). The fourth
-  is the identifier of a device asked at no address (clause 12). The fifth is a correction by
-  hand that names a device by an alias (clause 18).
+  contradicting strong one (clauses 6 and 7). The third is a sighting that shares identifiers
+  with several devices, which join it or stay apart (clause 7). The fourth is a sighting that
+  contradicts the device it shares an identifier with and is recognized by its address
+  (clause 9). The fifth is the identifier of a device asked at no address (clause 12). The sixth
+  is a correction by hand that names a device by an alias (clause 18).
 
 ## Enforcement
 
