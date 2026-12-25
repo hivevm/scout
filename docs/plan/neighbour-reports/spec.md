@@ -49,9 +49,7 @@ Once this is done:
   filters none. Its test `an_address_a_device_lists_recognizes_no_device` pins that a listed
   loopback address is listed. The test is about clause 8, not about loopback, so ticket 01 gives
   it a listed address of a documentation range and keeps its claim. The R1 test of the SNMPv2c
-  recording pins nothing about the addresses.
-- A port of an end set by hand names its interface by index, else by name
-  (ARC-hand-set-links-are-corrections §4). It stays as it is.
+  recording pins only that the device lists the address it was asked at.
 
 Stored observations are evidence and stay as stored; no migration rewrites them. The domain
 modules read them through the new rule at each derivation, so a database written before the rule
@@ -72,10 +70,13 @@ A link set by hand that names a placeholder by such an identifier keeps its end 
 
 A device keeps listing the link-local addresses it reports among its own, as today.
 
+A device no longer lists an unspecified or loopback address in its IPv4-mapped form, which the
+adapter lets through.
+
 ## Goals served
 
-- G-8: a link ends at the right device and port, and two neighbours are never one placeholder by
-  an address that names neither.
+- G-8: a link ends at the right device, and two neighbours are never one placeholder by an
+  address that names neither.
 - G-2: a run follows each neighbour that its reports name, and none keeps another from its query.
 - Q-3: one placeholder standing for two devices overstates.
 - G-4 and G-16: the inventory lists no unspecified or loopback address among a device's own.
@@ -152,7 +153,6 @@ A device keeps listing the link-local addresses it reports among its own, as tod
 - CDP, later work: reading every address of a neighbour, and a port named by the long form. Both
   stand in the backlog. The first CDP vendor is not near (question 4 of the review), and the long
   form needs a field for `ifDescr` in the inventory's interfaces first (question 1 of the review).
-- How an end set by hand names its port.
 - FDP and EDP.
 
 ## ADR impact
