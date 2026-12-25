@@ -152,8 +152,9 @@ first identifier, with those merged into it as aliases.
     - known by weak identifiers alone, with a first sighting asked at no address, its scope and
       the first identifier of its subject.
 
-    The first address is the one that sorts first as text. A device known by weak identifiers
-    alone must also take its sysObjectID where known.
+    The first address is the one that sorts first as text. The first identifier of a subject is
+    the one that sorts first, by its kind and then by its value. A device known by weak
+    identifiers alone must also take its sysObjectID where known.
 13. Nothing random may enter an identifier.
     - The same observations derived from no earlier results must give the same identifiers.
     - An identifier handed out before must be told apart by `~2`, `~3`, and so on.
