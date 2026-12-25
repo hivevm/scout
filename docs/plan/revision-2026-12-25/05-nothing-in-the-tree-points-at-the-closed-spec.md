@@ -30,8 +30,9 @@ still planned:
 
 - [ ] Given the tree after the change, when `git grep -n -i -e "of the spec\b" -e "the spec's" --
       crates README.md` runs, then it finds nothing that means a feature spec.
-- [ ] Given the README after the change, when its *Usage* section is read, then it names
-      `scout serve` and its configuration file, and nothing in it says the feature is planned.
+- [ ] Given the README after the change, when `git grep -n -i -e "nothing to use yet" -e
+      "being planned" -- README.md` runs, then it finds nothing, and when `git grep -n
+      "scout serve" -- README.md` runs, then it finds a line of the section *Usage*.
 - [ ] Given the change, when `scripts/check-docs.sh` and `scripts/check-all.sh` run, then they
       pass.
 
@@ -54,8 +55,7 @@ still planned:
 
 unattended, under NUC-large-work-is-planned §10:
 
-- The search decides criterion 1, the reading of one section criterion 2 (a step the hand-off
-  reports and the review judges, as no test decides prose), and the checks criterion 3.
+- The search decides criterion 1, the two searches criterion 2, and the checks criterion 3.
 - The scope is one README section and five comments; a wrong result costs one revert.
 - It touches no code that DEV-agent-harness-of-three §11 keeps from unattended work, and no code
   at all but comments. It counts as one ticket under the cap of three.

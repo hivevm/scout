@@ -16,9 +16,11 @@ Q-4, so the traceability check reports Q-4 as pending work.
 
 The test must cite Q-4 where it decides it. A case of the same test file must also decide the
 sentence of Q-4 that no test decides today: no protocol or vendor name appears in the code of
-the core crates, `core-model` and `core-app`. The case reads their `src/` outside comments, for
-a list of names it holds as literals of its own, at least `snmp`, `lldp`, `cdp`, `fdp`, `edp`,
-and the vendors that `adapter-snmp` names today. It matches a name as a word, in any case.
+the core. The core is the domain logic of the glossary: the crates `core-model` and `core-app`
+and the domain modules `mod-discovery`, `mod-inventory`, and `mod-topology`. The case reads
+their `src/` outside comments, for a list of names it holds as literals of its own, at least
+`snmp`, `lldp`, `cdp`, `fdp`, `edp`, and the vendors that `adapter-snmp` names today. It
+matches a name as a word, in any case.
 
 On 2026-12-25 the code of the core held one such use, read by hand: the fixtures of the
 repository contract in `crates/core-app/src/contract.rs`, of the feature `contract`, name the
@@ -34,15 +36,15 @@ the origin of code (`proto-snmp`, Net-SNMP) are comments and stay.
       columns.
 - [ ] Given a copy of `core-model` with `"lldp"` written into a function outside a comment, when
       the new case runs, then it fails and names the file and the name; the hand-off shows it.
-- [ ] Given a name of the list written only in a comment of `core-app`, when the case runs, then
-      it passes.
+- [ ] Given a name of the list written only in a comment of `core-app` or of a domain module,
+      when the case runs, then it passes.
 - [ ] Given the tree after the change, when `scripts/check-all.sh` runs, then it passes.
 
 ## Read first
 
 - Touches: `crates/app/tests/architecture.rs`, `crates/core-app/src/contract.rs` (only if its
   fixtures change).
-- `docs/SPECIFICATION.md`, Q-4.
+- `docs/SPECIFICATION.md`, Q-4; `docs/GLOSSARY.md`, the terms *Core* and *Domain module*.
 - ARC-ports-and-adapters, its *Enforcement*; NUC-decisions-cite-tests, clauses 2 to 6 (how a
   test cites a criterion).
 - The helper `code_only` in `crates/app/tests/architecture.rs`, which strips comments already.
@@ -53,9 +55,8 @@ the origin of code (`proto-snmp`, Net-SNMP) are comments and stay.
 
 ## Mode
 
-unattended, under NUC-large-work-is-planned §10, once the maintainer has answered question 2 of
-the revision of 2026-12-25 (whether the case of names is wanted at all; without it the ticket is
-the citation alone):
+unattended, under NUC-large-work-is-planned §10. The maintainer answered question 2 of the
+revision of 2026-12-25 on 2026-12-25: the case of names is wanted, over the whole core.
 
 - The traceability check decides criterion 1, the case seen to fail on a copy criterion 2, the
   case itself criterion 3, and the checks criterion 4.
@@ -66,7 +67,7 @@ the citation alone):
 - A wrong result shows as a case that passes on the copy of criterion 2, or as a contract test
   that changes its meaning, which the review reads; the revert undoes it.
 - Stop: the session writes what it found here and hands off in any of these cases:
-  - the case finds a name in the core's code other than the contract's fixtures;
+  - the case finds a name in the code of the core other than the contract's fixtures;
   - a fixture of the contract cannot take a made-up name without changing what a contract test
     decides, and a row that passes over it would need more than the fixtures;
   - `scripts/check-all.sh` is still red after three attempts at one cause.

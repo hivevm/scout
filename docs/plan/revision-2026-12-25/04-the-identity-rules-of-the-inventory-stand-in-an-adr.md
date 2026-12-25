@@ -28,7 +28,18 @@ inventory as the spec decided them and the tests hold them today:
 - what stays undecided: the sighting at a new address of two devices with the same fixed
   identifiers (the backlog entry `same-serial-move-is-undecided.md`).
 
-The ADR decides nothing new. Where the code and the spec disagree, the session names the
+The ADR decides nothing new. The revision of 2026-12-25 found two differences already, which
+the overview words as the code does:
+
+- the spec recognizes a device without other identifiers by the same address, scope, and
+  sysObjectID; the code takes the device that holds the address now where the sysObjectIDs
+  agree or one is unknown, and failing that the device founded last of those known by weak
+  identifiers alone that were asked at the address;
+- the spec takes a new identifier from the observations that founded the device; the code takes
+  it from the scope and the best strong or medium identifier of the device, or, known by weak
+  identifiers alone, from the first address it was asked at and its sysObjectID.
+
+Where the code and the spec disagree, the session names the
 difference in the ADR's *Context* and in its hand-off, and the maintainer decides it; it changes
 no code. Its *Enforcement* names the tests of `crates/mod-inventory/tests/identity.rs` that hold
 each rule, by name.
@@ -70,5 +81,5 @@ The maintainer reviews the ADR and flips its status; the session does not.
 
 with the human: an ADR is the human's to accept
 (NUC-decisions-are-proposed-then-accepted §5), and a difference between the code and the spec
-that the session finds is his to decide. The session may draft the ADR alone and must stop at
-the proposal.
+that the session finds is the maintainer's to decide. The session may draft the ADR alone and
+must stop at the proposal.

@@ -6,8 +6,9 @@
      no ticket decided who runs it. `docs/ARCHITECTURE.md` has said "Nothing calls it on a
      schedule yet" since the revision of 2026-12-23 (2), and the two revisions since filed nothing
      for it. At 5fcdd0d, `App::prune` is called by tests alone (`crates/app/tests/sqlite.rs`), and
-     `scout serve` reads `retention_days` from its configuration and never uses it. So the spec
-     closes with its story 16 unmet in operation. -->
+     `scout serve` reads `retention_days` into the retention of the `Config` it opens `App` with,
+     and only `App::prune` reads that retention. So the spec closes with its story 16 unmet in
+     operation. -->
 
 ## What to build
 
@@ -15,24 +16,25 @@ A server that runs keeps its changes for the configured retention and no longer:
 older than it are pruned without a human calling anything. Today `App::prune` deletes them, and
 nothing calls it.
 
-How the server decides when to prune is question 1 of the revision of 2026-12-25. The
-recommendation, which the criteria below assume: the server prunes once each time a run
-completes. The repository grows only through runs and corrections by hand, so a prune at the end
-of each run bounds it with no timer and no clock beyond the one the store already passes in. A
-failed prune is logged, without a value of an observation, and fails nothing of the run.
+When the server prunes was question 1 of the revision of 2026-12-25. The maintainer chose on
+2026-12-25 what the revision recommended: the server prunes once each time a run completes, in
+the run's driver. The repository grows only through runs and corrections by hand, so a prune at
+the end of each run bounds it with no timer and no clock beyond the one the store already passes
+in. A failed prune is logged, without a value of an observation, and fails nothing of the run.
 
 ## Acceptance criteria
 
 - [ ] Given a server whose store holds a change older than its retention, when a run completes,
       then that change is gone, and the lists in force of its subject stay as `App::prune` keeps
       them.
-- [ ] Given a retention of 30 days in the configuration of `scout serve`, when a run completes,
-      then a change 31 days old by the clock the test passes in is gone and one 29 days old
-      stays.
+- [ ] Given an `App` opened with a `Config` whose retention is 30 days and a clock the test
+      passes in, when a run completes, then a change 31 days old by that clock is gone and one
+      29 days old stays.
 - [ ] Given a prune that fails, when a run completes, then the run's status reads completed, as
       without the prune, and the failure is logged once.
-- [ ] Given the change, when `docs/ARCHITECTURE.md` is read, then it no longer says that nothing
-      calls `App::prune`, and it says when the server prunes.
+- [ ] Given the change, when `git grep -n "Nothing calls it" -- docs/ARCHITECTURE.md`
+      runs, then it finds nothing, and the section *How it runs* names the end of a run as
+      the moment the server prunes.
 - [ ] Given the change, when `scripts/check-all.sh` runs, then it passes.
 
 ## Read first
@@ -53,12 +55,12 @@ failed prune is logged, without a value of an observation, and fails nothing of 
 
 ## Mode
 
-with the human, until the maintainer has answered question 1 of the revision of 2026-12-25: when
-the server prunes is his choice, and the criteria follow the recommendation. Once he has chosen,
-the ticket may run unattended under NUC-large-work-is-planned §10:
+unattended, under NUC-large-work-is-planned §10. When the server prunes was the maintainer's
+choice, and the maintainer answered question 1 of the revision of 2026-12-25 on 2026-12-25 as
+the criteria assume:
 
-- Tests through `App` with a clock passed in decide criteria 1 to 3, and the reading of the
-  overview and the checks criteria 4 and 5.
+- Tests through `App` with a clock passed in decide criteria 1 to 3, the search criterion 4, and
+  the checks criterion 5.
 - The scope is the driver of the runs and its wiring; a wrong result costs one revert.
 - A prune deletes stored observations, but it stores, encrypts, and hands out no credential, so
   DEV-agent-harness-of-three §11 does not keep it from unattended work. It counts as one ticket
