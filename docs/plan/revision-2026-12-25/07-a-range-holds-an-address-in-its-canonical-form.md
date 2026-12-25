@@ -135,9 +135,10 @@ unattended, under NUC-large-work-is-planned §10:
   as an existing expectation that changes, which the review reads against this ticket; the revert
   undoes it. One corner breaks by design: a scope stored before the change whose range runs from
   outside the mapped block into it, such as `::fffe:ffff:ffff-::ffff:0.0.0.5`, loads today and then
-  fails to load. Only a range written as `first-last` reaches it. The listing of the scopes shows it
-  as a `StoreError` that names the range (`StoredRange::into_range` in
-  `crates/adapter-sqlite/src/settings.rs`); the revert undoes it too.
+  fails to load. Only a range written as `first-last` reaches it. The listing of the scopes fails
+  with a `StoreError` that names the range, and lists no other scope either
+  (`StoredRange::into_range` and `scopes` in `crates/adapter-sqlite/src/settings.rs`); the revert
+  undoes it too.
 - Stop: the session writes what it found here and hands off where an existing assertion other
   than the one in `scope.rs` this ticket names would change, where `crates/adapter-sqlite/src/`
   or an ADR, proposed or accepted, would have to change, or where the checks stay red after three
