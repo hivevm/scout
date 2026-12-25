@@ -1,6 +1,8 @@
 //! The identity rules of the inventory, through its deriver, fed with generated observations and
-//! with the recording of the Zyxel GS1915-26HPv2: the cases I1–I7 and R1 of the spec, weak
-//! identifiers, and merges and splits by hand.
+//! with the recording of the Zyxel GS1915-26HPv2: the cases I1–I7, which decide when sightings
+//! are one device and when two, by serial number, engine ID, and stack, against a shared virtual
+//! router MAC and a split by hand; D3, that a failure for wrong credentials keeps the device; R1,
+//! what the inventory lists of the recording; weak identifiers; and merges and splits by hand.
 
 use core_app::{DeriveInput, Derived, Deriver};
 use core_model::schema::collect::failure::v1::Failure;
