@@ -68,7 +68,7 @@ pub(crate) enum Entry {
     Component(Component),
     Interface(Interface),
     /// An address the device lists of its own. It recognizes nothing: several devices may list one
-    /// address, such as a loopback or a virtual router address.
+    /// address, such as a virtual router address.
     Address(String),
 }
 

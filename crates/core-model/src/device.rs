@@ -51,8 +51,10 @@ pub struct Device {
     /// Its interfaces, by index.
     pub interfaces: Vec<Interface>,
     /// The addresses it holds now: each address it was asked at that no other device was asked at
-    /// later, and the addresses its latest answer lists of its own. A listed address recognizes
-    /// no device, so several devices may list it.
+    /// later, and the addresses its latest answer lists of its own, as it lists them. A listed
+    /// address recognizes no device, so several devices may list it. Its own list leaves out the
+    /// unspecified and loopback addresses, their IPv4-mapped forms included, but not an address it
+    /// was asked at (API-devices-merge-by-identifier-strength §21).
     pub addresses: Vec<String>,
     /// Every address it was asked at.
     pub address_history: Vec<AddressSeen>,

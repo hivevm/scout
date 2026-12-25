@@ -1121,6 +1121,147 @@ fn a_weaker_identifier_names_a_device_that_holds_none_of_the_stronger_kind() {
     assert_eq!(topology.links[0].ends[1].device, known("c"));
 }
 
+/// A neighbour named `name`, seen at a local port and at its port `ge1`, that announces the
+/// chassis ID and the management addresses given.
+fn announcing(local: &str, name: &str, chassis_id: &str, addresses: &[&str]) -> Neighbor {
+    Neighbor {
+        chassis_id: chassis_id.into(),
+        management_addresses: addresses.iter().map(|&a| a.into()).collect(),
+        name: name.into(),
+        ..sees(named(local), name, named("ge1"))
+    }
+}
+
+/// The identifiers of the placeholders, sorted.
+fn placeholder_ids(topology: &Topology) -> Vec<&str> {
+    let mut ids: Vec<&str> = topology
+        .placeholders
+        .iter()
+        .map(|p| p.id.as_str())
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn two_neighbours_announcing_one_chassis_id_that_names_no_device_are_two_placeholders() {
+    for chassis_id in ["0.0.0.0", "::", "::ffff:0.0.0.0", "fe80::1"] {
+        let mut seen = Observations::default();
+        seen.report("r1", "192.0.2.1", &announcing("ge1", "x", chassis_id, &[]))
+            .report("r1", "192.0.2.2", &announcing("ge1", "y", chassis_id, &[]));
+        let topology = seen.derive(&[a(), b()]);
+        assert_eq!(
+            placeholder_ids(&topology),
+            ["name:x", "name:y"],
+            "{chassis_id}: {topology:#?}"
+        );
+        assert!(
+            topology.placeholders.iter().all(|p| p
+                .identifiers
+                .iter()
+                .all(|i| i.kind != identifier::CHASSIS_ID)),
+            "{chassis_id}: {topology:#?}"
+        );
+        assert_eq!(topology.links.len(), 2, "{chassis_id}: {topology:#?}");
+    }
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn two_neighbours_announcing_one_management_address_that_names_no_device_are_two_placeholders() {
+    for address in ["fe80::1", "169.254.0.1", "::ffff:0.0.0.0"] {
+        let mut seen = Observations::default();
+        seen.report("r1", "192.0.2.1", &announcing("ge1", "x", "", &[address]))
+            .report("r1", "192.0.2.2", &announcing("ge1", "y", "", &[address]));
+        let topology = seen.derive(&[a(), b()]);
+        assert_eq!(
+            placeholder_ids(&topology),
+            ["name:x", "name:y"],
+            "{address}: {topology:#?}"
+        );
+        assert!(
+            topology
+                .placeholders
+                .iter()
+                .all(|p| p.identifiers.iter().all(|i| i.kind != identifier::ADDRESS)),
+            "{address}: {topology:#?}"
+        );
+    }
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8
+#[test]
+fn a_neighbour_with_an_unspecified_chassis_id_finds_its_device_by_its_management_address() {
+    let d = device("d", "192.0.2.10", &[(1, "ge1")]);
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &announcing("ge1", "", "0.0.0.0", &["192.0.2.10"]),
+    );
+    let topology = seen.derive(&[a(), d]);
+    assert_eq!(
+        topology.links[0].ends[1],
+        end("d", 1, "ge1"),
+        "{topology:#?}"
+    );
+    assert!(topology.placeholders.is_empty(), "{topology:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8
+#[test]
+fn a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_address() {
+    let d = device("d", "192.0.2.10", &[(1, "ge1")]);
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &announcing("ge1", "", "", &["::ffff:192.0.2.10"]),
+    );
+    let topology = seen.derive(&[a(), d]);
+    assert_eq!(
+        topology.links[0].ends[1],
+        end("d", 1, "ge1"),
+        "{topology:#?}"
+    );
+    assert!(topology.placeholders.is_empty(), "{topology:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn a_neighbour_known_only_by_what_names_no_device_gives_no_link_and_no_placeholder() {
+    for (chassis_id, addresses) in [("0.0.0.0", &[][..]), ("", &["fe80::1"][..])] {
+        let mut seen = Observations::default();
+        seen.report(
+            "r1",
+            "192.0.2.1",
+            &announcing("ge1", "", chassis_id, addresses),
+        );
+        let topology = seen.derive(&[a()]);
+        assert!(topology.links.is_empty(), "{topology:#?}");
+        assert!(topology.placeholders.is_empty(), "{topology:#?}");
+    }
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8
+#[test]
+fn a_neighbour_announcing_a_loopback_management_address_finds_its_device() {
+    let d = device("d", "127.0.0.2", &[(1, "ge1")]);
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &announcing("ge1", "", "", &["127.0.0.2"]),
+    );
+    let topology = seen.derive(&[a(), d]);
+    assert_eq!(
+        topology.links[0].ends[1],
+        end("d", 1, "ge1"),
+        "{topology:#?}"
+    );
+}
+
 /// A device whose interface named "23" is not interface 23.
 fn misnumbered() -> Device {
     device("m", "192.0.2.60", &[(5, "23"), (23, "eth22")])

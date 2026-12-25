@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-25
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** `crates/mod-inventory/`, `DeviceId`, `Device`, `Alias`, and `Merge` of `crates/core-model/`, the rating of identifiers in `crates/core-model/src/kinds.rs`, `schema/scout/inventory/correction/v1/`, the device filter by an identifier or an alias in the Repository port of `crates/core-app/` and its contract tests
+- **Applies to:** `crates/mod-inventory/`, `DeviceId`, `Device`, `Alias`, and `Merge` of `crates/core-model/`, the rating of identifiers in `crates/core-model/src/kinds.rs`, `schema/scout/inventory/correction/v1/`, the device filter by an identifier or an alias in the Repository port of `crates/core-app/` and its contract tests, the functions of `crates/core-model/` that decide what names no device and what a device's own list leaves out, and their readers in `crates/mod-topology/` and `crates/mod-discovery/`
 
 ## Context
 
@@ -30,7 +30,16 @@ spec and deleted it. No decision in force holds the rules since:
 - `docs/ARCHITECTURE.md` describes them in the entry of `mod-inventory`, below the ADRs.
 
 This ADR records the rules as the spec decided them and as the tests of
-`crates/mod-inventory/tests/identity.rs` hold them on `main` at 78da8a3. It decides nothing new.
+`crates/mod-inventory/tests/identity.rs` hold them on `main` at 78da8a3. Clauses 1 to 20 decide
+nothing new.
+
+Clause 21 is new. A neighbour may announce an address that names no single device: the
+unspecified address, its IPv4-mapped form, or a link-local address, as a management address or
+as a chassis ID. The topology took it for an identifier, so two neighbours met as one
+placeholder, and a run counted two reports as one device. A device listed the unspecified or a
+loopback address among its own where a database written before the adapter left them out still
+holds it. The maintainer decided on 2026-12-25 that the rule stands in this ADR, beside clause 2,
+and not in an ADR of its own.
 
 ### Differences between the code and the spec
 
@@ -187,6 +196,30 @@ first identifier, with those merged into it as aliases.
       also where their strong identifiers contradict.
 20. A side named by a device must outlast the device's move to another address.
 
+**What names no device.**
+
+21. An address that names no device must count as no identifier of a neighbour, beside the
+    virtual MAC address of clause 2. It must count as no address of a report in a run either.
+    - `core-model` must decide in one place what names no device and what a device's own list
+      leaves out.
+    - `core-model` must read an address in its canonical form, so an IPv4-mapped address
+      counts as its IPv4 address.
+    - The unspecified address and a link-local address name no device, in IPv4 and in IPv6.
+    - `mod-topology` must drop a chassis ID and each management address that name no device from
+      the identifiers of a neighbour. It must drop them before the lookup and before a placeholder.
+    - A neighbour left with no identifier must give no link and no placeholder.
+    - `mod-discovery` must drop each address that names no device from the addresses of a report,
+      so that the address joins no two reports.
+    - `mod-topology` and `mod-discovery` must read a management address in its canonical form.
+    - A loopback address must stay an identifier of a neighbour.
+    - `mod-inventory` must leave the unspecified and loopback addresses out of the addresses a
+      device lists, their IPv4-mapped forms included.
+    - `mod-inventory` must list each other address in the form the device lists it. A device thus
+      keeps a link-local address it lists.
+    - A device must keep each address it was asked at, among its addresses and as its
+      identifier.
+    - The SNMP adapter may keep its filters of what a reporter leaves out.
+
 **Out of scope:**
 
 - which of two devices with the same fixed identifiers a sighting at a new address continues. The
@@ -278,13 +311,18 @@ None.
   the maintainer decided them.
 - Negative / trade-offs: the record is long. Clauses 9, 10, and 12 carry branches that the spec
   did not have, which a reader has to follow to know a device's name.
+- Negative / trade-offs: clause 21 binds `mod-topology` and `mod-discovery`, which the title does
+  not name. A neighbour known only by an address that names no device gives no link and no
+  placeholder, so its report shows nowhere in the topology.
 - Positive: each test named under *Enforcement* cites this ADR with a `Verifies:` marker, so the
   traceability check passes once the ADR is accepted.
 
 ## Enforcement
 
-The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name. Each test named
-here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
+The tests of `crates/mod-inventory/tests/identity.rs` hold clauses 1 to 20, by name. Clause 21
+is held by tests of `crates/mod-topology/tests/links.rs`, `crates/mod-discovery/tests/targets.rs`,
+and `identity.rs`, by name. Each test named here cites this ADR with
+`Verifies: API-devices-merge-by-identifier-strength`:
 
 - Clause 1: `i7_one_engine_id_at_two_addresses_is_one_device`,
   `i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses`,
@@ -367,6 +405,20 @@ here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
   `a_device_that_holds_both_sides_of_a_split_counts_for_the_stronger_one`,
   `a_merge_by_hand_names_devices_by_their_identifiers`.
 - Clause 20: `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves`.
+- Clause 21:
+  - in `links.rs`:
+    `two_neighbours_announcing_one_chassis_id_that_names_no_device_are_two_placeholders`,
+    `two_neighbours_announcing_one_management_address_that_names_no_device_are_two_placeholders`,
+    `a_neighbour_with_an_unspecified_chassis_id_finds_its_device_by_its_management_address`,
+    `a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_address`,
+    `a_neighbour_known_only_by_what_names_no_device_gives_no_link_and_no_placeholder`,
+    `a_neighbour_announcing_a_loopback_management_address_finds_its_device`;
+  - in `targets.rs`: `two_neighbours_that_share_only_a_link_local_address_are_two_devices`,
+    `a_neighbour_announcing_an_ipv4_mapped_address_is_queried_at_the_ipv4_address`,
+    `a_neighbour_announcing_only_a_link_local_address_has_no_address`;
+  - in `identity.rs`:
+    `a_device_lists_no_unspecified_or_loopback_address_but_keeps_the_address_it_was_asked_at`,
+    `r1_the_recorded_device_without_components_is_known_by_its_engine_id`.
 
 The case of *Out of scope* that this ADR leaves undecided stands in
 `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves` as the inventory

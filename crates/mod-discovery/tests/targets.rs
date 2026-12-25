@@ -546,3 +546,74 @@ fn two_starting_addresses_of_one_reported_device_get_one_job() {
     assert_eq!(run.step(), ["192.0.2.4"]);
     assert!(run.step().is_empty());
 }
+
+// Verifies: API-devices-merge-by-identifier-strength G-2 Q-2
+#[test]
+fn two_neighbours_that_share_only_a_link_local_address_are_two_devices() {
+    for excluded_first in [true, false] {
+        let mut run = Run::new(
+            scope(&["192.0.2.1-192.0.2.9"], &["192.0.2.7"], 2),
+            &["192.0.2.1-192.0.2.2"],
+        );
+        run.step();
+        let (first, second) = if excluded_first {
+            ("192.0.2.7", "192.0.2.6")
+        } else {
+            ("192.0.2.6", "192.0.2.7")
+        };
+        run.reports("192.0.2.1", &[first, "fe80::1"])
+            .reports("192.0.2.2", &[second, "fe80::1"]);
+        assert_eq!(
+            run.step(),
+            ["192.0.2.6"],
+            "excluded first: {excluded_first}"
+        );
+        assert_eq!(
+            run.reason_for("192.0.2.7"),
+            Some(Reason::Excluded),
+            "excluded first: {excluded_first}"
+        );
+    }
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-2 Q-2
+#[test]
+fn a_neighbour_announcing_an_ipv4_mapped_address_is_queried_at_the_ipv4_address() {
+    let mut run = Run::new(scope(&["192.0.2.1-192.0.2.30"], &[], 2), &["192.0.2.1"]);
+    run.step();
+    run.reports("192.0.2.1", &["::ffff:192.0.2.20"]);
+    assert_eq!(run.step(), ["192.0.2.20"]);
+    assert_eq!(run.jobs_naming("::ffff:192.0.2.20"), 0);
+
+    // A second neighbour that announces the IPv4 address is the same device.
+    let mut run = Run::new(
+        scope(&["192.0.2.1-192.0.2.30"], &[], 2),
+        &["192.0.2.1-192.0.2.2"],
+    );
+    run.step();
+    run.reports("192.0.2.1", &["::ffff:192.0.2.20"])
+        .reports("192.0.2.2", &["192.0.2.20"]);
+    assert_eq!(run.step(), ["192.0.2.20"]);
+    assert!(run.step().is_empty());
+    assert_eq!(run.jobs_naming("192.0.2.20"), 1);
+
+    // An exclusion of the IPv4 address keeps the mapped form out.
+    let mut run = Run::new(
+        scope(&["192.0.2.1-192.0.2.30"], &["192.0.2.20"], 2),
+        &["192.0.2.1"],
+    );
+    run.step();
+    run.reports("192.0.2.1", &["::ffff:192.0.2.20"]);
+    assert!(run.step().is_empty());
+    assert_eq!(run.reason_for("::ffff:192.0.2.20"), Some(Reason::Excluded));
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-2
+#[test]
+fn a_neighbour_announcing_only_a_link_local_address_has_no_address() {
+    let mut run = Run::new(scope(&["192.0.2.1-192.0.2.9"], &[], 2), &["192.0.2.1"]);
+    run.step();
+    run.reports("192.0.2.1", &["fe80::1"]);
+    assert!(run.step().is_empty());
+    assert_eq!(run.reason_for("fe80::1"), Some(Reason::NoAddress));
+}
