@@ -1292,19 +1292,19 @@ fn neighbour(id: &str, run: &str, protocol: &str, chassis: &str) -> Observation 
 /// of the other protocol with it, and the repository reads no payload to tell them apart.
 pub fn a_list_of_two_protocols_is_stored_whole(repository: &dyn Repository) {
     let first = vec![
-        neighbour("o1", "r1", "lldp", "n1"),
-        neighbour("o2", "r1", "cdp", "n2"),
+        neighbour("o1", "r1", "proto-a", "n1"),
+        neighbour("o2", "r1", "proto-b", "n2"),
     ];
     repository.append(&batch(first)).unwrap();
     let changed = vec![
-        neighbour("o3", "r2", "lldp", "n3"),
-        neighbour("o4", "r2", "cdp", "n2"),
+        neighbour("o3", "r2", "proto-a", "n3"),
+        neighbour("o4", "r2", "proto-b", "n2"),
     ];
     let stored = repository.append(&batch(changed)).unwrap();
     assert_eq!(stored.stored, ["o3", "o4"]);
     let same = vec![
-        neighbour("o5", "r3", "cdp", "n2"),
-        neighbour("o6", "r3", "lldp", "n3"),
+        neighbour("o5", "r3", "proto-b", "n2"),
+        neighbour("o6", "r3", "proto-a", "n3"),
     ];
     let unchanged = repository.append(&batch(same)).unwrap();
     assert_eq!(unchanged, Changes::default());
