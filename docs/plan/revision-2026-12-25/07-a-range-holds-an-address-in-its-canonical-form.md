@@ -32,10 +32,11 @@ collector, or the adapters.
   queries a device asked at a mapped address no second time at its IPv4 address. Each job of a
   starting range in mapped form goes to the IPv4 address.
 - `device_of` in `crates/mod-topology/src/by_hand.rs` looks the value of a placeholder of
-  the kind `address` up as written, and where no device holds it, in its canonical form.
-  So a link set by hand whose end names `address:::ffff:192.0.2.10` ends at the device at
-  `192.0.2.10`, and still ends at a device that holds `address:::ffff:192.0.2.10`. Where
-  no device holds either, the end stays as named (ARC-hand-set-links-are-corrections §4).
+  the kind `address` up as written, and where that lookup names no device, in its
+  canonical form. So a link set by hand whose end names `address:::ffff:192.0.2.10` ends at
+  the device at `192.0.2.10`, and still ends at a device that holds
+  `address:::ffff:192.0.2.10`. Where no device holds either, the end stays as named
+  (ARC-hand-set-links-are-corrections §4).
 
 The existing assertion `assert!(!range.contains(ip("::ffff:192.0.2.11")))` of
 `a_range_holds_its_ends_and_what_lies_between` in `scope.rs` pins the old rule. It becomes an
