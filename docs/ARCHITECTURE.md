@@ -151,9 +151,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   the device of a report among the inventory's devices by the lookup of `core-model`, since a
   `mod-*` crate depends on no other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A
   chassis ID or a management address that names no device is no identifier of a neighbour, and a
-  neighbour left with none gives no link and no placeholder. A device is silent where the failure
-  list in force of each of its subjects, keyed by the whole
-  subject the list names, says the target did not answer
+  neighbour left with none gives no link and no placeholder. A management address counts in its
+  canonical form, so an IPv4-mapped address names the device or the placeholder at its IPv4
+  address. A device is silent where the failure list in force of each of its subjects, keyed by
+  the whole subject the list names, says the target did not answer
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A link is
   confirmed, one-sided, in conflict, stale, or set by hand, and names its evidence; only a port
   that resolves to an interface contradicts, and a port name that does not resolve is kept as a
