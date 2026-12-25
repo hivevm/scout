@@ -37,7 +37,7 @@ end-to-end tests of `app` need. So this rule is not the one `of_device` of
 - [ ] Given an LLDP neighbour and a CDP neighbour that each announce an address of
       `127.0.0.0/8`, when the adapter reads them, then each keeps that address.
 - [ ] Given the change, when `scripts/check-all.sh` runs, then it passes, and when
-      `git diff -U0 origin/main -- crates/adapter-snmp/tests/neighbours.rs | grep '^-[^-]'`
+      `git diff --numstat origin/main -- crates/adapter-snmp/tests/neighbours.rs | awk '$2 != 0'`
       runs, then it finds nothing.
 
 ## Read first
