@@ -201,6 +201,7 @@ first identifier, with those merged into it as aliases.
     address of a report in a run, beside the virtual MAC address of clause 2.
     - `core-model` must decide in one place what names no device and what a device's own list
       leaves out.
+    - The SNMP adapter may keep its filters of what a reporter leaves out.
     - It must read an address in its canonical form, so an IPv4-mapped address counts as its
       IPv4 address.
     - The unspecified address and a link-local address name no device, in IPv4 and in IPv6.
