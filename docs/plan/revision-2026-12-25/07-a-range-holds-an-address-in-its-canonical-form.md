@@ -11,7 +11,7 @@
      The entry left open whether `AddressRange` refuses a mapped form or stores it in canonical
      form. The revision decided by recommendation that it stores it in canonical form, because the
      REST adapter accepts the mapped form today and no client then breaks. The maintainer may
-     overturn that (.scratch/questions.md of the revision). -->
+     overturn that; the hand-off of the revision names the choice. -->
 
 ## What to build
 
