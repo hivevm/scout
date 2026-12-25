@@ -62,10 +62,10 @@ Two further limits the maintainer accepted on 2026-12-22 stand as backlog entrie
 differences:
 
 - which of two devices with the same fixed identifiers a sighting at a new address continues
-  ([`same-serial-move-is-undecided.md`](../backlog/same-serial-move-is-undecided.md));
+  (`docs/backlog/same-serial-move-is-undecided.md`);
 - that undoing a merge whose side had no identifier of its own takes two corrections, and that a
   merge by hand that names devices records no sides
-  ([`undoing-a-merge-takes-two-corrections.md`](../backlog/undoing-a-merge-takes-two-corrections.md)).
+  (`docs/backlog/undoing-a-merge-takes-two-corrections.md`).
 
 ## Decision
 
@@ -153,9 +153,9 @@ first identifier, with those merged into it as aliases.
 
 - which of two devices with the same fixed identifiers a sighting at a new address continues. The
   inventory gives it to the device founded first today, and a later decision may change that
-  ([`same-serial-move-is-undecided.md`](../backlog/same-serial-move-is-undecided.md));
+  (the backlog entry `docs/backlog/same-serial-move-is-undecided.md`);
 - a single correction that undoes a merge whose side had no identifier of its own
-  ([`undoing-a-merge-takes-two-corrections.md`](../backlog/undoing-a-merge-takes-two-corrections.md));
+  (the backlog entry `docs/backlog/undoing-a-merge-takes-two-corrections.md`);
 - how the inventory reads observations into sightings, and the lists in force of a device, which
   [API-lists-in-force-by-order](API-lists-in-force-by-order.md) decides;
 - when and from what the inventory derives, which [API-derive-per-wave](API-derive-per-wave.md)
