@@ -305,8 +305,10 @@ None.
 
 ## Enforcement
 
-The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name. Each test named
-here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
+The tests of `crates/mod-inventory/tests/identity.rs` hold clauses 1 to 20, by name. Clause 21
+is held by tests of `crates/mod-topology/tests/links.rs`, `crates/mod-discovery/tests/targets.rs`,
+and `identity.rs`, by name. Each test named here cites this ADR with
+`Verifies: API-devices-merge-by-identifier-strength`:
 
 - Clause 1: `i7_one_engine_id_at_two_addresses_is_one_device`,
   `i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses`,
@@ -389,6 +391,20 @@ here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
   `a_device_that_holds_both_sides_of_a_split_counts_for_the_stronger_one`,
   `a_merge_by_hand_names_devices_by_their_identifiers`.
 - Clause 20: `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves`.
+- Clause 21:
+  - in `links.rs`:
+    `two_neighbours_announcing_one_chassis_id_that_names_no_device_are_two_placeholders`,
+    `two_neighbours_announcing_one_management_address_that_names_no_device_are_two_placeholders`,
+    `a_neighbour_with_an_unspecified_chassis_id_finds_its_device_by_its_management_address`,
+    `a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_address`,
+    `a_neighbour_known_only_by_what_names_no_device_gives_no_link_and_no_placeholder`,
+    `a_neighbour_announcing_a_loopback_management_address_finds_its_device`;
+  - in `targets.rs`: `two_neighbours_that_share_only_a_link_local_address_are_two_devices`,
+    `a_neighbour_announcing_an_ipv4_mapped_address_is_queried_at_the_ipv4_address`,
+    `a_neighbour_announcing_only_a_link_local_address_has_no_address`;
+  - in `identity.rs`:
+    `a_device_lists_no_unspecified_or_loopback_address_but_keeps_the_address_it_was_asked_at`,
+    `r1_the_recorded_device_without_components_is_known_by_its_engine_id`.
 
 The case of *Out of scope* that this ADR leaves undecided stands in
 `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves` as the inventory
