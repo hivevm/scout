@@ -352,8 +352,8 @@ A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start
 `Gate` to the collector, and hands what came back to the intake of the runs, which stores it and
 derives nothing. Once every job of a wave has returned, `Runner::next` derives the inventory and
 the topology of the run's scope where it is marked, then plans the next wave from the neighbours
-each target reported ([API-derive-per-wave §16 and §17](adr/API-derive-per-wave.md)). A
-derivation that fails stands in the run's status as a failure of the server, and the run goes on.
+each target reported. A derivation that fails stands in the run's status as a failure of the
+server, and the run goes on ([API-derive-per-wave §16–§18](adr/API-derive-per-wave.md)).
 The run completes when `Runner::next` yields no job, so only after the derivation of its last wave
 has returned, and its driver then prunes. `GET /api/v1/runs/{id}` shows its targets done, open,
 and failed, each failure as the target's or the server's, and the credentials that did not open.
