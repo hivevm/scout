@@ -197,8 +197,8 @@ first identifier, with those merged into it as aliases.
 
 **What names no device.**
 
-21. An address that names no device must count as no identifier of a neighbour and as no
-    address of a report in a run, beside the virtual MAC address of clause 2.
+21. An address that names no device must count as no identifier of a neighbour, beside the
+    virtual MAC address of clause 2. It must count as no address of a report in a run either.
     - `core-model` must decide in one place what names no device and what a device's own list
       leaves out.
     - The SNMP adapter may keep its filters of what a reporter leaves out.
