@@ -12,9 +12,10 @@ use core_model::schema::inventory::correction::v1::{Correction, correction::Acti
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
-use core_model::{Device, Identifier, Kind, Observation, Source};
+use core_model::{Conflict, Device, Identifier, Kind, Observation, Source};
 use mod_inventory::Inventory;
 use prost::Message;
+use std::collections::BTreeSet;
 
 const ZYXEL: &str = "1.3.6.1.4.1.890.1.15";
 const OTHER_MODEL: &str = "1.3.6.1.4.1.890.1.16";
@@ -307,8 +308,7 @@ fn i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming
 }
 
 /// Asserts that a conflict names the evidence of both devices: some of each, and none of another.
-fn assert_names_the_evidence_of_both(conflict: &core_model::Conflict, a: &Device, b: &Device) {
-    use std::collections::BTreeSet;
+fn assert_names_the_evidence_of_both(conflict: &Conflict, a: &Device, b: &Device) {
     let of = |d: &Device| -> BTreeSet<String> { d.evidence.iter().cloned().collect() };
     let evidence: BTreeSet<String> = conflict.evidence.iter().cloned().collect();
     assert!(!evidence.is_disjoint(&of(a)), "{conflict:#?} {a:#?}");
