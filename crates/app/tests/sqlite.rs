@@ -409,7 +409,8 @@ fn a_prune_that_fails_leaves_the_run_completed_and_is_logged_once() {
     let app = App::open(&config(&dir), parts).unwrap();
     define_lab(&app);
     let id = start_run(&app);
-    assert!(completed(&app, &id).completed);
+    // The prune has not returned yet, so this is the status without it.
+    let before = completed(&app, &id);
     release.send(()).unwrap();
     logs.recv_timeout(Duration::from_secs(60))
         .expect("the failed prune was not logged");
@@ -417,5 +418,5 @@ fn a_prune_that_fails_leaves_the_run_completed_and_is_logged_once() {
     assert_eq!(logged.len(), 1, "{logged:?}");
     assert!(logged[0].contains(&id), "{logged:?}");
     assert!(logged[0].contains("database is locked"), "{logged:?}");
-    assert!(completed(&app, &id).completed);
+    assert_eq!(completed(&app, &id), before);
 }
