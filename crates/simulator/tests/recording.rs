@@ -68,11 +68,12 @@ fn the_recording_holds_nothing_that_looks_like_real_data() {
 #[test]
 fn the_recording_keeps_what_the_rules_of_the_device_read() {
     for (file, text, _) in RECORDINGS {
-        keeps_what_the_rules_of_the_device_read(file, parse(text).unwrap().1);
+        let (_, observations) = parse(text).unwrap_or_else(|e| panic!("{file}: {e}"));
+        keeps_what_the_rules_of_the_device_read(file, observations);
     }
 }
 
-/// Asserts what R1–R5 read of the observations of `file`; each failure names `file`.
+/// Asserts what R1–R5 read of the observations of `file`; each assertion names `file`.
 fn keeps_what_the_rules_of_the_device_read(file: &str, observations: Vec<Observation>) {
     use core_model::kinds;
     let [system] = of_kind::<System>(&observations, kinds::SYSTEM)
