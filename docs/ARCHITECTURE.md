@@ -105,7 +105,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   every adapter of the repository passes, for the adapters' dev-dependencies alone.
 - **`mod-inventory`** — a domain module: derives devices from observations by their identifiers.
   It reads the observations of a scope into sightings, one per subject and run, in the order
-  they were seen, and assigns them to devices by the identity rules of the spec: strong and
+  they were seen, and assigns them to devices by its identity rules: strong and
   medium identifiers merge unless a strong one contradicts, a weak one never merges two devices,
   and a correction by hand wins. The sides of a correction name identifiers, or devices by the
   identifiers the inventory gave them. Each device names the merges and conflicts it rests on. A
@@ -113,11 +113,21 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   alias of the earlier devices whose evidence it shares. A device merged into it leaves its
   identifier as an alias with the evidence it came with, which a split by hand hands back to that
   side. Each device holds the time it was first seen, which decides which identifier a merge
-  keeps. Its components, interfaces, and listed addresses are those of its lists in force, each
+  keeps. A sighting is recognized as the device that holds an address it was asked at in the scope
+  now, where the sighting or that device is known by weak identifiers alone and their sysObjectIDs
+  agree or one is unknown. So a device known by its address keeps its identifier when it answers
+  with a strong or medium identifier. Failing that, a sighting with weak identifiers alone is
+  recognized as the device founded last of those known by weak identifiers alone that were asked
+  there. A virtual MAC address of VRRP or HSRP counts as no identifier. A new device takes its
+  identifier from its scope and its best strong or medium identifier, or, known by weak identifiers
+  alone, from the first address it was asked at, or else the first identifier of its subject, and
+  its sysObjectID where known. Nothing random enters it, and one handed out before is told apart by
+  a suffix. A split keeps the identifier on the side seen first, and a side without an alias of its
+  own gets a new one. A side of a correction named by a device outlasts the device's move to another
+  address. Its components, interfaces, and listed addresses are those of its lists in force, each
   list keyed by subject and kind within the device and ranked by the order stored: a complete list
-  replaces the lists stored before it, an incomplete one only adds, and a device lists those of
-  all its subjects together
-  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
+  replaces the lists stored before it, an incomplete one only adds, and a device lists those of all
+  its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
@@ -192,7 +202,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   standard library alone, which the end-to-end tests of `app` query, and its function `respond`,
   which answers a message as such an agent does.
 - **`simulator`** — the binary of the load test of Q-5 and of the recordings of real devices, of
-  the role other. `simulator serve`
+  the role other. One run of the load test over 50,000 simulated devices took 31 minutes on 24
+  cores at 15c04cd (2026-12-24), so Q-5 holds on SQLite and no PostgreSQL adapter follows.
+  `simulator serve`
   answers SNMPv2c for a network of generated devices on consecutive loopback addresses and one
   shared port, each on a UDP socket of its own that tokio waits on, through `respond` of
   `adapter-snmp`, so it needs a limit of open files above the devices; a seed fixes the data,

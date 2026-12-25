@@ -21,8 +21,8 @@ none. Few entries that hold beat many that are skimmed; which go is
   rule `docs/check-tables` of `scripts/check-docs.sh`.
 - **A test decides by what it sees, never by the clock** — a self-test or a test of the crates
   asserts an output, a file, a value, or a process, and a pace or a timeout in the crates is tested
-  on a clock the test passes in. A case timed in seconds breaks on a loaded runner, as one of the
-  runner's did (#78); a time bound only fails a run that hangs.
+  on a clock the test passes in. A case timed in seconds breaks on a loaded runner, as a case of
+  the template's runner self-test did; a time bound only fails a run that hangs.
 - **A test builds its payloads from the generated types** — it encodes a message of `core-model`,
   never writes the bytes by hand. Hand-written bytes stand only in the recorded files under
   `schema/` and where a test needs bytes no schema describes: a field the schema lacks, an unknown
