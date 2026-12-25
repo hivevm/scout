@@ -22,9 +22,9 @@ name: Checks
 # sensor reads the hand-off commit at the head (AGENTS.md, section 5) and reports for the reviewer.
 # The mutants sensor runs cargo-mutants only in CI: on a pull request on its diff, and on a run
 # started by hand on the branch's diff against main. It reports the survivors and the counts in
-# the log and never fails the job (OPS-mutants-on-the-diff). It bounds cargo-mutants itself,
-# within the job's timeout-minutes, so that a large diff ends in a report and not in a cancelled
-# job; its header says how the bound leaves the other checks room.
+# the log and in the job summary, and never fails the job (OPS-mutants-on-the-diff). It bounds
+# cargo-mutants itself, within the job's timeout-minutes, so that a large diff ends in a report
+# and not in a cancelled job; its header says how the bound leaves the other checks room.
 # A push to main, the weekly run, and a run started by hand name no pull request, and the runner
 # reads as it does locally, but for the mutants sensor.
 # The scripts that run on a human's instruction run here only as their self-tests
@@ -125,9 +125,24 @@ jobs:
       # The checkout of a pull request is the merge of its head into the target, which the
       # sensors read as their head; the review binding sensor and the fixups check read the
       # pull request's own head.
+      # The mutants sensor appends its report to the file MUTANTS_REPORT_FILE names, here a file
+      # in the runner's temporary directory. The step after the runner's appends that file, where
+      # it exists, to its own summary, which GitHub groups into the job summary on the run's
+      # summary page; it runs whether the runner's step passed or failed. The summary file's
+      # variable is a default variable, which the env context does not hold, and the runner's
+      # 'run' line stays the one line github/check-lists reads; the runner context is available
+      # in a step's env (GitHub's docs: "Adding a job summary" of "Workflow commands for GitHub
+      # Actions" and the "Variables reference", read on 2026-12-24; "Context availability" of the
+      # "Contexts reference", read on 2026-12-25).
       - name: Run the checks, the sensors, and the self-tests
         run: bash scripts/check-all.sh --verbose --ci "$INTO" "$BASE" "$HEAD_SHA"
         env:
           INTO: ${{ github.base_ref }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          MUTANTS_REPORT_FILE: ${{ runner.temp }}/mutants-report.md
+      - name: Put the report of the mutants sensor on the job summary
+        if: always()
+        run: if [[ -f "$MUTANTS_REPORT_FILE" ]]; then cat "$MUTANTS_REPORT_FILE" >> "$GITHUB_STEP_SUMMARY"; fi
+        env:
+          MUTANTS_REPORT_FILE: ${{ runner.temp }}/mutants-report.md

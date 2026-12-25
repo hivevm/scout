@@ -43,8 +43,16 @@
 # default taken. Where cargo-mutants outlives the signal by 30 s, 'timeout' kills it, and the
 # sensor reports that as the bound too.
 #
+# Where MUTANTS_REPORT_FILE names a file, the sensor appends the report it prints there too, as
+# Markdown, each mutant in a code span: the counts, the survivors, the line of the bound, or the
+# one line that says why it tested nothing. The host's CI sets the variable to the file its job
+# summary reads, so that the report stands on the pull request (NUC-host-is-an-adapter: the
+# host's name for that file stands in its adapter only). Unset or empty, the sensor writes no
+# file; a file it cannot write it names, and it goes on.
+#
 # Needs cargo, cargo-mutants, and timeout of coreutils beside bash and git. Usage:
-#     [MUTANTS_BOUND_SECONDS=<n>] scripts/sensor-mutants.sh [--root <dir>] [--by-hand] [base]
+#     [MUTANTS_BOUND_SECONDS=<n>] [MUTANTS_REPORT_FILE=<file>] \
+#       scripts/sensor-mutants.sh [--root <dir>] [--by-hand] [base]
 # Without a base, the merge base of HEAD with origin/main (else main) is used; CI passes the pull
 # request's base. A base of zeros counts as none. Exit code 0 always, except 2 on a base that does
 # not resolve, an argument it does not read, or a root that is no directory.
@@ -66,33 +74,65 @@ by_hand=0
 if [[ "${1:-}" == --by-hand ]]; then by_hand=1; shift; fi
 rest_args "${BASH_SOURCE[0]}" "$usage" 1 "$@"
 name="Mutants sensor"
+# The report file, which MUTANTS_REPORT_FILE names: the sensor appends its report to it, as
+# Markdown. Unset or empty, it names none. One that cannot be written is named, and the report
+# stands in the output alone: the sensor fails nothing (OPS-mutants-on-the-diff §5).
+report_file="${MUTANTS_REPORT_FILE:-}"
+if [[ -n "$report_file" ]] && ! : 2> /dev/null >> "$report_file"; then
+  echo "$name: MUTANTS_REPORT_FILE '$report_file' cannot be written — the report stands in this output alone."
+  report_file=""
+fi
+# say <line> — the line in the output and in the report file.
+say() {
+  echo "$1"
+  [[ -z "$report_file" ]] || printf '%s\n' "$1" >> "$report_file"
+}
+# list <label> <file> — each mutant the outcome file lists, one a line, as an item
+# '  - <label>: <mutant>'; in the report file the mutant stands in a code span, so that Markdown
+# shows a replacement such as 'with Vec<String>' as it is.
+list() {
+  grep -v '^[[:space:]]*$' "$2" | sed "s/^/  - $1: /"
+  [[ -z "$report_file" ]] || grep -v '^[[:space:]]*$' "$2" | sed "s/^.*\$/  - $1: \`&\`/" >> "$report_file"
+}
+# last_lines — the last ten lines of the log of cargo-mutants, indented; in the report file in a
+# fenced block.
+last_lines() {
+  grep -v '^[[:space:]]*$' "$tmp/log" | tail -n 10 | sed 's/^/  /'
+  [[ -z "$report_file" ]] \
+    || { echo '```text'; grep -v '^[[:space:]]*$' "$tmp/log" | tail -n 10; echo '```'; } >> "$report_file"
+}
+
 if ((!by_hand)) && [[ "${CI:-}" != true ]]; then
-  echo "$name: runs in CI and by hand, not in this run — scripts/sensor-mutants.sh --by-hand runs it here."
+  say "$name: runs in CI and by hand, not in this run — scripts/sensor-mutants.sh --by-hand runs it here."
   exit 0
 fi
 # A bound that is no whole number of seconds above zero, an empty one included, is named and the
 # default is taken: the sensor fails nothing (OPS-mutants-on-the-diff §5).
 bound="${MUTANTS_BOUND_SECONDS-1200}"
 if [[ ! "$bound" =~ ^[0-9]+$ ]] || ((10#$bound == 0)); then
-  echo "$name: MUTANTS_BOUND_SECONDS '$bound' is no whole number of seconds above zero — the default of 1200 s bounds the run."
+  say "$name: MUTANTS_BOUND_SECONDS '$bound' is no whole number of seconds above zero — the default of 1200 s bounds the run."
   bound=1200
 fi
 bound=$((10#$bound))
-resolve_change "$name" "${1:-}" || exit 0
-short_base="$(git rev-parse --short "$CHANGE_BASE")"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
+if ! resolve_change "$name" "${1:-}" > "$tmp/resolve"; then
+  say "$(cat "$tmp/resolve")"
+  exit 0
+fi
+short_base="$(git rev-parse --short "$CHANGE_BASE")"
+
 git -c core.quotePath=false diff --no-color --no-ext-diff "$CHANGE_BASE" -- ':(glob)crates/**/*.rs' \
   > "$tmp/diff"
 if [[ ! -s "$tmp/diff" ]]; then
-  echo "$name ($short_base..working tree): the change alters no Rust source under crates/ — nothing to mutate."
+  say "$name ($short_base..working tree): the change alters no Rust source under crates/ — nothing to mutate."
   exit 0
 fi
 
 if ! cargo mutants --version > /dev/null 2>&1; then
-  echo "$name: cargo-mutants is not installed — skipped; the Dev Container and CI install it (OPS-mutants-on-the-diff)."
+  say "$name: cargo-mutants is not installed — skipped; the Dev Container and CI install it (OPS-mutants-on-the-diff)."
   exit 0
 fi
 
@@ -108,17 +148,17 @@ timeout --kill-after=30 "$bound" cargo mutants --in-diff "$tmp/diff" --output "$
 rc=$?
 out="$tmp/mutants.out"
 if ((rc == 0)) && [[ ! -f "$out/caught.txt" ]]; then
-  echo "$name ($short_base..working tree): the lines the change alters under crates/ hold no mutant — nothing to mutate."
+  say "$name ($short_base..working tree): the lines the change alters under crates/ hold no mutant — nothing to mutate."
   exit 0
 fi
 if ((rc == 124 || rc == 137)) && [[ ! -f "$out/caught.txt" ]]; then
-  echo "$name ($short_base..working tree): the bound of $bound s (MUTANTS_BOUND_SECONDS) ended the run before cargo-mutants wrote an outcome — its last lines:"
-  grep -v '^[[:space:]]*$' "$tmp/log" | tail -n 10 | sed 's/^/  /'
+  say "$name ($short_base..working tree): the bound of $bound s (MUTANTS_BOUND_SECONDS) ended the run before cargo-mutants wrote an outcome — its last lines:"
+  last_lines
   exit 0
 fi
 if ((rc != 0 && rc != 2 && rc != 3 && rc != 124 && rc != 137)) || [[ ! -f "$out/caught.txt" ]]; then
-  echo "$name ($short_base..working tree): cargo-mutants could not test the change (exit $rc) — its last lines:"
-  grep -v '^[[:space:]]*$' "$tmp/log" | tail -n 10 | sed 's/^/  /'
+  say "$name ($short_base..working tree): cargo-mutants could not test the change (exit $rc) — its last lines:"
+  last_lines
   exit 0
 fi
 
@@ -132,12 +172,12 @@ if ((rc == 124 || rc == 137)); then
   counts="the bound of $bound s (MUTANTS_BOUND_SECONDS) ended the run, and the rest of the change is untested — so far $counts"
 fi
 if ((missed == 0)); then
-  echo "$name ($short_base..working tree): $counts."
+  say "$name ($short_base..working tree): $counts."
 else
-  echo "$name ($short_base..working tree): $counts — each survivor needs a reason or a test in the hand-off (OPS-mutants-on-the-diff §7):"
-  grep -v '^[[:space:]]*$' "$out/missed.txt" | sed 's/^/  - survived: /'
+  say "$name ($short_base..working tree): $counts — each survivor needs a reason or a test in the hand-off (OPS-mutants-on-the-diff §7):"
+  list survived "$out/missed.txt"
 fi
 if ((timeout)); then
-  grep -v '^[[:space:]]*$' "$out/timeout.txt" | sed 's/^/  - timed out: /'
+  list "timed out" "$out/timeout.txt"
 fi
 exit 0
