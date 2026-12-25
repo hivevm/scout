@@ -11,9 +11,10 @@
 #      case — the convention every toolchain of the catalogue entry Toolchain shares
 #      (.agents/skills/propose-adr/concepts/toolchain.md), and a heuristic: a
 #      deleted 'manifest.json' is reported too, and the reviewer sees at once that it is none.
-#      A path under 'docs/plan/' or 'docs/backlog/' at the root is none: the branch that lands a
-#      ticket or resolves an entry must delete its file (NUC-large-work-is-planned, clauses 5 and
-#      8), and a 'test' or a 'spec' in its name, as in 'unspecified', makes it no test.
+#      A path under 'docs/plan/' or 'docs/backlog/' at the root is none. The branch that lands
+#      a ticket must delete its file, and the commit that turns an entry into a ticket must
+#      delete the entry (NUC-large-work-is-planned, clauses 5 and 8). A 'test' or a 'spec' in
+#      such a name, as in 'unspecified', makes it no test.
 #      A deletion, or a rename to a path that is no longer one, is a finding.
 #   2. Markers: an added line that carries a skip or focus marker of one of those toolchains,
 #      read only in the files of that toolchain, by extension (MARKERS below): a Rust method
