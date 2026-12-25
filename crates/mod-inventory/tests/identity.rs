@@ -2057,6 +2057,15 @@ fn split_devices(id: &str, at_ms: i64, first: &[&str], second: &[&str]) -> Obser
     observation
 }
 
+/// A merge by hand of the devices named `first` with those named `second`.
+fn merge_devices(id: &str, at_ms: i64, first: &[&str], second: &[&str]) -> Observation {
+    let mut observation = split_devices(id, at_ms, first, second);
+    let mut payload = Correction::decode(observation.payload.as_slice()).unwrap();
+    payload.set_action(Action::Merge);
+    observation.payload = payload.encode_to_vec();
+    observation
+}
+
 // Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
 #[test]
 fn an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves() {
@@ -2115,10 +2124,7 @@ fn a_merge_by_hand_names_devices_by_their_identifiers() {
                 .chassis(serial),
         )
     };
-    let mut join = split_devices("join", 3_000, &["lab/serial=890:S"], &["lab/serial=890:T"]);
-    let mut payload = Correction::decode(join.payload.as_slice()).unwrap();
-    payload.set_action(Action::Merge);
-    join.payload = payload.encode_to_vec();
+    let join = merge_devices("join", 3_000, &["lab/serial=890:S"], &["lab/serial=890:T"]);
     let after = derive_batches(vec![
         device("r1", 1_000, A, "S"),
         device("r2", 2_000, B, "T"),
@@ -2142,24 +2148,22 @@ fn a_merge_by_hand_names_a_device_by_an_alias() {
                 .chassis(serial),
         )
     };
-    let merge = |id, at_ms, first: &str, second: &str| {
-        let mut join = split_devices(id, at_ms, &[first], &[second]);
-        let mut payload = Correction::decode(join.payload.as_slice()).unwrap();
-        payload.set_action(Action::Merge);
-        join.payload = payload.encode_to_vec();
-        join
-    };
     let c = "192.0.2.12";
     let after = derive_batches(vec![
         [device("r1", 1_000, A, "S"), device("r1", 1_001, B, "T")].concat(),
-        vec![merge("join", 2_000, "lab/serial=890:S", "lab/serial=890:T")],
+        vec![merge_devices(
+            "join",
+            2_000,
+            &["lab/serial=890:S"],
+            &["lab/serial=890:T"],
+        )],
         device("r3", 3_000, c, "U"),
-        // The device of S and T, named by the alias T.
-        vec![merge(
+        // This merge names the device of S and T by its alias T, not by its identifier S.
+        vec![merge_devices(
             "join-alias",
             4_000,
-            "lab/serial=890:T",
-            "lab/serial=890:U",
+            &["lab/serial=890:T"],
+            &["lab/serial=890:U"],
         )],
     ]);
     assert_eq!(
