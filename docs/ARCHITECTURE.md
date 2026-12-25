@@ -113,13 +113,16 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   alias of the earlier devices whose evidence it shares. A device merged into it leaves its
   identifier as an alias with the evidence it came with, which a split by hand hands back to that
   side. Each device holds the time it was first seen, which decides which identifier a merge
-  keeps. A sighting with weak identifiers alone is recognized as the device that holds its
-  address in the scope now, where their sysObjectIDs agree or one is unknown, and failing that as
-  the device founded last of those known by weak identifiers alone that were asked there. A
-  virtual MAC address of VRRP or HSRP counts as no identifier. A new device takes its identifier
-  from its scope and its best strong or medium identifier, or, known by weak identifiers alone,
-  from the first address it was asked at and its sysObjectID. Nothing random enters it, and one
-  handed out before is told apart by a suffix. A split keeps the identifier on the side seen
+  keeps. A sighting is recognized as the device that holds an address it was asked at in the scope
+  now, where the sighting or that device is known by weak identifiers alone and their sysObjectIDs
+  agree or one is unknown. So a device known by its address keeps its identifier when it answers
+  with a strong or medium identifier. Failing that, a sighting with weak identifiers alone is
+  recognized as the device founded last of those known by weak identifiers alone that were asked
+  there. A virtual MAC address of VRRP or HSRP counts as no identifier. A new device takes its
+  identifier from its scope and its best strong or medium identifier, or, known by weak identifiers
+  alone, from the first address it was asked at, or else the first identifier of its subject, and
+  its sysObjectID where known. Nothing random enters it, and one handed out before is told apart by
+  a suffix. A split keeps the identifier on the side seen
   first, and a side without an alias of its own gets a new one. A side of a correction named by a
   device outlasts the device's move to another address. Its components, interfaces, and listed
   addresses are those of its lists in force, each list keyed by subject and kind within the
