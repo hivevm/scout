@@ -818,6 +818,22 @@ fn a_cdp_neighbour_of_the_unspecified_address_arrives_with_no_management_address
 }
 
 // Verifies: G-8
+#[test]
+fn a_cdp_neighbour_of_the_unspecified_ipv6_address_arrives_with_no_management_address() {
+    let mut objects = device();
+    with_cdp_neighbour(&mut objects);
+    // `CiscoNetworkProtocol` ipv6(20), and `cdpCacheAddress` `::`.
+    objects.insert(oid(&CDP_CACHE, &[3, 3, 1]), Value::Integer(20));
+    objects.insert(oid(&CDP_CACHE, &[4, 3, 1]), octets(&[0; 16]));
+    let batch = dispatch(&Agent::start(objects));
+    let addresses: Vec<Vec<String>> = complete(&batch, "cdp")
+        .into_iter()
+        .map(|n| n.management_addresses)
+        .collect();
+    assert_eq!(addresses, [Vec::<String>::new()]);
+}
+
+// Verifies: G-8
 /// Unlike a device's own addresses, a neighbour's loopback address stays: the devices of the
 /// simulator live on `127.0.0.0/8` and announce their neighbours there.
 #[test]
