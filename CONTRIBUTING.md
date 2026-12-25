@@ -218,10 +218,13 @@ The maintainer keeps the values his own devices report and that no commit may ca
 their names, addresses, and ports, in a list outside the tree, at
 `~/.config/scout/private-values`: no `git add` takes it and no worktree copies it. The list holds
 one value a line; a blank line and one that starts with `#` are none. A MAC address is written
-in any one of its forms. He names the list in his own shell, by a line such as
-`export SCOUT_PRIVATE_VALUES="$HOME/.config/scout/private-values"` in its start file; no file of
-the repository names it. [`scripts/sensor-private-values.sh`](scripts/sensor-private-values.sh)
-then reports, in his runs of the checks and his hooks, each file and line of the staged and
+in any one of its forms. A value is compared as a fixed string with no word boundary, so a short
+one, such as a port of three digits, is found inside longer numbers too and buries the real
+findings. He names the list per run only, for example
+`SCOUT_PRIVATE_VALUES=~/.config/scout/private-values git push`, never in a shell start file,
+since every shell and every session started from it would inherit the variable; no file of the
+repository names it. [`scripts/sensor-private-values.sh`](scripts/sensor-private-values.sh)
+then reports, in that run of the checks or the hooks, each file and line of the staged and
 unstaged changes, and each commit of the range a push adds by the file and line or the line of its
 message, where a value of the list stands, without printing the value. Every other run, a
 session's and CI's, names no list, and the sensor says so in one line. To read the whole history
