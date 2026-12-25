@@ -1229,6 +1229,7 @@ fn a_contradicting_sighting_is_recognized_as_the_device_known_by_its_address_alo
         assert_eq!(device.conflicts.len(), 1, "{device:#?}");
         assert_eq!(device.conflicts[0].identifier, shared);
         assert_eq!(device.conflicts[0].other, other.id);
+        assert_names_the_evidence_of_both(&device.conflicts[0], device, other);
     }
 }
 
