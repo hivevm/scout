@@ -1961,10 +1961,16 @@ fn an_interface_keeps_the_description_the_device_lists() {
     assert_eq!(devices[0].interfaces, [described]);
 }
 
-/// The observations of the Zyxel GS1915-26HPv2 by SNMPv2c, as `simulator record` wrote them,
+/// The recording by SNMPv2c of the Zyxel GS1915-26HPv2.
+const V2C: &str = include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex");
+
+/// The recording by SNMPv3 of the same switch.
+const V3: &str = include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v3.hex");
+
+/// The observations of a recording of the Zyxel GS1915-26HPv2, as `simulator record` wrote them,
 /// anonymized, in the order stored: each line that is no comment is one envelope in hex.
-fn recorded_zyxel() -> Vec<Observation> {
-    include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex")
+fn recorded_zyxel(recording: &str) -> Vec<Observation> {
+    recording
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| {
@@ -1977,13 +1983,10 @@ fn recorded_zyxel() -> Vec<Observation> {
         .collect()
 }
 
-// Verifies: G-3 G-4 G-5 Q-6
-/// R1 from the recording: the switch answers no ENTITY-MIB, so it has no component and no serial
-/// number, and it is known by its engine ID. Its system names no vendor, as the reader of the run
-/// named none yet, so it is listed by its enterprise number.
-#[test]
-fn r1_the_recorded_device_without_components_is_known_by_its_engine_id() {
-    let devices = derive_all(recorded_zyxel());
+/// R1 from a recording: the switch answers no ENTITY-MIB, so it has no component and no serial
+/// number, and it is known by its engine ID. Gives the device for what its recording adds.
+fn recorded_device_is_known_by_its_engine_id(recording: &str) -> Device {
+    let devices = derive_all(recorded_zyxel(recording));
     let [device] = devices.as_slice() else {
         panic!("one device: {devices:#?}");
     };
@@ -1991,7 +1994,6 @@ fn r1_the_recorded_device_without_components_is_known_by_its_engine_id() {
     assert!(device.serial_numbers.is_empty());
     assert!(device.conflicts.is_empty());
     assert_eq!(device.id.0, "lab/engine-id=8000037a03020000000001");
-    assert_eq!(device.vendor, "890");
     assert_eq!(device.device_type, "switch");
     assert_eq!(
         device.identifiers,
@@ -2003,6 +2005,31 @@ fn r1_the_recorded_device_without_components_is_known_by_its_engine_id() {
     );
     assert!(device.addresses.iter().any(|a| a == "192.0.2.1"));
     assert_eq!(device.interfaces.len(), 30);
+    device.clone()
+}
+
+// Verifies: G-3 G-4 G-5 Q-6
+/// R1 from the recording by v2c. Its system names no vendor, as the reader of the run named none
+/// yet, so it is listed by its enterprise number.
+#[test]
+fn r1_the_recorded_device_without_components_is_known_by_its_engine_id() {
+    let device = recorded_device_is_known_by_its_engine_id(V2C);
+    assert_eq!(device.vendor, "890");
+}
+
+// Verifies: G-3 G-4 G-5 Q-6
+/// R1 from the recording by v3: the same device, its vendor and model named by the reader of its
+/// run, and no unspecified address among its addresses.
+#[test]
+fn r1_the_device_recorded_by_v3_is_the_same_and_named_by_vendor_and_model() {
+    let device = recorded_device_is_known_by_its_engine_id(V3);
+    assert_eq!(device.vendor, "Zyxel");
+    assert_eq!(device.model, "GS1915-26HPv2");
+    assert!(
+        !device.addresses.iter().any(|a| a == "0.0.0.0"),
+        "{:?}",
+        device.addresses
+    );
 }
 
 // Verifies: G-3 G-5

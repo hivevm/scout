@@ -1,6 +1,6 @@
-//! The recording of the Zyxel GS1915-26HPv2: it is what `simulator record` writes, it holds
-//! nothing that looks like real data, and it keeps what the rules R1–R5 read. The check of real
-//! looking data finds each shape it names, and anonymizing removes it.
+//! The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3: each is what `simulator
+//! record` writes, holds nothing that looks like real data, and keeps what the rules R1–R5 read.
+//! The check of real looking data finds each shape it names, and anonymizing removes it.
 
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
@@ -10,11 +10,19 @@ use core_model::{Identifier, Kind, Observation, Source};
 use prost::Message;
 use simulator::recording::{RecordingError, anonymize, parse, render, suspicious};
 
-const ZYXEL: &str = include_str!("../recorded/zyxel-gs1915-26hpv2.v2c.hex");
-
-fn recorded() -> Vec<Observation> {
-    parse(ZYXEL).unwrap().1
-}
+/// Each recording by its file name, with its text and the number of observations it holds.
+const RECORDINGS: [(&str, &str, usize); 2] = [
+    (
+        "zyxel-gs1915-26hpv2.v2c.hex",
+        include_str!("../recorded/zyxel-gs1915-26hpv2.v2c.hex"),
+        39,
+    ),
+    (
+        "zyxel-gs1915-26hpv2.v3.hex",
+        include_str!("../recorded/zyxel-gs1915-26hpv2.v3.hex"),
+        38,
+    ),
+];
 
 fn of_kind<M: Message + Default>(observations: &[Observation], kind: (&str, u32)) -> Vec<M> {
     observations
@@ -29,17 +37,28 @@ fn of_kind<M: Message + Default>(observations: &[Observation], kind: (&str, u32)
 /// file is what the command writes, and the made-up values are a fixed point of it.
 #[test]
 fn the_recording_is_what_record_writes() {
-    let (origin, observations) = parse(ZYXEL).unwrap();
-    assert!(origin.starts_with("Zyxel GS1915-26HPv2"), "{origin}");
-    assert_eq!(render(&origin, &anonymize(&observations).unwrap()), ZYXEL);
+    for (file, text, _) in RECORDINGS {
+        let (origin, observations) = parse(text).unwrap();
+        assert!(
+            origin.starts_with("Zyxel GS1915-26HPv2"),
+            "{file}: {origin}"
+        );
+        assert_eq!(
+            render(&origin, &anonymize(&observations).unwrap()),
+            text,
+            "{file}"
+        );
+    }
 }
 
 // Verifies: Q-6
 #[test]
 fn the_recording_holds_nothing_that_looks_like_real_data() {
-    let observations = recorded();
-    assert_eq!(observations.len(), 39);
-    assert_eq!(suspicious(&observations), Vec::<String>::new());
+    for (file, text, count) in RECORDINGS {
+        let observations = parse(text).unwrap().1;
+        assert_eq!(observations.len(), count, "{file}");
+        assert_eq!(suspicious(&observations), Vec::<String>::new(), "{file}");
+    }
 }
 
 // Verifies: Q-6
@@ -48,8 +67,15 @@ fn the_recording_holds_nothing_that_looks_like_real_data() {
 /// given as a MAC with a description, and descriptions at ports without a neighbour.
 #[test]
 fn the_recording_keeps_what_the_rules_of_the_device_read() {
+    for (file, text, _) in RECORDINGS {
+        // Shown with the failure, as the assertions below do not name the file.
+        eprintln!("{file}");
+        keeps_what_the_rules_of_the_device_read(parse(text).unwrap().1);
+    }
+}
+
+fn keeps_what_the_rules_of_the_device_read(observations: Vec<Observation>) {
     use core_model::kinds;
-    let observations = recorded();
     let [system] = of_kind::<System>(&observations, kinds::SYSTEM)
         .try_into()
         .unwrap();
