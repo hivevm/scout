@@ -106,10 +106,16 @@ read as today. The backlog holds each of these three cases.
     `targets.rs`;
   - `a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_address` of
     `links.rs`.
-- The new tests of `targets.rs` and `links.rs` cite the criteria their golden path cites, without
-  the ADR: `Verifies: G-2 Q-2` in `targets.rs`, `Verifies: G-8` in `links.rs`. A new test in
-  another file cites what the tests beside it cite. This ticket changes no ADR, proposed or
-  accepted.
+- The new tests cite as the tests beside them:
+  - in `targets.rs`, `// Verifies: G-2 Q-2`, the criteria of its golden path without the
+    proposed ADR;
+  - in `links.rs`, `// Verifies: ARC-hand-set-links-are-corrections G-8`, as
+    `a_placeholder_end_goes_to_the_device_that_later_holds_its_identifier` does;
+  - in `rest.rs` and `sqlite.rs`, `// Verifies: API-rest-on-axum-with-tokens`, as
+    `a_scope_is_defined_listed_and_refused_over_the_limit` does;
+  - in `scope.rs`, no marker, as none of its tests has one.
+
+  Citing an ADR changes no ADR. This ticket changes no ADR, proposed or accepted.
 
 ## Blocked by
 
