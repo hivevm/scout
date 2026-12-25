@@ -109,6 +109,17 @@ git -C "${d:?}" rm -q -r src/docs
 commit "$d" "drop them"
 expect 0 "a test file under a docs/plan or docs/backlog below the root is still one" "$d" "2 finding(s)" planned
 
+# The exclusion stops at the plan and the backlog: nothing in the process deletes an ADR as a
+# rule, so a deleted ADR whose name holds 'test' is still reported.
+d="$(repo adr-deleted)"
+mkdir -p "$d/docs/adr"
+printf '# an ADR\n' > "$d/docs/adr/NUC-decisions-cite-tests.md"
+commit "$d" "an ADR whose name holds tests"
+git -C "${d:?}" tag with-adr
+git -C "${d:?}" rm -q docs/adr/NUC-decisions-cite-tests.md
+commit "$d" "drop the ADR"
+expect 0 "a deleted ADR under docs/adr whose name holds test is still reported" "$d" "deleted test file: docs/adr/NUC-decisions-cite-tests.md" with-adr
+
 d="$(repo test-moved-into-plan)"
 mkdir -p "$d/docs/plan/x"
 git -C "${d:?}" mv tests/a_test.py docs/plan/x/01-a_test.py
