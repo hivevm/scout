@@ -36,8 +36,9 @@ end-to-end tests of `app` need. So this rule is not the one `of_device` of
       neighbour arrives, with its device ID and port, and with no management address.
 - [ ] Given an LLDP neighbour and a CDP neighbour that each announce an address of
       `127.0.0.0/8`, when the adapter reads them, then each keeps that address.
-- [ ] Given the change, when `scripts/check-all.sh` runs, then it passes, and every existing
-      test of `crates/adapter-snmp/tests/neighbours.rs` stands unchanged.
+- [ ] Given the change, when `scripts/check-all.sh` runs, then it passes, and when
+      `git diff -U0 origin/main -- crates/adapter-snmp/tests/neighbours.rs | grep '^-[^-]'`
+      runs, then it finds nothing.
 
 ## Read first
 
@@ -60,14 +61,16 @@ end-to-end tests of `app` need. So this rule is not the one `of_device` of
 
 unattended, under NUC-large-work-is-planned §10:
 
-- Tests of the adapter decide criteria 1 to 3, and the checks criterion 4.
+- Tests of the adapter decide criteria 1 to 3, and the checks and the search criterion 4.
 - The scope is the reading of the neighbour tables in one file of `adapter-snmp` and its tests;
   a wrong result costs one revert.
 - It touches no code that DEV-agent-harness-of-three §11 keeps from unattended work: it reads
   answers and handles no credential. It counts as one ticket under the cap of three.
-- A wrong result shows as a neighbour lost, or a loopback address left out, which criteria 2 and
+- A wrong result shows as a neighbour lost, or a loopback address left out, which criteria 1 to
   3 and the end-to-end tests of `app` over the simulator catch; the revert undoes it.
 - Stop: the session writes what it found here and hands off in any of these cases:
   - an end-to-end test or the load test of the simulator would have to change;
+  - a line of `crates/adapter-snmp/tests/neighbours.rs` that stands at the base would have to
+    change;
   - `mod-discovery` or `mod-topology` would have to change for the criteria to hold;
   - `scripts/check-all.sh` is still red after three attempts at one cause.
