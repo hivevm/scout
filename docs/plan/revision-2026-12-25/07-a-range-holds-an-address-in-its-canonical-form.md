@@ -31,9 +31,6 @@ wherever the system compares it:
   kind `address` in its canonical form. So a link set by hand whose end names
   `address:::ffff:192.0.2.10` ends at the device at `192.0.2.10`. Where no device holds the
   address, the end stays as named (ARC-hand-set-links-are-corrections §4).
-- `identifier::names_no_device` in `crates/core-model/src/kinds.rs` reads an IPv6 address with a
-  zone, such as `fe80::1%eth0`, by the address before the `%`. So a chassis ID with a zone that
-  names no device joins no two neighbours.
 
 The existing assertion `assert!(!range.contains(ip("::ffff:192.0.2.11")))` of
 `a_range_holds_its_ends_and_what_lies_between` in `scope.rs` pins the old rule. It becomes an
@@ -43,7 +40,8 @@ changes.
 Out of scope: a device founded at a mapped address before the change keeps its identifier
 `address:::ffff:…` (clause 14 of API-devices-merge-by-identifier-strength). No stored observation
 is rewritten. A hand-set end `address:::ffff:…` that no device holds does not join the derived
-placeholder `address:…` of the same address. The backlog holds it.
+placeholder `address:…` of the same address. A chassis ID with a zone, such as `fe80::1%eth0`, is
+read as today. The backlog holds both.
 
 ## Acceptance criteria
 
@@ -63,8 +61,6 @@ placeholder `address:…` of the same address. The backlog holds it.
 - [ ] Given a link set by hand whose end names the placeholder `address:::ffff:192.0.2.10`, and
       a device asked at `192.0.2.10`, when the topology is derived, then the end is at that
       device. A test of `crates/mod-topology/tests/` decides it.
-- [ ] Given two neighbours that announce the chassis ID `fe80::1%eth0`, when the topology is
-      derived, then they are two placeholders, not one. A test of `links.rs` decides it.
 - [ ] Given the REST adapter, when a scope is written with the range `::ffff:192.0.2.0/120`,
       then the scope it answers names the range in IPv4 form. A test of
       `crates/adapter-rest/tests/` decides it.
@@ -75,10 +71,10 @@ placeholder `address:…` of the same address. The backlog holds it.
 
 ## Read first
 
-- Touches: `crates/core-model/src/scope.rs`, `crates/core-model/src/kinds.rs`,
-  `crates/mod-discovery/tests/targets.rs`, `crates/mod-topology/src/by_hand.rs`,
-  `crates/mod-topology/tests/`, `crates/adapter-rest/tests/`, `docs/ARCHITECTURE.md` (the
-  entries of `core-model`, `mod-discovery`, and `mod-topology`).
+- Touches: `crates/core-model/src/scope.rs`, `crates/mod-discovery/tests/targets.rs`,
+  `crates/mod-topology/src/by_hand.rs`, `crates/mod-topology/tests/`,
+  `crates/adapter-rest/tests/`, `docs/ARCHITECTURE.md` (the entries of `core-model`,
+  `mod-discovery`, and `mod-topology`).
 - `docs/adr/API-devices-merge-by-identifier-strength.md`, clause 21;
   `docs/adr/ARC-hand-set-links-are-corrections.md`, clause 4 of the *Decision*.
 - `parse_range` in `crates/adapter-rest/src/json.rs`, which builds a range through
@@ -99,9 +95,8 @@ placeholder `address:…` of the same address. The backlog holds it.
 
 unattended, under NUC-large-work-is-planned §10:
 
-- A test decides each of criteria 1 to 7, the search criterion 8, and the checks criterion 9.
-- The scope is one constructor, one comparison, one lookup, and one parse; a wrong result costs
-  one revert.
+- A test decides each of criteria 1 to 6, the search criterion 7, and the checks criterion 8.
+- The scope is one constructor, one comparison, and one lookup; a wrong result costs one revert.
 - It touches no code that stores, encrypts, decrypts, assigns, or hands out credentials
   (DEV-agent-harness-of-three §11): `crates/adapter-sqlite/`, which holds the tokens, does not
   change. It counts as one ticket under the cap of three.
