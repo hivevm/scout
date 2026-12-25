@@ -277,25 +277,19 @@ None.
   the maintainer decided them.
 - Negative / trade-offs: the record is long. Clauses 9, 10, and 12 carry branches that the spec
   did not have, which a reader has to follow to know a device's name.
-- Follow-ups: the tests named under *Enforcement* cite this ADR with a `Verifies:` marker once it
-  is accepted, since the check fails on an accepted ADR that no marker cites.
-- Follow-ups: six rules lack a test of their own in `crates/mod-inventory/tests/identity.rs`.
-  These are a virtual MAC address as a chassis ID (clause 2), and a medium identifier against a
-  contradicting strong one (clauses 6 and 7). The third is a sighting that shares identifiers
-  with two devices that contradict each other, which stay apart with a conflict on each
-  (clause 7). The fourth is a sighting that
-  contradicts the device it shares an identifier with and is recognized by its address
-  (clause 9). The fifth is the identifier of a device asked at no address (clause 12). The sixth
-  is a correction by hand that names a device by an alias (clause 18).
+- Positive: each test named under *Enforcement* cites this ADR with a `Verifies:` marker, so the
+  traceability check passes once the ADR is accepted.
 
 ## Enforcement
 
-The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name:
+The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name. Each test named
+here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
 
 - Clause 1: `i7_one_engine_id_at_two_addresses_is_one_device`,
   `i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses`,
   `a_shared_base_mac_merges`, `a_weak_identifier_alone_merges_no_two_devices`.
-- Clause 2: `i5_devices_sharing_a_virtual_router_mac_are_not_merged`.
+- Clause 2: `i5_devices_sharing_a_virtual_router_mac_are_not_merged`,
+  `a_virtual_router_mac_as_a_chassis_id_merges_no_two_devices`.
 - Clause 3: `i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both`.
 - Clause 4:
   `i2_another_serial_number_at_the_same_address_is_a_new_device_that_takes_the_address`.
@@ -304,15 +298,19 @@ The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name:
   `r1_a_device_without_components_is_known_by_its_engine_id`,
   `i4_a_stack_of_three_units_is_one_device_with_three_serial_numbers`.
 - Clause 6: `a_shared_base_mac_merges`,
-  `undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices`.
-- Clause 7: `i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both`.
+  `undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices`,
+  `a_shared_base_mac_against_two_serial_numbers_is_two_devices_and_a_conflict_on_each`.
+- Clause 7: `i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both`,
+  `a_shared_base_mac_against_two_serial_numbers_is_two_devices_and_a_conflict_on_each`.
   Of a sighting that clauses 5 and 6 join to several devices:
   - the device at the address first, and the split by hand:
     `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves`;
   - the device founded first, and the merge of each further device:
     `undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices`;
   - the same identifiers and no address:
-    `two_devices_no_split_tells_apart_are_not_joined_without_a_merge`.
+    `two_devices_no_split_tells_apart_are_not_joined_without_a_merge`;
+  - a further device that contradicts the first device, and the conflict on each:
+    `a_sighting_that_bridges_two_contradicting_devices_joins_the_first_and_both_name_a_conflict`.
 - Clause 8: `a_weak_identifier_alone_merges_no_two_devices`,
   `an_address_a_device_lists_recognizes_no_device`,
   `a_module_moved_between_two_devices_does_not_merge_them`.
@@ -322,7 +320,8 @@ The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name:
   `a_device_known_by_its_address_keeps_its_identifier_when_it_answers_with_a_serial_number`,
   `a_later_answer_without_components_stays_with_the_device_at_its_address`,
   `an_identified_sighting_claims_no_device_that_lost_its_address`,
-  `undoing_the_recognition_of_a_weak_sighting_restores_both_devices`.
+  `undoing_the_recognition_of_a_weak_sighting_restores_both_devices`,
+  `a_contradicting_sighting_is_recognized_as_the_device_known_by_its_address_alone`.
 - Clause 10: `undoing_the_claim_of_an_address_that_answered_restores_both_devices`,
   `an_undone_claim_stays_two_devices_run_after_run`.
 - Clause 11:
@@ -331,7 +330,8 @@ The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name:
 - Clause 12: `a_device_known_by_weak_identifiers_alone_is_named_by_the_address_asked`,
   `a_device_with_only_an_address_is_recognized_by_address_scope_and_object_identifier`,
   `an_address_that_answered_becomes_the_device_queried_there`,
-  `i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses`.
+  `i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses`,
+  `a_device_asked_at_no_address_is_named_by_the_first_identifier_of_its_subject`.
 - Clause 13: `the_same_observations_derived_twice_from_no_results_give_the_same_identifiers`,
   `undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices`.
 - Clause 14:
@@ -356,7 +356,8 @@ The tests of `crates/mod-inventory/tests/identity.rs` hold each clause, by name:
   `a_device_split_off_is_first_seen_at_its_own_earliest_sighting`,
   `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves`.
 - Clause 18: `a_merge_by_hand_names_devices_by_their_identifiers`,
-  `a_correction_by_hand_matches_the_addresses_a_device_holds`.
+  `a_correction_by_hand_matches_the_addresses_a_device_holds`,
+  `a_merge_by_hand_names_a_device_by_an_alias`.
 - Clause 19: `a_merge_by_hand_wins_over_a_contradiction`,
   `i6_devices_split_by_hand_stay_split_when_a_new_run_reports_them_again`,
   `a_merge_by_hand_after_a_split_keeps_the_identifier_of_the_device_seen_first`,
