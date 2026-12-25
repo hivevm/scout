@@ -37,8 +37,9 @@ fn rank(kind: &str) -> u8 {
     }
 }
 
-/// The identifier a new device gets: its scope and its best identifier, or, known by weak
-/// identifiers alone, the first address it was asked at and its object identifier.
+/// The identifier a new device gets: its scope and its best strong or medium identifier, or, known
+/// by weak identifiers alone, the first address it was asked at, or else the first identifier of
+/// its subject, and its object identifier where known.
 fn anchor(scope: &str, group: &Group, sightings: &[Sighting]) -> String {
     let best = group
         .ids
