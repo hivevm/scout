@@ -97,6 +97,42 @@ pub mod identifier {
             _ => Strength::Weak,
         }
     }
+
+    /// An address in its canonical form: an IPv4-mapped address as its IPv4 address. A value that
+    /// is no IP address stays as it is.
+    #[must_use]
+    pub fn canonical(address: &str) -> String {
+        address
+            .parse::<std::net::IpAddr>()
+            .map_or_else(|_| address.to_owned(), |ip| ip.to_canonical().to_string())
+    }
+
+    /// Whether an address names no device, as an identifier of a neighbour or as an address of a
+    /// report in a run (API-devices-merge-by-identifier-strength §21): in its canonical form, the
+    /// unspecified address or a link-local address, in IPv4 and in IPv6. A loopback address names
+    /// its device, and so does a value that is no IP address.
+    #[must_use]
+    pub fn names_no_device(address: &str) -> bool {
+        match address
+            .parse::<std::net::IpAddr>()
+            .map(|ip| ip.to_canonical())
+        {
+            Ok(std::net::IpAddr::V4(ip)) => ip.is_unspecified() || ip.is_link_local(),
+            Ok(std::net::IpAddr::V6(ip)) => ip.is_unspecified() || ip.is_unicast_link_local(),
+            Err(_) => false,
+        }
+    }
+
+    /// Whether a device's own list of addresses leaves an address out
+    /// (API-devices-merge-by-identifier-strength §21): in its canonical form, the unspecified or a
+    /// loopback address, in IPv4 and in IPv6. It keeps a link-local address.
+    #[must_use]
+    pub fn left_out_of_own(address: &str) -> bool {
+        address
+            .parse::<std::net::IpAddr>()
+            .map(|ip| ip.to_canonical())
+            .is_ok_and(|ip| ip.is_unspecified() || ip.is_loopback())
+    }
 }
 
 /// How the identifier of a port in a `topology.neighbor/1` report names the port.

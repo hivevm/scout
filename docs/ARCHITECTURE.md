@@ -53,7 +53,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   observation
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its one parse of the
   enterprise number of an object identifier serves the adapter that names a vendor by it and the
-  inventory that keeps it. Its types are generated
+  inventory that keeps it. Its one rule of what names no device, and of what a device's own list
+  of addresses leaves out, serves the topology, discovery, and the inventory
+  ([API-devices-merge-by-identifier-strength](adr/API-devices-merge-by-identifier-strength.md)).
+  Its types are generated
   from the Protobuf files under `schema/` ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a
   payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
@@ -128,14 +131,18 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   address. Its components, interfaces, and listed addresses are those of its lists in force, each
   list keyed by subject and kind within the device and ranked by the order stored: a complete list
   replaces the lists stored before it, an incomplete one only adds, and a device lists those of all
-  its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
+  its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A
+  device lists no unspecified or loopback address of its own, but keeps each address it was asked
+  at.
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
   the allowed ranges, within the hop limit. Reports that share an address name one device; it
-  gets one job per run, and none while any of its addresses lies in an exclusion. It names each
-  neighbour it does not follow, with the reason. It is the `Planner` of a run, which `app` wires,
-  and reads the `collect.failure/1` of a job for it: the step `client` is the server's fault.
+  gets one job per run, and none while any of its addresses lies in an exclusion. An address that
+  names no device joins no two reports, and an IPv4-mapped address counts as its IPv4 address. It
+  names each neighbour it does not follow, with the reason. It is the `Planner` of a run, which
+  `app` wires, and reads the `collect.failure/1` of a job for it: the step `client` is the
+  server's fault.
 - **`mod-topology`** — a domain module: derives links from the `topology.neighbor/1` reports of a
   scope and the devices of the inventory. Its lists in force of a device's neighbours by one
   protocol count, by the order stored: a complete list replaces the lists stored before it; an
@@ -143,7 +150,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   a placeholder, with its port resolved to an interface by the type of its identifier. It finds
   the device of a report among the inventory's devices by the lookup of `core-model`, since a
   `mod-*` crate depends on no other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A
-  device is silent where the failure list in force of each of its subjects, keyed by the whole
+  chassis ID or a management address that names no device is no identifier of a neighbour, and a
+  neighbour left with none gives no link and no placeholder. A device is silent where the failure
+  list in force of each of its subjects, keyed by the whole
   subject the list names, says the target did not answer
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A link is
   confirmed, one-sided, in conflict, stale, or set by hand, and names its evidence; only a port

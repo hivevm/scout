@@ -152,7 +152,12 @@ fn device(
         .cloned()
         .collect();
     let mut addresses: BTreeSet<String> = held.iter().cloned().collect();
-    addresses.extend(lists.listed);
+    addresses.extend(
+        lists
+            .listed
+            .into_iter()
+            .filter(|a| !identifier::left_out_of_own(a)),
+    );
     let addresses: Vec<String> = addresses.into_iter().collect();
 
     let mut identifiers: Vec<Identifier> = group

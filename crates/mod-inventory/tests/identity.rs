@@ -797,22 +797,22 @@ fn a_changed_component_alone_keeps_the_last_system_answer_of_its_subject() {
 // Verifies: API-devices-merge-by-identifier-strength G-5
 #[test]
 fn an_address_a_device_lists_recognizes_no_device() {
-    // Two switches of one model, without engine IDs, each listing the same loopback address.
+    // Two switches of one model, without engine IDs, each listing the same address.
     let listing = |address| {
         Probe::new("r1", 1_000, &[("address", address)])
             .system(ZYXEL)
             .address(address)
-            .address("127.0.0.1")
+            .address("198.51.100.1")
     };
     let devices = derive(vec![listing(B), listing(A)], vec![]);
     assert_eq!(devices.len(), 2, "{devices:#?}");
     for device in &devices {
         assert!(device.merges.is_empty(), "{device:#?}");
-        assert!(device.addresses.contains(&"127.0.0.1".to_owned()));
+        assert!(device.addresses.contains(&"198.51.100.1".to_owned()));
         assert!(
             !device
                 .identifiers
-                .contains(&Identifier::of("address", "127.0.0.1")),
+                .contains(&Identifier::of("address", "198.51.100.1")),
             "{device:#?}"
         );
     }
@@ -830,7 +830,7 @@ fn an_address_a_device_lists_recognizes_no_device() {
     let engine = |run, at_ms, address, id| {
         Probe::new(run, at_ms, &[("address", address), ("engine-id", id)])
             .system(ZYXEL)
-            .address("127.0.0.1")
+            .address("198.51.100.1")
     };
     let devices = derive(
         vec![
@@ -845,8 +845,31 @@ fn an_address_a_device_lists_recognizes_no_device() {
     assert!(
         devices
             .iter()
-            .all(|d| d.addresses.contains(&"127.0.0.1".to_owned())),
+            .all(|d| d.addresses.contains(&"198.51.100.1".to_owned())),
         "{devices:#?}"
+    );
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-4 G-16
+#[test]
+fn a_device_lists_no_unspecified_or_loopback_address_but_keeps_the_address_it_was_asked_at() {
+    let mut probe = Probe::new("r1", 1_000, &[("address", "127.0.0.1")]).system(ZYXEL);
+    for address in [
+        "0.0.0.0",
+        "::ffff:0.0.0.0",
+        "127.0.0.2",
+        "::ffff:127.0.0.2",
+        "169.254.0.1",
+        "fe80::1",
+        "::ffff:192.0.2.11",
+    ] {
+        probe = probe.address(address);
+    }
+    let devices = derive(vec![probe], vec![]);
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(
+        devices[0].addresses,
+        ["127.0.0.1", "169.254.0.1", "::ffff:192.0.2.11", "fe80::1"]
     );
 }
 
@@ -2269,13 +2292,17 @@ fn recorded_device_is_known_by_its_engine_id(recording: &str) -> Device {
     device.clone()
 }
 
-// Verifies: G-3 G-4 G-5 Q-6
+// Verifies: API-devices-merge-by-identifier-strength G-3 G-4 G-5 Q-6
 /// R1 from the recording by v2c. Its system names no vendor, as the reader of the run named none
 /// yet, so it is listed by its enterprise number.
 #[test]
 fn r1_the_recorded_device_without_components_is_known_by_its_engine_id() {
     let device = recorded_device_is_known_by_its_engine_id(V2C);
     assert_eq!(device.vendor, "890");
+    assert!(
+        !device.addresses.iter().any(|a| a == "0.0.0.0"),
+        "{device:#?}"
+    );
 }
 
 // Verifies: G-3 G-4 G-5 Q-6

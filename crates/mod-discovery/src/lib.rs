@@ -75,7 +75,9 @@ pub enum Reason {
 /// an allowed range, within the hop limit.
 ///
 /// A device's addresses are what all the reports of the run so far say of it together, whatever
-/// their order: two reports that share an address name one device. No job names a device that a
+/// their order: two reports that share an address name one device. An address that names no
+/// device joins no two reports, and an IPv4-mapped address counts as its IPv4 address
+/// (API-devices-merge-by-identifier-strength §21). No job names a device that a
 /// job of the run already names at any of its addresses, so each device is queried once per run,
 /// whatever the run's targets report or fail with. A device with any address in an exclusion gets
 /// no job. A job that went out before a report said so is not taken back.
@@ -138,7 +140,8 @@ struct Report {
     reporter: IpAddr,
     /// The management addresses as announced.
     announced: Vec<String>,
-    /// Those of them that are addresses.
+    /// Those of them that are addresses and name a device, in their canonical form
+    /// (API-devices-merge-by-identifier-strength §21).
     addresses: Vec<IpAddr>,
 }
 
@@ -163,7 +166,8 @@ fn reports(input: &RunInput<'_>, targeted: &HashSet<IpAddr>) -> Vec<Report> {
             let addresses = neighbor
                 .management_addresses
                 .iter()
-                .filter_map(|a| a.parse().ok())
+                .filter(|a| !identifier::names_no_device(a))
+                .filter_map(|a| identifier::canonical(a).parse().ok())
                 .collect();
             Some(Report {
                 reporter,

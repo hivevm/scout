@@ -28,7 +28,8 @@
 //! ports is not listed (ARC-hand-set-links-are-corrections).
 //!
 //! A port's description is the one the inventory lists for its interface, else the one its report
-//! gives. A description alone derives no link; a report that names no neighbour is dropped.
+//! gives. A description alone derives no link. A report that names no neighbour is dropped, and so
+//! is one whose every identifier names no device (API-devices-merge-by-identifier-strength §21).
 //!
 //! It is the `Deriver` named `topology` of `core-app`. It derives from the observations of a scope
 //! and the devices the inventory derived for it in the same unit of work, which the core hands it
@@ -153,14 +154,21 @@ fn silent(observations: &[Observation], devices: &Lookup<'_>) -> HashSet<usize> 
         .collect()
 }
 
-/// What a report names its neighbour by.
+/// What a report names its neighbour by: its chassis ID, its management addresses in their
+/// canonical form, and its name. A chassis ID or a management address that names no device is
+/// none of them (API-devices-merge-by-identifier-strength §21).
 fn neighbour_ids(neighbor: &Neighbor) -> Vec<Identifier> {
     let mut ids = Vec::new();
-    if !neighbor.chassis_id.is_empty() {
+    if !neighbor.chassis_id.is_empty() && !identifier::names_no_device(&neighbor.chassis_id) {
         ids.push(Identifier::of(identifier::CHASSIS_ID, &neighbor.chassis_id));
     }
     for address in &neighbor.management_addresses {
-        ids.push(Identifier::of(identifier::ADDRESS, address));
+        if !identifier::names_no_device(address) {
+            ids.push(Identifier::of(
+                identifier::ADDRESS,
+                &identifier::canonical(address),
+            ));
+        }
     }
     if !neighbor.name.is_empty() {
         ids.push(Identifier::of(identifier::NAME, &neighbor.name));
