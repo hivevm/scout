@@ -349,10 +349,13 @@ A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start
 `Runner` of `core-app` begins it, and `app` drives it in a thread of its own, wave by wave: it asks
 `mod-discovery` for the jobs not yet dispatched, works them in up to 32 threads, each through
 `Runner::run_job`, which opens the credentials of the job's scope, dispatches the job through the
-`Gate` to the collector, and submits what came back to the intake, which stores it and derives
-the inventory and the topology. The neighbours each target reported feed the next wave; the run
-completes when the planner yields no job, and its driver then prunes. `GET /api/v1/runs/{id}`
-shows its targets done, open, and failed, each failure as the target's or the server's, and the
-credentials that did not open.
+`Gate` to the collector, and hands what came back to the intake, which stores it alone and
+derives nothing. Once every job of a wave has returned, `Runner::next` derives the inventory and
+the topology of the run's scope where it is marked, then plans the next wave from the neighbours
+each target reported ([API-derive-per-wave §16 and §17](adr/API-derive-per-wave.md)). A
+derivation that fails stands in the run's status as a failure of the server, and the run goes on.
+The run completes when the planner yields no job, after that call derived the last wave, and its
+driver then prunes. `GET /api/v1/runs/{id}` shows its targets done, open, and failed, each
+failure as the target's or the server's, and the credentials that did not open.
 A run's status lives in memory alone and is gone when the server stops; what it observed stays in
 the repository.
