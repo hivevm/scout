@@ -96,8 +96,10 @@ A device keeps listing the link-local addresses it reports among its own, as tod
 
 ## Implementation decisions
 
-- **What names no device** (questions 3 and 6, and question 5 of the review). One function of
-  `core-model` decides it, for an identifier of a neighbour and for an address a device lists:
+- **What names no device** (questions 3 and 6, and question 5 of the review). `core-model`
+  decides it in one place, by two questions: whether an address names no device, for an
+  identifier of a neighbour and an address of a report, and whether a device's own list leaves an
+  address out:
   - an address is read in its canonical form, so an IPv4-mapped address counts as its IPv4
     address, everywhere the rule reads it;
   - the unspecified address, its IPv4-mapped form, and a link-local address name no device as an

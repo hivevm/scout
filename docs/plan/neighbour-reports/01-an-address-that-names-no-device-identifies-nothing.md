@@ -22,8 +22,8 @@ the observations stored before as in new ones:
   included; it keeps a link-local address it lists, and every address it was asked at
   (question 5 of the review).
 
-One function of `core-model` decides what names no device (questions 3 and 6), as the spec's
-*Implementation decisions* state it. `mod-topology`, `mod-discovery`, and `mod-inventory` apply it
+`core-model` decides both in one place (questions 3 and 6), as the spec's *Implementation
+decisions* state it. `mod-topology`, `mod-discovery`, and `mod-inventory` apply it
 where they read (question 4). The adapter's filters stay, and no stored observation is rewritten.
 A neighbour left with no identifier gives no link and no placeholder (question 5). The doc of a
 device's addresses in `core-model` takes the rule; the comment in the schema `topology.neighbor/1`
@@ -37,12 +37,12 @@ own, beside clause 2 on a virtual MAC address (question 11). The session appends
 clause, so that no clause number the tests or the docs cite moves. It words the clause as the
 spec's *What names no device* states the rule: the stricter rule for a neighbour's identifiers
 and a report's addresses, and for a device's own list the unspecified and loopback addresses
-alone. The session adds to *Applies to* the function of `crates/core-model/` that decides what
-names no device, and its readers in `crates/mod-topology/` and `crates/mod-discovery/`. The
-clause names the three readers. The session commits the clause first, in a commit that changes
-nothing outside `docs/adr/`, and stops for the maintainer's review of it (see *Mode*). After the
-implementation, it names the tests of this ticket under *Enforcement* in a second commit of ADRs
-only.
+alone. The session adds to *Applies to* the functions of `crates/core-model/` that decide what
+names no device and what a device's own list leaves out, and their readers in
+`crates/mod-topology/` and `crates/mod-discovery/`. The clause names the three readers. The
+session commits the clause first, in a commit that changes nothing outside `docs/adr/`, and stops
+for the maintainer's review of it (see *Mode*). After the implementation, it names the tests of
+this ticket under *Enforcement* in a second commit of ADRs only.
 
 ## Acceptance criteria
 
@@ -132,7 +132,7 @@ NUC-large-work-is-planned §10 and DEV-agent-harness-of-three §11, each answere
 - A test or a search decides each criterion: tests of the three domain modules decide criteria 1
   to 11, a search the second half of criterion 11 and criteria 12 and 13, and the checks
   criterion 14.
-- The scope is one function of `core-model`, its three readers, and one clause of a proposed ADR;
+- The scope is that place in `core-model`, its three readers, and one clause of a proposed ADR;
   no schema, store, or adapter changes, and a wrong result costs one revert.
 - It touches the one thing the harness keeps with the human, an ADR, and stops for it as above.
   It stores, encrypts, decrypts, assigns, and hands out no credential, so
