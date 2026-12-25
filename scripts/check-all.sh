@@ -373,6 +373,11 @@ run "Shell lint" scripts/check-shell.sh
 # there is none.
 run "Secret scan self-test" scripts/test-check-secrets.sh
 run "Secret scan" scripts/check-secrets.sh
+# The private values sensor reads the maintainer's list of the values of his devices only where
+# he names it for one run; no line here, no session, and no CI step does, so their runs say in one
+# line that no list is named.
+run "Private values sensor self-test" scripts/test-sensor-private-values.sh
+run "Private values sensor" scripts/sensor-private-values.sh
 run "Avoided terms check self-test" scripts/test-check-avoided-terms.sh
 run "Avoided terms check" scripts/check-avoided-terms.sh
 # The load test of Q-5 builds the binaries in release and runs the server over thousands of
