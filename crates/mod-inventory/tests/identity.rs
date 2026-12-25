@@ -849,20 +849,27 @@ fn a_device_known_by_weak_identifiers_alone_is_named_by_the_address_asked() {
 // Verifies: API-devices-merge-by-identifier-strength G-5
 #[test]
 fn a_device_asked_at_no_address_is_named_by_the_first_identifier_of_its_subject() {
-    let devices = derive(
-        vec![
-            Probe::new("r1", 1_000, &[("name", "N")]).system(ZYXEL),
-            Probe::new("r1", 1_000, &[("name", "M")]).interface(1, ""),
-        ],
-        vec![],
-    );
-    assert_eq!(
-        which(&devices),
-        [
-            "lab/name=M at []".to_owned(),
-            format!("lab/name=N/object={ZYXEL} at []"),
-        ]
-    );
+    // The first identifier is the one that sorts first, whichever order the subject is stored in.
+    for subject in [
+        [("name", "N"), ("name", "M")],
+        [("name", "M"), ("name", "N")],
+    ] {
+        let devices = derive(
+            vec![
+                Probe::new("r1", 1_000, &subject).system(ZYXEL),
+                Probe::new("r1", 1_000, &[("name", "K")]).interface(1, ""),
+            ],
+            vec![],
+        );
+        assert_eq!(
+            which(&devices),
+            [
+                "lab/name=K at []".to_owned(),
+                format!("lab/name=M/object={ZYXEL} at []"),
+            ],
+            "{subject:?}"
+        );
+    }
 }
 
 // Verifies: API-devices-merge-by-identifier-strength G-13
