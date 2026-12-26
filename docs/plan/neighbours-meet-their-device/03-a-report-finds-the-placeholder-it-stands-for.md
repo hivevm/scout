@@ -128,9 +128,10 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
       `a_placeholder_with_two_addresses_takes_the_one_that_sorts_first_as_text` decides it,
       and fails before the change.
 - [ ] Given a report from A at `ge1` of a neighbour with the address `198.51.100.14` alone,
-      one at `ge2` with the chassis ID `chassis-v` alone, and one at `ge3` with `chassis-v`
-      and `198.51.100.14`, when the topology is derived, then it lists the two placeholders
-      `address:198.51.100.14` and `chassis-id:chassis-v`, and the link at A `ge3` ends at
+      one at `ge2` with the chassis ID `chassis-v` alone, one at `ge3` with the name `nu`
+      alone, and one at `ge4` with `chassis-v`, `198.51.100.14`, and `nu`, when the topology
+      is derived, then it lists the three placeholders `address:198.51.100.14`,
+      `chassis-id:chassis-v`, and `name:nu`, and the link at A `ge4` ends at
       `chassis-id:chassis-v`, not at the placeholder founded first. The test
       `a_chassis_id_that_names_one_placeholder_wins_over_an_address_that_names_another`
       decides it. It passes before the change and pins what must stay.
