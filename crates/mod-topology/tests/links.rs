@@ -1367,22 +1367,26 @@ fn a_neighbour_with_no_identifier_keeps_its_reporters_port_listed() {
 // Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
 #[test]
 fn a_neighbour_with_no_identifier_makes_no_port_shared() {
-    let mut seen = Observations::default();
-    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
-        .report("r1", "192.0.2.1", &announcing("ge1", "", "", &["fe80::1"]));
-    let topology = seen.derive(&[a(), b()]);
-    assert_eq!(
-        port_summary(&topology),
-        [("a", "ge1", false)],
-        "{topology:#?}"
-    );
-    let ends: Vec<_> = topology.links.iter().map(summary).collect();
-    assert_eq!(
-        ends,
-        [(known("a"), known("b"), State::OneSided)],
-        "{topology:#?}"
-    );
-    assert_eq!(topology.links[0].ends[0].port.name, "ge1");
+    let named_b = sees(named("ge1"), "b", named("ge2"));
+    let unnamed = announcing("ge1", "", "", &["fe80::1"]);
+    for (first, second) in [(&named_b, &unnamed), (&unnamed, &named_b)] {
+        let mut seen = Observations::default();
+        seen.report("r1", "192.0.2.1", first)
+            .report("r1", "192.0.2.1", second);
+        let topology = seen.derive(&[a(), b()]);
+        assert_eq!(
+            port_summary(&topology),
+            [("a", "ge1", false)],
+            "{topology:#?}"
+        );
+        let ends: Vec<_> = topology.links.iter().map(summary).collect();
+        assert_eq!(
+            ends,
+            [(known("a"), known("b"), State::OneSided)],
+            "{topology:#?}"
+        );
+        assert_eq!(topology.links[0].ends[0].port.name, "ge1");
+    }
 }
 
 // Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
