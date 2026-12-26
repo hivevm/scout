@@ -11,12 +11,10 @@ A probe in a throwaway copy of the tree at `ea8039b`, with the rule added to `ru
 - 17 files under `crates/`, with 19 of the findings; one of the 17 is a `Cargo.toml`
   (`crates/adapter-rest/Cargo.toml:19`), and `crates/adapter-sqlite/src/lib.rs` and
   `crates/mod-inventory/src/sighting.rs` hold two each;
-- `scripts/load-test.sh` and `.github/scripts/check-pins.sh`, one each;
-- `.agents/skills/work-tickets/test-claim.sh:99`, 101 columns.
+- `scripts/load-test.sh` and `.github/scripts/check-pins.sh`, one each.
 
-The last file is the template's, and this project does not wrap it. The line has
-[an entry of its own](test-claim-sh-has-a-comment-wider-than-100-columns.md). Until the
-template wraps that line, a take-up of the rule meets it.
+The other finding stood in the twentieth file, the template's
+`.agents/skills/work-tickets/test-claim.sh`, which template release v0.17.0 removed.
 
 **Where:** `rules` in `nuc.toml`, and the 21 lines of this project the probe named. A take-up is a
 branch of its own: it wraps those lines, then adds the rule. Found by the branch that moved nuc
