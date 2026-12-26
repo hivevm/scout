@@ -19,7 +19,10 @@ that call it, on GitHub under `.github/`, the project's own checks among them. T
 template, the git hooks and the scripts of the skills with their library, and in a
 project its own scripts under `scripts/`, needs git and bash alone
 ([NUC-host-is-an-adapter](adr/NUC-host-is-an-adapter.md)). Its hooks hand their work to `nuc`
-where it is installed ([NUC-hooks-run-nuc](adr/NUC-hooks-run-nuc.md)).
+where it is installed ([NUC-hooks-run-nuc](adr/NUC-hooks-run-nuc.md)). `nuc` runs the checks and
+sensors of the list it carries for the template release the tree names, and beside them the
+checks `nuc.toml` declares as `[[check]]` tables
+([NUC-checks-run-by-nuc](adr/NUC-checks-run-by-nuc.md)).
 
 The system is one server process, `scout serve`. Across its boundary:
 
