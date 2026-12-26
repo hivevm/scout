@@ -20,7 +20,9 @@ its own after clause 21, so that no clause number the tests or the docs cite mov
 rule of the spec's *Implementation decisions*, "How a report finds its placeholder":
 
 - A report of a neighbour that no device holds must find its placeholder by its strongest
-  identifier that names exactly one placeholder, unless the two contradict.
+  identifier that names exactly one placeholder, unless the two contradict. Where several of its
+  identifiers of one strength each name exactly one placeholder, and not the same one, the report
+  finds none so.
 - In this clause, a report and a placeholder contradict where both hold values of one strong or
   medium kind and share none of them.
 - A report and a placeholder that share a chassis ID do not contradict, whatever their names.
@@ -56,25 +58,28 @@ clause 21, that names these tests of `crates/mod-topology/tests/links.rs` (ticke
 - `three_neighbours_at_one_address_with_three_names_are_three_placeholders`;
 - `two_reports_that_share_a_chassis_id_are_one_placeholder_whatever_their_names`;
 - `a_placeholder_whose_every_identifier_is_taken_joins_the_first_that_holds_its_first`;
-- `a_name_finds_its_placeholder_whichever_protocol_reported_it`.
+- `a_name_finds_its_placeholder_whichever_protocol_reported_it`;
+- `a_neighbour_whose_two_addresses_name_two_placeholders_joins_the_one_founded_first`.
 
 ### The questions for the maintainer
 
 The session puts these with the clause's commit, and the maintainer answers them in the reading:
 
 1. **A report whose identifiers name several placeholders, and none exactly one that it does not
-   contradict.** Example: the placeholders `address:198.51.100.7` (name `alpha`) and `name:beta`
-   (also at `198.51.100.7`), and a report that announces `198.51.100.7` alone, or with the name
-   `gamma`.
+   contradict, or two by two identifiers of one strength.** Example: the placeholders
+   `address:198.51.100.7` (name `alpha`) and `name:beta` (also at `198.51.100.7`), and a report
+   that announces `198.51.100.7` alone, or with the name `gamma`. A second example: the
+   placeholders `address:198.51.100.12` and `address:198.51.100.13`, and a report that announces
+   both addresses.
    - (a) It joins the placeholder founded first of those it names and does not contradict, as
      clause 7 has a sighting join the first device of its order. A report that contradicts each
      of them, as the one named `gamma` does, founds one.
    - (b) It founds a placeholder of its own. Each of its identifiers is then taken, so it is the
      placeholder of question 3.
-   - **Recommended: (a).** Ticket 03 states (a) as its criteria 5 and 6, and the clause states it
-     with the phrase "joins the one founded first". On another answer, the session rewords those
-     criteria and the names of their tests in ticket 03, and the names under *Enforcement*, in one
-     commit of the plan beside the ADR's.
+   - **Recommended: (a).** Ticket 03 states (a) as its criteria 5, 6, and 11, and the clause
+     states it with the phrase "joins the one founded first". On another answer, the session
+     rewords those criteria and the names of their tests in ticket 03, and the names under
+     *Enforcement*, in one commit of the plan beside the ADR's.
 2. **The port of clause 21 (Q2 a).** Shall clause 21 also state that a report whose neighbour is
    left with no identifier still names its reporter's port, and counts as no neighbour of it?
    - (a) No. Clause 21 says "no link and no placeholder", which says nothing about the port, and
@@ -91,8 +96,9 @@ The session puts these with the clause's commit, and the maintainer answers them
      as every such report does today.
    - (b) It takes a suffix, which breaks ARC-hand-set-links-are-corrections §4.
    - **Recommended: (a).** On (b), the session stops, since the spec and ticket 03 then change
-     first. The case needs two protocols that name three neighbours at shared addresses
-     unalike. Ticket 03 pins the answer with one test.
+     first. The case needs no second protocol. The placeholders of `198.51.100.13` and of
+     `198.51.100.12`, founded in that order, and a report that announces both addresses give
+     it: the first then takes `address:198.51.100.12`. Ticket 03 pins the answer with one test.
 
 The session also names to the maintainer what the spec leaves out: a link set by hand whose end
 names a placeholder by an identifier other than its id stays as named, as today
@@ -114,7 +120,7 @@ before `198.51.100.9`.
       docs/adr/API-devices-merge-by-identifier-strength.md` runs, then it finds the line
       *Applies to*.
 - [ ] Given the change, when `git grep -c -F <name>
-      docs/adr/API-devices-merge-by-identifier-strength.md` runs for each of the ten test names
+      docs/adr/API-devices-merge-by-identifier-strength.md` runs for each of the eleven test names
       of *What to build*, then each counts 1; on answer 2 (b), the same holds for the three names
       of ticket 02.
 - [ ] Given the change, when `git grep -n -F "joins the one founded first"` runs on the ADR and on
