@@ -215,5 +215,40 @@ mod tests {
         );
         assert_eq!(size(&[range("10.0.0.0", "10.1.255.255")]), 131_072);
         assert_eq!(size(&[]), 0);
+        // Across the IPv4-mapped block `::ffff:0:0/96`, which no range holds: the last address
+        // below it is `::fffe:ffff:ffff`, the first above it `::1:0:0:0`.
+        // Both span the block: 16 below it (fff0 to ffff) and 16 above it (0 to f).
+        assert_eq!(
+            size(&[
+                range("::fffe:ffff:fff0", "::1:0:0:7"),
+                range("::fffe:ffff:fff8", "::1:0:0:f")
+            ]),
+            32
+        );
+        // One ends below the block: 256 below it (ff00 to ffff) and 16 above it (0 to f).
+        assert_eq!(
+            size(&[
+                range("::fffe:ffff:ff00", "::fffe:ffff:fff7"),
+                range("::fffe:ffff:fff0", "::1:0:0:f")
+            ]),
+            272
+        );
+        // One starts above the block: 4 below it (fffc to ffff) and 256 above it (0 to ff).
+        assert_eq!(
+            size(&[
+                range("::fffe:ffff:fffc", "::1:0:0:f"),
+                range("::1:0:0:8", "::1:0:0:ff")
+            ]),
+            260
+        );
+        // The second holds the first, both span the block: 256 below it (ff00 to ffff) and 256
+        // above it (0 to ff).
+        assert_eq!(
+            size(&[
+                range("::fffe:ffff:fff0", "::1:0:0:f"),
+                range("::fffe:ffff:ff00", "::1:0:0:ff")
+            ]),
+            512
+        );
     }
 }
