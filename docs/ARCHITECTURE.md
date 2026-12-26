@@ -130,7 +130,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   its sysObjectID where known. Nothing random enters it, and one handed out before is told apart by
   a suffix. A split keeps the identifier on the side seen first, and a side without an alias of its
   own gets a new one. A side of a correction named by a device outlasts the device's move to another
-  address. Its components, interfaces, and listed addresses are those of its lists in force, each
+  address. A known limit: two devices that a split by hand keeps apart while they share a serial
+  number are told apart by nothing else, so a sighting of that serial at a new address goes to the
+  device founded first, whichever of the two moved. The operator may then see the move on the
+  wrong device, and the other device left with its old address and state.
+  Its components, interfaces, and listed addresses are those of its lists in force, each
   list keyed by subject and kind within the device and ranked by the order stored: a complete list
   replaces the lists stored before it, an incomplete one only adds, and a device lists those of all
   its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A
