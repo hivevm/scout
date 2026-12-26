@@ -37,9 +37,14 @@ placeholder `address:198.51.100.1`, and `address:2001:db8::10%eth0` those of
       filter is `placeholder=address:2001:db8::10%25eth0`, the zone `%eth0` encoded in the query,
       then it lists the same links as `placeholder=address:2001:db8::10`, one. The same test
       decides it.
-- [ ] Given the scope of criterion 1, when the filter is
-      `placeholder=chassis-id:::ffff:198.51.100.1`, then it lists no link: a value of another kind
-      stays as written. The same test decides it.
+- [ ] Given a scope whose one report names a neighbour by the chassis ID
+      `::ffff:198.51.100.1` alone, which the topology lists as the placeholder
+      `chassis-id:::ffff:198.51.100.1`, when the filter is
+      `placeholder=chassis-id:::ffff:198.51.100.1`, then it lists one link, and
+      `placeholder=chassis-id:198.51.100.1` lists none: a value of another kind stays as
+      written. The same test decides it. This part passes before the change. Given a link set by
+      hand to the placeholder end `patch-panel`, which holds no `:`, the filter
+      `placeholder=patch-panel` lists it: a value without `:` stays as written.
 - [ ] Given the new test, when `git grep -n -B2
       a_filter_of_links_by_a_placeholder_reads_its_address_in_canonical_form
       crates/app/tests/rest.rs` runs, then the line `// Verifies: API-rest-on-axum-with-tokens`
