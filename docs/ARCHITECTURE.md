@@ -169,8 +169,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   reports to it, and another derived link at either port is not listed
   ([ARC-hand-set-links-are-corrections](adr/ARC-hand-set-links-are-corrections.md)). An end of
   such a link that names the placeholder of an address ends at the device that holds the address
-  as written, else at the device of its canonical form, else stays as named. It is the
-  `Deriver` `topology`, and reads the devices of the inventory from its derive input.
+  as written, else at the device of its canonical form, else stays as the placeholder of its
+  canonical form. It is the `Deriver` `topology`, and reads the devices of the inventory from its
+  derive input.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
   It waits before each request until it keeps the rate per collector and the rate per target, 2%
   below each, and counts a request to a target from when it returned. A request the reader's
