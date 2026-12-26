@@ -58,9 +58,9 @@ Four things in it overstate or leave out what the neighbours reported.
   do the four tests of clause 21 of the proposed API-devices-merge-by-identifier-strength that
   begin with `two_neighbours_announcing_`. They stay, but for one id, which no test pins: a
   neighbour without a chassis ID that announces several addresses is named today by the address
-  reported first, and then by the one that sorts first as text, so `address:198.51.100.10` before
-  `address:198.51.100.9`. Each id stays the kind and the value of one of the placeholder's own
-  identifiers, so the lookup of a device by a hand-set end
+  reported first, and after ticket 03 by the one that sorts first as text, so
+  `address:198.51.100.10` before `address:198.51.100.9`. Each id stays the kind and the value of
+  one of the placeholder's own identifiers, so the lookup of a device by a hand-set end
   (ARC-hand-set-links-are-corrections §4) still works.
 - Two neighbours that share one address and differ in their names are one placeholder today. Two
   reports of one neighbour that differ in their best identifier are two placeholders today. No
@@ -115,7 +115,8 @@ data.
 - **How a report finds its placeholder (E2, Q3 a; F1, Q4 a).**
   - A report of a neighbour that no device holds finds its placeholder by the rule of the device
     lookup of `core-model`: its strongest identifier that names exactly one placeholder, unless
-    the report and that placeholder contradict.
+    the report and that placeholder contradict. Where several of its identifiers of one
+    strength each name exactly one placeholder, and not the same one, the report finds none so.
   - They contradict where both hold values of one strong or medium kind and share none, as the
     device lookup does today for the kinds stronger than the one that names. A report and a
     placeholder that share a chassis ID do not contradict, whatever their names. Where no such
