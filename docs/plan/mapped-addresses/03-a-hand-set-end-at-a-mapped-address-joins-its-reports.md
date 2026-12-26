@@ -62,6 +62,9 @@ ARC-hand-set-links-are-corrections §7, and the REST filter of links by an end.
 - [ ] Given the same, when the topology is derived, then the placeholder list holds
       `address:192.0.2.10` and no `address:::ffff:192.0.2.10`, and every placeholder end of a
       listed link names a listed placeholder. The same test decides it.
+- [ ] Given a link set by hand from A `ge1` to the placeholder `address:2001:db8::10%eth0` and no
+      device that holds `2001:db8::10`, when the topology is derived, then its end is the
+      placeholder `address:2001:db8::10`. A test of `links.rs` decides it. It rests on ticket 02.
 - [ ] Given a link set by hand from A `ge1` to the placeholder `chassis-id:::ffff:192.0.2.10`
       and no device that holds it, when the topology is derived, then its end stays
       `chassis-id:::ffff:192.0.2.10`. A test of `links.rs` decides it. It passes before the
@@ -104,7 +107,7 @@ ARC-hand-set-links-are-corrections §7, and the REST filter of links by an end.
 
 unattended, under NUC-large-work-is-planned §10:
 
-- A test decides each of criteria 1 to 4, a search criterion 5, and the checks criterion 6.
+- A test decides each of criteria 1 to 5, a search criterion 6, and the checks criterion 7.
 - The scope is one function of `mod-topology`, and a wrong result costs one revert.
 - It touches nothing DEV-agent-harness-of-three keeps with the maintainer. It changes no ADR,
   proposed or accepted, and not the specification (DEV-agent-harness-of-three §1). The one reading
@@ -115,8 +118,8 @@ unattended, under NUC-large-work-is-planned §10:
   closed, since both touch `crates/mod-topology/tests/links.rs`, so the unattended tickets never
   run at once.
 - A wrong result shows as a failing test of the links, or as an existing assertion that changes,
-  which the review reads against this ticket. The revert undoes it. The tests of criteria 1 and 2
-  prove it right, and they fail before the change.
+  which the review reads against this ticket. The revert undoes it. The tests of criteria 1, 2, and
+  3 prove it right, and they fail before the change.
 - Stop: the session writes what it found here and hands off where an existing assertion would
   change, where an ADR, proposed or accepted, its status, or `docs/SPECIFICATION.md` would have to
   change, where a path outside `crates/mod-topology/src/by_hand.rs`,
