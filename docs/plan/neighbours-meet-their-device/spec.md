@@ -28,9 +28,9 @@ Three things in it overstate or leave out what the neighbours reported.
 
 ## Solution
 
-- Each report of a neighbour names its reporter's port, which the ports of the topology then
-  list, with its description. A report that names its neighbour by nothing that identifies a
-  device counts as no neighbour of that port. So it alone makes no port shared.
+- Each report that names its neighbour by anything names its reporter's port, which the ports
+  of the topology then list, with its description. A report that names its neighbour by nothing
+  that identifies a device counts as no neighbour of that port. So it alone makes no port shared.
 - A report of a neighbour that no device holds finds its placeholder as a report finds a device:
   by the strongest identifier that names exactly one placeholder, unless the two contradict. Two
   neighbours that share an address and announce two names by one protocol are two placeholders.
@@ -42,7 +42,10 @@ Three things in it overstate or leave out what the neighbours reported.
 
 - A report whose neighbour is left with no identifier gives no link and no placeholder. The test
   `a_neighbour_known_only_by_what_names_no_device_gives_no_link_and_no_placeholder` of the links
-  pins it. It stays. No test pins the ports of such a report, so ticket 02 writes them.
+  pins it. It stays. That test does not assert the ports, so ticket 02 writes them.
+- A report that names no neighbour at all, without a chassis ID, an address, or a name,
+  gives nothing, its port included. The test `a_report_that_names_no_neighbour_is_dropped`
+  of the links pins it. It stays. The one entry of an empty list is such a report.
 - Several neighbours reported at one port make it shared. The test of the links
   `t6_several_neighbours_behind_one_port_are_each_recorded_and_the_port_is_shared` pins it. It
   stays.
@@ -99,13 +102,13 @@ data.
 ## Implementation decisions
 
 - **The port of a report with no identifier (E1, Q2 a).** The topology records the reporter's port
-  of every report of a neighbour, with its description, before it drops a report whose neighbour
-  is left with no identifier. Such a report adds no neighbour to the port. Whether its reporter
-  counts as reporting stays unobserved, and the tests decide only what is observable. The
-  architecture overview states the rule in the entry of `mod-topology`. Clause 21 of the proposed
-  API-devices-merge-by-identifier-strength says nothing about the port, so Q2 a needs no clause.
-  The ticket of the clause asks the maintainer whether clause 21 shall state the port all the
-  same.
+  of each report that names its neighbour by anything, with its description, before it drops a
+  report whose neighbour is left with no identifier. Such a report adds no neighbour to the port.
+  Whether its reporter counts as reporting stays unobserved, and the tests decide only what is
+  observable. The architecture overview states the rule in the entry of `mod-topology`. Clause
+  21 of the proposed API-devices-merge-by-identifier-strength says nothing about the port, so Q2
+  a needs no clause. The ticket of the clause asks the maintainer whether clause 21 shall state
+  the port all the same.
 - **How a report finds its placeholder (E2, Q3 a; F1, Q4 a).**
   - A report of a neighbour that no device holds finds its placeholder by the rule of the device
     lookup of `core-model`: its strongest identifier that names exactly one placeholder, unless

@@ -9,16 +9,18 @@
 
 ## What to build
 
-Each report of a neighbour names its reporter's port, which the ports of the topology then list,
-with its description, also where the neighbour is left with no identifier. Such a report counts as
-no neighbour of that port, so it alone makes no port shared. It still gives no link and no
-placeholder (clause 21 of the proposed API-devices-merge-by-identifier-strength).
+Each report that names its neighbour by anything names its reporter's port, which the ports of
+the topology then list, with its description, also where the neighbour is left with no
+identifier. Such a report counts as no neighbour of that port, so it alone makes no port shared.
+It still gives no link and no placeholder (clause 21 of the proposed
+API-devices-merge-by-identifier-strength).
 
 - `Built::add` in `crates/mod-topology/src/lib.rs` records the reporter's port, with its
   description, before it drops a report whose neighbour is left with no identifier. Such a report
   adds no neighbour to the port.
-- That covers a report whose every identifier names no device, and a report that names no
-  neighbour at all, without a chassis ID, an address, or a name.
+- That covers a report whose every identifier names no device. A report that names no
+  neighbour at all, without a chassis ID, an address, or a name, stays dropped with its
+  port, and so does the one entry of an empty list.
 - Whether the reporter counts as reporting is not observed by any link (step 2.1). The session may
   leave `reporting` as it is. Criterion 4 pins what must stay.
 - The module doc of `mod-topology` and the entry of `mod-topology` in `docs/ARCHITECTURE.md` say
@@ -37,14 +39,14 @@ clause 21 by the names fixed here. No session of this ticket changes an ADR.
       `to the lab`, and it lists no link and no placeholder. The test
       `a_neighbour_with_no_identifier_keeps_its_reporters_port_listed` of
       `crates/mod-topology/tests/links.rs` decides it, and fails before the change.
-- [ ] Given a report from A at `ge3` of a neighbour with no chassis ID, no address, and no name,
-      when the topology is derived, then its ports list A `ge3`, not shared. The same test
-      decides it.
+- [ ] Given a report from A at `ge3` of a neighbour with no chassis ID, no address, and
+      no name, when the topology is derived, then its ports do not list A `ge3`. The
+      test `a_report_that_names_no_neighbour_is_dropped` pins it and stays unchanged.
 - [ ] Given a report from A at `ge1` of the device B and one at `ge1` of a neighbour known only by
       `fe80::1`, when the topology is derived, then the port A `ge1` is listed and not shared, and
       the one link at A `ge1` ends at B. The test
-      `a_neighbour_with_no_identifier_makes_no_port_shared` decides it, and fails before the
-      change.
+      `a_neighbour_with_no_identifier_makes_no_port_shared` decides it. It passes
+      before the change and pins what must stay.
 - [ ] Given a report from B of A at B's `ge1`, and a report from A at its `ge1` of a neighbour known
       only by `fe80::1`, when the topology is derived, then the link of B and A is one-sided. The
       test `a_neighbour_with_no_identifier_neither_confirms_nor_contradicts_a_link` decides it. It
@@ -100,8 +102,8 @@ DEV-agent-harness-of-three §11, each answered:
   counts as one ticket under the cap of three (DEV-agent-harness-of-three §9), beside ticket 01.
 - A wrong result shows as a port missing, a port marked shared, or a link whose state changes,
   which the new tests and the existing tests of the links, the topology in `app`, and the REST
-  lists catch. The revert of the merge undoes it. Criteria 1 and 3, seen to fail before the
-  change, prove it right.
+  lists catch. The revert of the merge undoes it. Criterion 1, seen to fail before the change,
+  proves it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
   - a criterion needs an ADR, the specification, or a schema changed;
   - an existing test of the links, of the topology in `app`, or of the REST lists has to change
