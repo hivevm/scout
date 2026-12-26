@@ -52,17 +52,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   and whose secrets show themselves to no formatter and zero their memory on drop. A range never
   holds the IPv4-mapped block, and a range of IPv6 with exactly one end in it is refused. The
   crate's one function of the lists in force, by the order stored, serves every domain module, as
-  does its
-  reading of the run and the kind of an observation
+  does its reading of the run and the kind of an observation
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its one parse of the
   enterprise number of an object identifier serves the adapter that names a vendor by it and the
   inventory that keeps it. Its one rule of what names no device, and of what a device's own list
   of addresses leaves out, serves the topology, discovery, and the inventory
   ([API-devices-merge-by-identifier-strength](adr/API-devices-merge-by-identifier-strength.md)).
   Its rule of what names no device and its canonical form of an address read an IPv6 address
-  without its zone. Its types are generated
-  from the Protobuf files under `schema/` ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a
-  payload stays the bytes its source sent.
+  without its zone. Its types are generated from the Protobuf files under `schema/`
+  ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
   inquiry, and the definition of scopes, which refuses allowed ranges of more than 65,536
   addresses and a hop limit over 16; a scope's name, like a token's, is a `Name` of `core-model`,
