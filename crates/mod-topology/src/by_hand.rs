@@ -74,11 +74,16 @@ pub(crate) fn read(observations: &[Observation], devices: &Lookup<'_>) -> Vec<By
 }
 
 /// The device an end names: the one that holds its device identifier as its own or as an alias,
-/// or the one the identifier of its placeholder names.
+/// or the one the identifier of its placeholder names. A placeholder of an address that names no
+/// device as written names the device of the address in its canonical form.
 fn device_of<'a>(named: &Named, devices: &Lookup<'a>) -> Option<&'a Device> {
     if named.device.is_empty() {
         let (kind, value) = named.placeholder.split_once(':')?;
-        devices.device(&[Identifier::of(kind, value)])
+        devices.device(&[Identifier::of(kind, value)]).or_else(|| {
+            (kind == kinds::identifier::ADDRESS)
+                .then(|| kinds::identifier::canonical(value))
+                .and_then(|canonical| devices.device(&[Identifier::of(kind, &canonical)]))
+        })
     } else {
         devices.devices().iter().find(|d| {
             d.id.0 == named.device || d.aliases.iter().any(|alias| alias.id.0 == named.device)

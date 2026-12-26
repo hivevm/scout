@@ -1637,6 +1637,49 @@ fn a_placeholder_end_goes_to_the_device_that_later_holds_its_identifier() {
 
 // Verifies: ARC-hand-set-links-are-corrections G-8
 #[test]
+fn a_placeholder_end_at_an_ipv4_mapped_address_goes_to_the_device_at_the_ipv4_address() {
+    let mut seen = Observations::default();
+    seen.by_hand(
+        at_device("a", 1, "ge1"),
+        at_placeholder("address:::ffff:192.0.2.10", "ge2"),
+    );
+    let d = device("d", "192.0.2.10", &[(2, "ge2")]);
+    let topology = seen.derive(&[a(), d]);
+    assert_eq!(
+        topology.links[0].ends,
+        [end("a", 1, "ge1"), end("d", 2, "ge2")],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
+fn a_placeholder_end_at_an_ipv4_mapped_address_goes_first_to_the_device_that_holds_it_as_written() {
+    let mut seen = Observations::default();
+    seen.by_hand(
+        at_device("a", 1, "ge1"),
+        at_placeholder("address:::ffff:192.0.2.10", "ge2"),
+    );
+    let mapped = device("m", "::ffff:192.0.2.10", &[(2, "ge2")]);
+    let topology = seen.derive(&[a(), mapped.clone()]);
+    assert_eq!(
+        topology.links[0].ends,
+        [end("a", 1, "ge1"), end("m", 2, "ge2")],
+        "{topology:#?}"
+    );
+
+    // A device at the IPv4 address does not take the end from the one that holds it as written.
+    let d = device("d", "192.0.2.10", &[(2, "ge2")]);
+    let topology = seen.derive(&[a(), d, mapped]);
+    assert_eq!(
+        topology.links[0].ends,
+        [end("a", 1, "ge1"), end("m", 2, "ge2")],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
 fn a_device_end_goes_to_the_device_that_holds_it_as_an_alias_and_one_no_device_holds_stays() {
     let mut merged = b();
     merged.aliases.push(Alias {
