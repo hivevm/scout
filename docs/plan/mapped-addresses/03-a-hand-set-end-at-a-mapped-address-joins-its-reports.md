@@ -3,7 +3,8 @@
 <!-- Cut from docs/plan/mapped-addresses/spec.md on 2026-12-26. Made from the backlog entry
      "A hand-set end at a mapped address no device holds joins no derived link", under
      docs/backlog/ by the slug of that title, which the commit that files this ticket deletes. The
-     maintainer answered Q3 (a), alone, on 2026-12-26. The entry said that the two links stand
+     maintainer answered Q3 (a), alone, on 2026-12-26, and the reading of
+     ARC-hand-set-links-are-corrections §4 the same day. The entry said that the two links stand
      side by side. The verification of 2026-12-26 corrected that: where the correction sits at the
      reporter's port, the derived link is not listed (ARC-hand-set-links-are-corrections §5), and
      what breaks is the evidence and the placeholder list. -->
@@ -28,27 +29,17 @@ placeholder `address:192.0.2.10` that the placeholder list holds.
 That reads clause 4 of the accepted ARC-hand-set-links-are-corrections: "An end that no device
 holds must stay as named."
 
-### The question for the maintainer
+### The maintainer's answer
 
-The session puts this question to the maintainer before any code, and stops until the answer is
-in this ticket:
+The maintainer answered on 2026-12-26: "as named" in ARC-hand-set-links-are-corrections §4 means
+the named identifier, read in its canonical form, as clause 21 of the proposed
+API-devices-merge-by-identifier-strength reads an address.
 
-- Does "as named" in ARC-hand-set-links-are-corrections §4 mean the identifier the end names,
-  which clause 21 of the proposed API-devices-merge-by-identifier-strength reads in canonical
-  form?
-  - **Yes:** no ADR is needed. The change implements within clause 4 of
-    ARC-hand-set-links-are-corrections and clause 21 of the proposed ADR
-    (NUC-decisions-are-proposed-then-accepted §2). Ticket 07 of the revision of 2026-12-25 took
-    the same reading for the device of such an end, without an ADR. The session then works the
-    criteria below with the maintainer.
-  - **No, it means the text as written:** an amending ADR is not possible, since nobody rewrites
-    an accepted project ADR outside a normalization (NUC-decisions-are-proposed-then-accepted §6).
-    A superseding ADR of ARC-hand-set-links-are-corrections is needed. The session proposes it
-    through `propose-adr`, in commits of ADRs only, and hands it to the maintainer before anything
-    is implemented against it (NUC-decisions-are-proposed-then-accepted §3). Only the maintainer
-    changes the status of either ADR.
-- The recommendation is yes, since an end that lists another spelling of the placeholder the list
-  holds names a placeholder that is not listed.
+- So no ADR is needed. The change implements within clause 4 of
+  ARC-hand-set-links-are-corrections and clause 21 of the proposed ADR
+  (NUC-decisions-are-proposed-then-accepted §2). Ticket 07 of the revision of 2026-12-25 took the
+  same reading for the device of such an end, without an ADR.
+- No session changes either ADR or its status.
 - The session also names to the maintainer that the REST filter of links by an end compares as
   written. A filter by `address:::ffff:192.0.2.10` then finds no link whose end is listed as
   `address:192.0.2.10`. That stays out of this ticket (spec, *Out of scope*). The maintainer
@@ -90,7 +81,7 @@ ARC-hand-set-links-are-corrections §7, and the REST filter of links by an end.
   `docs/ARCHITECTURE.md` (the entry of `mod-topology`).
 - `docs/adr/ARC-hand-set-links-are-corrections.md`, clauses 4 and 5 of the *Decision*;
   `docs/adr/API-devices-merge-by-identifier-strength.md`, clause 21;
-  `docs/adr/NUC-decisions-are-proposed-then-accepted.md`, clauses 2, 3, and 6.
+  `docs/adr/NUC-decisions-are-proposed-then-accepted.md`, clause 2.
 - `same_ends` and the join of a link set by hand and a derived one in
   `crates/mod-topology/src/lib.rs`, which compare the keys and need no change.
 - `docs/CONVENTIONS.md`: "A name with a rule is a type that keeps it" and "A rule changes
@@ -109,27 +100,23 @@ ARC-hand-set-links-are-corrections §7, and the REST filter of links by an end.
 
 ## Mode
 
-with the human, because the change reads ARC-hand-set-links-are-corrections §4, an accepted ADR,
-and only the maintainer decides that reading and every ADR (DEV-agent-harness-of-three §1). Of the
-conditions of NUC-large-work-is-planned §10:
+unattended, under NUC-large-work-is-planned §10:
 
-- A test decides each of criteria 1 to 4, a search criterion 5, and the checks criterion 6. That
-  condition holds.
-- The scope is one function of `mod-topology`, and a wrong result costs one revert. That condition
-  holds.
-- It touches what DEV-agent-harness-of-three §1 keeps with the maintainer: the reading of an
-  accepted ADR, and possibly a superseding ADR. That condition fails, so the ticket is not
-  unattended. It touches no code that stores, encrypts, decrypts, assigns, or hands out
-  credentials (DEV-agent-harness-of-three §11). It counts as one ticket under the cap of three
-  (DEV-agent-harness-of-three §9). It starts only once ticket 02 has closed, since both touch
-  `crates/mod-topology/tests/links.rs`.
+- A test decides each of criteria 1 to 4, a search criterion 5, and the checks criterion 6.
+- The scope is one function of `mod-topology`, and a wrong result costs one revert.
+- It touches nothing DEV-agent-harness-of-three keeps with the maintainer. It changes no ADR,
+  proposed or accepted, and not the specification (DEV-agent-harness-of-three §1). The one reading
+  of an accepted ADR it rests on, of ARC-hand-set-links-are-corrections §4, the maintainer
+  answered on 2026-12-26 (*The maintainer's answer*). It touches no code that stores, encrypts,
+  decrypts, assigns, or hands out credentials (DEV-agent-harness-of-three §11). It counts as one
+  ticket under the cap of three (DEV-agent-harness-of-three §9). It starts only once ticket 02 has
+  closed, since both touch `crates/mod-topology/tests/links.rs`, so the unattended tickets never
+  run at once.
 - A wrong result shows as a failing test of the links, or as an existing assertion that changes,
   which the review reads against this ticket. The revert undoes it. The tests of criteria 1 and 2
   prove it right, and they fail before the change.
-- Stop: the session writes the question of *The question for the maintainer* into its hand-off
-  and stops before any code, until the maintainer has answered in this ticket. On "no", it stops
-  again after the commits of the proposed superseding ADR, until the maintainer has reviewed
-  them. It stops as well where an existing assertion would change, where
-  `docs/adr/ARC-hand-set-links-are-corrections.md` or its status would have to change, or where
-  the checks stay red after three attempts. No session changes that ADR, proposed or accepted,
-  unattended.
+- Stop: the session writes what it found here and hands off where an existing assertion would
+  change, where an ADR, proposed or accepted, its status, or `docs/SPECIFICATION.md` would have to
+  change, where a path outside `crates/mod-topology/src/by_hand.rs`,
+  `crates/mod-topology/tests/links.rs`, and `docs/ARCHITECTURE.md` would have to change, or
+  where the checks stay red after three attempts.
