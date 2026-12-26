@@ -3,8 +3,10 @@
 <!-- Planned on 2026-12-26 from the questions of step 2.1, which take up v0.16.0 directly from
      v0.14.3 by one combined map. The maintainer answered M1 to M11 on 2026-12-26, and every
      recommendation stands: M1 a, M2 a, M3 a, M4 a, M5 a, M6 a, M7 a, M8 a, M9 (no credential
-     code is touched), M10 a, M11 a. The goal the maintainer set: v0.16.0 on main today, one
-     rebuild of the Dev Container, and every decision of the maintainer taken up front. -->
+     code is touched; after review round 1 by recommendation, in the narrower form that only
+     comments and `Verifies:` markers under the crates move), M10 a, M11 a. The goal the
+     maintainer set: v0.16.0 on main today, one rebuild of the Dev Container, and every decision
+     of the maintainer taken up front. -->
 
 ## Problem
 
@@ -48,10 +50,12 @@ runner script of the template's, and the Dev Container installs nuc 0.10.0.
   hooks that nuc-tools ships pin it, and so does the hooks pin check.
 - The required check stays the one job `checks`. No repository setting on GitHub changes.
 - The code under the crates, the credential code among it, does not change, nor does the
-  specification.
+  specification. At the acceptance, the comments and test markers under the crates that cite
+  a predecessor cite its successor.
 
-Nothing is stored, so there is no data to migrate. The citations of the project's own files move
-by the combined map of the questions of step 2.1.
+Nothing is stored, so there is no data to migrate. The citations of the project's own files
+move by the map in the notes of v0.16.0. The notes of v0.14.4, v0.14.5, and v0.15.0 carry no
+map.
 
 - Those of `NUC-checks-are-bash` move to `NUC-checks-run-by-nuc` during the take-up.
 - Those of the five predecessors move to their successors at the acceptance.
@@ -129,8 +133,8 @@ by the combined map of the questions of step 2.1.
     and their blob list, the rule budget, the rule file, the ADR template, the skills and their
     library, the hooks and their blob list, the adapter's settings sensor and its self-test, the
     two editor and attribute files, and the template's rule list and tables of the nuc
-    configuration. `git diff refs/template/v0.16.0 HEAD --` over those files prints nothing; the
-    tickets name the files. The reviewer confirms that it ran and printed nothing.
+    configuration. A diff of those files against the template's tag prints nothing; the tickets
+    name the files and the command. The reviewer confirms that it ran and printed nothing.
   - Fable reviews what the project changed: each hand-merged document and workflow, the lock, the
     project's own part of the nuc configuration, each own script and self-test changed or moved,
     the library copies beside them, the five successors, each citation moved against the map, the
@@ -149,7 +153,8 @@ by the combined map of the questions of step 2.1.
 ## Out of scope
 
 - A normalization of the record, and a change of the specification.
-- The code of the crates, the credential code among it, and the adapter of SQLite.
+- The code of the crates beyond those citations, the credential code among it, and the adapter
+  of SQLite.
 - nuc 0.14.0 in the Dev Container, a later raise by one line and its own rebuild.
 - Filing the template findings on hivevm/nuc or hivevm/nuc-tools; that waits for an instruction.
 - The dispatcher's prompts outside the tree.
@@ -166,5 +171,4 @@ by the combined map of the questions of step 2.1.
 - New ADRs before the take-up: the five successors of M4 a, proposed in ticket 01 and read by the
   maintainer before ticket 02 integrates. The maintainer accepts them in ticket 03, and the five
   predecessors flip to superseded in the same change.
-- No ADR is rewritten. In an accepted ADR of the project's, one citation moves by the map, in
-  place, at the acceptance: `NUC-checks-are-bash §4` becomes `NUC-checks-run-by-nuc §4`.
+- No ADR is rewritten.
