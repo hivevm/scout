@@ -42,8 +42,9 @@ address as written, and one reads a zoned address as no address at all.
   with a zone names no device, so two neighbours that announce one are two placeholders by their
   names. An address with a zone that names a device counts as that address.
 - A link set by hand to a placeholder of the kind address counts in the address's canonical form.
-  It takes in the reports of the same two ends, and it names the placeholder the list holds. That
-  reads clause 4 of an accepted ADR, and the maintainer decided that reading on 2026-12-26.
+  It takes in the reports of the same two ends. Where a report derives that placeholder, the end
+  names the placeholder the list holds. That reads clause 4 of an accepted ADR, and the maintainer
+  decided that reading on 2026-12-26.
 
 ## Existing behaviour
 
