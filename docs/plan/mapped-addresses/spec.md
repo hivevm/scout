@@ -104,7 +104,8 @@ on 2026-12-26 that no stored scope holds one (see *Out of scope*).
 - `core-model` drops the zone of an IPv6 address both where it decides what names no device and
   where it reads the canonical form of an address, so the two readings stay alike (Q6 a). A zone
   is local to the announcing device, and so it names nothing elsewhere. A value that is no IPv6
-  address before its `%` stays as written.
+  address before its `%` stays as written. A link set by hand to the placeholder of an address
+  with a zone thereby ends at the device of the address without it.
 - `mod-topology` reads a placeholder end of the kind address of a link set by hand in its
   canonical form, both as its key and as the end it lists (Q3 a). Stored corrections are covered,
   since nothing is rewritten. The REST adapter keeps the end as typed at intake (not Q3 c).

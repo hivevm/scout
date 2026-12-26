@@ -21,6 +21,10 @@ so it names nothing elsewhere.
 - So in `mod-discovery`, a zoned link-local address of a report is no address of it, as today, and
   a zoned routable address is queried at the address without its zone, where an allowed range
   holds it.
+- So a link set by hand whose end names the placeholder of an address with a zone, such as
+  `address:2001:db8::10%eth0`, ends at the device that holds `2001:db8::10`, where none holds the
+  address as written. `device_of` in `crates/mod-topology/src/by_hand.rs` calls `canonical` and
+  needs no change. Today that end stays as named.
 - `docs/ARCHITECTURE.md`, the entry of `core-model`, gets one sentence: its rule of what names no
   device and its canonical form read an IPv6 address without its zone.
 
@@ -28,7 +32,8 @@ A chassis ID keeps its value as announced where it names a device. This ticket c
 assertion.
 
 Out of scope: the SNMP adapter, which writes an address from an `IpAddr` and prints no zone. A
-range of a scope, which the REST adapter parses without a zone, as today. A link set by hand.
+range of a scope, which the REST adapter parses without a zone, as today. The end a link set by
+hand lists where no device holds it, which ticket 03 decides.
 
 ## Acceptance criteria
 
@@ -47,6 +52,11 @@ range of a scope, which the REST adapter parses without a zone, as today. A link
       management address `2001:db8::10%eth0`, when the topology is derived, then the link ends at
       that device and no placeholder is listed. A test of `links.rs`, beside
       `a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_address`,
+      decides it.
+- [ ] Given a link set by hand from A `ge1` to the placeholder `address:2001:db8::10%eth0` and a
+      device asked at `2001:db8::10`, when the topology is derived, then the link ends at that
+      device. A test of `links.rs`, beside
+      `a_placeholder_end_at_an_ipv4_mapped_address_goes_to_the_device_at_the_ipv4_address`,
       decides it.
 - [ ] Given the allowed range `2001:db8::1-2001:db8::30` and the starting address `2001:db8::1`,
       when that target reports a neighbour announcing `2001:db8::10%eth0` and the run is planned
@@ -71,8 +81,11 @@ range of a scope, which the REST adapter parses without a zone, as today. A link
 - `docs/adr/API-devices-merge-by-identifier-strength.md`, clause 21: `core-model` decides in one
   place what names no device, reads an address in its canonical form, and a link-local address
   names no device.
+- `docs/adr/ARC-hand-set-links-are-corrections.md`, clause 4: a placeholder end ends at the
+  device that holds the identifier the placeholder's identifier names.
 - `neighbour_ids` in `crates/mod-topology/src/lib.rs` and `reports` in
-  `crates/mod-discovery/src/lib.rs`, which call both functions and need no change.
+  `crates/mod-discovery/src/lib.rs`, which call both functions, and `device_of` in
+  `crates/mod-topology/src/by_hand.rs`, which calls `canonical`. None of them needs a change.
 - `docs/CONVENTIONS.md`: "A rule changes everywhere it is stated".
 - The golden path, two tests:
   - `two_neighbours_announcing_one_chassis_id_that_names_no_device_are_two_placeholders` of
@@ -83,8 +96,10 @@ range of a scope, which the REST adapter parses without a zone, as today. A link
 - The new tests cite as the tests beside them:
   - in `links.rs`, `// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3` for criteria 1
     and 2, and `// Verifies: API-devices-merge-by-identifier-strength G-8` for criterion 3;
+  - in `links.rs`, `// Verifies: ARC-hand-set-links-are-corrections G-8` for criterion 4, as
+    `a_placeholder_end_at_an_ipv4_mapped_address_goes_to_the_device_at_the_ipv4_address` does;
   - in `targets.rs`, `// Verifies: API-devices-merge-by-identifier-strength G-2 Q-2` for
-    criterion 4, and `// Verifies: API-devices-merge-by-identifier-strength G-2` for criterion 5.
+    criterion 5, and `// Verifies: API-devices-merge-by-identifier-strength G-2` for criterion 6.
 
   Citing an ADR changes no ADR. This ticket changes no ADR, proposed or accepted.
 
@@ -96,18 +111,22 @@ range of a scope, which the REST adapter parses without a zone, as today. A link
 
 unattended, under NUC-large-work-is-planned §10:
 
-- A test decides each of criteria 1 to 6, a search criterion 7, and the checks criterion 8.
+- A test decides each of criteria 1 to 7, a search criterion 8, and the checks criterion 9.
 - The scope is two functions of `core-model`, which read a zone alike. A wrong result costs one
   revert.
 - It touches nothing DEV-agent-harness-of-three keeps with the maintainer. It changes no ADR and
-  not the specification (DEV-agent-harness-of-three §1). It touches no code that stores, encrypts,
+  not the specification (DEV-agent-harness-of-three §1). It moves a placeholder end of a link set
+  by hand to the device of its address without the zone, under
+  ARC-hand-set-links-are-corrections §4. The maintainer confirmed that reading on 2026-12-26:
+  "as named" in that clause means the named identifier, read in its canonical form, as ticket 07
+  of the revision of 2026-12-25 took it. It touches no code that stores, encrypts,
   decrypts, assigns, or hands out credentials (DEV-agent-harness-of-three §11). It counts as one
   ticket under the cap of three (DEV-agent-harness-of-three §9). It starts only once ticket 01
   has closed, since both touch `crates/core-model/` and the entry of `core-model` in
   `docs/ARCHITECTURE.md`, so the two unattended tickets never run at once.
 - A wrong result shows as a failing test of the links or the targets, or as an existing assertion
   that changes, which this ticket allows none of. The revert undoes it. The tests of criteria 1 to
-  4 prove it right, and they fail before the change.
+  5 prove it right, and they fail before the change.
 - Stop: the session writes what it found here and hands off where any existing assertion would
   change, where an ADR, proposed or accepted, or `docs/SPECIFICATION.md` would have to change,
   where a path outside `crates/core-model/src/kinds.rs`, the two test files, and
