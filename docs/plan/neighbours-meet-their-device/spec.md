@@ -193,7 +193,7 @@ data.
   and 21), API-lists-in-force-by-order, API-rest-on-axum-with-tokens, API-snmp-through-proto-snmp,
   ARC-collector-between-core-and-protocols, ARC-hand-set-links-are-corrections (clause 4),
   ARC-ports-and-adapters, ARC-protobuf-schemas, ARC-synchronous-core,
-  ARC-topology-derives-after-the-inventory (clause 4), OPS-rust-toolchain-with-fuzzing,
+  ARC-topology-derives-after-the-inventory (clause 4), OPS-rust-toolchain-gated-by-nuc,
   SEC-credentials-sealed-in-sqlite, NUC-adrs-are-named-by-category, NUC-design-is-revised, and
   NUC-documents-are-fixed, and by their prose DEV-agent-harness-of-three,
   NUC-decisions-are-proposed-then-accepted, NUC-decisions-cite-tests, NUC-large-work-is-planned,

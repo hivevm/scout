@@ -101,9 +101,13 @@ map.
   - The take-up follows: the copy of the base, the upgrade, the hand merges, the project's own
     checks as tables. `nuc gate` is green at its end.
   - The host's checks, the close of the setup, and the acceptance close the branch.
-- **The successors (M4 a).** Five successors restate OPS-rust-toolchain-with-fuzzing,
-  OPS-dev-container, SEC-secret-scanning, OPS-mutants-on-the-diff, and SEC-action-references,
-  each with only the runner's mechanics and the moved paths replaced. Their identifiers are the
+- **The successors (M4 a).** Five successors restate five ADRs, each with only the runner's
+  mechanics and the moved paths replaced:
+  OPS-rust-toolchain-with-fuzzing as OPS-rust-toolchain-gated-by-nuc,
+  OPS-dev-container as OPS-dev-container-with-nuc,
+  SEC-secret-scanning as SEC-secret-scan-as-declared-check,
+  OPS-mutants-on-the-diff as OPS-mutants-as-declared-sensor, and
+  SEC-action-references as SEC-action-references-by-nuc-sense. Their identifiers are the
   maintainer's to choose; ticket 01 carries proposals. They stay proposed until the acceptance,
   and they bind the take-up as proposed ADRs bind the work that implements them.
   DEV-agent-harness-of-three is not superseded. Its *Enforcement* names the frontier sensor by

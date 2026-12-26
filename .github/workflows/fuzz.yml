@@ -1,16 +1,16 @@
 name: Fuzz
 
 # Runs every cargo-fuzz target of crates/fuzz once a week, ten minutes each, as Q-8 measures the
-# parsers of device data (OPS-rust-toolchain-with-fuzzing §10, §11). A run long enough to find
+# parsers of device data (OPS-rust-toolchain-gated-by-nuc §10, §11). A run long enough to find
 # something is too slow to gate a push, so this workflow is no gate: nuc.toml names it under
-# not_gates (OPS-rust-toolchain-with-fuzzing §13), and no required check names its job. The
+# not_gates (OPS-rust-toolchain-gated-by-nuc §13), and no required check names its job. The
 # targets build and pass clippy on stable on every push, as members of the workspace; the replay
 # test of crates/adapter-snmp runs their committed inputs there
-# (OPS-rust-toolchain-with-fuzzing §14).
+# (OPS-rust-toolchain-gated-by-nuc §14).
 #
 # The targets build on a dated nightly, since cargo-fuzz passes the unstable flags of its sanitizer
 # to the compiler; cargo-fuzz is installed at a pinned version. A raise of either is a commit of
-# its own (OPS-rust-toolchain-with-fuzzing §12), and the cache key names both, so a raise builds
+# its own (OPS-rust-toolchain-gated-by-nuc §12), and the cache key names both, so a raise builds
 # afresh.
 #
 # A run fails on a crash, a timeout of an input beyond ten seconds, or a memory beyond 2 GiB, and

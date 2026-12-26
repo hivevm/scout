@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Check: action references (SEC-action-references).
+# Check: action references (SEC-action-references-by-nuc-sense).
 #
 # The project references every action of its workflows by its major version tag and lets
 # Dependabot raise it. A table of nuc.toml runs 'nuc sense action-refs --require major-tag' for
@@ -34,7 +34,7 @@ while IFS= read -r hit; do
   owner="${ref%%/*}"
   [[ " $allowed " == *" $owner "* ]] && continue
   echo "Action references check: ${hit%%:*}: the owner '$owner' is neither of: $allowed" \
-    "— an ADR decides its reference first (SEC-action-references)." >&2
+    "— an ADR decides its reference first (SEC-action-references-by-nuc-sense)." >&2
   strangers=$((strangers + 1))
 done < <(grep -rnE '^[[:space:]]*(-[[:space:]]*)?uses:' .github/workflows/ 2>/dev/null)
 ((strangers == 0)) || exit 1

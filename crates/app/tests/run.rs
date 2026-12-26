@@ -4,7 +4,7 @@
 //!
 //! The SNMP agents are those of the simulator of `adapter-snmp`, in the test process, each on an
 //! address of its own in 127.0.0.0/8 (API-snmp-through-proto-snmp §1). The secrets are obvious
-//! fakes (SEC-secret-scanning).
+//! fakes (SEC-secret-scan-as-declared-check).
 
 mod common;
 

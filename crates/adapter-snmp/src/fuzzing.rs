@@ -1,4 +1,4 @@
-//! The seam of the fuzz targets of `crates/fuzz` (OPS-rust-toolchain-with-fuzzing §10): the
+//! The seam of the fuzz targets of `crates/fuzz` (OPS-rust-toolchain-gated-by-nuc §10): the
 //! decoding of a device's answers into observations, fed with answers a script of bytes makes up.
 //!
 //! A target names one [`Path`], the decoding of one part of a query. The script answers the

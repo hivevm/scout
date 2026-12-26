@@ -39,12 +39,13 @@
 
   // Runs inside the container once it is created. ShellCheck comes from the base image's signed
   // Debian archive, so the pre-push hook runs the shell lint CI runs; without it the lint skips
-  // itself locally. cargo-deny is built from crates.io at a pinned version (OPS-dev-container);
+  // itself locally. cargo-deny is built from crates.io at a pinned version
+  // (OPS-dev-container-with-nuc);
   // run in the workspace, cargo first installs the toolchain rust-toolchain.toml pins.
   // cargo-mutants, which the mutants sensor runs, is built after it in the same entry, since the
-  // entries run side by side and the toolchain is installed once (OPS-mutants-on-the-diff).
+  // entries run side by side and the toolchain is installed once (OPS-mutants-as-declared-sensor).
   // gitleaks comes from its release, verified by the SHA-256 its checksum file publishes
-  // (SEC-secret-scanning). The CI job installs the same versions.
+  // (SEC-secret-scan-as-declared-check). The CI job installs the same versions.
   "postCreateCommand": {
     "shellcheck": "sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck",
     "cargo-tools": "cargo install --locked cargo-deny --version 0.22.3 && cargo install --locked cargo-mutants --version 27.1.0",
@@ -64,7 +65,8 @@
     // they run no check and only guard main (NUC-hooks-run-nuc §4, §7). The Feature verifies the
     // binary against the checksums of its release.
     "ghcr.io/hivevm/features/nuc:0": {},
-    // Rust by rustup (OPS-dev-container). rust-toolchain.toml decides the version; the Feature
+    // Rust by rustup (OPS-dev-container-with-nuc).
+    // rust-toolchain.toml decides the version; the Feature
     // names the same one, so that the container installs no second toolchain. A raise changes
     // both in one commit.
     "ghcr.io/devcontainers/features/rust:1": {

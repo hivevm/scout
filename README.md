@@ -54,9 +54,9 @@ vocabulary in [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 ## Build, Test & Run
 
 The toolchain is Rust in one Cargo workspace, pinned by `rust-toolchain.toml`
-([OPS-rust-toolchain-with-fuzzing](docs/adr/OPS-rust-toolchain-with-fuzzing.md)). The Dev
+([OPS-rust-toolchain-gated-by-nuc](docs/adr/OPS-rust-toolchain-gated-by-nuc.md)). The Dev
 Container installs it with cargo-deny, cargo-mutants, and gitleaks
-([OPS-dev-container](docs/adr/OPS-dev-container.md)).
+([OPS-dev-container-with-nuc](docs/adr/OPS-dev-container-with-nuc.md)).
 [`scripts/check-build.sh`](scripts/check-build.sh) runs all of the steps below that
 `nuc gate`, the git hooks, and CI hold a change to.
 
@@ -70,7 +70,7 @@ Container installs it with cargo-deny, cargo-mutants, and gitleaks
   `crates/app/src/serve.rs` describes
 - **Fuzz:** `cargo +<the nightly that .github/workflows/fuzz.yml pins> fuzz run --fuzz-dir
   crates/fuzz <target>`, which that weekly workflow runs for each target
-  ([OPS-rust-toolchain-with-fuzzing](docs/adr/OPS-rust-toolchain-with-fuzzing.md)); the nightly
+  ([OPS-rust-toolchain-gated-by-nuc](docs/adr/OPS-rust-toolchain-gated-by-nuc.md)); the nightly
   and the cargo-fuzz it pins are installed by hand
 - **Mutants:** `scripts/report-mutants.sh --by-hand`, which runs cargo-mutants on the lines the
   branch changes under `crates/` and lists each mutant no test catches, within a bound of
@@ -78,7 +78,7 @@ Container installs it with cargo-deny, cargo-mutants, and gitleaks
   `MUTANTS_REPORT_FILE` names where `MUTANTS_REPORT_ROOT` names the work tree it reads; CI runs
   it on every pull request and puts that report on the job summary, and a hand-off of a change to
   the crates states its counts
-  ([OPS-mutants-on-the-diff](docs/adr/OPS-mutants-on-the-diff.md))
+  ([OPS-mutants-as-declared-sensor](docs/adr/OPS-mutants-as-declared-sensor.md))
 
 ## Usage
 

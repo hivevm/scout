@@ -248,7 +248,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
   `adapter-snmp`, built and linted on stable with the workspace and run weekly on a pinned nightly
   by `.github/workflows/fuzz.yml`
-  ([OPS-rust-toolchain-with-fuzzing](adr/OPS-rust-toolchain-with-fuzzing.md)). It alone may
+  ([OPS-rust-toolchain-gated-by-nuc](adr/OPS-rust-toolchain-gated-by-nuc.md)). It alone may
   depend on libfuzzer-sys. Their seeds, and each input a run failed on, live under
   `crates/adapter-snmp/tests/fuzz/<target>/`, where a regular test replays them.
   The BER decoding of an SNMP answer, async-snmp in IMEdge's copy, is to be fuzzed in IMEdge,

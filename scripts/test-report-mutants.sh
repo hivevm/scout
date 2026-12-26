@@ -36,7 +36,7 @@
 #     a test holds no mutant. Without cargo-mutants they skip with a notice outside CI and fail in
 #     CI (CI=true), where the job installs it.
 #
-# Verifies: OPS-mutants-on-the-diff NUC-checks-run-by-nuc
+# Verifies: OPS-mutants-as-declared-sensor NUC-checks-run-by-nuc
 # Inputs: scripts/report-mutants.sh scripts/lib/ .agents/lib/ rust-toolchain.toml .devcontainer/devcontainer.json .github/workflows/checks.yml
 #
 # Usage:

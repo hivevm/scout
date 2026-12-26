@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 #
-# Sensor: mutants on the diff (OPS-mutants-on-the-diff).
+# Sensor: mutants on the diff (OPS-mutants-as-declared-sensor).
 #
 # Runs cargo-mutants on the lines a change alters in the Rust source under crates/, by
 # 'cargo mutants --in-diff', and counts the mutants it tested and how each ended: caught,
 # survived, timed out, or unviable, which is a mutant that does not build. It lists each survivor by
 # its file, line, and replacement, as cargo-mutants names it. A survivor is a finding for the
-# review: the hand-off gives each one a reason or a test (OPS-mutants-on-the-diff §7). The sensor
+# review: the hand-off gives each one a reason or a test (OPS-mutants-as-declared-sensor §7). The
+# sensor
 # fails nothing (§5), so it exits 0 on survivors, on a change without Rust source (§6), without
 # cargo-mutants, and where cargo-mutants itself could not run, such as on a red baseline, which the
 # build check reports.
@@ -17,9 +18,10 @@
 # commits it, before it runs the sensor. The output of cargo-mutants goes to a temporary
 # directory and leaves the tree as it was.
 # The mutants run one at a time unless CARGO_MUTANTS_JOBS says otherwise, which cargo-mutants reads
-# itself (OPS-mutants-on-the-diff, Latitude).
+# itself (OPS-mutants-as-declared-sensor, Latitude).
 #
-# It runs in CI and by hand, never in a local run of the checks (OPS-mutants-on-the-diff, and the
+# It runs in CI and by hand, never in a local run of the checks (OPS-mutants-as-declared-sensor, and
+# the
 # maintainer's answer to its follow-up). It runs cargo-mutants where CI=true, or where a session
 # asks with --by-hand; anywhere else, as in a local run of nuc gate or of the hooks, it says so
 # and exits at once. nuc gate runs each table of nuc.toml whatever condition stands around it, so
@@ -83,7 +85,7 @@ name="Mutants sensor"
 # a copy of the sensor on a fixture inherits both variables, and its fixture is another tree, so
 # its report stays out of the file. Such a run says nothing of it. One that cannot be written is
 # named, and the report stands in the output alone: the sensor fails nothing
-# (OPS-mutants-on-the-diff §5).
+# (OPS-mutants-as-declared-sensor §5).
 report_file="${MUTANTS_REPORT_FILE:-}"
 if [[ -n "$report_file" ]]; then
   top="$(git rev-parse --show-toplevel 2> /dev/null)"
@@ -121,7 +123,7 @@ if ((!by_hand)) && [[ "${CI:-}" != true ]]; then
   exit 0
 fi
 # A bound that is no whole number of seconds above zero, an empty one included, is named and the
-# default is taken: the sensor fails nothing (OPS-mutants-on-the-diff §5).
+# default is taken: the sensor fails nothing (OPS-mutants-as-declared-sensor §5).
 bound="${MUTANTS_BOUND_SECONDS-1200}"
 if [[ ! "$bound" =~ ^[0-9]+$ ]] || ((10#$bound == 0)); then
   say "$name: MUTANTS_BOUND_SECONDS '$bound' is no whole number of seconds above zero — the default of 1200 s bounds the run."
@@ -146,7 +148,7 @@ if [[ ! -s "$tmp/diff" ]]; then
 fi
 
 if ! cargo mutants --version > /dev/null 2>&1; then
-  say "$name: cargo-mutants is not installed — skipped; the Dev Container and CI install it (OPS-mutants-on-the-diff)."
+  say "$name: cargo-mutants is not installed — skipped; the Dev Container and CI install it (OPS-mutants-as-declared-sensor)."
   exit 0
 fi
 
@@ -188,7 +190,7 @@ fi
 if ((missed == 0)); then
   say "$name ($short_base..working tree): $counts."
 else
-  say "$name ($short_base..working tree): $counts — each survivor needs a reason or a test in the hand-off (OPS-mutants-on-the-diff §7):"
+  say "$name ($short_base..working tree): $counts — each survivor needs a reason or a test in the hand-off (OPS-mutants-as-declared-sensor §7):"
   list survived "$out/missed.txt"
 fi
 if ((timeout)); then

@@ -8,7 +8,7 @@
 # table that runs nuc's sensor must carry '--require major-tag', since the check leaves the form
 # of a reference to that sensor.
 #
-# Verifies: SEC-action-references NUC-checks-run-by-nuc
+# Verifies: SEC-action-references-by-nuc-sense NUC-checks-run-by-nuc
 #
 # Usage:
 #     .github/scripts/test-check-action-refs.sh

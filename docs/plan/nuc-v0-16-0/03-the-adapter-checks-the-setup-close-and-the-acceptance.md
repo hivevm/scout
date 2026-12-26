@@ -31,7 +31,8 @@ then ready for its one pull request. The session first rebases the ticket branch
    report goes into the hand-off. Nothing changes on GitHub.
 4. **The acceptance, the maintainer's.**
    - Before the flip, the code span that cites `NUC-checks-run-by-nuc §4` in the successor of
-     OPS-mutants-on-the-diff becomes a link, in a commit of ADRs only.
+     OPS-mutants-on-the-diff, OPS-mutants-as-declared-sensor, becomes a link, in a commit of ADRs
+     only.
    - On the maintainer's word that the five successors are accepted, the session first moves the
      citations of the five predecessors by the steps of section 5 of the `propose-adr` skill:
      the map under `.scratch/` from the `Supersedes:` fields,

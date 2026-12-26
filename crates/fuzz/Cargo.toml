@@ -9,13 +9,14 @@ repository.workspace = true
 publish.workspace = true
 
 # cargo-fuzz finds its targets here, by `cargo fuzz --fuzz-dir crates/fuzz`
-# (OPS-rust-toolchain-with-fuzzing §10).
+# (OPS-rust-toolchain-gated-by-nuc §10).
 [package.metadata]
 cargo-fuzz = true
 
 [dependencies]
 adapter-snmp = { path = "../adapter-snmp", features = ["fuzzing"] }
-# Partly under NCSA, which deny.toml admits for this crate alone (OPS-rust-toolchain-with-fuzzing §8).
+# Partly under NCSA, which deny.toml admits for this crate alone
+# (OPS-rust-toolchain-gated-by-nuc §8).
 libfuzzer-sys = "0.4.13"
 
 [lints]

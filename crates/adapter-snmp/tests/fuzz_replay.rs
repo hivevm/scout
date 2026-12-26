@@ -1,5 +1,5 @@
 //! Replays every input committed for the fuzz targets of `crates/fuzz`: the seeds, and each
-//! input a run of a target once failed on (OPS-rust-toolchain-with-fuzzing §14). An input that
+//! input a run of a target once failed on (OPS-rust-toolchain-gated-by-nuc §14). An input that
 //! crashes the decoding fails its test here on every push, until its fix lands.
 //!
 //! The inputs live under `tests/fuzz/<target>/`, in the script format of the seam
@@ -67,7 +67,7 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
 }
 
 /// Every input of every target decodes without a crash.
-// Verifies: OPS-rust-toolchain-with-fuzzing
+// Verifies: OPS-rust-toolchain-gated-by-nuc
 // Verifies: Q-8
 #[test]
 fn every_committed_input_decodes_without_a_crash() {
@@ -81,7 +81,7 @@ fn every_committed_input_decodes_without_a_crash() {
 /// The seeds of each target reach its decoding: one of them yields an observation of the
 /// target's kind with a value read from the script. A seed that no longer does gives the fuzzer
 /// nothing to start from.
-// Verifies: OPS-rust-toolchain-with-fuzzing
+// Verifies: OPS-rust-toolchain-gated-by-nuc
 #[test]
 fn the_seeds_of_each_target_reach_its_decoding() {
     for path in Path::ALL {
@@ -101,7 +101,7 @@ fn the_seeds_of_each_target_reach_its_decoding() {
 }
 
 /// Every directory of inputs names a target, so that no input is left out of the replay.
-// Verifies: OPS-rust-toolchain-with-fuzzing
+// Verifies: OPS-rust-toolchain-gated-by-nuc
 #[test]
 fn every_directory_of_inputs_names_a_target() {
     let targets: Vec<&str> = Path::ALL.iter().map(|p| p.target()).collect();

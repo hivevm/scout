@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Secret scan of the repository by gitleaks (SEC-secret-scanning).
+# Secret scan of the repository by gitleaks (SEC-secret-scan-as-declared-check).
 #
 # Runs gitleaks with the configuration .gitleaks.toml at the root, which extends gitleaks' default
 # rules with the credentials of this domain, three times:

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Build, test, and lint of the Rust workspace (OPS-rust-toolchain-with-fuzzing).
+# Build, test, and lint of the Rust workspace (OPS-rust-toolchain-gated-by-nuc).
 #
 # Runs, in this order, and stops at the first that fails:
 #

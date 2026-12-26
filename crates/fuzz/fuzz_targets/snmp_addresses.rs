@@ -1,5 +1,5 @@
 //! The SNMP adapter's decoding of the addresses of IP-MIB, fed with answers the input makes up
-//! (OPS-rust-toolchain-with-fuzzing §10). Its seeds and crash inputs live under
+//! (OPS-rust-toolchain-gated-by-nuc §10). Its seeds and crash inputs live under
 //! `crates/adapter-snmp/tests/fuzz/snmp_addresses/`.
 
 #![no_main]

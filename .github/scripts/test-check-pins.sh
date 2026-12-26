@@ -9,7 +9,8 @@
 # A directory without rust-toolchain.toml or without a Dev Container definition passes with
 # nothing to compare. An argument it does not read exits 2.
 #
-# Verifies: OPS-rust-toolchain-with-fuzzing OPS-dev-container SEC-secret-scanning OPS-mutants-on-the-diff
+# Verifies: OPS-rust-toolchain-gated-by-nuc OPS-dev-container-with-nuc
+# Verifies: SEC-secret-scan-as-declared-check OPS-mutants-as-declared-sensor
 # Verifies: NUC-checks-run-by-nuc
 #
 # Usage:

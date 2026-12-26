@@ -66,12 +66,13 @@ crates/               # the crates: core-model, core-app, mod-*, adapter-*, app
                       # (ARC-ports-and-adapters); the architecture test in app/tests/
 schema/               # the Protobuf schemas of observations and jobs, and their recorded bytes
                       # (ARC-protobuf-schemas)
-rust-toolchain.toml   # the pinned Rust version and its components (OPS-rust-toolchain-with-fuzzing)
+rust-toolchain.toml   # the pinned Rust version and its components (OPS-rust-toolchain-gated-by-nuc)
 deny.toml             # cargo-deny: the allowed licenses, advisories, bans, and sources
 clippy.toml           # clippy: the methods it refuses, std::env::temp_dir among them
-.cargo/mutants.toml   # cargo-mutants: the files the mutants sensor leaves out (OPS-mutants-on-the-diff)
+.cargo/mutants.toml   # cargo-mutants: the files the mutants sensor leaves out
+                      # (OPS-mutants-as-declared-sensor)
 .gitleaks.toml        # gitleaks: the default rules and those for device credentials
-                      # (SEC-secret-scanning)
+                      # (SEC-secret-scan-as-declared-check)
 scripts/              # the project's own checks, sensors, and self-tests, which nuc.toml declares,
                       # their library copies under lib/, and the load test, run on instruction
 .github/workflows/    # checks.yml: one job that runs the checks by nuc gate --ci

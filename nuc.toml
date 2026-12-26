@@ -55,7 +55,7 @@ rules = [
 ]
 
 # The fuzz workflow runs the cargo-fuzz targets weekly on a nightly and gates no merge; the build
-# check below builds and lints the targets on every gate (OPS-rust-toolchain-with-fuzzing §13).
+# check below builds and lints the targets on every gate (OPS-rust-toolchain-gated-by-nuc §13).
 not_gates = [".github/workflows/fuzz.yml"]
 
 # The checks the list does not carry, which nuc gate runs beside it: the self-tests of the scripts
@@ -86,22 +86,23 @@ run = [
 
 # The project's own checks, which nuc gate runs beside the template's on every run
 # (NUC-checks-run-by-nuc §2):
-# - the secret scan (SEC-secret-scanning);
+# - the secret scan (SEC-secret-scan-as-declared-check);
 # - the private values sensor, which reads the maintainer's list of the values of the
 #   maintainer's devices only where the maintainer names it for one run; no table here, no
 #   session, and no CI step does, so its runs say in one line that no list is named;
 # - the terms the glossary avoids in the identifiers a change adds (NUC-documents-are-fixed §5).
 #   It takes no range: in CI it reads the change from its merge base with origin/main, which the
 #   checkout fetches, and fails if there is none;
-# - the Rust workspace's build, tests, and lints (OPS-rust-toolchain-with-fuzzing);
+# - the Rust workspace's build, tests, and lints (OPS-rust-toolchain-gated-by-nuc);
 # - the mutants sensor, which runs cargo-mutants on the lines a pull request changes in CI only,
 #   within a bound of its own, where it reports in the log and fails nothing
-#   (OPS-mutants-on-the-diff). In CI it reads the base the gate step hands it in $BASE. In any
+#   (OPS-mutants-as-declared-sensor). In CI it reads the base the gate step hands it in $BASE. In
+#   any
 #   other run, the hooks' included, it says so and exits at once; a session runs it with --by-hand
 #   before its hand-off;
-# - the action references (SEC-action-references): nuc sense action-refs holds their major tags
-#   and Dependabot's entry for them, and a check of the GitHub adapter of the project's own, under
-#   .github/scripts/ (NUC-host-is-an-adapter §2), their owners;
+# - the action references (SEC-action-references-by-nuc-sense): nuc sense action-refs holds
+#   their major tags and Dependabot's entry for them, and a check of the GitHub adapter of the
+#   project's own, under .github/scripts/ (NUC-host-is-an-adapter §2), their owners;
 # - the adapter's second check, of the pins the Dev Container and CI agree on;
 # - each self-test of these scripts, and ShellCheck on them and on scripts/lib/.
 # The load test of Q-5 builds the binaries in release and runs the server over thousands of
@@ -154,7 +155,7 @@ label = "Mutants sensor"
 run = ["bash", "scripts/report-mutants.sh"]
 
 # The form of every action reference and Dependabot's entry for them.
-# Verifies: SEC-action-references
+# Verifies: SEC-action-references-by-nuc-sense
 [[check]]
 label = "Action references form check"
 run = ["nuc", "sense", "action-refs", "--require", "major-tag"]
