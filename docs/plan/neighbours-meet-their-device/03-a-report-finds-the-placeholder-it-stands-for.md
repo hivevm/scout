@@ -121,6 +121,19 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
       The test
       `a_neighbour_whose_two_addresses_name_two_placeholders_joins_the_one_founded_first`
       decides it, and fails before the change.
+- [ ] Given a report from A at `ge1` of a neighbour that announces the address `198.51.100.9`
+      and then `198.51.100.10`, and no chassis ID and no name, when the topology is derived,
+      then it lists one placeholder, `address:198.51.100.10`, holding both addresses, and the
+      link at A `ge1` ends at it. The test
+      `a_placeholder_with_two_addresses_takes_the_one_that_sorts_first_as_text` decides it,
+      and fails before the change.
+- [ ] Given a report from A at `ge1` of a neighbour with the address `198.51.100.14` alone,
+      one at `ge2` with the chassis ID `chassis-v` alone, and one at `ge3` with `chassis-v`
+      and `198.51.100.14`, when the topology is derived, then it lists the two placeholders
+      `address:198.51.100.14` and `chassis-id:chassis-v`, and the link at A `ge3` ends at
+      `chassis-id:chassis-v`, not at the placeholder founded first. The test
+      `a_chassis_id_that_names_one_placeholder_wins_over_an_address_that_names_another`
+      decides it. It passes before the change and pins what must stay.
 - [ ] Given each new test, when `git grep -n -B2 <name> crates/mod-topology/tests/links.rs` runs,
       then the line `// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3` stands above
       it, as above the tests of clause 21; and `git grep -c -F <name>
@@ -169,7 +182,7 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
 unattended. The conditions of NUC-large-work-is-planned §10, DEV-agent-harness-of-three §1, and
 DEV-agent-harness-of-three §11, each answered:
 
-- A test decides criteria 1 to 11, a search criteria 12 to 15, and the checks criterion 16.
+- A test decides criteria 1 to 13, a search criteria 14 to 17, and the checks criterion 18.
 - The scope is the placeholders of `mod-topology` and one doc of `core-model`. No schema, store,
   adapter, or port changes. A wrong result costs one revert. It waits for ticket 01, since it
   implements the clause that ticket 01 submits and the maintainer reads first
@@ -187,7 +200,7 @@ DEV-agent-harness-of-three §11, each answered:
   3, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
   - clause 22 is not in the ADR on `main`, or it states another rule than *What to build*;
-  - a test needs another name than criterion 12 and ticket 01 fixed, or the ADR has to change;
+  - a test needs another name than criterion 14 and ticket 01 fixed, or the ADR has to change;
   - an existing test of the links, of the topology in `app`, or of the REST lists has to change an
     assertion, those of ends set by hand included;
   - a placeholder would need an id with a suffix, or an id that is none of its identifiers;

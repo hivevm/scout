@@ -120,9 +120,9 @@ before `198.51.100.9`.
       docs/adr/API-devices-merge-by-identifier-strength.md` runs, then it finds the line
       *Applies to*.
 - [ ] Given the change, when `git grep -c -F <name>
-      docs/adr/API-devices-merge-by-identifier-strength.md` runs for each of the eleven test names
-      of *What to build*, then each counts 1; on answer 2 (b), the same holds for the three names
-      of ticket 02.
+      docs/adr/API-devices-merge-by-identifier-strength.md` runs for each of the thirteen test
+      names, the eleven of *What to build* and the two of criteria 12 and 13 of ticket 03, then
+      each counts 1; on answer 2 (b), the same holds for the three names of ticket 02.
 - [ ] Given the change, when `git grep -n -F "joins the one founded first"` runs on the ADR and on
       `docs/plan/neighbours-meet-their-device/03-a-report-finds-the-placeholder-it-stands-for.md`,
       then it finds the phrase in both, or the phrase that states the maintainer's other answer to
