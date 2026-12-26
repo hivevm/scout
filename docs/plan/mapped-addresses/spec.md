@@ -91,7 +91,8 @@ on 2026-12-26 that no stored scope holds one (see *Out of scope*).
 5. As an operator, I want a neighbour that announces a routable management address with a zone to
    find the device at that address, so that a zone local to the announcer splits no device.
 6. As an operator, I want a link I set by hand to a mapped address to take in the reports of the
-   same ends, so that the link names its evidence and the placeholder the list holds.
+   same ends, so that the link names its evidence, and the placeholder the list holds where a
+   report derives it.
 
 ## Implementation decisions
 
