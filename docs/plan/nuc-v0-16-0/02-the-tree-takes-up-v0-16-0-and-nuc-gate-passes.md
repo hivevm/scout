@@ -5,10 +5,12 @@
 
 ## What to build
 
-The tree stands on template release v0.16.0, and `nuc gate` of nuc 0.13.0 runs every check the
-runner ran: the list nuc carries, and each of the project's own checks, sensors, and self-tests as
-a `[[check]]` table. It follows section 7 of the normalize skill and the notes of v0.14.4,
-v0.14.5, v0.15.0, and v0.16.0, by the combined map of the questions of step 2.1.
+The tree stands on template release v0.16.0, and `nuc gate` of nuc 0.13.0 runs the list nuc
+carries and each check, sensor, and self-test of the project's own directly under `scripts/`
+as a `[[check]]` table. The four scripts of the project's own under `scripts/host/github/`
+stay untouched and run nowhere until ticket 03 moves and declares them; the hand-off names
+that. It follows section 7 of the normalize skill and the notes of v0.14.4, v0.14.5, v0.15.0,
+and v0.16.0, by the map in the notes of v0.16.0.
 
 1. **The pin commit**, the first commit of `feat/nuc-v0-16-0`. It moves the entry
    `ghcr.io/hivevm/features/nuc:0` of `.devcontainer/devcontainer-lock.json` to version `0.13.0`,
@@ -17,20 +19,25 @@ v0.14.5, v0.15.0, and v0.16.0, by the combined map of the questions of step 2.1.
    The `minimum` of `nuc.toml` moves with the upgrade in step 3, not here: a minimum above the
    installed nuc 0.10.0 makes every hook refuse with `config/toml:old` until the rebuild. The pin
    commit leaves the tree on v0.14.3, green under `scripts/check-all.sh`.
-2. **The rebuild, by the maintainer.** The session lands the pin commit on `feat/nuc-v0-16-0` and
-   stops. The maintainer checks `feat/nuc-v0-16-0` out in `/workspaces/scout`, so no other
-   worktree may hold it then, and rebuilds the Dev Container once. The session resumes once
-   `nuc --version` prints 0.13.0.
-3. **The upgrade**, on the ticket branch: `nuc upgrade v0.16.0` with `refs/template/v0.16.0`
-   fetched as normalize section 7 step 2 says. The dry run of step 2.1 wrote 64 files, deleted
+2. **The rebuild, by the maintainer.** The pin commit is reviewed alone. On the maintainer's
+   instruction it goes onto `feat/nuc-v0-16-0`, and the session stops. Before the stop it
+   copies the outputs of the dry run of step 2.1 from `/tmp` to `.scratch/` of the primary
+   checkout, since a rebuild discards `/tmp`. The maintainer rebuilds only while no session
+   runs: ticket 01 stands at one of its stops with its work committed. The maintainer checks
+   `feat/nuc-v0-16-0` out in `/workspaces/scout`, so no other worktree may hold it then, and
+   rebuilds the Dev Container once. The session resumes once `nuc --version` prints 0.13.0.
+3. **The upgrade**, on the ticket branch, which the session first rebases onto
+   `feat/nuc-v0-16-0` on the maintainer's instruction (NUC-main-only-via-pr §2):
+   `nuc upgrade v0.16.0` with `refs/template/v0.15.0` and `refs/template/v0.16.0` fetched as
+   normalize section 7 step 2 says. The dry run of step 2.1 wrote 64 files, deleted
    72, and listed 15 for a hand merge.
-   - The copy of the base is a commit of ADRs only: the `NUC-` files, `docs/adr/NUC.blobs`, and
-     the template's part of the ADR index. `NUC-checks-are-bash` comes as the template's,
-     superseded by `NUC-checks-run-by-nuc`. No project ADR changes.
+   - The copy of the base is a commit of ADRs only: the `NUC-` files, `docs/adr/NUC.blobs`,
+     `docs/adr/template.md`, and the template's part of the ADR index. `NUC-checks-are-bash`
+     comes as the template's, superseded by `NUC-checks-run-by-nuc`. No project ADR changes.
    - The 15 hand merges: `.devcontainer/devcontainer-lock.json`, `.github/workflows/checks.yml`,
      `CONTRIBUTING.md`, `README.md`, `SECURITY.md`, `TEMPLATE-SETUP.md`, `docs/ARCHITECTURE.md`,
      `docs/CONVENTIONS.md`, `docs/adr/README.md`, the four template scripts the project changed
-     (`scripts/check-all.sh`, `scripts/sensor-tests-kept.sh` and its self-test,
+     (`scripts/sensor-tests-kept.sh` and its self-test, `scripts/test-check-all.sh`,
      `scripts/test-template-setup.sh`), which go, the backlog entry the upgrade lists, and the
      `run` line of the mutants sensor that it does not move.
    - The template's `docs/plan/v0-16-0-checks-run-by-nuc/`,
@@ -39,11 +46,11 @@ v0.14.5, v0.15.0, and v0.16.0, by the combined map of the questions of step 2.1.
    - The `Template release` line of the README names v0.16.0 (normalize section 7 step 4).
 4. **`nuc.toml`.** The template's `minimum`, `rules`, and tables, verbatim, its three `Setup `
    tables among them until ticket 03. `not_gates = [".github/workflows/fuzz.yml"]` above the
-   first table. Below the template's tables, the project's own: the 13 the upgrade moved, a table
-   that runs `scripts/report-mutants.sh`, and a ShellCheck table over the project's scripts under
-   `scripts/`. Their comment carries what the runner's comments said, citing
-   NUC-documents-are-fixed §5 and `NUC-checks-run-by-nuc §5`. No table declares
-   `scripts/load-test.sh`, which runs on instruction.
+   first table. Below the template's tables, the project's own: the 10 the upgrade moved, a table
+   that runs `scripts/report-mutants.sh`, and a ShellCheck table over the project's scripts
+   directly under `scripts/` and `scripts/lib/`. Their comment carries what the runner's
+   comments said, citing NUC-documents-are-fixed §5 and `NUC-checks-run-by-nuc §5`. No table
+   declares `scripts/load-test.sh`, which runs on instruction.
 5. **The CI gate step** becomes `run: nuc gate --verbose --ci "$INTO" "$BASE" "$HEAD_SHA"`. Its
    `env:` stays and reaches the checks. The header is merged by hand.
 6. **The own scripts kept running.**
@@ -70,11 +77,12 @@ The project's own cut of the tests-kept sensor goes with `scripts/sensor-tests-k
 ticket does not keep it alive (spec, *Implementation decisions*). Its false reports on a deleted
 ticket file are expected on this branch.
 
-**What may run in parallel to ticket 01.** Steps 1 and 2 at once, since the pin commit removes
-nothing. After the rebuild, steps 3 to 7 on the ticket branch. Nothing past the pin commit is
-rebased onto `feat/nuc-v0-16-0` before ticket 01's file is gone from it, which waits for the
-maintainer's reading. So ticket 01 is no blocker of the start: the pin commit and the rebuild wait
-for nothing, and the stops of *Mode* hold the integration.
+**What may run in parallel to ticket 01.** Step 1 at once; step 2 once ticket 01 stands at a
+stop. Steps 3 to 7 are prepared on the ticket branch beside ticket 01, and only their
+integration on `feat/nuc-v0-16-0` waits for the maintainer's reading. After the rebuild, nothing
+past the pin commit is rebased onto `feat/nuc-v0-16-0` before ticket 01's file is gone from it,
+which waits for that reading. So ticket 01 is no blocker of the start: the pin commit waits for
+nothing, the rebuild only for a stop of ticket 01, and the stops of *Mode* hold the integration.
 
 ## Acceptance criteria
 
@@ -105,39 +113,45 @@ The base is `feat/nuc-v0-16-0` once ticket 01 is on it.
 - [ ] Given the head, when
       `git grep -nE 'NUC-checks-are-bash|check-all\.sh|sensor-(mutants|private-values)'`
       runs with the pathspec `-- . ':!docs/adr/' ':!docs/backlog/' ':!docs/budget.txt'
-      ':!.agents/' ':!.githooks/' ':!docs/plan/nuc-v0-16-0/'`, then it prints nothing. The
-      excluded files are the record, the backlog, which ticket 03 rewords, the template's own
-      copies, and this plan, which names the old names as history.
+      ':!.agents/' ':!.githooks/' ':!docs/plan/nuc-v0-16-0/' ':!scripts/host/'`, then it prints
+      nothing. The excluded files are the record, the backlog, which ticket 03 rewords, the
+      template's own copies, this plan, which names the old names as history, and the host
+      scripts, which ticket 03 moves.
 - [ ] Given the CI workflow, when `grep -cF 'run: nuc gate --verbose --ci "$INTO" "$BASE"
       "$HEAD_SHA"' .github/workflows/checks.yml` runs, then it counts 1.
 - [ ] Given the head, when `grep -n 'Template release:\*\* v0.16.0' README.md` runs, then it
       finds one line.
+- [ ] Given the head, when `git grep -nE 'scripts/(check-docs|sensor-[a-z-]+)\.sh' --
+      docs/plan/neighbours-meet-their-device/` runs, then it prints nothing.
 - [ ] Given the branch, when for each commit `c` of `git rev-list feat/nuc-v0-16-0..HEAD` the
       command `git diff-tree --no-commit-id --name-only -r c` runs, then no commit lists a path
       under `docs/adr/` beside a path outside it, and `git diff --name-only
-      feat/nuc-v0-16-0...HEAD -- docs/adr/ | grep -vE '^docs/adr/(NUC-|NUC\.blobs$|README\.md$)'`
-      prints nothing.
+      feat/nuc-v0-16-0...HEAD -- docs/adr/ |
+      grep -vE '^docs/adr/(NUC-|NUC\.blobs$|README\.md$|template\.md$)'` prints nothing.
 - [ ] Given the branch, when `git diff --stat feat/nuc-v0-16-0...HEAD -- crates/
       docs/SPECIFICATION.md` runs, then it prints nothing.
 - [ ] Given the head, when `nuc check` and `nuc gate` run, then both pass. Each self-test of an own
-      script that passed under the runner passes under `nuc gate`, by its label in
-      `nuc gate --verbose`.
+      script directly under `scripts/` that passed under the runner passes under `nuc gate`, by
+      its label in `nuc gate --verbose`.
 
 ## Read first
 
 - Touches: `.devcontainer/devcontainer-lock.json`, `.devcontainer/devcontainer.json` (a comment),
-  `nuc.toml`, `.github/workflows/checks.yml`, `.cargo/mutants.toml`, `README.md`,
-  `CONTRIBUTING.md`, `SECURITY.md`, `TEMPLATE-SETUP.md`, `docs/ARCHITECTURE.md`,
-  `docs/CONVENTIONS.md`, `docs/adr/README.md`, `docs/adr/NUC-*.md`, `AGENTS.md`, `.agents/`,
-  `.githooks/`, `scripts/`, `docs/plan/neighbours-meet-their-device/`.
-- `.scratch/nuc-questions.md` whole, where it is present: the map, the citations, the own checks.
+  `nuc.toml`, `.github/workflows/checks.yml`, `.github/workflows/fuzz.yml`,
+  `.cargo/mutants.toml`, `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `TEMPLATE-SETUP.md`,
+  `docs/ARCHITECTURE.md`, `docs/CONVENTIONS.md`, `docs/adr/README.md`, `docs/adr/NUC-*.md`,
+  `AGENTS.md`, `.agents/`, `.githooks/`, `scripts/`, `scripts/fixtures/`,
+  `docs/plan/neighbours-meet-their-device/`.
+- `.scratch/nuc-questions.md` whole, where it is present: the citations and the own checks; the
+  map is in the notes.
 - `.agents/skills/normalize/SKILL.md`, sections 1 and 7.
 - `git show refs/template/v0.16.0:docs/adr/NUC-checks-run-by-nuc.md` and `:nuc.toml`; the release
-  notes of v0.14.4 to v0.16.0 on hivevm/nuc, read by `gh release view`.
-- The five successors of ticket 01, which bind this work as proposed ADRs.
+  notes of v0.14.4 to v0.16.0, read by `git cat-file tag refs/template/<tag>`.
+- The five successors of ticket 01, which bind this work as proposed ADRs, once ticket 01 has
+  committed them.
 - `docs/CONVENTIONS.md`, the conventions on scripts and self-tests.
-- The golden path: the dry run of step 2.1 and its output, where `/tmp/nuc-dry-upgrade.out`
-  still exists.
+- The golden path: the dry run of step 2.1 and its output, copied to `.scratch/` of the primary
+  checkout in step 2.
 - The seam: `nuc gate`, and each self-test through its table.
 
 ## Blocked by
@@ -165,10 +179,11 @@ and DEV-agent-harness-of-three §11, each answered:
 - A wrong result shows as a red `nuc gate`, a self-test that no longer runs, or a diff against
   the tag. The revert of the branch undoes it. The criteria and the gate prove it right.
 - Stops:
-  - after the pin commit is on `feat/nuc-v0-16-0`: the session hands off for the rebuild and
-    resumes only once `nuc --version` prints 0.13.0;
+  - after the pin commit is reviewed and on `feat/nuc-v0-16-0`: the session hands off for the
+    rebuild and resumes only once `nuc --version` prints 0.13.0;
   - before anything past the pin commit is rebased onto `feat/nuc-v0-16-0`: ticket 01's file is
-    gone from it, else the session waits;
+    gone from it, which `git ls-tree --name-only feat/nuc-v0-16-0 docs/plan/nuc-v0-16-0/ |
+    grep /01-` decides by printing nothing, else the session waits;
   - the upgrade writes, deletes, or lists other counts than 64, 72, and 15: the session compares
     with the dry run and asks the maintainer;
   - a fix needs a project ADR, the specification, or a file under `crates/` changed;
