@@ -1790,6 +1790,85 @@ fn a_placeholder_end_at_an_ipv4_mapped_address_goes_first_to_the_device_that_hol
 
 // Verifies: ARC-hand-set-links-are-corrections G-8
 #[test]
+fn a_placeholder_end_at_an_ipv4_mapped_address_no_device_holds_joins_the_reports_at_its_ipv4_address()
+ {
+    let neighbour = Neighbor {
+        chassis_id: String::new(),
+        management_addresses: vec!["::ffff:192.0.2.10".into()],
+        ..sees(named("ge1"), "", named("ge1"))
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &neighbour).by_hand(
+        at_device("a", 1, "ge1"),
+        at_placeholder("address:::ffff:192.0.2.10", "ge1"),
+    );
+    let topology = seen.derive(&[a()]);
+    assert_eq!(topology.links.len(), 1, "{topology:#?}");
+    let link = &topology.links[0];
+    assert_eq!(link.state, State::ByHand);
+    assert_eq!(
+        link.ends,
+        [
+            end("a", 1, "ge1"),
+            End {
+                device: EndDevice::Placeholder("address:192.0.2.10".into()),
+                port: PortRef {
+                    interface: None,
+                    name: "ge1".into(),
+                },
+            }
+        ]
+    );
+    let mut evidence = link.evidence.clone();
+    evidence.sort();
+    assert_eq!(evidence, ["o0", "o1"]);
+
+    assert_eq!(placeholder_ids(&topology), ["address:192.0.2.10"]);
+    for end in topology.links.iter().flat_map(|l| &l.ends) {
+        if let EndDevice::Placeholder(id) = &end.device {
+            assert!(
+                placeholder_ids(&topology).contains(&id.as_str()),
+                "{topology:#?}"
+            );
+        }
+    }
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
+fn a_placeholder_end_at_a_zoned_address_no_device_holds_is_the_placeholder_of_the_address_without_the_zone()
+ {
+    let mut seen = Observations::default();
+    seen.by_hand(
+        at_device("a", 1, "ge1"),
+        at_placeholder("address:2001:db8::10%eth0", "ge2"),
+    );
+    let topology = seen.derive(&[a()]);
+    assert_eq!(topology.links.len(), 1, "{topology:#?}");
+    assert_eq!(
+        topology.links[0].ends[1].device,
+        EndDevice::Placeholder("address:2001:db8::10".into())
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
+fn a_placeholder_end_at_a_chassis_id_no_device_holds_stays_as_written() {
+    let mut seen = Observations::default();
+    seen.by_hand(
+        at_device("a", 1, "ge1"),
+        at_placeholder("chassis-id:::ffff:192.0.2.10", "ge2"),
+    );
+    let topology = seen.derive(&[a()]);
+    assert_eq!(topology.links.len(), 1, "{topology:#?}");
+    assert_eq!(
+        topology.links[0].ends[1].device,
+        EndDevice::Placeholder("chassis-id:::ffff:192.0.2.10".into())
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
 fn a_device_end_goes_to_the_device_that_holds_it_as_an_alias_and_one_no_device_holds_stays() {
     let mut merged = b();
     merged.aliases.push(Alias {
