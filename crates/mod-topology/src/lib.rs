@@ -327,7 +327,7 @@ impl Built {
     fn add(&mut self, report: &Report<'_>, devices: &Lookup<'_>) {
         let neighbor = &report.neighbor;
         if neighbor.chassis_id.is_empty()
-            && neighbor.management_addresses.iter().all(String::is_empty)
+            && neighbor.management_addresses.is_empty()
             && neighbor.name.is_empty()
         {
             return;

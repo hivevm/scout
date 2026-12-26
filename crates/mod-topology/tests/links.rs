@@ -1400,6 +1400,30 @@ fn a_neighbour_with_no_identifier_neither_confirms_nor_contradicts_a_link() {
     );
 }
 
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn a_neighbour_announcing_only_empty_addresses_keeps_its_link_placeholder_and_port() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &announcing("ge1", "", "", &[""]));
+    let topology = seen.derive(&[a()]);
+    let ends: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(
+        ends,
+        [(
+            known("a"),
+            EndDevice::Placeholder("address:".into()),
+            State::OneSided
+        )],
+        "{topology:#?}"
+    );
+    assert_eq!(placeholder_ids(&topology), ["address:"], "{topology:#?}");
+    assert_eq!(
+        port_summary(&topology),
+        [("a", "ge1", false)],
+        "{topology:#?}"
+    );
+}
+
 // Verifies: API-devices-merge-by-identifier-strength G-8
 #[test]
 fn a_neighbour_announcing_a_loopback_management_address_finds_its_device() {
