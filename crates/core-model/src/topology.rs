@@ -91,7 +91,10 @@ pub struct PortHint {
 /// A device known only from the reports of its neighbours.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Placeholder {
-    /// Its identifier: the kind and the value of its best identifier, joined by `:`.
+    /// Its identifier: the kind and the value of one of its identifiers, joined by `:`. It is the
+    /// first of them that no placeholder founded earlier took: a chassis ID, then an address, then
+    /// a name, and within one kind the value that sorts first as text
+    /// (API-devices-merge-by-identifier-strength §22).
     pub id: String,
     /// What the reports name it by.
     pub identifiers: Vec<Identifier>,

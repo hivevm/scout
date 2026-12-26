@@ -29,8 +29,8 @@ message End {
   // The identifier the inventory gave a device, or an alias of it; empty where the end is a
   // placeholder.
   string device = 1;
-  // The identifier of a placeholder: the kind and the value of its best identifier, joined by
-  // `:`; empty where the end is a device.
+  // The identifier of a placeholder: the kind and the value of one of its identifiers, joined
+  // by `:`, as the topology lists it; empty where the end is a device.
   string placeholder = 2;
   Port port = 3;
 }

@@ -33,12 +33,24 @@
 //! still names its reporter's port, as no neighbour of that port, so it alone makes no port shared
 //! (API-devices-merge-by-identifier-strength §21).
 //!
+//! A report of a neighbour that no device holds finds its placeholder by its strongest identifier
+//! that names exactly one placeholder, unless the two contradict; else it joins the one founded
+//! first of those its identifiers name and it does not contradict; else it founds one. A chassis
+//! ID both hold decides whether they contradict; where none does, names that one protocol reported
+//! do, and names of two protocols never contradict. Once all reports are read, each placeholder,
+//! in the order founded, takes as its identifier the first of its identifiers that no earlier one
+//! took: a chassis ID, then an address, then a name, and within one kind the value that sorts first
+//! as text. One whose every identifier is taken joins the one founded first that holds its first
+//! identifier. The links and the ports name each placeholder by that identifier
+//! (API-devices-merge-by-identifier-strength §22).
+//!
 //! It is the `Deriver` named `topology` of `core-app`. It derives from the observations of a scope
 //! and the devices the inventory derived for it in the same unit of work, which the core hands it
 //! in its input (ARC-topology-derives-after-the-inventory §2, §3). Its types stand in
 //! `core_model::topology`.
 
 mod by_hand;
+mod placeholder;
 mod port;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -54,6 +66,7 @@ use core_model::{Device, DeviceId, Identifier, Lookup, Observation, lists};
 use prost::Message;
 
 use by_hand::ByHand;
+use placeholder::Placeholders;
 use port::{PortKey, key, resolve};
 
 /// The topology module.
@@ -83,11 +96,40 @@ fn links(observations: &[Observation], known: &[Device]) -> Topology {
         .into_iter()
         .map(|d| known[d].id.clone())
         .collect();
+    let mut placeholders = Placeholders::default();
+    let fars: Vec<Far<'_>> = reports
+        .iter()
+        .map(|report| far(report, &devices, &mut placeholders))
+        .collect();
+    let (placeholders, ids) = placeholders.written();
     let mut built = Built::default();
-    for report in &reports {
-        built.add(report, &devices);
+    for (report, far) in reports.iter().zip(&fars) {
+        built.add(report, &devices, far, &ids);
     }
-    built.finish(&silent, by_hand::read(observations, &devices))
+    built.finish(&silent, by_hand::read(observations, &devices), placeholders)
+}
+
+/// What a report's neighbour is.
+enum Far<'a> {
+    /// Nothing: the neighbour is left with no identifier.
+    Nothing,
+    /// The device the inventory holds it as.
+    Device(&'a Device),
+    /// A placeholder, by the order it was founded in.
+    Placeholder(usize),
+}
+
+/// What a report's neighbour is: the device its identifiers name, else the placeholder it finds
+/// or founds (API-devices-merge-by-identifier-strength §22).
+fn far<'a>(report: &Report<'_>, devices: &Lookup<'a>, placeholders: &mut Placeholders) -> Far<'a> {
+    let ids = neighbour_ids(&report.neighbor);
+    if ids.is_empty() {
+        Far::Nothing
+    } else if let Some(device) = devices.device(&ids) {
+        Far::Device(device)
+    } else {
+        Far::Placeholder(placeholders.add(ids, &report.neighbor.protocol))
+    }
 }
 
 /// One neighbour a device reported.
@@ -312,8 +354,6 @@ struct PortBuilding {
 struct Built {
     links: Vec<Building>,
     by_ends: HashMap<[EndKey; 2], usize>,
-    placeholders: Vec<Placeholder>,
-    by_placeholder: HashMap<String, usize>,
     ports: Vec<PortBuilding>,
     by_port: HashMap<EndKey, usize>,
     /// The devices that report any neighbour.
@@ -321,10 +361,11 @@ struct Built {
 }
 
 impl Built {
-    /// Adds a report. A report that names its neighbour by anything names its reporter's port. A
-    /// neighbour left with no identifier adds no neighbour to that port, and no link
-    /// (API-devices-merge-by-identifier-strength §21).
-    fn add(&mut self, report: &Report<'_>, devices: &Lookup<'_>) {
+    /// Adds a report whose neighbour is `far`. `ids` holds the identifier written to each
+    /// placeholder, by the order founded. A report that names its neighbour by anything names
+    /// its reporter's port. A neighbour left with no identifier adds no neighbour to that port,
+    /// and no link (API-devices-merge-by-identifier-strength §21).
+    fn add(&mut self, report: &Report<'_>, devices: &Lookup<'_>, far: &Far<'_>, ids: &[String]) {
         let neighbor = &report.neighbor;
         if neighbor.chassis_id.is_empty()
             && neighbor.management_addresses.is_empty()
@@ -345,51 +386,24 @@ impl Built {
             .map(|i| i.description.as_str())
             .filter(|d| !d.is_empty())
             .unwrap_or(&local_port.description);
-        let ids = neighbour_ids(neighbor);
-        if ids.is_empty() {
-            self.port(&local, description, None);
-            return;
-        }
         let remote_port = neighbor.port.clone().unwrap_or_default();
-        let remote = match devices.device(&ids) {
-            Some(device) => End {
+        let remote = match far {
+            Far::Nothing => {
+                self.port(&local, description, None);
+                return;
+            }
+            Far::Device(device) => End {
                 device: EndDevice::Known(device.id.clone()),
                 port: resolve(&remote_port, &device.interfaces),
             },
-            None => End {
-                device: EndDevice::Placeholder(self.placeholder(ids)),
+            Far::Placeholder(index) => End {
+                device: EndDevice::Placeholder(ids[*index].clone()),
                 port: resolve(&remote_port, &[]),
             },
         };
         self.reporting.insert(local.device.clone());
         self.port(&local, description, Some(&remote.device));
         self.link(local, remote, report.order, &report.observation.id);
-    }
-
-    /// The identifier of the placeholder the identifiers name, recorded with them.
-    fn placeholder(&mut self, mut ids: Vec<Identifier>) -> String {
-        ids.sort_by_key(|id| std::cmp::Reverse(identifier::strength(&id.kind)));
-        let best = &ids[0];
-        let id = placeholder_id(&best.kind, &best.value);
-        match self.by_placeholder.get(&id) {
-            Some(&found) => {
-                let found = &mut self.placeholders[found];
-                for identifier in ids {
-                    if !found.identifiers.contains(&identifier) {
-                        found.identifiers.push(identifier);
-                    }
-                }
-            }
-            None => {
-                self.by_placeholder
-                    .insert(id.clone(), self.placeholders.len());
-                self.placeholders.push(Placeholder {
-                    id: id.clone(),
-                    identifiers: ids,
-                });
-            }
-        }
-        id
     }
 
     /// Records a reporter's port with its description, and the neighbour reported there if any.
@@ -554,7 +568,12 @@ impl Built {
     /// derived link at a port of a link set by hand is not listed. A link set by hand that joins
     /// none comes after the derived links. The ports, placeholders, and loop hints the reports
     /// derive stay.
-    fn finish(mut self, silent: &HashSet<DeviceId>, by_hand: Vec<ByHand>) -> Topology {
+    fn finish(
+        mut self,
+        silent: &HashSet<DeviceId>,
+        by_hand: Vec<ByHand>,
+        placeholders: Vec<Placeholder>,
+    ) -> Topology {
         self.fold();
         let conflicts = self.conflicts();
         let states: Vec<State> = (0..self.links.len())
@@ -641,7 +660,7 @@ impl Built {
             .collect();
         Topology {
             links,
-            placeholders: self.placeholders,
+            placeholders,
             ports: self
                 .ports
                 .into_iter()

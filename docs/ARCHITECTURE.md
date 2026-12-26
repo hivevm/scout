@@ -166,7 +166,17 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   chassis ID or a management address that names no device is no identifier of a neighbour, and a
   neighbour left with none gives no link and no placeholder. Such a report
   still names its reporter's port, with its description, and adds no neighbour to it, so it alone
-  makes no port shared. A management address counts in its
+  makes no port shared. A report of a neighbour that no device holds finds its placeholder by its
+  strongest identifier that names exactly one placeholder, unless the two contradict, else joins
+  the one founded first of those its identifiers name and it does not contradict, else founds one.
+  A chassis ID both hold decides whether they contradict; else names that one protocol reported
+  do, and names of two protocols never contradict. Once all reports are read, each placeholder in
+  the order founded takes the first of its identifiers no earlier one took, a chassis ID, then an
+  address, then a name, and within one kind the value that sorts first as text. One whose every
+  identifier is taken joins the one founded first that holds its first identifier, and no id
+  takes a suffix, all by
+  [API-devices-merge-by-identifier-strength §22](adr/API-devices-merge-by-identifier-strength.md).
+  A management address counts in its
   canonical form, so an IPv4-mapped address names the device or the placeholder at its IPv4
   address. A device is silent where the failure list in force of each of its subjects, keyed by
   the whole subject the list names, says the target did not answer
