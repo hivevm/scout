@@ -355,6 +355,55 @@ fn a_filter_of_links_by_an_end_without_a_scope_matches_in_every_scope() {
 
 // Verifies: API-rest-on-axum-with-tokens
 #[test]
+fn a_filter_of_links_by_a_placeholder_reads_its_address_in_canonical_form() {
+    // The filter reads a value of the kind address in canonical form, as the topology writes the
+    // placeholder; a value of another kind and a value without `:` stay as written.
+    let api = Api::start();
+    let reader = api.token("dashboard", "read");
+    let operator = api.token("operator", "operate");
+    define_lab(&api, &operator);
+    let mut observations = switch(C, "198.51.100.1");
+    observations.extend(switch("192.0.2.4", "2001:db8::10"));
+    // A neighbour named by its chassis ID alone.
+    let mut by_chassis = switch("192.0.2.5", "198.51.100.2");
+    let report = by_chassis.last_mut().unwrap();
+    let mut neighbor = Neighbor::decode(report.payload.as_slice()).unwrap();
+    neighbor.management_addresses.clear();
+    neighbor.chassis_id = "::ffff:198.51.100.1".into();
+    report.payload = neighbor.encode_to_vec();
+    observations.extend(by_chassis);
+    api.submit(Batch { observations });
+    let set = set_link(
+        &api,
+        &operator,
+        "lab",
+        json!({ "device": "lab/x", "port": { "name": "ge1" } }),
+        json!({ "placeholder": "patch-panel", "port": { "name": "1" } }),
+    );
+    assert_eq!(set.status, 201, "{}", set.body);
+
+    let found = |placeholder: &str| {
+        let answer = api.get(&format!("/api/v1/links?placeholder={placeholder}"), &reader);
+        assert_eq!(answer.status, 200, "{placeholder}: {}", answer.body);
+        answer.body["items"].clone()
+    };
+    for (written, canonical) in [
+        ("address:::ffff:198.51.100.1", "address:198.51.100.1"),
+        ("address:2001:db8::10%25eth0", "address:2001:db8::10"),
+    ] {
+        let links = found(canonical);
+        assert_eq!(links.as_array().unwrap().len(), 1, "{canonical}: {links:#}");
+        assert_eq!(found(written), links, "{written}");
+    }
+    let by_chassis = found("chassis-id:::ffff:198.51.100.1");
+    assert_eq!(by_chassis.as_array().unwrap().len(), 1, "{by_chassis:#}");
+    assert_eq!(found("chassis-id:198.51.100.1"), json!([]));
+    let by_hand = found("patch-panel");
+    assert_eq!(by_hand.as_array().unwrap().len(), 1, "{by_hand:#}");
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
 fn the_scheme_bearer_is_matched_in_any_case() {
     // RFC 9110 §11.1: the scheme of an Authorization header is case-insensitive.
     let api = Api::start();

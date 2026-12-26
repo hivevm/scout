@@ -220,19 +220,6 @@ fn neighbour_ids(neighbor: &Neighbor) -> Vec<Identifier> {
     ids
 }
 
-/// The identifier of a placeholder, `<kind>:<value>`, written from the kind and the value of
-/// the identifier that names it. It writes the value of an address in the address's canonical
-/// form (API-devices-merge-by-identifier-strength §21, ARC-hand-set-links-are-corrections §4).
-/// A report and an end set by hand name a placeholder by it alike.
-fn placeholder_id(kind: &str, value: &str) -> String {
-    let value = if kind == identifier::ADDRESS {
-        identifier::canonical(value)
-    } else {
-        value.to_owned()
-    };
-    format!("{kind}:{value}")
-}
-
 type EndKey = (EndDevice, PortKey);
 
 /// A link as its reports build it.

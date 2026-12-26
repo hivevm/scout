@@ -60,10 +60,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   of addresses leaves out, serves the topology, discovery, and the inventory
   ([API-devices-merge-by-identifier-strength](adr/API-devices-merge-by-identifier-strength.md)).
   Its rule of what names no device and its canonical form of an address read an IPv6 address
-  without its zone. Its types are generated from the Protobuf files under `schema/`
+  without its zone. Its one writing of the identifier of a placeholder, `placeholder_id`, serves
+  the topology and the inquiry of the links alike. Its types are generated from the Protobuf
+  files under `schema/`
   ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the
-  inquiry, and the definition of scopes, which refuses allowed ranges of more than 65,536
+  inquiry, where the filter of the links reads a placeholder of the kind address in canonical
+  form, and the definition of scopes, which refuses allowed ranges of more than 65,536
   addresses and a hop limit over 16; a scope's name, like a token's, is a `Name` of `core-model`,
   whose constructor alone keeps the rule of a name.
   Outbound: the repository, which takes a batch alone as one unit of work and marks the scopes it

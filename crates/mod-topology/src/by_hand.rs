@@ -5,12 +5,12 @@ use std::collections::{HashMap, HashSet};
 
 use core_model::kinds;
 use core_model::schema::topology::correction::v1::{Correction, End as Named, correction::Action};
-use core_model::topology::{End, EndDevice, PortRef};
+use core_model::topology::{End, EndDevice, PortRef, placeholder_id};
 use core_model::{Device, DeviceId, Identifier, Lookup, Observation};
 use prost::Message;
 
+use crate::EndKey;
 use crate::port::key;
-use crate::{EndKey, placeholder_id};
 
 /// A link set by hand, its ends resolved against the devices.
 pub(crate) struct ByHand {
