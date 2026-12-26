@@ -1366,6 +1366,27 @@ fn a_neighbour_with_no_identifier_keeps_its_reporters_port_listed() {
 
 // Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
 #[test]
+fn a_neighbour_with_no_identifier_keeps_the_description_its_report_gives() {
+    let unnamed = Neighbor {
+        local_port: Some(Reported {
+            description: "to the lab".into(),
+            ..named("ge2")
+        }),
+        ..announcing("ge2", "", "", &["fe80::2"])
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &unnamed);
+    let topology = seen.derive(&[a()]);
+    assert_eq!(
+        port_summary(&topology),
+        [("a", "ge2", false)],
+        "{topology:#?}"
+    );
+    assert_eq!(topology.ports[0].description, "to the lab");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
 fn a_neighbour_with_no_identifier_makes_no_port_shared() {
     let named_b = sees(named("ge1"), "b", named("ge2"));
     let unnamed = announcing("ge1", "", "", &["fe80::1"]);
