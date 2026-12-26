@@ -20,14 +20,20 @@ ADR. In short, as the spec's *Implementation decisions* state it:
 
 - A report finds its placeholder by its strongest identifier that names exactly one placeholder,
   unless the two contradict. A strong or medium kind of which both hold values and share none
-  contradicts. Where no such kind decides, two names reported by one protocol that differ
-  contradict. Names of two protocols are not compared.
-- A report whose strongest identifier names several placeholders, and no identifier exactly one,
-  joins the one founded first.
+  contradicts. A report and a placeholder that share a chassis ID do not contradict, whatever
+  their names. Where no such kind decides, they contradict where both hold names reported by one
+  protocol and share none of them. Names of two protocols are not compared.
+- A report that finds no placeholder so, and whose identifiers name several placeholders,
+  joins the one founded first of those it does not contradict. A report that contradicts
+  each of them founds one.
 - A report that finds no placeholder founds one.
-- A placeholder's id is the kind and the value of its best identifier, written once all reports
-  are read. Where a placeholder founded earlier holds that id, the later one takes its next
-  identifier, its name. No id takes a suffix.
+- A placeholder's identifier must be the kind and the value of one of its identifiers.
+  `mod-topology` must write it once all reports are read, to the placeholders in the order
+  they were founded. Each takes the first of its identifiers that no earlier placeholder
+  took: a chassis ID, then an address, then a name, and within one kind the value that
+  sorts first as text.
+- No id takes a suffix. A placeholder each of whose identifiers an earlier placeholder took
+  is decided by question 3 of ticket 01.
 
 Where it goes:
 
@@ -57,11 +63,12 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
       fails before the change.
 - [ ] Given a report from A at `ge1` by LLDP of a neighbour with the chassis ID `chassis-z`, the
       address `198.51.100.8`, and the name `zeta`, and one at `ge1` by CDP with `198.51.100.8` and
-      `zeta`, when the topology is derived, then it lists one placeholder, `chassis-id:chassis-z`,
-      holding all three identifiers, and one link at A `ge1` with both reports as its evidence,
-      and the port A `ge1` is not shared; and the same holds with the CDP report stored first.
-      The test `one_neighbour_reported_by_lldp_and_by_cdp_is_one_placeholder_in_either_order`
-      decides it, and fails before the change.
+      `zeta`, both naming the neighbour's port `ge1`, when the topology is derived, then it lists
+      one placeholder, `chassis-id:chassis-z`, holding all three identifiers, and one link at
+      A `ge1` with both reports as its evidence, and the port A `ge1` is not shared; and the same
+      holds with the CDP report stored first. The test
+      `one_neighbour_reported_by_lldp_and_by_cdp_is_one_placeholder_in_either_order` decides it,
+      and fails before the change.
 - [ ] Given a report from A at `ge1` by LLDP of a neighbour with `198.51.100.9` and the name `eta`,
       and one at `ge1` by CDP with `198.51.100.9` and the name `theta`, when the topology is
       derived, then it lists one placeholder, `address:198.51.100.9`, holding both names. The test
@@ -71,12 +78,30 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
       at `address:198.51.100.7`, the one founded first; the report joins the one founded first.
       The test `a_neighbour_whose_address_names_two_placeholders_joins_the_one_founded_first`
       decides it.
+- [ ] Given the two reports of criterion 1, and a third from A at `ge3` with
+      `198.51.100.7` and the name `gamma`, when the topology is derived, then it lists
+      three placeholders, `address:198.51.100.7`, `name:beta`, and `name:gamma`, and the
+      link at A `ge3` ends at `name:gamma`. The test
+      `three_neighbours_at_one_address_with_three_names_are_three_placeholders` decides it,
+      and fails before the change.
 - [ ] Given a report from A at `ge1` of a neighbour with the chassis ID `chassis-x` and the
       address `198.51.100.10`, and one at `ge2` with `chassis-y` and `198.51.100.10`, when the
       topology is derived, then it lists the two placeholders `chassis-id:chassis-x` and
       `chassis-id:chassis-y`. The test
       `two_neighbours_with_two_chassis_ids_at_one_address_stay_two_placeholders` decides it. It
       passes before the change and pins what must stay.
+- [ ] Given a report from A at `ge1` of a neighbour with the chassis ID `chassis-w` and the name
+      `omega`, and one at `ge2` with `chassis-w` and the name `psi`, when the topology is derived,
+      then it lists one placeholder, `chassis-id:chassis-w`, holding both names. The test
+      `two_reports_that_share_a_chassis_id_are_one_placeholder_whatever_their_names` decides it.
+      It passes before the change and pins what must stay.
+- [ ] Given five reports from A of a neighbour at `198.51.100.11`, stored in this order: at `ge1`
+      by LLDP with the name `alpha` and by CDP with `mu`, at `ge2` by LLDP with `beta` and by CDP
+      with `kappa`, and at `ge3` by CDP with `beta`, when the topology is derived, then it lists
+      the two placeholders `address:198.51.100.11` and `name:beta`, and the link at A `ge3` ends
+      at `address:198.51.100.11` (question 3 of ticket 01, answer a). The test
+      `a_placeholder_whose_every_identifier_is_taken_joins_the_first_that_holds_its_first`
+      decides it, and fails before the change.
 - [ ] Given each new test, when `git grep -n -B2 <name> crates/mod-topology/tests/links.rs` runs,
       then the line `// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3` stands above
       it, as above the tests of clause 21; and `git grep -c -F <name>
@@ -126,7 +151,7 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
 unattended. The conditions of NUC-large-work-is-planned §10, DEV-agent-harness-of-three §1, and
 DEV-agent-harness-of-three §11, each answered:
 
-- A test decides criteria 1 to 6, a search criteria 7 to 10, and the checks criterion 11.
+- A test decides criteria 1 to 9, a search criteria 10 to 13, and the checks criterion 14.
 - The scope is the placeholders of `mod-topology` and one doc of `core-model`. No schema, store,
   adapter, or port changes. A wrong result costs one revert. It waits for ticket 01, since it
   implements the clause that ticket 01 submits and the maintainer reads first
@@ -144,7 +169,7 @@ DEV-agent-harness-of-three §11, each answered:
   3, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
   - clause 22 is not in the ADR on `main`, or it states another rule than *What to build*;
-  - a test needs another name than criterion 7 and ticket 01 fixed, or the ADR has to change;
+  - a test needs another name than criterion 10 and ticket 01 fixed, or the ADR has to change;
   - an existing test of the links, of the topology in `app`, or of the REST lists has to change an
     assertion, those of ends set by hand included;
   - a placeholder would need an id with a suffix, or an id that is none of its identifiers;
