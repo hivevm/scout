@@ -130,10 +130,20 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   its sysObjectID where known. Nothing random enters it, and one handed out before is told apart by
   a suffix. A split keeps the identifier on the side seen first, and a side without an alias of its
   own gets a new one. A side of a correction named by a device outlasts the device's move to another
-  address. Its components, interfaces, and listed addresses are those of its lists in force, each
-  list keyed by subject and kind within the device and ranked by the order stored: a complete list
-  replaces the lists stored before it, an incomplete one only adds, and a device lists those of all
-  its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A
+  address. A known limit: where nothing but a split by hand tells two devices with the same serial
+  number apart, a sighting of that serial number at a new address goes to the device founded first,
+  whichever of the two moved. The operator may then see the move on the wrong device, while the
+  other device keeps its old address and state. A second known limit: one correction undoes a merge
+  whose side joined a device before that side was ever seen alone. It names the side by its
+  identifiers, splits it off, and gives it an identifier. Where the two sides differ in nothing but
+  their addresses, such as one serial number at two addresses, that split lasts only while each
+  device stays at its address. A second correction that names both devices then makes the split
+  outlast a move. The operator writes both, and both stay in force. A merge by hand that names
+  devices records no sides. The operator undoes it by a split of the same devices under the same
+  subject. A device's components, interfaces, and listed addresses are those of its lists in force,
+  each list keyed by subject and kind within the device and ranked by the order stored: a complete
+  list replaces the lists stored before it, an incomplete one only adds, and a device lists those of
+  all its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A
   device lists no unspecified or loopback address of its own, but keeps each address it was asked
   at.
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
@@ -241,8 +251,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   depend on libfuzzer-sys. Their seeds, and each input a run failed on, live under
   `crates/adapter-snmp/tests/fuzz/<target>/`, where a regular test replays them.
   The BER decoding of an SNMP answer, async-snmp in IMEdge's copy, is to be fuzzed in IMEdge,
-  where it lives, not here (maintainer, 2026-12-24). IMEdge holds no such target yet, and the
-  backlog entry `the-ber-decoding-of-an-answer-has-no-fuzz-target-in-imedge.md` keeps it open.
+  where it lives, not here (maintainer, 2026-12-24). IMEdge held no such target at its commit
+  212aaa4 of 2026-12-24, so Q-8 is not measured for that parser until IMEdge has one.
 - **`adapter-secrets-file`** — the Sealer: XChaCha20-Poly1305 of RustCrypto under the key of a key
   file of the server, the one crate that names the cipher
   ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)). A sealed value
