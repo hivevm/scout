@@ -39,9 +39,9 @@ clause 21 by the names fixed here. No session of this ticket changes an ADR.
       `to the lab`, and it lists no link and no placeholder. The test
       `a_neighbour_with_no_identifier_keeps_its_reporters_port_listed` of
       `crates/mod-topology/tests/links.rs` decides it, and fails before the change.
-- [ ] Given a report from A at `ge3` of a neighbour with no chassis ID, no address, and
-      no name, when the topology is derived, then its ports do not list A `ge3`. The
-      test `a_report_that_names_no_neighbour_is_dropped` pins it and stays unchanged.
+- [ ] Given a report with a local port and no chassis ID, no address, and no name, as the
+      test builds it, when the topology is derived, then the topology is empty, its ports
+      included. The test `a_report_that_names_no_neighbour_is_dropped` pins it and stays unchanged.
 - [ ] Given a report from A at `ge1` of the device B and one at `ge1` of a neighbour known only by
       `fe80::1`, when the topology is derived, then the port A `ge1` is listed and not shared, and
       the one link at A `ge1` ends at B. The test
