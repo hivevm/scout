@@ -25,7 +25,8 @@ rule of the spec's *Implementation decisions*, "How a report finds its placehold
   medium kind and share none of them.
 - A report and a placeholder that share a chassis ID do not contradict, whatever their names.
 - Where no such kind decides, they contradict where both hold names reported by one protocol and
-  share none of them. `mod-topology` must not compare names of two protocols.
+  share none of them. `mod-topology` must not read names of two protocols as a contradiction. A
+  name must name each placeholder that holds it, whichever protocol reported it.
 - A report that finds no placeholder so, and whose identifiers name several placeholders,
   joins the one founded first of those it does not contradict. A report that contradicts
   each of them founds one.
@@ -35,6 +36,9 @@ rule of the spec's *Implementation decisions*, "How a report finds its placehold
   they were founded. Each takes the first of its identifiers that no earlier placeholder
   took: a chassis ID, then an address, then a name, and within one kind the value that
   sorts first as text.
+- A placeholder each of whose identifiers an earlier placeholder took must not stay. Its
+  reports must join the placeholder founded first that holds its first identifier of that
+  order.
 - No identifier of a placeholder may take a suffix.
 - A placeholder found by a weak identifier is a lookup, not a merge of two devices, so clause 8
   does not forbid it (the maintainer's reading of G-5 under Q4 a).
@@ -51,7 +55,8 @@ clause 21, that names these tests of `crates/mod-topology/tests/links.rs` (ticke
 - `two_neighbours_with_two_chassis_ids_at_one_address_stay_two_placeholders`;
 - `three_neighbours_at_one_address_with_three_names_are_three_placeholders`;
 - `two_reports_that_share_a_chassis_id_are_one_placeholder_whatever_their_names`;
-- `a_placeholder_whose_every_identifier_is_taken_joins_the_first_that_holds_its_first`.
+- `a_placeholder_whose_every_identifier_is_taken_joins_the_first_that_holds_its_first`;
+- `a_name_finds_its_placeholder_whichever_protocol_reported_it`.
 
 ### The questions for the maintainer
 
@@ -64,8 +69,8 @@ The session puts these with the clause's commit, and the maintainer answers them
    - (a) It joins the placeholder founded first of those it names and does not contradict, as
      clause 7 has a sighting join the first device of its order. A report that contradicts each
      of them, as the one named `gamma` does, founds one.
-   - (b) It founds a placeholder of its own. Its id would be `address:198.51.100.7` again, which
-     breaks the rule that two placeholders have two ids.
+   - (b) It founds a placeholder of its own. Each of its identifiers is then taken, so it is the
+     placeholder of question 3.
    - **Recommended: (a).** Ticket 03 states (a) as its criteria 5 and 6, and the clause states it
      with the phrase "joins the one founded first". On another answer, the session rewords those
      criteria and the names of their tests in ticket 03, and the names under *Enforcement*, in one
@@ -85,8 +90,9 @@ The session puts these with the clause's commit, and the maintainer answers them
    - (a) Its reports join the placeholder founded first that holds its first identifier,
      as every such report does today.
    - (b) It takes a suffix, which breaks ARC-hand-set-links-are-corrections §4.
-   - **Recommended: (a).** The case needs two protocols that name three neighbours at
-     shared addresses unalike. Ticket 03 pins the answer with one test.
+   - **Recommended: (a).** On (b), the session stops, since the spec and ticket 03 then change
+     first. The case needs two protocols that name three neighbours at shared addresses
+     unalike. Ticket 03 pins the answer with one test.
 
 The session also names to the maintainer what the spec leaves out: a link set by hand whose end
 names a placeholder by an identifier other than its id stays as named, as today
@@ -94,7 +100,9 @@ names a placeholder by an identifier other than its id stays as named, as today
 by LLDP with its chassis ID is listed as the placeholder of its chassis ID, no longer of its
 address. Two neighbours at one address swap their ids where a later run stores their reports in
 the other order (ticket 03, criterion 2), since the ids follow the order founded. So a later run
-may rename both.
+may rename both. A neighbour without a chassis ID that announces several addresses is named by
+the address that sorts first as text, no longer by the one reported first: `198.51.100.10` sorts
+before `198.51.100.9`.
 
 ## Acceptance criteria
 
@@ -106,7 +114,7 @@ may rename both.
       docs/adr/API-devices-merge-by-identifier-strength.md` runs, then it finds the line
       *Applies to*.
 - [ ] Given the change, when `git grep -c -F <name>
-      docs/adr/API-devices-merge-by-identifier-strength.md` runs for each of the nine test names
+      docs/adr/API-devices-merge-by-identifier-strength.md` runs for each of the ten test names
       of *What to build*, then each counts 1; on answer 2 (b), the same holds for the three names
       of ticket 02.
 - [ ] Given the change, when `git grep -n -F "joins the one founded first"` runs on the ADR and on
