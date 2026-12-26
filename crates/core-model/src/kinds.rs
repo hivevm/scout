@@ -135,8 +135,9 @@ pub mod identifier {
     }
 
     /// Whether a device's own list of addresses leaves an address out
-    /// (API-devices-merge-by-identifier-strength §21): in its canonical form, the unspecified or a
-    /// loopback address, in IPv4 and in IPv6. It keeps a link-local address.
+    /// (API-devices-merge-by-identifier-strength §21): the unspecified or a loopback address, in
+    /// IPv4 and in IPv6, an IPv4-mapped address read as its IPv4 address. It keeps a link-local
+    /// address. It drops no zone, so it reads a value with a zone as no address and keeps it.
     #[must_use]
     pub fn left_out_of_own(address: &str) -> bool {
         address
