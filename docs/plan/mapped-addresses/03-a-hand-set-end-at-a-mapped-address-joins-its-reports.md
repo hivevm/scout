@@ -40,10 +40,12 @@ API-devices-merge-by-identifier-strength reads an address.
   (NUC-decisions-are-proposed-then-accepted §2). Ticket 07 of the revision of 2026-12-25 took the
   same reading for the device of such an end, without an ADR.
 - No session changes either ADR or its status.
-- The session also names to the maintainer that the REST filter of links by an end compares as
-  written. A filter by `address:::ffff:192.0.2.10` then finds no link whose end is listed as
-  `address:192.0.2.10`. That stays out of this ticket (spec, *Out of scope*). The maintainer
-  decides whether it goes to the backlog.
+
+The REST filter of links by an end compares as written. A filter by `address:::ffff:192.0.2.10`
+then finds no link whose end is listed as `address:192.0.2.10`. That stays out of this ticket
+(spec, *Out of scope*). The session records it in the backlog, in a commit of its own
+(NUC-large-work-is-planned §6 and §7). Only the maintainer decides whether the entry becomes a
+ticket (NUC-large-work-is-planned §8).
 
 Out of scope: writing the end in canonical form at the REST intake (Q3 c), which extends
 ARC-hand-set-links-are-corrections §7, and the REST filter of links by an end.
@@ -118,5 +120,5 @@ unattended, under NUC-large-work-is-planned §10:
 - Stop: the session writes what it found here and hands off where an existing assertion would
   change, where an ADR, proposed or accepted, its status, or `docs/SPECIFICATION.md` would have to
   change, where a path outside `crates/mod-topology/src/by_hand.rs`,
-  `crates/mod-topology/tests/links.rs`, and `docs/ARCHITECTURE.md` would have to change, or
-  where the checks stay red after three attempts.
+  `crates/mod-topology/tests/links.rs`, `docs/ARCHITECTURE.md`, and the backlog entry on the
+  REST filter would have to change, or where the checks stay red after three attempts.
