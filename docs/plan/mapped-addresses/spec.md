@@ -60,8 +60,9 @@ address as written, and one reads a zoned address as no address at all.
   without a zone, and the tests of the targets in `mod-discovery` pin it for a report. They stay.
 - A link set by hand to the placeholder of an address ends at the device that holds the address as
   written, else at the device of its canonical form, else stays as named. The tests of the links
-  pin all three. The first two stay. The third changes only by the maintainer's answer to ticket
-  03.
+  pin the first two. They pin the third for the placeholder of a chassis ID and for a device end,
+  and both stay. The third changes for the placeholder of an address, by the maintainer's answer
+  of 2026-12-26 to ticket 03, and that changes no assertion.
 
 Stored observations and stored scopes stay as stored, and nothing rewrites them. Each derivation
 reads them through the new rule, so a database written before needs nothing. One stored scope
