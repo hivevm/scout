@@ -105,8 +105,7 @@ ARC-hand-set-links-are-corrections §7, and the REST filter of links by an end.
 
 ## Blocked by
 
-- docs/plan/mapped-addresses/02-an-address-with-a-zone-counts-without-it.md: both touch
-  `crates/mod-topology/tests/links.rs`.
+- docs/plan/mapped-addresses/02-an-address-with-a-zone-counts-without-it.md
 
 ## Mode
 
@@ -122,7 +121,8 @@ conditions of NUC-large-work-is-planned §10:
   accepted ADR, and possibly a superseding ADR. That condition fails, so the ticket is not
   unattended. It touches no code that stores, encrypts, decrypts, assigns, or hands out
   credentials (DEV-agent-harness-of-three §11). It counts as one ticket under the cap of three
-  (DEV-agent-harness-of-three §9).
+  (DEV-agent-harness-of-three §9). It starts only once ticket 02 has closed, since both touch
+  `crates/mod-topology/tests/links.rs`.
 - A wrong result shows as a failing test of the links, or as an existing assertion that changes,
   which the review reads against this ticket. The revert undoes it. The tests of criteria 1 and 2
   prove it right, and they fail before the change.

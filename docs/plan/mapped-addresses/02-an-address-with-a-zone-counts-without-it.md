@@ -90,8 +90,7 @@ range of a scope, which the REST adapter parses without a zone, as today. A link
 
 ## Blocked by
 
-- docs/plan/mapped-addresses/01-a-range-that-touches-the-mapped-block-says-what-it-holds.md: both
-  touch `crates/core-model/` and the entry of `core-model` in `docs/ARCHITECTURE.md`.
+- docs/plan/mapped-addresses/01-a-range-that-touches-the-mapped-block-says-what-it-holds.md
 
 ## Mode
 
@@ -103,8 +102,9 @@ unattended, under NUC-large-work-is-planned §10:
 - It touches nothing DEV-agent-harness-of-three keeps with the maintainer. It changes no ADR and
   not the specification (DEV-agent-harness-of-three §1). It touches no code that stores, encrypts,
   decrypts, assigns, or hands out credentials (DEV-agent-harness-of-three §11). It counts as one
-  ticket under the cap of three (DEV-agent-harness-of-three §9), and starts only once ticket 01
-  has closed.
+  ticket under the cap of three (DEV-agent-harness-of-three §9). It starts only once ticket 01
+  has closed, since both touch `crates/core-model/` and the entry of `core-model` in
+  `docs/ARCHITECTURE.md`, so the two unattended tickets never run at once.
 - A wrong result shows as a failing test of the links or the targets, or as an existing assertion
   that changes, which this ticket allows none of. The revert undoes it. The tests of criteria 1 to
   4 prove it right, and they fail before the change.
