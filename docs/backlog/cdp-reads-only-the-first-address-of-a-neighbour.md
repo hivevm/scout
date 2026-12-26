@@ -11,7 +11,9 @@ A fix reads `cdpCtAddressTable` after `cdpCacheTable` when the cache has rows, a
 management address table, and joins its rows by `cdpCacheIfIndex` and `cdpCacheDeviceIndex`.
 
 On 2026-12-25 the maintainer answered that the first CDP vendor is not near (question 4 of the
-review of the plan of the spec neighbour-reports), so that spec left this entry here.
+review of the plan of the spec neighbour-reports), so that spec left this entry here. On
+2026-12-26 the maintainer kept it here again (Q7 of step 2.1 of the plan of
+neighbours-meet-their-device).
 
 **Where:** `cdp` in `crates/adapter-snmp/src/neighbours.rs`; the columns in
 `crates/adapter-snmp/src/mib.rs`.
