@@ -1,4 +1,4 @@
-# Configuration of cargo-mutants, which scripts/sensor-mutants.sh runs (OPS-mutants-on-the-diff).
+# Configuration of cargo-mutants, which scripts/report-mutants.sh runs (OPS-mutants-on-the-diff).
 #
 # crates/core-app/src/contract.rs holds the contract tests every adapter of the repository runs.
 # A mutant there empties a test case, which no test can catch, so each would be reported as a

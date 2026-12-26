@@ -1,4 +1,7 @@
 # shellcheck shell=bash
+# A copy of the library of template release v0.14.3, kept for avoid_terms, which
+# scripts/check-avoided-terms.sh sources; the rest stands as that release had it, its readers named
+# by their v0.14.3 paths.
 # The rules a change adds to, read one way by scripts/sensor-plain-rules.sh: AGENTS.md, and the
 # sections ADR_RULE_SECTIONS of each ADR (AGENTS.md section 4). Sourced after scripts/lib/adr.sh
 # and scripts/lib/git.sh, run inside the repository of the change.

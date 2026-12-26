@@ -18,7 +18,7 @@ none. Few entries that hold beat many that are skimmed; which go is
   that meets it. A case expects a key, a rule identifier and a reason word that the message ends
   in, such as `[docs/adr-index:twice]`, and the data of the finding, never its wording, so that
   rewording a message breaks no port. That a check has a table and its self-test reads it is the
-  rule `docs/check-tables` of `scripts/check-docs.sh`.
+  rule `docs/check-tables`.
 - **A test decides by what it sees, never by the clock** — a self-test or a test of the crates
   asserts an output, a file, a value, or a process, and a pace or a timeout in the crates is tested
   on a clock the test passes in. A case timed in seconds breaks on a loaded runner, as a case of

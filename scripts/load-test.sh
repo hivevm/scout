@@ -16,9 +16,10 @@
 # then the growth from run 1 to run 2, by kind. The run of 50,000 devices passes Q-5 where its
 # first run takes at most four hours.
 #
-# It runs on a human's instruction, not in scripts/check-all.sh or CI, since one run costs far more
-# than a full run of the checks (NUC-checks-are-bash §7). scripts/test-load-test.sh runs it on a
-# fixture with stubs of cargo, curl, and the two binaries.
+# It runs on a human's instruction, not in nuc gate or CI, since one run costs far more than a full
+# run of the checks: no table of nuc.toml declares it, which the Latitude of NUC-checks-run-by-nuc
+# leaves to a project for a script of its own. scripts/test-load-test.sh runs it on a fixture with
+# stubs of cargo, curl, and the two binaries, and a table of nuc.toml declares that self-test.
 #
 # Bash + coreutils + grep + sed + curl + cargo. Usage:
 #     scripts/load-test.sh [--root <dir>] [--devices <n>] [--seed <n>] [--snmp-port <port>] [--work <dir>]
@@ -32,11 +33,11 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/bash.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/bash.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/bash.sh"
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 usage="scripts/load-test.sh [--root <dir>] [--devices <n>] [--seed <n>] [--snmp-port <port>] [--work <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 set -- "${ARGS[@]}"

@@ -70,7 +70,7 @@ and does nothing until a maintainer enables it. This project adds a scanner of i
 ([SEC-secret-scanning](docs/adr/SEC-secret-scanning.md)):
 [`scripts/check-secrets.sh`](scripts/check-secrets.sh) runs gitleaks with
 [`.gitleaks.toml`](.gitleaks.toml) over the history and over the staged and unstaged changes, in
-the local runner and in CI. Its rules add the credentials GitHub's patterns miss: SNMP
+`nuc gate` locally and in CI. Its rules add the credentials GitHub's patterns miss: SNMP
 communities, SNMPv3 keys, and passwords. Recorded device data carries the redaction marker
 `REDACTED` in their place. A scanner finds a secret only after it was written, so rotation stays
 the remedy.

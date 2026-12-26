@@ -1,8 +1,39 @@
 # The nuc the git hooks hand their work to (NUC-hooks-run-nuc §3): the minimum release, at least
-# the one the shims under .githooks/ come from, and every hook/ rule of it, none of which a
-# project removes.
-minimum = "0.9.0"
+# the one the shims under .githooks/ come from, and the rules it runs: every hook/ rule of it, none
+# of which a project removes, and each rule of the list nuc carries for the template release.
+minimum = "0.13.0"
 rules = [
+  "boundary/core",
+  "budget/list",
+  "budget/size",
+  "checks/declared",
+  "devcontainer/definition",
+  "devcontainer/git-settings",
+  "devcontainer/lock",
+  "devcontainer/mount-path",
+  "devcontainer/nuc",
+  "devcontainer/settings",
+  "devcontainer/socket",
+  "docs/adr-header",
+  "docs/adr-identifiers",
+  "docs/adr-index",
+  "docs/adr-link-targets",
+  "docs/adr-refs",
+  "docs/adr-supersessions",
+  "docs/base-blobs",
+  "docs/check-lists",
+  "docs/check-tables",
+  "docs/links",
+  "docs/opens-no-issue",
+  "docs/project-layout",
+  "docs/prose-width",
+  "docs/section-refs",
+  "docs/skill-pointers",
+  "docs/template-identity",
+  "docs/template-release",
+  "github/check-lists",
+  "github/opens-no-issue",
+  "github/template-identity",
   "hook/commit-docs",
   "hook/commit-on-main",
   "hook/concluded-merge-on-feat",
@@ -14,4 +45,135 @@ rules = [
   "hook/push-checks",
   "hook/push-fixups",
   "hook/push-to-main",
+  "hooks/pin",
+  "hooks/toml",
+  "shell/mode",
+  "traceability/citations",
+  "traceability/coverage",
+  "traceability/criteria",
+  "traceability/sensor-tests",
+]
+
+# The fuzz workflow runs the cargo-fuzz targets weekly on a nightly and gates no merge; the build
+# check below builds and lints the targets on every gate (OPS-rust-toolchain-with-fuzzing §13).
+not_gates = [".github/workflows/fuzz.yml"]
+
+# The checks the list does not carry, which nuc gate runs beside it: the self-tests of the scripts
+# under .agents/ and .github/scripts/, and ShellCheck on those scripts. Each table whose label
+# starts with "Setup " goes with the setup-project skill, and the close of the setup removes it.
+
+[[check]]
+label = "Claim self-test"
+run = ["bash", ".agents/skills/work-tickets/test-claim.sh"]
+
+[[check]]
+label = "Normalize map self-test (skill)"
+run = ["bash", ".agents/skills/normalize/test-remap.sh"]
+
+[[check]]
+label = "Repository settings sensor self-test (adapter)"
+run = ["bash", ".github/scripts/test-sensor-repo-settings.sh"]
+
+[[check]]
+label = "ShellCheck"
+run = [
+  "shellcheck", "-x",
+  ".agents/lib/bash.sh", ".agents/lib/pin.sh", ".agents/lib/root.sh", ".agents/lib/selftest.sh",
+  ".agents/lib/ticket.sh",
+  ".agents/skills/normalize/remap.sh", ".agents/skills/normalize/test-remap.sh",
+  ".agents/skills/work-tickets/claim.sh", ".agents/skills/work-tickets/test-claim.sh",
+  ".github/scripts/sensor-repo-settings.sh", ".github/scripts/test-sensor-repo-settings.sh",
+]
+
+[[check]]
+label = "Setup self-test"
+run = ["bash", ".agents/skills/setup-project/test-setup.sh"]
+
+[[check]]
+label = "Setup adapter self-test"
+run = ["bash", ".github/scripts/test-setup.sh"]
+
+[[check]]
+label = "Setup ShellCheck"
+run = [
+  "shellcheck", "-x",
+  ".agents/skills/setup-project/setup.sh", ".agents/skills/setup-project/test-setup.sh",
+  ".github/scripts/setup.sh", ".github/scripts/test-setup.sh",
+]
+
+# The project's own checks, which nuc gate runs beside the template's on every run
+# (NUC-checks-run-by-nuc §2):
+# - the secret scan (SEC-secret-scanning);
+# - the private values sensor, which reads the maintainer's list of the values of the
+#   maintainer's devices only where the maintainer names it for one run; no table here, no
+#   session, and no CI step does, so its runs say in one line that no list is named;
+# - the terms the glossary avoids in the identifiers a change adds (NUC-documents-are-fixed §5).
+#   It takes no range: in CI it reads the change from its merge base with origin/main, which the
+#   checkout fetches, and fails if there is none;
+# - the Rust workspace's build, tests, and lints (OPS-rust-toolchain-with-fuzzing);
+# - the mutants sensor, which runs cargo-mutants on the lines a pull request changes in CI only,
+#   within a bound of its own, where it reports in the log and fails nothing
+#   (OPS-mutants-on-the-diff). In CI it reads the base the gate step hands it in $BASE. In any
+#   other run, the hooks' included, it says so and exits at once; a session runs it with --by-hand
+#   before its hand-off;
+# - each self-test of these scripts, and ShellCheck on the scripts under scripts/ and scripts/lib/.
+# The load test of Q-5 builds the binaries in release and runs the server over thousands of
+# simulated devices. It runs on a human's instruction for its cost, which the Latitude of
+# NUC-checks-run-by-nuc leaves to a project for a script of its own, so no table declares
+# scripts/load-test.sh; its self-test runs here.
+
+[[check]]
+label = "Secret scan self-test"
+run = ["bash", "scripts/test-check-secrets.sh"]
+
+[[check]]
+label = "Secret scan"
+run = ["bash", "scripts/check-secrets.sh"]
+
+[[check]]
+label = "Private values sensor self-test"
+run = ["bash", "scripts/test-report-private-values.sh"]
+
+[[check]]
+label = "Private values sensor"
+run = ["bash", "scripts/report-private-values.sh"]
+
+[[check]]
+label = "Avoided terms check self-test"
+run = ["bash", "scripts/test-check-avoided-terms.sh"]
+
+[[check]]
+label = "Avoided terms check"
+run = ["bash", "scripts/check-avoided-terms.sh"]
+
+[[check]]
+label = "Load test self-test"
+run = ["bash", "scripts/test-load-test.sh"]
+
+[[check]]
+label = "Build check self-test"
+run = ["bash", "scripts/test-check-build.sh"]
+
+[[check]]
+label = "Build, tests, and lints"
+run = ["bash", "scripts/check-build.sh"]
+
+[[check]]
+label = "Mutants sensor self-test"
+run = ["bash", "scripts/test-report-mutants.sh"]
+
+[[check]]
+label = "Mutants sensor"
+run = ["bash", "scripts/report-mutants.sh"]
+
+[[check]]
+label = "Own ShellCheck"
+run = [
+  "shellcheck", "-x",
+  "scripts/check-avoided-terms.sh", "scripts/check-build.sh", "scripts/check-secrets.sh",
+  "scripts/load-test.sh", "scripts/report-mutants.sh", "scripts/report-private-values.sh",
+  "scripts/test-check-avoided-terms.sh", "scripts/test-check-build.sh",
+  "scripts/test-check-secrets.sh", "scripts/test-load-test.sh", "scripts/test-report-mutants.sh",
+  "scripts/test-report-private-values.sh",
+  "scripts/lib/git.sh", "scripts/lib/rules.sh", "scripts/lib/selftest.sh",
 ]

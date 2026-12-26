@@ -19,7 +19,7 @@
 # <before> in that commit, or does not exist for '-'. The case then writes <after> into it, a
 # '\n' standing for a line break, and either leaves it in the working tree ('tree'), or commits it
 # on the branch change with main behind it and leaves the tree clean ('commit'), the way a pull
-# request reaches the check. Either way the check runs without arguments, as scripts/check-all.sh
+# request reaches the check. Either way the check runs without arguments, as its table of nuc.toml
 # runs it.
 
 # --- an avoided word in an identifier fails ------------------------------------------------------

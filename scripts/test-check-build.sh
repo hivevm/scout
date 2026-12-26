@@ -13,7 +13,7 @@
 #   - an argument it does not read exits 2.
 #
 # Verifies: OPS-rust-toolchain-with-fuzzing
-# Inputs: scripts/check-build.sh scripts/lib/
+# Inputs: scripts/check-build.sh scripts/lib/ .agents/lib/
 #
 # Usage:
 #     scripts/test-check-build.sh

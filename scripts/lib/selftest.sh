@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# A copy of the library of template release v0.14.3, which sources the bash floor of .agents/lib/.
 # Shared by the self-tests under scripts/ (scripts/test-*.sh), sourced as their first act: the
 # repository root, a temporary directory for the fixtures, the counters, the guard on a fixture's
 # path, the reader of the fixture tables, one counted assertion, and the summary.
@@ -15,8 +16,8 @@
 #     ...
 #     summary "<Name> self-test"
 
-# shellcheck source=scripts/lib/bash.sh
-source "$(dirname "${BASH_SOURCE[0]}")/bash.sh"
+# shellcheck source=.agents/lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../.agents/lib/bash.sh"
 
 # shellcheck disable=SC2034 # ROOT is the sourcing self-test's
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
