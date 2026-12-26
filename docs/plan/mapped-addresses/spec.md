@@ -98,7 +98,8 @@ on 2026-12-26 that no stored scope holds one (see *Out of scope*).
   IPv4 range (Q4 b).
 - A range that spans the block stays accepted. Its list of addresses skips the block, so that it
   agrees with what the range holds. Its size counts what that list yields, so that the limit of
-  65,536 addresses counts the addresses a run would query.
+  65,536 addresses counts the addresses a run would query. So a small range across the block may
+  be an allowed range (the maintainer, 2026-12-26).
 - The block written as a prefix stays the whole IPv4 space, in a range and in an exclusion. That
   is intended (the maintainer, Q4).
 - `core-model` drops the zone of an IPv6 address both where it decides what names no device and

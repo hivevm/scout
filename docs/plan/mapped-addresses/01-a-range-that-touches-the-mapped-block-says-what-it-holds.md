@@ -5,7 +5,8 @@
      under docs/backlog/ by the slug of that title, which the commit that files this ticket
      deletes. The maintainer answered Q4 (b), and yes to the block as an exclusion, and Q5 (c) on
      2026-12-26: no stored scope holds a range that runs into or out of the block, so the SQLite
-     adapter stays as it is. -->
+     adapter stays as it is. The maintainer answered on 2026-12-26 as well that a range across
+     the block may be an allowed range under the limit, by a size that skips the block. -->
 
 ## What to build
 
@@ -44,12 +45,15 @@ name repairs it. Neither a zone in an address nor a link set by hand changes her
 - [ ] Given the range `::` to `ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff`, when it is built, then
       it holds `2001:db8::1` and not `192.0.2.20`, and its size is `u128::MAX - 0xffff_ffff`. A
       unit test of `scope.rs` decides it.
+- [ ] Given the REST adapter, when a scope is written with the range
+      `::fffe:ffff:ffff-::1:0:0:1`, then the answer is 200. A test of `crates/app/tests/rest.rs`
+      decides it. It answers 422 before the change.
 - [ ] Given the existing test `a_range_that_runs_into_the_ipv4_mapped_block_is_none` of
       `scope.rs`, when the suite runs, then it passes unchanged. It pins what must stay.
 - [ ] Given the REST adapter and a token of the role operate, when a scope is written with the
       exclusion `::/80`, or with the range `::fffe:ffff:ffff-::ffff:0.0.0.5`, or with the
       exclusion `::8000:0:0/81`, then each answer is 400, its `error` names the text it read and
-      contains `IPv4-mapped`, and no scope is listed. A test of `crates/app/tests/rest.rs`,
+      contains `IPv4-mapped`, and no scope is listed. A test of `rest.rs`,
       beside `a_scope_written_in_ipv4_mapped_form_is_listed_by_its_ipv4_addresses`, decides it.
 - [ ] Given the REST adapter, when a scope is written with the range `10.0.0.1-::1`, then the
       answer is 400 and its `error` does not contain `IPv4-mapped`. The same test decides it.
@@ -75,6 +79,9 @@ name repairs it. Neither a zone in an address nor a link set by hand changes her
   address in its canonical form.
 - `docs/adr/API-rest-on-axum-with-tokens.md`, clause 13: the limit of 65,536 addresses counts
   the addresses the allowed ranges hold, so a size that skips the block stays within it.
+- `size` in `crates/core-app/src/core.rs`, which counts the limit from `AddressRange::size`, for
+  the allowed ranges of a scope and for the start ranges of a run (`crates/core-app/src/run.rs`),
+  and needs no change.
 - `docs/CONVENTIONS.md`: "A name with a rule is a type that keeps it" and "A rule changes
   everywhere it is stated".
 - The golden path: `a_range_in_ipv4_mapped_form_holds_its_ipv4_addresses` of `scope.rs`, and
@@ -96,7 +103,7 @@ name repairs it. Neither a zone in an address nor a link set by hand changes her
 
 unattended, under NUC-large-work-is-planned §10:
 
-- A test decides each of criteria 1 to 8, a search criterion 9, and the checks criterion 10.
+- A test decides each of criteria 1 to 9, a search criterion 10, and the checks criterion 11.
 - The scope is one type of `core-model` and one parse of the REST adapter. A wrong result costs
   one revert.
 - It touches nothing DEV-agent-harness-of-three keeps with the maintainer. It changes no ADR and
@@ -106,7 +113,7 @@ unattended, under NUC-large-work-is-planned §10:
   as one ticket under the cap of three (DEV-agent-harness-of-three §9).
 - A wrong result shows as a failing test of the ranges or the REST seam, or as an existing
   assertion that changes other than the one this ticket names, which the review reads against
-  this ticket. The revert undoes it. The tests of criteria 1, 2, and 4 to 7 prove it right.
+  this ticket. The revert undoes it. The tests of criteria 1, 2, 3, and 5 to 8 prove it right.
 - Stop: the session writes what it found here and hands off where an existing assertion other
   than the one in `scope.rs` this ticket names would change, where `crates/adapter-sqlite/`, an
   ADR, proposed or accepted, or `docs/SPECIFICATION.md` would have to change, or where the checks
