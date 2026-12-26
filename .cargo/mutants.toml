@@ -1,11 +1,12 @@
-# Configuration of cargo-mutants, which scripts/sensor-mutants.sh runs (OPS-mutants-on-the-diff).
+# Configuration of cargo-mutants, which scripts/report-mutants.sh runs
+# (OPS-mutants-as-declared-sensor).
 #
 # crates/core-app/src/contract.rs holds the contract tests every adapter of the repository runs.
 # A mutant there empties a test case, which no test can catch, so each would be reported as a
 # survivor: 19 of them on the diff of pull request 55.
 exclude_globs = ["crates/core-app/src/contract.rs"]
 
-# The timeout of a mutant (OPS-mutants-on-the-diff, Latitude): each mutant rebuilds the test
+# The timeout of a mutant (OPS-mutants-as-declared-sensor, Latitude): each mutant rebuilds the test
 # binaries of the whole workspace (--test-workspace=true), which takes longer than the timeout
 # cargo-mutants derives from the baseline's test time, so without a floor caught mutants were
 # reported as timed out.

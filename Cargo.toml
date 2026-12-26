@@ -30,7 +30,7 @@ tempfile = "3.27.0"
 # SEC-credentials-sealed-in-sqlite §12: zeroes every secret of a credential on drop.
 zeroize = "1.9.2"
 
-# OPS-rust-toolchain-with-fuzzing §5: clippy -D warnings turns these into failures.
+# OPS-rust-toolchain-gated-by-nuc §5: clippy -D warnings turns these into failures.
 [workspace.lints.clippy]
 too_many_lines = "warn"
 cognitive_complexity = "warn"

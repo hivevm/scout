@@ -9,8 +9,8 @@
 # repository pass. Without gitleaks the check skips outside CI and fails in CI. The fake
 # credentials are built at run time, so this file carries none.
 #
-# Verifies: SEC-secret-scanning
-# Inputs: scripts/check-secrets.sh .gitleaks.toml scripts/lib/
+# Verifies: SEC-secret-scan-as-declared-check
+# Inputs: scripts/check-secrets.sh .gitleaks.toml scripts/lib/ .agents/lib/
 #
 # Usage:
 #     scripts/test-check-secrets.sh
@@ -19,8 +19,8 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/selftest.sh"
 CHECK="$ROOT/scripts/check-secrets.sh"
 
 if ! command -v gitleaks > /dev/null 2>&1; then

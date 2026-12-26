@@ -67,10 +67,10 @@ commit message, echoed by a workflow step, pasted into an ADR) is caught by revi
 [secret scanning with push protection](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning),
 which is a repository setting (see [**Repository settings**](CONTRIBUTING.md#repository-settings))
 and does nothing until a maintainer enables it. This project adds a scanner of its own
-([SEC-secret-scanning](docs/adr/SEC-secret-scanning.md)):
+([SEC-secret-scan-as-declared-check](docs/adr/SEC-secret-scan-as-declared-check.md)):
 [`scripts/check-secrets.sh`](scripts/check-secrets.sh) runs gitleaks with
 [`.gitleaks.toml`](.gitleaks.toml) over the history and over the staged and unstaged changes, in
-the local runner and in CI. Its rules add the credentials GitHub's patterns miss: SNMP
+`nuc gate` locally and in CI. Its rules add the credentials GitHub's patterns miss: SNMP
 communities, SNMPv3 keys, and passwords. Recorded device data carries the redaction marker
 `REDACTED` in their place. A scanner finds a secret only after it was written, so rotation stays
 the remedy.
@@ -81,9 +81,12 @@ The workflows run actions of two owners, GitHub's own (`actions/*`) and that of 
 (`hivevm/*`), referenced by their major version tag, and
 [`.github/dependabot.yml`](.github/dependabot.yml) raises a pull request when one publishes a new
 major. A tag is mutable: whoever controls the action's repository can repoint it. The project
-decided for the major tag in [SEC-action-references](docs/adr/SEC-action-references.md). The check
-[`scripts/host/github/check-action-refs.sh`](scripts/host/github/check-action-refs.sh) fails on
-every reference outside that form and on an action of another owner, which joins only by an ADR.
+decided for the major tag in
+[SEC-action-references-by-nuc-sense](docs/adr/SEC-action-references-by-nuc-sense.md).
+`nuc gate` runs `nuc sense action-refs --require major-tag`, which fails on every reference
+outside that form. The check
+[`.github/scripts/check-action-refs.sh`](.github/scripts/check-action-refs.sh) fails on an
+action of another owner, which joins only by an ADR.
 
 ## Supported versions
 

@@ -1,4 +1,4 @@
-# gitleaks configuration of Scout Discovery (SEC-secret-scanning).
+# gitleaks configuration of Scout Discovery (SEC-secret-scan-as-declared-check).
 #
 # gitleaks' default rules find the tokens of large providers. The rules below add the credentials
 # of this domain: SNMP communities, SNMPv3 keys and passphrases, and passwords. Each kind has two

@@ -253,7 +253,7 @@ fn snmp_violations(crates: &[Krate], manifest: &str) -> Vec<String> {
     found
 }
 
-/// Each crate whose manifest does not live under `crates/` (OPS-rust-toolchain-with-fuzzing §3).
+/// Each crate whose manifest does not live under `crates/` (OPS-rust-toolchain-gated-by-nuc §3).
 fn placement_violations(crates: &[Krate], root: &Path) -> Vec<String> {
     let home = root.join("crates");
     crates
@@ -265,7 +265,7 @@ fn placement_violations(crates: &[Krate], root: &Path) -> Vec<String> {
 
 /// Each crate but `fuzz` that enables the feature `fuzzing` of `adapter-snmp`, by a dependency or
 /// by a feature of its own, so a build of the workspace's other crates leaves the seam out
-/// (OPS-rust-toolchain-with-fuzzing §10).
+/// (OPS-rust-toolchain-gated-by-nuc §10).
 fn fuzzing_violations(crates: &[Krate]) -> Vec<String> {
     let mut found = Vec::new();
     for krate in crates.iter().filter(|c| c.name != "fuzz") {
@@ -566,7 +566,7 @@ fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
 }
 
 // Verifies: ARC-ports-and-adapters ARC-collector-between-core-and-protocols Q-4
-// Verifies: OPS-rust-toolchain-with-fuzzing API-derive-per-wave
+// Verifies: OPS-rust-toolchain-gated-by-nuc API-derive-per-wave
 #[test]
 fn the_workspace_keeps_the_dependency_rules() {
     let crates = workspace();
@@ -785,7 +785,7 @@ fn async_code_in_the_core_is_found_but_not_in_comments_or_strings() {
     );
 }
 
-// Verifies: OPS-rust-toolchain-with-fuzzing
+// Verifies: OPS-rust-toolchain-gated-by-nuc
 #[test]
 fn a_crate_outside_crates_fails() {
     let mut crates = sound();
@@ -1138,13 +1138,13 @@ fn an_http_library_outside_adapter_rest_or_aws_lc_in_the_graph_fails() {
     );
 }
 
-// Verifies: OPS-rust-toolchain-with-fuzzing
+// Verifies: OPS-rust-toolchain-gated-by-nuc
 #[test]
 fn only_fuzz_enables_the_seam_of_adapter_snmp() {
     assert_eq!(fuzzing_violations(&workspace()), Vec::<String>::new());
 }
 
-// Verifies: OPS-rust-toolchain-with-fuzzing
+// Verifies: OPS-rust-toolchain-gated-by-nuc
 #[test]
 fn a_crate_but_fuzz_that_enables_the_seam_fails() {
     let on_seam = |name: &str| {

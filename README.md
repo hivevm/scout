@@ -13,12 +13,6 @@ agents**, driven by a written **specification**
 > For agent instructions, see [`AGENTS.md`](AGENTS.md), the single source of truth for all coding
 > agents.
 
-> [!NOTE]
-> **This project still carries its template setup.** The one-time steps that turn the scaffold
-> into your own project are in [`TEMPLATE-SETUP.md`](TEMPLATE-SETUP.md); ask your agent to run the
-> `setup-project` skill to be walked through them, one question at a time. Once you are through
-> them, `scripts/test-template-setup.sh --close` removes that file and this note.
-
 ## Overview
 
 Scout Discovery is for security teams. It replaces scattered discovery, inventory, and topology
@@ -43,21 +37,12 @@ vocabulary in [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
   [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
   extension, or any DevContainer-compatible IDE
 - Docker / Podman (rootless) available on the host
-- Outside the Dev Container: bash 4.4 or later for the checks
-  ([NUC-checks-are-bash §1](docs/adr/NUC-checks-are-bash.md)), which macOS does not ship, and
+- Outside the Dev Container: bash 4.4 or later for the template's scripts and their self-tests
+  ([NUC-checks-run-by-nuc §6](docs/adr/NUC-checks-run-by-nuc.md)), which macOS does not ship, and
   [`nuc`](https://github.com/hivevm/nuc-tools/releases) for the git hooks
   ([NUC-hooks-run-nuc](docs/adr/NUC-hooks-run-nuc.md))
 
 ## Getting Started
-
-> Setting the project up for the first time? Create the repository from the template, with
-> **Use this template** on GitHub or with
-> `gh repo create <owner>/<name> --template hivevm/nuc --public --clone`. A private repository
-> needs a paid GitHub plan for the rulesets of
-> [Repository settings](CONTRIBUTING.md#repository-settings).
-> The one-time steps are in [`TEMPLATE-SETUP.md`](TEMPLATE-SETUP.md), on a host other than GitHub
-> with its section *Another host*; the close of the setup
-> removes this paragraph with that file.
 
 1. Open the repository in VS Code and choose **Reopen in Container**. The Dev Container and the
    preconfigured agent extensions build automatically, and the container enables the repository's
@@ -69,11 +54,11 @@ vocabulary in [`docs/GLOSSARY.md`](docs/GLOSSARY.md).
 ## Build, Test & Run
 
 The toolchain is Rust in one Cargo workspace, pinned by `rust-toolchain.toml`
-([OPS-rust-toolchain-with-fuzzing](docs/adr/OPS-rust-toolchain-with-fuzzing.md)). The Dev
+([OPS-rust-toolchain-gated-by-nuc](docs/adr/OPS-rust-toolchain-gated-by-nuc.md)). The Dev
 Container installs it with cargo-deny, cargo-mutants, and gitleaks
-([OPS-dev-container](docs/adr/OPS-dev-container.md)).
+([OPS-dev-container-with-nuc](docs/adr/OPS-dev-container-with-nuc.md)).
 [`scripts/check-build.sh`](scripts/check-build.sh) runs all of the steps below that
-`scripts/check-all.sh`, the git hooks, and CI hold a change to.
+`nuc gate`, the git hooks, and CI hold a change to.
 
 - **Build:** `cargo build --workspace --locked`
 - **Test:** `cargo test --workspace --locked`
@@ -85,15 +70,15 @@ Container installs it with cargo-deny, cargo-mutants, and gitleaks
   `crates/app/src/serve.rs` describes
 - **Fuzz:** `cargo +<the nightly that .github/workflows/fuzz.yml pins> fuzz run --fuzz-dir
   crates/fuzz <target>`, which that weekly workflow runs for each target
-  ([OPS-rust-toolchain-with-fuzzing](docs/adr/OPS-rust-toolchain-with-fuzzing.md)); the nightly
+  ([OPS-rust-toolchain-gated-by-nuc](docs/adr/OPS-rust-toolchain-gated-by-nuc.md)); the nightly
   and the cargo-fuzz it pins are installed by hand
-- **Mutants:** `scripts/sensor-mutants.sh --by-hand`, which runs cargo-mutants on the lines the
+- **Mutants:** `scripts/report-mutants.sh --by-hand`, which runs cargo-mutants on the lines the
   branch changes under `crates/` and lists each mutant no test catches, within a bound of
   `MUTANTS_BOUND_SECONDS` seconds, 1200 by default, and appends its report to the file
   `MUTANTS_REPORT_FILE` names where `MUTANTS_REPORT_ROOT` names the work tree it reads; CI runs
   it on every pull request and puts that report on the job summary, and a hand-off of a change to
   the crates states its counts
-  ([OPS-mutants-on-the-diff](docs/adr/OPS-mutants-on-the-diff.md))
+  ([OPS-mutants-as-declared-sensor](docs/adr/OPS-mutants-as-declared-sensor.md))
 
 ## Usage
 
@@ -107,7 +92,7 @@ needs, stand in `ROUTES` of
 
 ## Template
 
-- **Template release:** v0.14.3 — the release of [NUC](https://github.com/hivevm/nuc) this
+- **Template release:** v0.16.0 — the release of [NUC](https://github.com/hivevm/nuc) this
   repository carries; a project moves the line when it takes up a later one
   ([NUC-releases-are-semver-tags §5](docs/adr/NUC-releases-are-semver-tags.md)).
 

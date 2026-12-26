@@ -39,7 +39,7 @@
 # Pure bash + git + awk. Usage:
 #     scripts/check-avoided-terms.sh [--root <dir>]
 # The change is the working tree, untracked files included, against the merge base of HEAD with
-# origin/main, else main, which is how scripts/check-all.sh runs it, in CI too: on a pull request's
+# origin/main, else main, which is how its table of nuc.toml runs it, in CI too: on a pull request's
 # merge checkout that is the pull request's change, on a push to main it is empty. Exit code 0 when
 # no added identifier holds an avoided word, 1 otherwise, and 2 on an argument it does not read or
 # a glossary it cannot read. With neither origin/main nor main, it notes that there is nothing to
@@ -47,16 +47,16 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/bash.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/bash.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/bash.sh"
 
 # shellcheck source-path=SCRIPTDIR source=lib/git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/git.sh"
 # shellcheck source-path=SCRIPTDIR source=lib/rules.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/rules.sh"
 
-# shellcheck source-path=SCRIPTDIR source=lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/root.sh"
 usage="scripts/check-avoided-terms.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"

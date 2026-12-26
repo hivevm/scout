@@ -135,8 +135,7 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
 - [ ] Given the change, when `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md
       crates/adapter-sqlite/ crates/adapter-rest/ crates/core-model/src/credential.rs` runs, then
       it shows nothing.
-- [ ] Given the change, when `scripts/check-docs.sh` and `scripts/check-all.sh` run, then they
-      pass.
+- [ ] Given the change, when `nuc check` and `nuc gate` run, then they pass.
 
 ## Read first
 
@@ -192,4 +191,4 @@ DEV-agent-harness-of-three §11, each answered:
   - an existing test of the links, of the topology in `app`, or of the REST lists has to change an
     assertion, those of ends set by hand included;
   - a placeholder would need an id with a suffix, or an id that is none of its identifiers;
-  - `scripts/check-all.sh` is still red after three attempts at one cause.
+  - `nuc gate` is still red after three attempts at one cause.

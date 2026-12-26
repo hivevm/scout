@@ -34,7 +34,7 @@ fn field(line: &str, key: &str) -> String {
     value.split('"').next().unwrap_or_default().to_owned()
 }
 
-// Verifies: OPS-rust-toolchain-with-fuzzing
+// Verifies: OPS-rust-toolchain-gated-by-nuc
 #[test]
 fn clippy_disallows_the_shared_temporary_directory() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../clippy.toml");

@@ -15,8 +15,9 @@ What sits outside the system and what crosses its boundary. A diagram earns its 
 than anywhere else, and none beats one that has stopped being true.
 
 The host crosses the boundary through its adapter alone: what the host reads and the scripts
-that call it, on GitHub `.github/` and `scripts/host/github/`. The core of the template, its
-scripts and their library, the git hooks, and the scripts of the skills, needs git and bash alone
+that call it, on GitHub under `.github/`, the project's own checks among them. The core of the
+template, the git hooks and the scripts of the skills with their library, and in a
+project its own scripts under `scripts/`, needs git and bash alone
 ([NUC-host-is-an-adapter](adr/NUC-host-is-an-adapter.md)). Its hooks hand their work to `nuc`
 where it is installed ([NUC-hooks-run-nuc](adr/NUC-hooks-run-nuc.md)).
 
@@ -247,7 +248,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
   `adapter-snmp`, built and linted on stable with the workspace and run weekly on a pinned nightly
   by `.github/workflows/fuzz.yml`
-  ([OPS-rust-toolchain-with-fuzzing](adr/OPS-rust-toolchain-with-fuzzing.md)). It alone may
+  ([OPS-rust-toolchain-gated-by-nuc](adr/OPS-rust-toolchain-gated-by-nuc.md)). It alone may
   depend on libfuzzer-sys. Their seeds, and each input a run failed on, live under
   `crates/adapter-snmp/tests/fuzz/<target>/`, where a regular test replays them.
   The BER decoding of an SNMP answer, async-snmp in IMEdge's copy, is to be fuzzed in IMEdge,

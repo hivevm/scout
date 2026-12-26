@@ -135,8 +135,8 @@ before `198.51.100.9`.
       `git diff --stat origin/main...HEAD -- docs/SPECIFICATION.md crates/` shows nothing.
 - [ ] Given the branch, when `git diff --name-only origin/main...HEAD -- docs/adr/` runs, then it
       lists `docs/adr/API-devices-merge-by-identifier-strength.md` alone.
-- [ ] Given the change, when `scripts/sensor-plain-rules.sh` runs, then it reports nothing on the
-      added lines of the ADR; and `scripts/check-docs.sh` and `scripts/check-all.sh` pass.
+- [ ] Given the change, when `nuc sense plain-rules` runs, then it reports nothing on the added
+      lines of the ADR; and `nuc check` and `nuc gate` pass.
 
 ## Read first
 

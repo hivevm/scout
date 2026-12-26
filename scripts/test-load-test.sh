@@ -17,8 +17,8 @@
 #   - that a step the API refuses, a run that does not complete within the deadline, and a limit
 #     of open files too low for the devices fail it, and an argument it does not read exits 2.
 #
-# Verifies: NUC-checks-are-bash
-# Inputs: scripts/load-test.sh scripts/lib/
+# Verifies: NUC-checks-run-by-nuc
+# Inputs: scripts/load-test.sh scripts/lib/ .agents/lib/
 #
 # Usage:
 #     scripts/test-load-test.sh
@@ -26,8 +26,8 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/selftest.sh"
 SCRIPT="$ROOT/scripts/load-test.sh"
 # The v2c community the load test adds, an obvious fake.
 fake="FAKE_public"
