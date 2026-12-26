@@ -56,8 +56,11 @@ Four things in it overstate or leave out what the neighbours reported.
 - A neighbour that no device holds is a placeholder named by its best identifier, as
   `<kind>:<value>`. The tests of the links whose names begin with `t4_` and `r4_` pin it, and so
   do the four tests of clause 21 of the proposed API-devices-merge-by-identifier-strength that
-  begin with `two_neighbours_announcing_`. They stay. Each id stays the kind and the value of one
-  of the placeholder's own identifiers, so the lookup of a device by a hand-set end
+  begin with `two_neighbours_announcing_`. They stay, but for one id, which no test pins: a
+  neighbour without a chassis ID that announces several addresses is named today by the address
+  reported first, and then by the one that sorts first as text, so `address:198.51.100.10` before
+  `address:198.51.100.9`. Each id stays the kind and the value of one of the placeholder's own
+  identifiers, so the lookup of a device by a hand-set end
   (ARC-hand-set-links-are-corrections §4) still works.
 - Two neighbours that share one address and differ in their names are one placeholder today. Two
   reports of one neighbour that differ in their best identifier are two placeholders today. No
@@ -117,8 +120,9 @@ data.
     device lookup does today for the kinds stronger than the one that names. A report and a
     placeholder that share a chassis ID do not contradict, whatever their names. Where no such
     kind decides, they contradict where both hold names reported by one protocol and share none
-    of them. Names of two protocols are not compared, since LLDP's
-    system name and CDP's device ID are different fields of no fixed format.
+    of them. Names of two protocols never contradict, since LLDP's system name and CDP's device
+    ID are different fields of no fixed format. A name names each placeholder that holds it,
+    whichever protocol reported it.
   - A report that finds no placeholder so, and whose identifiers name several placeholders,
     joins the one founded first of those it does not contradict. A report that contradicts
     each of them founds one.
@@ -129,6 +133,9 @@ data.
     took: a chassis ID, then an address, then a name, and within one kind the value that
     sorts first as text.
   - No id takes a suffix, since a suffixed id names no identifier a device could hold.
+    - A placeholder each of whose identifiers an earlier placeholder took does not stay: its
+      reports join the placeholder founded first that holds its first identifier of that order
+      (question 3 of ticket 01, answer a).
   - The doc of a placeholder in `core-model` drops "its best identifier" for the rule. That is no
     ADR.
 - **Where that rule is decided (Q5 a).** A new clause of the proposed

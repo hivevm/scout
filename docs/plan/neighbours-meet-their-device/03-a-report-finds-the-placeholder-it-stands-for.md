@@ -22,7 +22,8 @@ ADR. In short, as the spec's *Implementation decisions* state it:
   unless the two contradict. A strong or medium kind of which both hold values and share none
   contradicts. A report and a placeholder that share a chassis ID do not contradict, whatever
   their names. Where no such kind decides, they contradict where both hold names reported by one
-  protocol and share none of them. Names of two protocols are not compared.
+  protocol and share none of them. Names of two protocols never contradict. A name names each
+  placeholder that holds it, whichever protocol reported it.
 - A report that finds no placeholder so, and whose identifiers name several placeholders,
   joins the one founded first of those it does not contradict. A report that contradicts
   each of them founds one.
@@ -32,15 +33,16 @@ ADR. In short, as the spec's *Implementation decisions* state it:
   they were founded. Each takes the first of its identifiers that no earlier placeholder
   took: a chassis ID, then an address, then a name, and within one kind the value that
   sorts first as text.
-- No id takes a suffix. A placeholder each of whose identifiers an earlier placeholder took
-  is decided by question 3 of ticket 01.
+- No id takes a suffix. A placeholder each of whose identifiers an earlier placeholder took does
+  not stay: its reports join the placeholder founded first that holds its first identifier of
+  that order (question 3 of ticket 01, answer a).
 
 Where it goes:
 
 - `placeholder` and `Built::add` in `crates/mod-topology/src/lib.rs`. The placeholder keeps which
-  protocol reported each of its names. The ends of links and ports, and the ends set by hand,
-  read the ids once they are written, so that a link, a port's neighbours, and the placeholder
-  list name each placeholder alike.
+  protocol reported each of its names. The ends of links and ports read the ids once they are
+  written, so that a link, a port's neighbours, and the placeholder list name each placeholder
+  alike. An end set by hand stays as named (spec, *Out of scope*).
 - The doc of `Placeholder` in `crates/core-model/src/topology.rs` drops "its best identifier" for
   the rule, and cites clause 22.
 - The module doc of `mod-topology` and its entry in `docs/ARCHITECTURE.md` state the rule.
@@ -72,12 +74,14 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
 - [ ] Given a report from A at `ge1` by LLDP of a neighbour with `198.51.100.9` and the name `eta`,
       and one at `ge1` by CDP with `198.51.100.9` and the name `theta`, when the topology is
       derived, then it lists one placeholder, `address:198.51.100.9`, holding both names. The test
-      `names_announced_by_two_protocols_tell_no_two_placeholders_apart` decides it.
+      `names_announced_by_two_protocols_tell_no_two_placeholders_apart` decides it. It passes
+      before the change and pins what must stay.
 - [ ] Given the two reports of criterion 1, and a third from A at `ge3` of a neighbour that
-      announces `198.51.100.7` alone, when the topology is derived, then the link at A `ge3` ends
-      at `address:198.51.100.7`, the one founded first; the report joins the one founded first.
-      The test `a_neighbour_whose_address_names_two_placeholders_joins_the_one_founded_first`
-      decides it.
+      announces `198.51.100.7` alone, when the topology is derived, then it lists the two
+      placeholders of criterion 1, and the link at A `ge3` ends at `address:198.51.100.7`, the one
+      founded first; the report joins the one founded first. The test
+      `a_neighbour_whose_address_names_two_placeholders_joins_the_one_founded_first` decides it,
+      and fails before the change.
 - [ ] Given the two reports of criterion 1, and a third from A at `ge3` with
       `198.51.100.7` and the name `gamma`, when the topology is derived, then it lists
       three placeholders, `address:198.51.100.7`, `name:beta`, and `name:gamma`, and the
@@ -102,6 +106,11 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
       at `address:198.51.100.11` (question 3 of ticket 01, answer a). The test
       `a_placeholder_whose_every_identifier_is_taken_joins_the_first_that_holds_its_first`
       decides it, and fails before the change.
+- [ ] Given the two reports of criterion 1, and a third from A at `ge3` by CDP with
+      `198.51.100.7` and the name `beta`, when the topology is derived, then it lists the
+      two placeholders of criterion 1, and the link at A `ge3` ends at `name:beta`. The
+      test `a_name_finds_its_placeholder_whichever_protocol_reported_it` decides it, and
+      fails before the change.
 - [ ] Given each new test, when `git grep -n -B2 <name> crates/mod-topology/tests/links.rs` runs,
       then the line `// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3` stands above
       it, as above the tests of clause 21; and `git grep -c -F <name>
@@ -122,9 +131,9 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
 ## Read first
 
 - Touches: `crates/mod-topology/src/lib.rs` (the module doc, `placeholder`, `Built::add`, and where
-  the topology's lists are written), `crates/mod-topology/src/by_hand.rs` (where an end set by hand
-  names a placeholder), `crates/mod-topology/tests/links.rs`, `crates/core-model/src/topology.rs`
-  (the doc of `Placeholder`), `docs/ARCHITECTURE.md` (the entry of `mod-topology`).
+  the topology's lists are written), `crates/mod-topology/tests/links.rs`,
+  `crates/core-model/src/topology.rs` (the doc of `Placeholder`), `docs/ARCHITECTURE.md` (the
+  entry of `mod-topology`).
 - `docs/adr/API-devices-merge-by-identifier-strength.md`, clauses 3, 7, 8, 21, and 22 and the
   *Enforcement*; `docs/adr/ARC-hand-set-links-are-corrections.md`, clause 4.
 - The spec `docs/plan/neighbours-meet-their-device/spec.md`, its *Existing behaviour* and
@@ -151,7 +160,7 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
 unattended. The conditions of NUC-large-work-is-planned §10, DEV-agent-harness-of-three §1, and
 DEV-agent-harness-of-three §11, each answered:
 
-- A test decides criteria 1 to 9, a search criteria 10 to 13, and the checks criterion 14.
+- A test decides criteria 1 to 10, a search criteria 11 to 14, and the checks criterion 15.
 - The scope is the placeholders of `mod-topology` and one doc of `core-model`. No schema, store,
   adapter, or port changes. A wrong result costs one revert. It waits for ticket 01, since it
   implements the clause that ticket 01 submits and the maintainer reads first
@@ -169,7 +178,7 @@ DEV-agent-harness-of-three §11, each answered:
   3, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
   - clause 22 is not in the ADR on `main`, or it states another rule than *What to build*;
-  - a test needs another name than criterion 10 and ticket 01 fixed, or the ADR has to change;
+  - a test needs another name than criterion 11 and ticket 01 fixed, or the ADR has to change;
   - an existing test of the links, of the topology in `app`, or of the REST lists has to change an
     assertion, those of ends set by hand included;
   - a placeholder would need an id with a suffix, or an id that is none of its identifiers;
