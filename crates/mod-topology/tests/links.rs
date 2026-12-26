@@ -1869,6 +1869,70 @@ fn a_placeholder_end_at_a_chassis_id_no_device_holds_stays_as_written() {
 
 // Verifies: ARC-hand-set-links-are-corrections G-8
 #[test]
+fn two_placeholder_ends_that_differ_only_in_the_form_of_the_address_share_its_port() {
+    let mut seen = Observations::default();
+    seen.by_hand(
+        at_device("a", 1, "ge1"),
+        at_placeholder("address:::ffff:192.0.2.10", "ge1"),
+    )
+    .by_hand(
+        at_device("a", 2, "ge2"),
+        at_placeholder("address:192.0.2.10", "ge1"),
+    );
+    let topology = seen.derive(&[a()]);
+    assert_eq!(
+        topology.links,
+        [Link {
+            ends: [
+                end("a", 2, "ge2"),
+                End {
+                    device: EndDevice::Placeholder("address:192.0.2.10".into()),
+                    port: PortRef {
+                        interface: None,
+                        name: "ge1".into(),
+                    },
+                }
+            ],
+            state: State::ByHand,
+            evidence: vec!["o1".into()],
+            port_hints: Vec::new(),
+        }]
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
+fn a_placeholder_end_at_an_address_that_is_no_ip_address_no_device_holds_stays_as_written() {
+    let mut seen = Observations::default();
+    seen.by_hand(
+        at_device("a", 1, "ge1"),
+        at_placeholder("address:not-an-ip", "ge2"),
+    );
+    let topology = seen.derive(&[a()]);
+    assert_eq!(topology.links.len(), 1, "{topology:#?}");
+    assert_eq!(
+        topology.links[0].ends[1].device,
+        EndDevice::Placeholder("address:not-an-ip".into())
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
+fn a_placeholder_end_without_a_kind_no_device_holds_stays_as_written_and_is_listed() {
+    let mut seen = Observations::default();
+    seen.by_hand(at_device("a", 1, "ge1"), at_placeholder("unnamed", "ge2"));
+    let topology = seen.derive(&[a()]);
+    assert_eq!(topology.links.len(), 1, "{topology:#?}");
+    let link = &topology.links[0];
+    assert_eq!(link.state, State::ByHand);
+    assert_eq!(
+        link.ends[1].device,
+        EndDevice::Placeholder("unnamed".into())
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
 fn a_device_end_goes_to_the_device_that_holds_it_as_an_alias_and_one_no_device_holds_stays() {
     let mut merged = b();
     merged.aliases.push(Alias {
