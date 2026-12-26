@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-25
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** `crates/mod-inventory/`, `DeviceId`, `Device`, `Alias`, and `Merge` of `crates/core-model/`, the rating of identifiers in `crates/core-model/src/kinds.rs`, `schema/scout/inventory/correction/v1/`, the device filter by an identifier or an alias in the Repository port of `crates/core-app/` and its contract tests, the functions of `crates/core-model/` that decide what names no device and what a device's own list leaves out, and their readers in `crates/mod-topology/` and `crates/mod-discovery/`
+- **Applies to:** `crates/mod-inventory/`, `DeviceId`, `Device`, `Alias`, and `Merge` of `crates/core-model/`, the rating of identifiers in `crates/core-model/src/kinds.rs`, `schema/scout/inventory/correction/v1/`, the device filter by an identifier or an alias in the Repository port of `crates/core-app/` and its contract tests, the functions of `crates/core-model/` that decide what names no device and what a device's own list leaves out, their readers in `crates/mod-topology/` and `crates/mod-discovery/`, and the placeholders of `crates/mod-topology/` and `Placeholder` of `crates/core-model/`
 
 ## Context
 
@@ -40,6 +40,18 @@ placeholder, and a run counted two reports as one device. A device listed the un
 loopback address among its own where a database written before the adapter left them out still
 holds it. The maintainer decided on 2026-12-25 that the rule stands in this ADR, beside clause 2,
 and not in an ADR of its own.
+
+Clause 22 is new too, the placeholder counterpart of clause 8. It states the rule of the feature
+spec neighbours-meet-their-device, `docs/plan/neighbours-meet-their-device/spec.md`, under
+*Implementation decisions*. The topology named a placeholder by the strongest identifier of each
+report, and joined every report that gave the same one. So two neighbours that no device holds
+and that announce one address, such as a shared virtual address, met as one placeholder, also
+where their names differed. Conversely, one neighbour reported by LLDP with its chassis ID and by
+CDP without one was two placeholders, and its reporter's port was marked shared. The maintainer
+answered the questions of the clause on 2026-12-26, before it was drafted: a report whose
+identifiers name several placeholders joins the one founded first that it does not contradict,
+and the reports of a placeholder whose every identifier is taken join an earlier one. The
+maintainer read G-5 so that a placeholder found by a weak identifier is no merge of two devices.
 
 ### Differences between the code and the spec
 
@@ -220,6 +232,38 @@ first identifier, with those merged into it as aliases.
       identifier.
     - The SNMP adapter may keep its filters of what a reporter leaves out.
 
+**How a report finds its placeholder.**
+
+22. A report of a neighbour that no device holds must find its placeholder by an identifier.
+    That identifier is its strongest one that names exactly one placeholder, unless the report
+    and that placeholder contradict. The report finds none so where several of its identifiers
+    of that identifier's strength each name exactly one placeholder, and not the same one.
+    - In this clause, a report and a placeholder contradict where both hold values of one strong
+      or medium kind and share none of them.
+    - A report and a placeholder that share a chassis ID do not contradict, whatever their names.
+    - Where no such kind decides, they contradict where both hold names reported by one protocol
+      and share none of the names that protocol reported.
+    - `mod-topology` must not read names of two protocols as a contradiction.
+    - A name must name each placeholder that holds it, whichever protocol reported it.
+    - A report that finds no placeholder so, and whose identifiers name several placeholders,
+      joins the one founded first of those it does not contradict.
+    - A report that contradicts each placeholder its identifiers name must found one.
+    - A report whose identifiers name no placeholder must found one.
+    - A report of a neighbour that clause 21 leaves with no identifier must found no placeholder.
+    - A placeholder's identifier must be the kind and the value of one of its identifiers.
+    - `mod-topology` must write it once all reports are read, to the placeholders in the order
+      they were founded.
+    - Each placeholder must take the first of its identifiers that no earlier placeholder took.
+      The order is a chassis ID, then an address, then a name. Within one kind, the value that
+      sorts first as text comes first.
+    - A placeholder each of whose identifiers an earlier placeholder took must not stay. Its
+      reports must join the placeholder founded first that holds its first identifier of that
+      order.
+    - `mod-topology` must not add a suffix to a placeholder's identifier.
+    - A placeholder found by a weak identifier is a lookup, not a merge of two devices. So clause
+      8 does not forbid it, by the maintainer's reading of G-5 on 2026-12-26. Nor does it forbid
+      the join of a placeholder that must not stay.
+
 **Out of scope:**
 
 - which of two devices with the same fixed identifiers a sighting at a new address continues. The
@@ -279,6 +323,20 @@ None.
   [API-derive-per-wave](API-derive-per-wave.md).** That ADR decides when the core derives and
   what a module reads. The identity rules are one module's, and would make its successor two
   decisions.
+- **Found a placeholder of its own for a report whose identifiers name several placeholders, and
+  none exactly one that it does not contradict.** The maintainer rejected it on 2026-12-26, and
+  kept the join of clause 22 to the placeholder founded first.
+  - Where an earlier placeholder holds each identifier of such a report, its own placeholder
+    would take no identifier of its own, and would not stay.
+  - The join follows clause 7, where a sighting joins the first device of its order.
+- **Give a suffix to a placeholder each of whose identifiers an earlier placeholder took.** The
+  maintainer rejected it on 2026-12-26, and kept the join of clause 22 to the placeholder founded
+  first that holds its first identifier.
+  - A suffix breaks clause 4 of
+    [ARC-hand-set-links-are-corrections](ARC-hand-set-links-are-corrections.md), by which a
+    placeholder's identifier names an identifier that a device may hold.
+  - Every report of such a placeholder joins an earlier placeholder today, so the join keeps
+    what a reader of the topology sees.
 - **Random or sequential identifiers.** A random one breaks clause 13. A sequence depends on the
   order of the earlier results and on which ones were pruned. Both lose the reading of an
   identifier as what founded the device.
@@ -314,6 +372,20 @@ None.
 - Negative / trade-offs: clause 21 binds `mod-topology` and `mod-discovery`, which the title does
   not name. A neighbour known only by an address that names no device gives no link and no
   placeholder, so its report shows nowhere in the topology.
+- Negative / trade-offs: clause 22 renames placeholders, since an id follows the order the
+  placeholders were founded in and the order of clause 22.
+  - A neighbour reported by CDP alone and by LLDP with its chassis ID is listed as the
+    placeholder of its chassis ID, no longer of its address.
+  - Two neighbours at one address swap their ids where a later run stores their reports in the
+    other order. So a later run may rename both.
+  - A neighbour without a chassis ID that announces several addresses is named by the address
+    that sorts first as text, no longer by the one reported first. `198.51.100.10` sorts before
+    `198.51.100.9`.
+  - A link set by hand whose end names a placeholder by an identifier other than its id stays as
+    named (ARC-hand-set-links-are-corrections, clause 4).
+- Negative / trade-offs: a report whose address names two placeholders joins the one founded
+  first. So of two reports that announce the same single address, the later one may join
+  another placeholder than the one the earlier report founded.
 - Positive: each test named under *Enforcement* cites this ADR with a `Verifies:` marker, so the
   traceability check passes once the ADR is accepted.
 
@@ -321,8 +393,8 @@ None.
 
 The tests of `crates/mod-inventory/tests/identity.rs` hold clauses 1 to 20, by name. Clause 21
 is held by tests of `crates/mod-topology/tests/links.rs`, `crates/mod-discovery/tests/targets.rs`,
-and `identity.rs`, by name. Each test named here cites this ADR with
-`Verifies: API-devices-merge-by-identifier-strength`:
+and `identity.rs`, by name. Clause 22 is held by tests of `links.rs`, by name. Each test named
+here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
 
 - Clause 1: `i7_one_engine_id_at_two_addresses_is_one_device`,
   `i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses`,
@@ -419,6 +491,20 @@ and `identity.rs`, by name. Each test named here cites this ADR with
   - in `identity.rs`:
     `a_device_lists_no_unspecified_or_loopback_address_but_keeps_the_address_it_was_asked_at`,
     `r1_the_recorded_device_without_components_is_known_by_its_engine_id`.
+- Clause 22, in `links.rs`:
+  `two_neighbours_at_one_address_with_two_names_by_one_protocol_are_two_placeholders`,
+  `the_second_neighbour_at_a_shared_address_is_the_placeholder_of_its_name`,
+  `one_neighbour_reported_by_lldp_and_by_cdp_is_one_placeholder_in_either_order`,
+  `names_announced_by_two_protocols_tell_no_two_placeholders_apart`,
+  `a_neighbour_whose_address_names_two_placeholders_joins_the_one_founded_first`,
+  `two_neighbours_with_two_chassis_ids_at_one_address_stay_two_placeholders`,
+  `three_neighbours_at_one_address_with_three_names_are_three_placeholders`,
+  `two_reports_that_share_a_chassis_id_are_one_placeholder_whatever_their_names`,
+  `a_placeholder_whose_every_identifier_is_taken_joins_the_first_that_holds_its_first`,
+  `a_name_finds_its_placeholder_whichever_protocol_reported_it`,
+  `a_neighbour_whose_two_addresses_name_two_placeholders_joins_the_one_founded_first`,
+  `a_placeholder_with_two_addresses_takes_the_one_that_sorts_first_as_text`,
+  `a_chassis_id_that_names_one_placeholder_wins_over_an_address_that_names_another`.
 
 The case of *Out of scope* that this ADR leaves undecided stands in
 `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves` as the inventory
