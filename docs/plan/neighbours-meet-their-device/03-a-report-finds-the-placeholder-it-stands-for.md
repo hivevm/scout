@@ -19,11 +19,13 @@ adds and the maintainer reads before this ticket starts. This ticket implements 
 ADR. In short, as the spec's *Implementation decisions* state it:
 
 - A report finds its placeholder by its strongest identifier that names exactly one placeholder,
-  unless the two contradict. A strong or medium kind of which both hold values and share none
-  contradicts. A report and a placeholder that share a chassis ID do not contradict, whatever
-  their names. Where no such kind decides, they contradict where both hold names reported by one
-  protocol and share none of them. Names of two protocols never contradict. A name names each
-  placeholder that holds it, whichever protocol reported it.
+  unless the two contradict. Where several of its identifiers of one strength each name exactly
+  one placeholder, and not the same one, the report finds none so. A strong or medium kind of
+  which both hold values and share none contradicts. A report and a placeholder that share a
+  chassis ID do not contradict, whatever their names. Where no such kind decides, they
+  contradict where both hold names reported by one protocol and share none of them. Names of two
+  protocols never contradict. A name names each placeholder that holds it, whichever protocol
+  reported it.
 - A report that finds no placeholder so, and whose identifiers name several placeholders,
   joins the one founded first of those it does not contradict. A report that contradicts
   each of them founds one.
@@ -111,6 +113,14 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
       two placeholders of criterion 1, and the link at A `ge3` ends at `name:beta`. The
       test `a_name_finds_its_placeholder_whichever_protocol_reported_it` decides it, and
       fails before the change.
+- [ ] Given a report from A at `ge1` of a neighbour with the address `198.51.100.12`
+      alone, one at `ge2` with `198.51.100.13` alone, and one at `ge3` that announces
+      `198.51.100.13` and then `198.51.100.12`, when the topology is derived, then it
+      lists the two placeholders `address:198.51.100.12` and `address:198.51.100.13`,
+      and the link at A `ge3` ends at `address:198.51.100.12`, the one founded first.
+      The test
+      `a_neighbour_whose_two_addresses_name_two_placeholders_joins_the_one_founded_first`
+      decides it, and fails before the change.
 - [ ] Given each new test, when `git grep -n -B2 <name> crates/mod-topology/tests/links.rs` runs,
       then the line `// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3` stands above
       it, as above the tests of clause 21; and `git grep -c -F <name>
@@ -160,7 +170,7 @@ All by LLDP unless named, at the device A, and with no device that holds any nei
 unattended. The conditions of NUC-large-work-is-planned §10, DEV-agent-harness-of-three §1, and
 DEV-agent-harness-of-three §11, each answered:
 
-- A test decides criteria 1 to 10, a search criteria 11 to 14, and the checks criterion 15.
+- A test decides criteria 1 to 11, a search criteria 12 to 15, and the checks criterion 16.
 - The scope is the placeholders of `mod-topology` and one doc of `core-model`. No schema, store,
   adapter, or port changes. A wrong result costs one revert. It waits for ticket 01, since it
   implements the clause that ticket 01 submits and the maintainer reads first
@@ -178,7 +188,7 @@ DEV-agent-harness-of-three §11, each answered:
   3, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
   - clause 22 is not in the ADR on `main`, or it states another rule than *What to build*;
-  - a test needs another name than criterion 11 and ticket 01 fixed, or the ADR has to change;
+  - a test needs another name than criterion 12 and ticket 01 fixed, or the ADR has to change;
   - an existing test of the links, of the topology in `app`, or of the REST lists has to change an
     assertion, those of ends set by hand included;
   - a placeholder would need an id with a suffix, or an id that is none of its identifiers;
