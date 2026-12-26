@@ -21,9 +21,10 @@ An operator who writes a scope range or an exclusion that touches the IPv4-mappe
   the message "… is no address, range, or prefix". `parse_run` reads the start ranges of a run
   through `parse_range` too, so a run's 400 names the reason the same way.
 - A range that spans the block stays accepted. `AddressRange::addresses` skips the block, so it
-  agrees with `AddressRange::contains`. `AddressRange::size` counts what `addresses` yields. So a
-  spanning range as small as `::fffe:ffff:ffff-::1:0:0:1` holds three addresses and may be an
-  allowed range under the limit of 65,536.
+  agrees with `AddressRange::contains`. It jumps from `::fffe:ffff:ffff` to `::1:0:0:0`, and
+  walks none of the 2^32 addresses of the block on its way. `AddressRange::size` counts what
+  `addresses` yields. So a spanning range as small as `::fffe:ffff:ffff-::1:0:0:1` holds three
+  addresses and may be an allowed range under the limit of 65,536.
 - The block written as a prefix, `::ffff:0:0/96`, stays the range `0.0.0.0` to `255.255.255.255`,
   so as an exclusion it keeps every IPv4 address out. That is intended. A test pins it.
 - `docs/ARCHITECTURE.md`, the entry of `core-model`, gets one sentence: a range never holds the
