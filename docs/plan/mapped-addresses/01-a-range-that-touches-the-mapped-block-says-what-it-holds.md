@@ -18,7 +18,8 @@ An operator who writes a scope range or an exclusion that touches the IPv4-mappe
 - `parse_range` in `crates/adapter-rest/src/json.rs` names the reason in its 400 where an IPv6
   range has exactly one end in the block. The message names the text it read, says that it
   touches the IPv4-mapped block, and says to write its IPv4 range. Any other refused text keeps
-  the message "… is no address, range, or prefix".
+  the message "… is no address, range, or prefix". `parse_run` reads the start ranges of a run
+  through `parse_range` too, so a run's 400 names the reason the same way.
 - A range that spans the block stays accepted. `AddressRange::addresses` skips the block, so it
   agrees with `AddressRange::contains`. `AddressRange::size` counts what `addresses` yields. So a
   spanning range as small as `::fffe:ffff:ffff-::1:0:0:1` holds three addresses and may be an
