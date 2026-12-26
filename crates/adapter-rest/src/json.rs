@@ -149,12 +149,24 @@ pub(crate) fn token(token: &Token) -> Value {
     json!({ "name": token.name.as_str(), "role": token.role.name(), "revoked": token.revoked })
 }
 
-/// A range from a single address, `first-last`, or a prefix `address/length`.
+/// A range from a single address, `first-last`, or a prefix `address/length`. A range of IPv6
+/// with one end in the IPv4-mapped block is refused by a message that names the block.
 fn parse_range(text: &str) -> Result<AddressRange, String> {
     let invalid = || format!("{text:?} is no address, range, or prefix");
     let address = |s: &str| s.trim().parse::<IpAddr>().map_err(|_| invalid());
+    let range = |first: IpAddr, last: IpAddr| {
+        AddressRange::new(first, last).ok_or_else(|| {
+            if AddressRange::touches_the_mapped_block(first, last) {
+                format!(
+                    "{text:?} touches the IPv4-mapped block ::ffff:0:0/96; write its IPv4 range"
+                )
+            } else {
+                invalid()
+            }
+        })
+    };
     if let Some((first, last)) = text.split_once('-') {
-        return AddressRange::new(address(first)?, address(last)?).ok_or_else(invalid);
+        return range(address(first)?, address(last)?);
     }
     let Some((base, length)) = text.split_once('/') else {
         let one = address(text)?;
@@ -175,7 +187,7 @@ fn parse_range(text: &str) -> Result<AddressRange, String> {
         IpAddr::V4(_) => IpAddr::V4(u32::try_from(n).unwrap_or(u32::MAX).into()),
         IpAddr::V6(_) => IpAddr::V6(n.into()),
     };
-    AddressRange::new(ip(first), ip(last)).ok_or_else(invalid)
+    range(ip(first), ip(last))
 }
 
 fn field<'a>(body: &'a Map<String, Value>, name: &str) -> Option<&'a Value> {
@@ -446,6 +458,23 @@ mod tests {
         assert_eq!(range("10.0.0.1/32"), ("10.0.0.1".into(), "10.0.0.1".into()));
         for bad in ["10.0.0.0/33", "10.0.0.9-10.0.0.1", "x", "10.0.0.1-::1"] {
             assert!(parse_range(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_range_with_one_end_in_the_ipv4_mapped_block_is_refused_naming_the_block() {
+        for text in ["::/80", "::ffff:0.0.0.5-::1:0:0:0", "::8000:0:0/81"] {
+            let message = parse_range(text).unwrap_err();
+            assert_eq!(
+                message,
+                format!(
+                    "{text:?} touches the IPv4-mapped block ::ffff:0:0/96; write its IPv4 range"
+                ),
+            );
+        }
+        for text in ["10.0.0.1-::1", "::2-::1", "::ffff:0.0.0.9-::ffff:0.0.0.1"] {
+            let message = parse_range(text).unwrap_err();
+            assert_eq!(message, format!("{text:?} is no address, range, or prefix"));
         }
     }
 }
