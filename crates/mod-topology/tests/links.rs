@@ -1167,6 +1167,28 @@ fn two_neighbours_announcing_one_chassis_id_that_names_no_device_are_two_placeho
     }
 }
 
+// Verifies: API-devices-merge-by-identifier-strength G-8
+#[test]
+fn a_chassis_id_with_a_percent_after_no_ipv6_address_stays_as_written() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &announcing("ge1", "x", "169.254.0.1%eth0", &[]),
+    )
+    .report(
+        "r1",
+        "192.0.2.2",
+        &announcing("ge1", "y", "169.254.0.1%eth0", &[]),
+    );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(
+        placeholder_ids(&topology),
+        ["chassis-id:169.254.0.1%eth0"],
+        "{topology:#?}"
+    );
+}
+
 // Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
 #[test]
 fn two_neighbours_announcing_one_zoned_link_local_chassis_id_are_two_placeholders() {
