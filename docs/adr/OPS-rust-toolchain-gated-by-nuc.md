@@ -321,7 +321,9 @@ The README's **Build, Test & Run** section names the commands:
 - nuc's rule `checks/declared` fails on a `[[check]]` table that no step of the CI job runs. The
   step that runs `nuc gate --ci` stands for every table, so the table of clause 6 runs in CI
   too. No check fails where the table is missing.
-- `.github/scripts/check-action-refs.sh` holds the references of the fuzz workflow's actions.
+- The table of `nuc.toml` that runs `nuc sense action-refs --require major-tag` holds the form
+  of the references of the fuzz workflow's actions. `.github/scripts/check-action-refs.sh`
+  holds their owners.
 - `.github/scripts/check-pins.sh` fails on two differences. The Rust version of
   `rust-toolchain.toml` differs from the one the Rust Feature of the Dev Container names. The
   version of cargo-deny differs between the Dev Container and the CI job. Its self-test cites this

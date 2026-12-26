@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** `.github/workflows/`, `.github/dependabot.yml`, `.github/scripts/check-action-refs.sh`
+- **Applies to:** `.github/workflows/`, `.github/dependabot.yml`, `.github/scripts/check-action-refs.sh`, `nuc.toml`
 - **Supersedes:** [SEC-action-references](SEC-action-references.md)
 
 ## Context
@@ -12,9 +12,12 @@ This ADR carries over every clause of [SEC-action-references](SEC-action-referen
 1 to 3 keep their numbers and their words. It changes only what the runner of v0.14.3 decided and
 the paths that move with the take-up of template v0.16.0:
 
-- The check moves to `.github/scripts/check-action-refs.sh`, the host's adapter of v0.16.0.
-- The check calls `nuc sense action-refs --require major-tag`, in place of the template's sensor
-  script, which the take-up removes.
+- The check moves to `.github/scripts/check-action-refs.sh`, the host's adapter of v0.16.0, and
+  keeps the check of the owners alone.
+- A `[[check]]` table of `nuc.toml` runs `nuc sense action-refs --require major-tag`, in place of
+  the template's sensor script, which the take-up removes. The check does not call it: a script
+  under `.github/scripts/` needs nothing beyond the tools of
+  [NUC-checks-run-by-nuc §6](NUC-checks-run-by-nuc.md).
 - A `[[check]]` table of `nuc.toml` runs the check, and another its self-test, in place of the
   runner's discovery.
 
@@ -89,11 +92,13 @@ None.
 
 ## Enforcement
 
-- The check `.github/scripts/check-action-refs.sh` runs
-  `nuc sense action-refs --require major-tag`. It fails on every `uses:` line outside the major
-  tag form and on a missing `github-actions` entry in `.github/dependabot.yml`. It also fails on
-  an action whose owner is neither `actions` nor `hivevm`. Its self-test
-  `.github/scripts/test-check-action-refs.sh` cites this ADR with
-  `Verifies: SEC-action-references-by-nuc-sense`.
+- A `[[check]]` table of `nuc.toml` runs `nuc sense action-refs --require major-tag` on every run
+  of `nuc gate`. The sensor fails on every `uses:` line outside the major tag form. It also fails
+  on a missing `github-actions` entry in `.github/dependabot.yml`.
+- The check `.github/scripts/check-action-refs.sh` fails on an action whose owner is neither
+  `actions` nor `hivevm`.
+- The self-test `.github/scripts/test-check-action-refs.sh` cites this ADR with
+  `Verifies: SEC-action-references-by-nuc-sense`. It fails when the sensor's table lacks
+  `--require major-tag`.
 - A `[[check]]` table of `nuc.toml` runs the check, and another its self-test, on every run of
   `nuc gate`.

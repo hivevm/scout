@@ -52,8 +52,8 @@ measures nothing.
 
 [OPS-dev-container-with-nuc](OPS-dev-container-with-nuc.md) leaves "tools for mutation testing"
 out of scope. [OPS-rust-toolchain-gated-by-nuc](OPS-rust-toolchain-gated-by-nuc.md) gates on
-clippy, rustfmt, the tests, and cargo-deny. `NUC-checks-run-by-nuc §4` lets a sensor report
-without failing, until a decision makes it a check.
+clippy, rustfmt, the tests, and cargo-deny. [NUC-checks-run-by-nuc §4](NUC-checks-run-by-nuc.md)
+lets a sensor report without failing, until a decision makes it a check.
 
 The predecessor was drafted by the design revision without the interrogation of the `propose-adr`
 skill. Its three open questions stand under *Consequences*: the first with the maintainer's
