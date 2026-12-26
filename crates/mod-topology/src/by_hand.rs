@@ -103,9 +103,9 @@ fn placeholder(named: &str) -> String {
     }
 }
 
-/// An end resolved: at the device that holds it, else at its placeholder, with its port resolved to
-/// an interface of that device by its index, else by its name (§4). `None` where it names neither
-/// a device nor a placeholder.
+/// An end resolved: at the device that holds it, else as named, a placeholder of an address in
+/// the address's canonical form, with its port resolved to an interface of that device by its
+/// index, else by its name (§4). `None` where it names neither a device nor a placeholder.
 fn end(named: &Named, devices: &Lookup<'_>) -> Option<End> {
     if named.device.is_empty() && named.placeholder.is_empty() {
         return None;
