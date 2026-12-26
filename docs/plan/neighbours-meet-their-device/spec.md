@@ -188,8 +188,8 @@ data.
 
 ## ADR impact
 
-- Bind the work, as `scripts/sensor-binding-adrs.sh --sections --path` lists them for the paths of
-  the tickets: API-derive-per-wave, API-devices-merge-by-identifier-strength (proposed, clauses 8
+- Bind the work, as `nuc sense binding-adrs --sections --path` lists them for the paths of the
+  tickets: API-derive-per-wave, API-devices-merge-by-identifier-strength (proposed, clauses 8
   and 21), API-lists-in-force-by-order, API-rest-on-axum-with-tokens, API-snmp-through-proto-snmp,
   ARC-collector-between-core-and-protocols, ARC-hand-set-links-are-corrections (clause 4),
   ARC-ports-and-adapters, ARC-protobuf-schemas, ARC-synchronous-core,

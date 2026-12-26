@@ -63,8 +63,7 @@ placeholder `address:198.51.100.1`, and `address:2001:db8::10%eth0` those of
 - [ ] Given the change, when `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md
       crates/adapter-sqlite/ crates/adapter-memory/ crates/adapter-rest/src/
       crates/core-model/src/credential.rs` runs, then it shows nothing.
-- [ ] Given the change, when `scripts/check-docs.sh` and `scripts/check-all.sh` run, then they
-      pass.
+- [ ] Given the change, when `nuc check` and `nuc gate` run, then they pass.
 
 ## Read first
 
@@ -110,4 +109,4 @@ DEV-agent-harness-of-three §11, each answered:
   - a criterion needs a store, the REST adapter, an ADR, or the specification changed;
   - an existing test has to change an assertion;
   - a placeholder end of the kind address in a store turns out not to be canonical;
-  - `scripts/check-all.sh` is still red after three attempts at one cause.
+  - `nuc gate` is still red after three attempts at one cause.

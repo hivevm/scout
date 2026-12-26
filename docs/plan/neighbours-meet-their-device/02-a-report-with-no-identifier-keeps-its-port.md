@@ -63,8 +63,7 @@ clause 21 by the names fixed here. No session of this ticket changes an ADR.
       crates/mod-topology/src/lib.rs` runs, then it finds one line in each.
 - [ ] Given the change, when `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md
       crates/adapter-sqlite/ crates/core-model/src/credential.rs` runs, then it shows nothing.
-- [ ] Given the change, when `scripts/check-docs.sh` and `scripts/check-all.sh` run, then they
-      pass.
+- [ ] Given the change, when `nuc check` and `nuc gate` run, then they pass.
 
 ## Read first
 
@@ -109,4 +108,4 @@ DEV-agent-harness-of-three §11, each answered:
   - an existing test of the links, of the topology in `app`, or of the REST lists has to change
     an assertion;
   - criterion 4 fails, so that the reporting of such a device turns out to be observable;
-  - `scripts/check-all.sh` is still red after three attempts at one cause.
+  - `nuc gate` is still red after three attempts at one cause.
