@@ -9,8 +9,8 @@ use core_model::topology::{End, EndDevice, PortRef};
 use core_model::{Device, DeviceId, Identifier, Lookup, Observation};
 use prost::Message;
 
-use crate::EndKey;
 use crate::port::key;
+use crate::{EndKey, placeholder_id};
 
 /// A link set by hand, its ends resolved against the devices.
 pub(crate) struct ByHand {
@@ -74,11 +74,16 @@ pub(crate) fn read(observations: &[Observation], devices: &Lookup<'_>) -> Vec<By
 }
 
 /// The device an end names: the one that holds its device identifier as its own or as an alias,
-/// or the one the identifier of its placeholder names. A placeholder of an address that names no
-/// device as written names the device of the address in its canonical form.
-fn device_of<'a>(named: &Named, devices: &Lookup<'a>) -> Option<&'a Device> {
+/// or the one the identifier of its placeholder names, given as its kind and value. A placeholder
+/// of an address that names no device as written names the device of the address in its canonical
+/// form. A placeholder without a `:` names no device.
+fn device_of<'a>(
+    named: &Named,
+    placeholder: Option<(&str, &str)>,
+    devices: &Lookup<'a>,
+) -> Option<&'a Device> {
     if named.device.is_empty() {
-        let (kind, value) = named.placeholder.split_once(':')?;
+        let (kind, value) = placeholder?;
         devices.device(&[Identifier::of(kind, value)]).or_else(|| {
             (kind == kinds::identifier::ADDRESS)
                 .then(|| kinds::identifier::canonical(value))
@@ -91,29 +96,25 @@ fn device_of<'a>(named: &Named, devices: &Lookup<'a>) -> Option<&'a Device> {
     }
 }
 
-/// The placeholder an end names where no device holds it: as named, and one of an address in the
-/// address's canonical form, as a report names it (§4, API-devices-merge-by-identifier-strength
-/// §21).
-fn placeholder(named: &str) -> String {
-    match named.split_once(':') {
-        Some((kind, value)) if kind == kinds::identifier::ADDRESS => {
-            format!("{kind}:{}", kinds::identifier::canonical(value))
-        }
-        _ => named.to_owned(),
-    }
-}
-
 /// An end resolved: at the device that holds it, else as named, a placeholder of an address in
-/// the address's canonical form, with its port resolved to an interface of that device by its
-/// index, else by its name (§4). `None` where it names neither a device nor a placeholder.
+/// the address's canonical form, as a report names it (§4, API-devices-merge-by-identifier-strength
+/// §21), with its port resolved to an interface of that device by its index, else by its name
+/// (§4). `None` where it names neither a device nor a placeholder.
+///
+/// It splits the identifier of a placeholder once, at its first `:`, into its kind and value. A
+/// placeholder without a `:` names no device and stays as named.
 fn end(named: &Named, devices: &Lookup<'_>) -> Option<End> {
     if named.device.is_empty() && named.placeholder.is_empty() {
         return None;
     }
-    let found = device_of(named, devices);
+    let placeholder = named.placeholder.split_once(':');
+    let found = device_of(named, placeholder, devices);
     let device = match found {
         Some(device) => EndDevice::Known(device.id.clone()),
-        None if named.device.is_empty() => EndDevice::Placeholder(placeholder(&named.placeholder)),
+        None if named.device.is_empty() => EndDevice::Placeholder(placeholder.map_or_else(
+            || named.placeholder.clone(),
+            |(kind, value)| placeholder_id(kind, value),
+        )),
         None => EndDevice::Known(DeviceId(named.device.clone())),
     };
     let port = named.port.clone().unwrap_or_default();
