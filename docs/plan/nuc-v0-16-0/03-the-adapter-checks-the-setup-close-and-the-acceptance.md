@@ -32,14 +32,19 @@ then ready for its one pull request. The session first rebases the ticket branch
 4. **The acceptance, the maintainer's.**
    - Before the flip, the code span that cites `NUC-checks-run-by-nuc §4` in the successor of
      OPS-mutants-on-the-diff becomes a link, in a commit of ADRs only.
-   - The maintainer flips the five successors to 🟢 accepted and each predecessor to
-     ⚪ superseded by its successor, in a commit of the ten status lines and their index rows
-     only (NUC-decisions-are-proposed-then-accepted §5).
-   - In the same change, the session moves the citations of the five predecessors by the steps of
-     section 5 of the `propose-adr` skill: the map under `.scratch/` from the `Supersedes:` fields,
-     `.agents/skills/normalize/remap.sh --check`, then the apply, the width, the comparison, and
-     the citations left. A line of the spec of this plan that names a predecessor as history names
-     its successor beside it.
+   - On the maintainer's word that the five successors are accepted, the session first moves the
+     citations of the five predecessors by the steps of section 5 of the `propose-adr` skill:
+     the map under `.scratch/` from the `Supersedes:` fields,
+     `.agents/skills/normalize/remap.sh --check`, then the apply, the width, and the comparison.
+     A line of the spec of this plan that names a predecessor as history names its successor
+     beside it.
+   - The maintainer then flips the five successors to 🟢 accepted and each predecessor to
+     ⚪ superseded by its successor, in the next commit, of the ten status lines and their index
+     rows only (NUC-decisions-are-proposed-then-accepted §5). The flip cannot come first: the
+     pre-commit hook runs the docs rules on the working tree, and they fail each citation of a
+     superseded ADR outside `docs/adr/`. Between the two commits only `traceability/coverage`
+     is red, which no commit hook runs.
+   - After the flip, `nuc check` decides the citations left, as step 5 of that section says.
    - Each commit that moves citations carries its map in its body, under a line `ADR map:` alone.
 5. **The backlog.**
    - A new entry, in a commit of its own: the *Enforcement* of DEV-agent-harness-of-three names
@@ -96,7 +101,7 @@ The base is `feat/nuc-v0-16-0` once ticket 02 is on it. `<old>` is the five pred
 - [ ] Given the branch, when `git diff --stat feat/nuc-v0-16-0...HEAD -- docs/SPECIFICATION.md`
       runs, then it prints nothing, and each line that `git diff -U0 feat/nuc-v0-16-0...HEAD --
       crates/ | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) '` prints names a predecessor or its
-      successor.
+      successor, or is the rest of a comment line split for the width.
 - [ ] Given the hand-off commit, when `git log -1 --format=%B` runs, then its *Demo* line names
       the seconds of `nuc gate` at the head and of the runner on `origin/main`, and its *Checks*
       line names the report of the settings sensor.
@@ -144,8 +149,8 @@ and DEV-agent-harness-of-three §11, each answered:
   - before each close and before the settings sensor: the session asks for the instruction;
   - a close prints a file it removes under `docs/plan/` or `docs/backlog/`: the session restores
     it and asks the maintainer;
-  - before the citations move: the maintainer's commit of the flip is on the branch, else the
-    session waits;
+  - before the citations move: the maintainer has said that the five successors are accepted,
+    else the session waits; the session changes no status line;
   - `remap.sh --check` lists a move into `docs/SPECIFICATION.md` or a file it leaves: the session
     hands each to the maintainer;
   - `remap.sh --check` lists a move under `crates/` on a line that is neither a comment nor a
