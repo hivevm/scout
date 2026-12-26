@@ -35,6 +35,11 @@ Out of scope: the SNMP adapter, which writes an address from an `IpAddr` and pri
 range of a scope, which the REST adapter parses without a zone, as today. The end a link set by
 hand lists where no device holds it, which ticket 03 decides.
 
+Out of scope as well: `identifier::left_out_of_own` in `kinds.rs`, the third reader of an address
+there, which `mod-inventory` calls on a device's own addresses. It keeps reading a zoned
+value such as `::1%lo` as no address. The SNMP adapter writes a device's own addresses from an
+`IpAddr`, so none of them carries a zone.
+
 ## Acceptance criteria
 
 - [ ] Given two reports from different reporters, of neighbours named `x` and `y`, that both
