@@ -49,8 +49,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `Name` that keeps the rule of their names, the ranges of a scope, which hold each address in its
   canonical form, so that an IPv4-mapped address counts as its IPv4 address, the jobs of a run,
   and the credentials a collector reads a device with, which the scan dispatch takes beside a job
-  and whose secrets show themselves to no formatter and zero their memory on drop. Its one
-  function of the lists in force, by the order stored, serves every domain module, as does its
+  and whose secrets show themselves to no formatter and zero their memory on drop. A range never
+  holds the IPv4-mapped block, and a range of IPv6 with exactly one end in it is refused. The
+  crate's one function of the lists in force, by the order stored, serves every domain module, as
+  does its
   reading of the run and the kind of an observation
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its one parse of the
   enterprise number of an object identifier serves the adapter that names a vendor by it and the

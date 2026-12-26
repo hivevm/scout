@@ -787,6 +787,78 @@ fn a_scope_written_in_ipv4_mapped_form_is_listed_by_its_ipv4_addresses() {
 
 // Verifies: API-rest-on-axum-with-tokens
 #[test]
+fn a_range_that_touches_the_ipv4_mapped_block_is_refused_with_400_naming_the_block() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    for (field, text) in [
+        ("exclusions", "::/80"),
+        ("ranges", "::fffe:ffff:ffff-::ffff:0.0.0.5"),
+        ("exclusions", "::8000:0:0/81"),
+    ] {
+        let mut scope = json!({ "ranges": ["192.0.2.0/24"] });
+        scope[field] = json!([text]);
+        let refused = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
+        assert_eq!(refused.status, 400, "{text}: {}", refused.body);
+        let message = refused.body["error"].as_str().unwrap();
+        assert!(message.contains(text), "{message}");
+        assert!(message.contains("IPv4-mapped"), "{message}");
+    }
+    let listed = api.get("/api/v1/scopes", &operator);
+    assert_eq!(listed.body["items"], json!([]), "{}", listed.body);
+
+    let mixed = json!({ "ranges": ["10.0.0.1-::1"] });
+    let refused = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&mixed));
+    assert_eq!(refused.status, 400, "{}", refused.body);
+    let message = refused.body["error"].as_str().unwrap();
+    assert!(!message.contains("IPv4-mapped"), "{message}");
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn a_range_across_the_ipv4_mapped_block_counts_none_of_its_addresses() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    let scope = json!({ "ranges": ["::fffe:ffff:ffff-::1:0:0:1"] });
+    let defined = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
+    assert_eq!(defined.status, 200, "{}", defined.body);
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn the_exclusion_of_all_ipv6_is_listed_as_the_whole_space() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    let scope = json!({ "ranges": ["192.0.2.0/24"], "exclusions": ["::/0"] });
+    let defined = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
+    assert_eq!(defined.status, 200, "{}", defined.body);
+    let listed = api.get("/api/v1/scopes", &operator);
+    assert_eq!(
+        listed.body["items"][0]["exclusions"],
+        json!(["::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"]),
+        "{}",
+        listed.body
+    );
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
+fn the_ipv4_mapped_block_as_an_exclusion_keeps_every_ipv4_address_out() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    let scope = json!({ "ranges": ["192.0.2.0/24"], "exclusions": ["::ffff:0:0/96"] });
+    let defined = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
+    assert_eq!(defined.status, 200, "{}", defined.body);
+    let listed = api.get("/api/v1/scopes", &operator);
+    assert_eq!(
+        listed.body["items"][0]["exclusions"],
+        json!(["0.0.0.0-255.255.255.255"]),
+        "{}",
+        listed.body
+    );
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
 fn a_hop_limit_over_its_bound_is_refused_with_400_naming_it_and_the_bound() {
     let api = Api::start();
     let operator = api.token("operator", "operate");
