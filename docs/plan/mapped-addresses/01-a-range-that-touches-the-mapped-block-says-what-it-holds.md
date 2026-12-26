@@ -56,13 +56,16 @@ name repairs it. Neither a zone in an address nor a link set by hand changes her
       contains `IPv4-mapped`, and no scope is listed. A test of `rest.rs`,
       beside `a_scope_written_in_ipv4_mapped_form_is_listed_by_its_ipv4_addresses`, decides it.
 - [ ] Given the REST adapter, when a scope is written with the range `10.0.0.1-::1`, then the
-      answer is 400 and its `error` does not contain `IPv4-mapped`. The same test decides it.
+      answer is 400 and its `error` does not contain `IPv4-mapped`. The same test decides it. It
+      passes before the change and pins what must stay.
 - [ ] Given the REST adapter, when a scope is written with the range `192.0.2.0/24` and the
       exclusion `::/0`, then the answer is 200 and the listing names the exclusion
-      `::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff`. A test of `rest.rs` decides it.
+      `::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff`. A test of `rest.rs` decides it. It passes
+      before the change and pins what must stay.
 - [ ] Given the REST adapter, when a scope is written with the range `192.0.2.0/24` and the
       exclusion `::ffff:0:0/96`, then the answer is 200 and the listing names the exclusion
-      `0.0.0.0-255.255.255.255`. A test of `rest.rs` decides it.
+      `0.0.0.0-255.255.255.255`. A test of `rest.rs` decides it. It passes before the change and
+      pins what must stay.
 - [ ] Given the existing test `a_scope_written_in_ipv4_mapped_form_is_listed_by_its_ipv4_addresses`
       of `rest.rs` and `a_recorded_scope_in_ipv4_mapped_form_is_listed_by_its_ipv4_addresses` of
       `crates/adapter-sqlite/tests/sqlite.rs`, when the suite runs, then both pass unchanged.
@@ -113,7 +116,9 @@ unattended, under NUC-large-work-is-planned §10:
   as one ticket under the cap of three (DEV-agent-harness-of-three §9).
 - A wrong result shows as a failing test of the ranges or the REST seam, or as an existing
   assertion that changes other than the one this ticket names, which the review reads against
-  this ticket. The revert undoes it. The tests of criteria 1, 2, 3, and 5 to 8 prove it right.
+  this ticket. The revert undoes it. The tests of criteria 1, 2, 3, and 5 prove it right, and
+  they fail before the change. The tests of criteria 6, 7, and 8 pass before the change and pin
+  what must stay, as criteria 4 and 9 do.
 - Stop: the session writes what it found here and hands off where an existing assertion other
   than the one in `scope.rs` this ticket names would change, where `crates/adapter-sqlite/`, an
   ADR, proposed or accepted, or `docs/SPECIFICATION.md` would have to change, or where the checks
