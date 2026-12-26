@@ -354,11 +354,10 @@ fn a_filter_of_links_by_an_end_without_a_scope_matches_in_every_scope() {
 }
 
 // Verifies: API-rest-on-axum-with-tokens
-/// The filter of the links by a placeholder reads a value of the kind address in canonical form,
-/// as the topology writes the placeholder; a value of another kind and a value without `:` stay as
-/// written.
 #[test]
 fn a_filter_of_links_by_a_placeholder_reads_its_address_in_canonical_form() {
+    // The filter reads a value of the kind address in canonical form, as the topology writes the
+    // placeholder; a value of another kind and a value without `:` stay as written.
     let api = Api::start();
     let reader = api.token("dashboard", "read");
     let operator = api.token("operator", "operate");
