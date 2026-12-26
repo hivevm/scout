@@ -1,0 +1,9 @@
+# The `body` of a row of `scopes` at schema version 8, recorded at bc48a19, before AddressRange
+# stored an end in its canonical form: StoredScope, private to the adapter, as it encodes a scope
+# with the range ::ffff:192.0.2.10 to ::ffff:192.0.2.12, the exclusion ::ffff:192.0.2.11, and a
+# hop limit of 2. A database holds these bytes. Never edit them: a change of StoredScope that
+# breaks their decoding needs a new schema version and a migration (API-derive-per-wave §9). One
+# top-level field per line.
+0a 26 0a 11 3a 3a 66 66 66 66 3a 31 39 32 2e 30 2e 32 2e 31 30 12 11 3a 3a 66 66 66 66 3a 31 39 32 2e 30 2e 32 2e 31 32  # ranges
+12 26 0a 11 3a 3a 66 66 66 66 3a 31 39 32 2e 30 2e 32 2e 31 31 12 11 3a 3a 66 66 66 66 3a 31 39 32 2e 30 2e 32 2e 31 31  # exclusions
+18 02  # hop_limit
