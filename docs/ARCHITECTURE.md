@@ -59,7 +59,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   inventory that keeps it. Its one rule of what names no device, and of what a device's own list
   of addresses leaves out, serves the topology, discovery, and the inventory
   ([API-devices-merge-by-identifier-strength](adr/API-devices-merge-by-identifier-strength.md)).
-  Its types are generated
+  Its rule of what names no device and its canonical form of an address read an IPv6 address
+  without its zone. Its types are generated
   from the Protobuf files under `schema/` ([ARC-protobuf-schemas](adr/ARC-protobuf-schemas.md)); a
   payload stays the bytes its source sent.
 - **`core-app`** — the ports and the flows behind them. Inbound: the observation intake, the

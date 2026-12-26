@@ -98,22 +98,33 @@ pub mod identifier {
         }
     }
 
-    /// An address in its canonical form: an IPv4-mapped address as its IPv4 address. A value that
-    /// is no IP address stays as it is.
+    /// An address without its zone: the part before the `%` where that part is an IPv6 address,
+    /// else the value as it is. A zone is local to the device that announces the address, so it
+    /// names nothing elsewhere.
+    fn unzoned(address: &str) -> &str {
+        match address.split_once('%') {
+            Some((ip, _)) if ip.parse::<std::net::Ipv6Addr>().is_ok() => ip,
+            _ => address,
+        }
+    }
+
+    /// An address in its canonical form: an IPv6 address without its zone, and an IPv4-mapped
+    /// address as its IPv4 address. A value that is no IP address stays as it is.
     #[must_use]
     pub fn canonical(address: &str) -> String {
-        address
+        unzoned(address)
             .parse::<std::net::IpAddr>()
             .map_or_else(|_| address.to_owned(), |ip| ip.to_canonical().to_string())
     }
 
     /// Whether an address names no device, as an identifier of a neighbour or as an address of a
     /// report in a run (API-devices-merge-by-identifier-strength §21): in its canonical form, the
-    /// unspecified address or a link-local address, in IPv4 and in IPv6. A loopback address names
-    /// its device, and so does a value that is no IP address.
+    /// unspecified address or a link-local address, in IPv4 and in IPv6, an IPv6 address read
+    /// without its zone. A loopback address names its device, and so does a value that is no IP
+    /// address.
     #[must_use]
     pub fn names_no_device(address: &str) -> bool {
-        match address
+        match unzoned(address)
             .parse::<std::net::IpAddr>()
             .map(|ip| ip.to_canonical())
         {
@@ -124,8 +135,9 @@ pub mod identifier {
     }
 
     /// Whether a device's own list of addresses leaves an address out
-    /// (API-devices-merge-by-identifier-strength §21): in its canonical form, the unspecified or a
-    /// loopback address, in IPv4 and in IPv6. It keeps a link-local address.
+    /// (API-devices-merge-by-identifier-strength §21): the unspecified or a loopback address, in
+    /// IPv4 and in IPv6, an IPv4-mapped address read as its IPv4 address. It keeps a link-local
+    /// address. It drops no zone, so it reads a value with a zone as no address and keeps it.
     #[must_use]
     pub fn left_out_of_own(address: &str) -> bool {
         address

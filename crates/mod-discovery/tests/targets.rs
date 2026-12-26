@@ -639,6 +639,18 @@ fn a_starting_range_in_ipv4_mapped_form_is_queried_at_the_ipv4_address() {
     assert_eq!(run.jobs_naming("192.0.2.2"), 1);
 }
 
+// Verifies: API-devices-merge-by-identifier-strength G-2 Q-2
+#[test]
+fn a_neighbour_announcing_a_zoned_address_is_queried_at_the_address_without_the_zone() {
+    let mut run = Run::new(
+        scope(&["2001:db8::1-2001:db8::30"], &[], 2),
+        &["2001:db8::1"],
+    );
+    run.step();
+    run.reports("2001:db8::1", &["2001:db8::10%eth0"]);
+    assert_eq!(run.step(), ["2001:db8::10"]);
+}
+
 // Verifies: API-devices-merge-by-identifier-strength G-2
 #[test]
 fn a_neighbour_announcing_only_a_link_local_address_has_no_address() {
@@ -647,4 +659,14 @@ fn a_neighbour_announcing_only_a_link_local_address_has_no_address() {
     run.reports("192.0.2.1", &["fe80::1"]);
     assert!(run.step().is_empty());
     assert_eq!(run.reason_for("fe80::1"), Some(Reason::NoAddress));
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-2
+#[test]
+fn a_neighbour_announcing_only_a_zoned_link_local_address_has_no_address() {
+    let mut run = Run::new(scope(&["192.0.2.1-192.0.2.9"], &[], 2), &["192.0.2.1"]);
+    run.step();
+    run.reports("192.0.2.1", &["fe80::1%eth0"]);
+    assert!(run.step().is_empty());
+    assert_eq!(run.reason_for("fe80::1%eth0"), Some(Reason::NoAddress));
 }

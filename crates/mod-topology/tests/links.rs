@@ -1167,6 +1167,58 @@ fn two_neighbours_announcing_one_chassis_id_that_names_no_device_are_two_placeho
     }
 }
 
+// Verifies: API-devices-merge-by-identifier-strength G-8
+#[test]
+fn a_chassis_id_with_a_percent_after_no_ipv6_address_stays_as_written() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &announcing("ge1", "x", "169.254.0.1%eth0", &[]),
+    )
+    .report(
+        "r1",
+        "192.0.2.2",
+        &announcing("ge1", "y", "169.254.0.1%eth0", &[]),
+    );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(
+        placeholder_ids(&topology),
+        ["chassis-id:169.254.0.1%eth0"],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn two_neighbours_announcing_one_zoned_link_local_chassis_id_are_two_placeholders() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &announcing("ge1", "x", "fe80::1%eth0", &[]),
+    )
+    .report(
+        "r1",
+        "192.0.2.2",
+        &announcing("ge1", "y", "fe80::1%eth0", &[]),
+    );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(
+        placeholder_ids(&topology),
+        ["name:x", "name:y"],
+        "{topology:#?}"
+    );
+    assert!(
+        topology.placeholders.iter().all(|p| p
+            .identifiers
+            .iter()
+            .all(|i| i.kind != identifier::CHASSIS_ID)),
+        "{topology:#?}"
+    );
+    assert_eq!(topology.links.len(), 2, "{topology:#?}");
+}
+
 // Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
 #[test]
 fn two_neighbours_announcing_one_management_address_that_names_no_device_are_two_placeholders() {
@@ -1188,6 +1240,28 @@ fn two_neighbours_announcing_one_management_address_that_names_no_device_are_two
             "{address}: {topology:#?}"
         );
     }
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn two_neighbours_announcing_one_zoned_link_local_management_address_are_two_placeholders() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &announcing("ge1", "x", "", &["fe80::1%eth0"]),
+    )
+    .report(
+        "r1",
+        "192.0.2.2",
+        &announcing("ge1", "y", "", &["fe80::1%eth0"]),
+    );
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(
+        placeholder_ids(&topology),
+        ["name:x", "name:y"],
+        "{topology:#?}"
+    );
 }
 
 // Verifies: API-devices-merge-by-identifier-strength G-8
@@ -1218,6 +1292,25 @@ fn a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_ad
         "r1",
         "192.0.2.1",
         &announcing("ge1", "", "", &["::ffff:192.0.2.10"]),
+    );
+    let topology = seen.derive(&[a(), d]);
+    assert_eq!(
+        topology.links[0].ends[1],
+        end("d", 1, "ge1"),
+        "{topology:#?}"
+    );
+    assert!(topology.placeholders.is_empty(), "{topology:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8
+#[test]
+fn a_neighbour_announcing_a_zoned_address_finds_its_device_at_the_address_without_the_zone() {
+    let d = device("d", "2001:db8::10", &[(1, "ge1")]);
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &announcing("ge1", "", "", &["2001:db8::10%eth0"]),
     );
     let topology = seen.derive(&[a(), d]);
     assert_eq!(
@@ -1644,6 +1737,23 @@ fn a_placeholder_end_at_an_ipv4_mapped_address_goes_to_the_device_at_the_ipv4_ad
         at_placeholder("address:::ffff:192.0.2.10", "ge2"),
     );
     let d = device("d", "192.0.2.10", &[(2, "ge2")]);
+    let topology = seen.derive(&[a(), d]);
+    assert_eq!(
+        topology.links[0].ends,
+        [end("a", 1, "ge1"), end("d", 2, "ge2")],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-hand-set-links-are-corrections G-8
+#[test]
+fn a_placeholder_end_at_a_zoned_address_goes_to_the_device_at_the_address_without_the_zone() {
+    let mut seen = Observations::default();
+    seen.by_hand(
+        at_device("a", 1, "ge1"),
+        at_placeholder("address:2001:db8::10%eth0", "ge2"),
+    );
+    let d = device("d", "2001:db8::10", &[(2, "ge2")]);
     let topology = seen.derive(&[a(), d]);
     assert_eq!(
         topology.links[0].ends,
