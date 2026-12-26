@@ -7,7 +7,9 @@
 
 The project's scripts that read GitHub's files run from the host's adapter as declared checks, the
 template setup is closed, and the five successors of ticket 01 are in force. The take-up branch is
-then ready for its one pull request.
+then ready for its one pull request. The session first rebases the ticket branch, which
+`claim.sh` creates from `main`, onto `feat/nuc-v0-16-0`, on the maintainer's instruction
+(NUC-main-only-via-pr §2).
 
 1. **The adapter's checks (M2 a).** `scripts/host/github/check-action-refs.sh`,
    `scripts/host/github/check-pins.sh`, and their self-tests move to `.github/scripts/`, and
@@ -28,12 +30,11 @@ then ready for its one pull request.
    `.github/scripts/sensor-repo-settings.sh` reads the repository's settings through `gh`. Its
    report goes into the hand-off. Nothing changes on GitHub.
 4. **The acceptance, the maintainer's.**
-   - First, while OPS-mutants-on-the-diff is still accepted, one citation in its *Context* moves
-     in place by the map of v0.16.0 (normalize section 7 step 5), in a commit of ADRs only:
-     `NUC-checks-are-bash §4` becomes `NUC-checks-run-by-nuc §4`.
+   - Before the flip, the code span that cites `NUC-checks-run-by-nuc §4` in the successor of
+     OPS-mutants-on-the-diff becomes a link, in a commit of ADRs only.
    - The maintainer flips the five successors to 🟢 accepted and each predecessor to
-     ⚪ superseded by its successor, in a commit of header lines only
-     (NUC-decisions-are-proposed-then-accepted §5).
+     ⚪ superseded by its successor, in a commit of the ten status lines and their index rows
+     only (NUC-decisions-are-proposed-then-accepted §5).
    - In the same change, the session moves the citations of the five predecessors by the steps of
      section 5 of the `propose-adr` skill: the map under `.scratch/` from the `Supersedes:` fields,
      `.agents/skills/normalize/remap.sh --check`, then the apply, the width, the comparison, and
@@ -79,19 +80,23 @@ The base is `feat/nuc-v0-16-0` once ticket 02 is on it. `<old>` is the five pred
       and the rules list equals the template's as in ticket 02.
 - [ ] Given the acceptance, when `grep -h '^- \*\*Status:\*\*' <old>` runs, then it prints five
       lines `⚪ superseded by <successor>`, and on the five successors five lines `🟢 accepted`.
-- [ ] Given the commit of the flip, when `git show --format= -U0 <flip> | grep '^[-+][^-+]'` runs,
-      then each line it prints is a `Status:` line under `docs/adr/`.
-- [ ] Given the head, when `git grep -nwE '<old, joined by |>'` runs with the pathspec
-      `-- . ':!docs/adr/'`, then each line it prints also names the successor of the one it names.
+- [ ] Given the commit of the flip, when `git show --format= --name-only <flip>` runs, then it
+      lists the ten ADR files and `docs/adr/README.md` only. When
+      `git show --format= -U0 <flip> -- <old> <new> | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) '`
+      runs, then each line it prints holds `**Status:**`.
+- [ ] Given the head, when
+      `git grep -nE '(^|[^A-Za-z0-9-])(<old, joined by |>)([^A-Za-z0-9-]|$)'` runs with the
+      pathspec `-- . ':!docs/adr/'`, then each line it prints also names the successor of the one
+      it names.
 - [ ] Given each commit that moves citations, when `git log -1 --format=%B <commit>` runs, then it
       holds a line that reads `ADR map:` alone, followed by the map's lines.
-- [ ] Given `docs/adr/OPS-mutants-on-the-diff.md`, when `git grep -c` runs on it for
-      `NUC-checks-are-bash` and for `NUC-checks-run-by-nuc §4`, then it counts 0 and 1.
 - [ ] Given the head, when `git grep -nE 'scripts/(check-all|check-docs|sensor-[a-z-]+)\.sh' --
       docs/backlog/` runs, then it prints nothing, and `git grep -ln 'nuc sense plan-frontier' --
       docs/backlog/` lists the new entry on DEV-agent-harness-of-three.
-- [ ] Given the branch, when `git diff --stat feat/nuc-v0-16-0...HEAD -- crates/
-      docs/SPECIFICATION.md` runs, then it prints nothing.
+- [ ] Given the branch, when `git diff --stat feat/nuc-v0-16-0...HEAD -- docs/SPECIFICATION.md`
+      runs, then it prints nothing, and each line that `git diff -U0 feat/nuc-v0-16-0...HEAD --
+      crates/ | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) '` prints names a predecessor or its
+      successor.
 - [ ] Given the hand-off commit, when `git log -1 --format=%B` runs, then its *Demo* line names
       the seconds of `nuc gate` at the head and of the runner on `origin/main`, and its *Checks*
       line names the report of the settings sensor.
@@ -126,12 +131,13 @@ and DEV-agent-harness-of-three §11, each answered:
 - A command or a search decides each criterion, and the gate decides the last.
 - The scope is the adapter's scripts, the setup's files, the record's headers and citations, and
   the backlog. A wrong result costs one revert of the branch.
-- The acceptance changes ten ADR statuses and moves a citation in an accepted ADR. Only the
+- The acceptance changes ten ADR statuses. Only the
   maintainer changes a status (DEV-agent-harness-of-three §1). The two closes and the settings
   sensor run on the maintainer's instruction. So it cannot run unattended. It counts as one ticket
   under the cap of three (DEV-agent-harness-of-three §9); tickets 01 and 02 are closed by then.
-- It stores, encrypts, decrypts, assigns, and hands out no credential, and `crates/` stays as it
-  is (DEV-agent-harness-of-three §11).
+- It stores, encrypts, decrypts, assigns, and hands out no credential. Under `crates/` it
+  moves only the citations of the five predecessors, in comments and `Verifies:` markers
+  (DEV-agent-harness-of-three §11).
 - A wrong result shows as a red `nuc gate`, a citation the docs rules fail, or a diff against the
   tag. The revert undoes it. The criteria and the gate prove it right.
 - Stops:
@@ -142,4 +148,6 @@ and DEV-agent-harness-of-three §11, each answered:
     session waits;
   - `remap.sh --check` lists a move into `docs/SPECIFICATION.md` or a file it leaves: the session
     hands each to the maintainer;
+  - `remap.sh --check` lists a move under `crates/` on a line that is neither a comment nor a
+    `Verifies:` marker: the session hands it to the maintainer;
   - `nuc gate` still red after three attempts at one cause.
