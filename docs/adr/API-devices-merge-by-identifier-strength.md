@@ -216,6 +216,7 @@ first identifier, with those merged into it as aliases.
       leaves out.
     - `core-model` must read an address in its canonical form, so an IPv4-mapped address
       counts as its IPv4 address.
+    - `core-model` must read an IPv6 address without its zone.
     - The unspecified address and a link-local address name no device, in IPv4 and in IPv6.
     - `mod-topology` must drop a chassis ID and each management address that name no device from
       the identifiers of a neighbour. It must drop them before the lookup and before a placeholder.
