@@ -142,15 +142,15 @@ on 2026-12-26 that no stored scope holds one (see *Out of scope*).
 
 ## ADR impact
 
-- Bind the work, as `scripts/sensor-binding-adrs.sh --sections --path` lists them for the paths
-  of the tickets: API-devices-merge-by-identifier-strength (proposed, clause 21),
+- Bind the work, as the sensor of the binding ADRs lists them by path for the paths of the
+  tickets: API-devices-merge-by-identifier-strength (proposed, clause 21),
   ARC-hand-set-links-are-corrections (clauses 4 and 5), API-rest-on-axum-with-tokens,
   API-lists-in-force-by-order, API-derive-per-wave, API-snmp-through-proto-snmp,
   ARC-collector-between-core-and-protocols, ARC-ports-and-adapters, ARC-protobuf-schemas,
   ARC-synchronous-core, ARC-topology-derives-after-the-inventory, OPS-rust-toolchain-with-fuzzing,
-  SEC-credentials-sealed-in-sqlite, NUC-design-is-revised, NUC-documents-are-fixed, and
-  NUC-large-work-is-planned, and by their prose DEV-agent-harness-of-three,
-  NUC-decisions-are-proposed-then-accepted, NUC-decisions-cite-tests, and NUC-main-only-via-pr.
+  SEC-credentials-sealed-in-sqlite, NUC-design-is-revised, and NUC-documents-are-fixed. By their
+  prose, DEV-agent-harness-of-three, NUC-decisions-are-proposed-then-accepted,
+  NUC-decisions-cite-tests, NUC-large-work-is-planned, and NUC-main-only-via-pr bind it too.
 - Tickets 01 and 02 need no ADR. They implement within clause 21 of the proposed
   API-devices-merge-by-identifier-strength, which says that `core-model` reads an address in its
   canonical form and that a link-local address names no device. They change no ADR, proposed or
