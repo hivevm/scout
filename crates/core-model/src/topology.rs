@@ -2,6 +2,7 @@
 //! the placeholders, the ports of the devices that report, and the loop hints
 //! (ARC-topology-derives-after-the-inventory §1). The rules that derive it stand in `mod-topology`.
 
+use crate::kinds::identifier;
 use crate::{DeviceId, Identifier};
 
 /// What the topology derived for one scope.
@@ -98,6 +99,20 @@ pub struct Placeholder {
     pub id: String,
     /// What the reports name it by.
     pub identifiers: Vec<Identifier>,
+}
+
+/// The identifier of a placeholder, `<kind>:<value>`, written from the kind and the value of
+/// the identifier that names it. It writes the value of an address in the address's canonical
+/// form (API-devices-merge-by-identifier-strength §21, ARC-hand-set-links-are-corrections §4).
+/// A report, an end set by hand, and the filter of the links name a placeholder by it alike.
+#[must_use]
+pub fn placeholder_id(kind: &str, value: &str) -> String {
+    let value = if kind == identifier::ADDRESS {
+        identifier::canonical(value)
+    } else {
+        value.to_owned()
+    };
+    format!("{kind}:{value}")
 }
 
 /// A port of a device, as its reports name it.

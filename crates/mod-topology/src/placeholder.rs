@@ -11,9 +11,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use core_model::Identifier;
 use core_model::kinds::identifier::{self, Strength};
-use core_model::topology::Placeholder;
-
-use crate::placeholder_id;
+use core_model::topology::{Placeholder, placeholder_id};
 
 /// A placeholder as its reports build it.
 struct Founded {

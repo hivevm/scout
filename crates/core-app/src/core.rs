@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use core_model::topology::{EndDevice, placeholder_id};
 use core_model::{AddressRange, Batch, Device, Scope};
 
 use crate::derive::{DeriveInput, DeriveScope, Derived, Deriver};
@@ -131,8 +132,22 @@ impl Inquiry for Core {
         Ok(self.repository.devices(filter, page)?)
     }
 
+    /// Reads a placeholder at the filter's end as the topology writes it
+    /// ([`placeholder_id`]): split once at its first `:`, a value of the kind address in
+    /// canonical form. A placeholder without `:` stays as written.
     fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, QueryError> {
-        Ok(self.repository.links(filter, page)?)
+        let end = match &filter.end {
+            Some(EndDevice::Placeholder(id)) => Some(EndDevice::Placeholder(
+                id.split_once(':')
+                    .map_or_else(|| id.clone(), |(kind, value)| placeholder_id(kind, value)),
+            )),
+            end => end.clone(),
+        };
+        let filter = LinkFilter {
+            scope: filter.scope.clone(),
+            end,
+        };
+        Ok(self.repository.links(&filter, page)?)
     }
 
     fn scopes(&self) -> Result<Vec<Scope>, QueryError> {
