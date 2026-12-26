@@ -28,8 +28,10 @@
 //! ports is not listed (ARC-hand-set-links-are-corrections).
 //!
 //! A port's description is the one the inventory lists for its interface, else the one its report
-//! gives. A description alone derives no link. A report that names no neighbour is dropped, and so
-//! is one whose every identifier names no device (API-devices-merge-by-identifier-strength §21).
+//! gives. A description alone derives no link. A report that names no neighbour is dropped with its
+//! port. One whose every identifier names no device gives no link and no placeholder, but it
+//! still names its reporter's port, as no neighbour of that port, so it alone makes no port shared
+//! (API-devices-merge-by-identifier-strength §21).
 //!
 //! It is the `Deriver` named `topology` of `core-app`. It derives from the observations of a scope
 //! and the devices the inventory derived for it in the same unit of work, which the core hands it
@@ -319,18 +321,36 @@ struct Built {
 }
 
 impl Built {
+    /// Adds a report. A report that names its neighbour by anything names its reporter's port. A
+    /// neighbour left with no identifier adds no neighbour to that port, and no link
+    /// (API-devices-merge-by-identifier-strength §21).
     fn add(&mut self, report: &Report<'_>, devices: &Lookup<'_>) {
-        let ids = neighbour_ids(&report.neighbor);
-        if ids.is_empty() {
+        let neighbor = &report.neighbor;
+        if neighbor.chassis_id.is_empty()
+            && neighbor.management_addresses.is_empty()
+            && neighbor.name.is_empty()
+        {
             return;
         }
         let reporter = &devices.devices()[report.reporter];
-        let local_port = report.neighbor.local_port.clone().unwrap_or_default();
+        let local_port = neighbor.local_port.clone().unwrap_or_default();
         let local = End {
             device: EndDevice::Known(reporter.id.clone()),
             port: resolve(&local_port, &reporter.interfaces),
         };
-        let remote_port = report.neighbor.port.clone().unwrap_or_default();
+        let description = local
+            .port
+            .interface
+            .and_then(|index| reporter.interfaces.iter().find(|i| i.index == index))
+            .map(|i| i.description.as_str())
+            .filter(|d| !d.is_empty())
+            .unwrap_or(&local_port.description);
+        let ids = neighbour_ids(neighbor);
+        if ids.is_empty() {
+            self.port(&local, description, None);
+            return;
+        }
+        let remote_port = neighbor.port.clone().unwrap_or_default();
         let remote = match devices.device(&ids) {
             Some(device) => End {
                 device: EndDevice::Known(device.id.clone()),
@@ -341,15 +361,8 @@ impl Built {
                 port: resolve(&remote_port, &[]),
             },
         };
-        let description = local
-            .port
-            .interface
-            .and_then(|index| reporter.interfaces.iter().find(|i| i.index == index))
-            .map(|i| i.description.as_str())
-            .filter(|d| !d.is_empty())
-            .unwrap_or(&local_port.description);
         self.reporting.insert(local.device.clone());
-        self.port(&local, description, &remote.device);
+        self.port(&local, description, Some(&remote.device));
         self.link(local, remote, report.order, &report.observation.id);
     }
 
@@ -379,7 +392,8 @@ impl Built {
         id
     }
 
-    fn port(&mut self, local: &End, description: &str, neighbour: &EndDevice) {
+    /// Records a reporter's port with its description, and the neighbour reported there if any.
+    fn port(&mut self, local: &End, description: &str, neighbour: Option<&EndDevice>) {
         let EndDevice::Known(device) = &local.device else {
             return;
         };
@@ -400,7 +414,9 @@ impl Built {
         if building.port.description.is_empty() {
             description.clone_into(&mut building.port.description);
         }
-        building.neighbours.insert(neighbour.clone());
+        if let Some(neighbour) = neighbour {
+            building.neighbours.insert(neighbour.clone());
+        }
     }
 
     fn link(&mut self, local: End, remote: End, order: usize, observation: &str) {
