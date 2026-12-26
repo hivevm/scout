@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-25
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** `crates/mod-inventory/`, `DeviceId`, `Device`, `Alias`, and `Merge` of `crates/core-model/`, the rating of identifiers in `crates/core-model/src/kinds.rs`, `schema/scout/inventory/correction/v1/`, the device filter by an identifier or an alias in the Repository port of `crates/core-app/` and its contract tests, the functions of `crates/core-model/` that decide what names no device and what a device's own list leaves out, and their readers in `crates/mod-topology/` and `crates/mod-discovery/`
+- **Applies to:** `crates/mod-inventory/`, `DeviceId`, `Device`, `Alias`, and `Merge` of `crates/core-model/`, the rating of identifiers in `crates/core-model/src/kinds.rs`, `schema/scout/inventory/correction/v1/`, the device filter by an identifier or an alias in the Repository port of `crates/core-app/` and its contract tests, the functions of `crates/core-model/` that decide what names no device and what a device's own list leaves out, their readers in `crates/mod-topology/` and `crates/mod-discovery/`, and the placeholders of `crates/mod-topology/` and `Placeholder` of `crates/core-model/`
 
 ## Context
 
@@ -220,6 +220,36 @@ first identifier, with those merged into it as aliases.
       identifier.
     - The SNMP adapter may keep its filters of what a reporter leaves out.
 
+**How a report finds its placeholder.**
+
+22. A report of a neighbour that no device holds must find its placeholder by an identifier.
+    That identifier is its strongest one that names exactly one placeholder, unless the two
+    contradict. The report finds none so where its identifiers of one strength each name exactly
+    one placeholder, and not the same one.
+    - In this clause, a report and a placeholder contradict where both hold values of one strong
+      or medium kind and share none of them.
+    - A report and a placeholder that share a chassis ID do not contradict, whatever their names.
+    - Where no such kind decides, they contradict where both hold names reported by one protocol
+      and share none of them.
+    - `mod-topology` must not read names of two protocols as a contradiction.
+    - A name must name each placeholder that holds it, whichever protocol reported it.
+    - A report that finds no placeholder so, and whose identifiers name several placeholders,
+      joins the one founded first of those it does not contradict.
+    - A report that contradicts each of them founds one.
+    - A report that finds no placeholder must found one.
+    - A placeholder's identifier must be the kind and the value of one of its identifiers.
+    - `mod-topology` must write it once all reports are read, to the placeholders in the order
+      they were founded.
+    - Each placeholder must take the first of its identifiers that no earlier placeholder took.
+      The order is a chassis ID, then an address, then a name. Within one kind, the value that
+      sorts first as text comes first.
+    - A placeholder each of whose identifiers an earlier placeholder took must not stay. Its
+      reports must join the placeholder founded first that holds its first identifier of that
+      order.
+    - No identifier of a placeholder may take a suffix.
+    - A placeholder found by a weak identifier is a lookup, not a merge of two devices. So clause
+      8 does not forbid it, by the maintainer's reading of G-5 on 2026-12-26.
+
 **Out of scope:**
 
 - which of two devices with the same fixed identifiers a sighting at a new address continues. The
@@ -321,8 +351,8 @@ None.
 
 The tests of `crates/mod-inventory/tests/identity.rs` hold clauses 1 to 20, by name. Clause 21
 is held by tests of `crates/mod-topology/tests/links.rs`, `crates/mod-discovery/tests/targets.rs`,
-and `identity.rs`, by name. Each test named here cites this ADR with
-`Verifies: API-devices-merge-by-identifier-strength`:
+and `identity.rs`, by name. Clause 22 is held by tests of `links.rs`, by name. Each test named
+here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
 
 - Clause 1: `i7_one_engine_id_at_two_addresses_is_one_device`,
   `i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses`,
@@ -419,6 +449,18 @@ and `identity.rs`, by name. Each test named here cites this ADR with
   - in `identity.rs`:
     `a_device_lists_no_unspecified_or_loopback_address_but_keeps_the_address_it_was_asked_at`,
     `r1_the_recorded_device_without_components_is_known_by_its_engine_id`.
+- Clause 22, in `links.rs`:
+  `two_neighbours_at_one_address_with_two_names_by_one_protocol_are_two_placeholders`,
+  `the_second_neighbour_at_a_shared_address_is_the_placeholder_of_its_name`,
+  `one_neighbour_reported_by_lldp_and_by_cdp_is_one_placeholder_in_either_order`,
+  `names_announced_by_two_protocols_tell_no_two_placeholders_apart`,
+  `a_neighbour_whose_address_names_two_placeholders_joins_the_one_founded_first`,
+  `two_neighbours_with_two_chassis_ids_at_one_address_stay_two_placeholders`,
+  `three_neighbours_at_one_address_with_three_names_are_three_placeholders`,
+  `two_reports_that_share_a_chassis_id_are_one_placeholder_whatever_their_names`,
+  `a_placeholder_whose_every_identifier_is_taken_joins_the_first_that_holds_its_first`,
+  `a_name_finds_its_placeholder_whichever_protocol_reported_it`,
+  `a_neighbour_whose_two_addresses_name_two_placeholders_joins_the_one_founded_first`.
 
 The case of *Out of scope* that this ADR leaves undecided stands in
 `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves` as the inventory
