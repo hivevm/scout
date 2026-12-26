@@ -237,7 +237,7 @@ first identifier, with those merged into it as aliases.
 22. A report of a neighbour that no device holds must find its placeholder by an identifier.
     That identifier is its strongest one that names exactly one placeholder, unless the report
     and that placeholder contradict. The report finds none so where several of its identifiers
-    of one strength each name exactly one placeholder, and not the same one.
+    of that identifier's strength each name exactly one placeholder, and not the same one.
     - In this clause, a report and a placeholder contradict where both hold values of one strong
       or medium kind and share none of them.
     - A report and a placeholder that share a chassis ID do not contradict, whatever their names.
@@ -248,7 +248,7 @@ first identifier, with those merged into it as aliases.
     - A report that finds no placeholder so, and whose identifiers name several placeholders,
       joins the one founded first of those it does not contradict.
     - A report that contradicts each placeholder its identifiers name must found one.
-    - A report that finds no placeholder must found one.
+    - A report whose identifiers name no placeholder must found one.
     - A report of a neighbour that clause 21 leaves with no identifier must found no placeholder.
     - A placeholder's identifier must be the kind and the value of one of its identifiers.
     - `mod-topology` must write it once all reports are read, to the placeholders in the order
@@ -326,15 +326,15 @@ None.
 - **Found a placeholder of its own for a report whose identifiers name several placeholders, and
   none exactly one that it does not contradict.** The maintainer rejected it on 2026-12-26, and
   kept the join of clause 22 to the placeholder founded first.
-  - Each identifier of such a report is held by an earlier placeholder. Its own placeholder would
-    then take no identifier of its own, and would not stay.
+  - Where an earlier placeholder holds each identifier of such a report, its own placeholder
+    would take no identifier of its own, and would not stay.
   - The join follows clause 7, where a sighting joins the first device of its order.
 - **Give a suffix to a placeholder each of whose identifiers an earlier placeholder took.** The
   maintainer rejected it on 2026-12-26, and kept the join of clause 22 to the placeholder founded
   first that holds its first identifier.
   - A suffix breaks clause 4 of
-    [ARC-hand-set-links-are-corrections](ARC-hand-set-links-are-corrections.md), by which the id
-    of a placeholder is the kind and the value of one of its identifiers.
+    [ARC-hand-set-links-are-corrections](ARC-hand-set-links-are-corrections.md), by which a
+    placeholder's identifier names an identifier that a device may hold.
   - Every report of such a placeholder joins an earlier placeholder today, so the join keeps
     what a reader of the topology sees.
 - **Random or sequential identifiers.** A random one breaks clause 13. A sequence depends on the
@@ -383,6 +383,9 @@ None.
     `198.51.100.9`.
   - A link set by hand whose end names a placeholder by an identifier other than its id stays as
     named (ARC-hand-set-links-are-corrections, clause 4).
+- Negative / trade-offs: a report whose address names two placeholders joins the one founded
+  first. So of two reports that announce the same single address, the later one may join
+  another placeholder than the one the earlier report founded.
 - Positive: each test named under *Enforcement* cites this ADR with a `Verifies:` marker, so the
   traceability check passes once the ADR is accepted.
 
