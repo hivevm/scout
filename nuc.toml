@@ -59,8 +59,7 @@ rules = [
 not_gates = [".github/workflows/fuzz.yml"]
 
 # The checks the list does not carry, which nuc gate runs beside it: the self-tests of the scripts
-# under .agents/ and .github/scripts/, and ShellCheck on those scripts. Each table whose label
-# starts with "Setup " goes with the setup-project skill, and the close of the setup removes it.
+# under .agents/ and .github/scripts/, and ShellCheck on those scripts.
 
 [[check]]
 label = "Claim self-test"
@@ -85,22 +84,6 @@ run = [
   ".github/scripts/sensor-repo-settings.sh", ".github/scripts/test-sensor-repo-settings.sh",
 ]
 
-[[check]]
-label = "Setup self-test"
-run = ["bash", ".agents/skills/setup-project/test-setup.sh"]
-
-[[check]]
-label = "Setup adapter self-test"
-run = ["bash", ".github/scripts/test-setup.sh"]
-
-[[check]]
-label = "Setup ShellCheck"
-run = [
-  "shellcheck", "-x",
-  ".agents/skills/setup-project/setup.sh", ".agents/skills/setup-project/test-setup.sh",
-  ".github/scripts/setup.sh", ".github/scripts/test-setup.sh",
-]
-
 # The project's own checks, which nuc gate runs beside the template's on every run
 # (NUC-checks-run-by-nuc §2):
 # - the secret scan (SEC-secret-scanning);
@@ -116,7 +99,11 @@ run = [
 #   (OPS-mutants-on-the-diff). In CI it reads the base the gate step hands it in $BASE. In any
 #   other run, the hooks' included, it says so and exits at once; a session runs it with --by-hand
 #   before its hand-off;
-# - each self-test of these scripts, and ShellCheck on the scripts under scripts/ and scripts/lib/.
+# - the action references (SEC-action-references): nuc sense action-refs holds their major tags
+#   and Dependabot's entry for them, and a check of the GitHub adapter of the project's own, under
+#   .github/scripts/ (NUC-host-is-an-adapter §2), their owners;
+# - the adapter's second check, of the pins the Dev Container and CI agree on;
+# - each self-test of these scripts, and ShellCheck on them and on scripts/lib/.
 # The load test of Q-5 builds the binaries in release and runs the server over thousands of
 # simulated devices. It runs on a human's instruction for its cost, which the Latitude of
 # NUC-checks-run-by-nuc leaves to a project for a script of its own, so no table declares
@@ -166,6 +153,28 @@ run = ["bash", "scripts/test-report-mutants.sh"]
 label = "Mutants sensor"
 run = ["bash", "scripts/report-mutants.sh"]
 
+# The form of every action reference and Dependabot's entry for them.
+# Verifies: SEC-action-references
+[[check]]
+label = "Action references form check"
+run = ["nuc", "sense", "action-refs", "--require", "major-tag"]
+
+[[check]]
+label = "Action references check self-test"
+run = ["bash", ".github/scripts/test-check-action-refs.sh"]
+
+[[check]]
+label = "Action references check"
+run = ["bash", ".github/scripts/check-action-refs.sh"]
+
+[[check]]
+label = "Pin check self-test"
+run = ["bash", ".github/scripts/test-check-pins.sh"]
+
+[[check]]
+label = "Pin check"
+run = ["bash", ".github/scripts/check-pins.sh"]
+
 [[check]]
 label = "Own ShellCheck"
 run = [
@@ -175,5 +184,7 @@ run = [
   "scripts/test-check-avoided-terms.sh", "scripts/test-check-build.sh",
   "scripts/test-check-secrets.sh", "scripts/test-load-test.sh", "scripts/test-report-mutants.sh",
   "scripts/test-report-private-values.sh",
-  "scripts/lib/git.sh", "scripts/lib/rules.sh", "scripts/lib/selftest.sh",
+  "scripts/lib/git.sh", "scripts/lib/rules.sh",
+  ".github/scripts/check-action-refs.sh", ".github/scripts/check-pins.sh",
+  ".github/scripts/test-check-action-refs.sh", ".github/scripts/test-check-pins.sh",
 ]

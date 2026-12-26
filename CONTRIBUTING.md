@@ -42,7 +42,6 @@ Authority runs **specification → accepted ADRs → task**
 ## Project Layout
 
 ```
-TEMPLATE-SETUP.md     # one-time template setup; delete it when the project is yours
 README.md             # overview & setup for those who use the project
 AGENTS.md             # single source of truth for coding agents
 CONTRIBUTING.md       # how to work on the project: this file, pointing at the rules
@@ -75,10 +74,10 @@ clippy.toml           # clippy: the methods it refuses, std::env::temp_dir among
                       # (SEC-secret-scanning)
 scripts/              # the project's own checks, sensors, and self-tests, which nuc.toml declares,
                       # their library copies under lib/, and the load test, run on instruction
-scripts/host/github/  # the project's own checks of the GitHub adapter and their self-tests
 .github/workflows/    # checks.yml: one job that runs the checks by nuc gate --ci
-.github/              # Dependabot, issue & pull request templates, code owners, and the
-                      # sensor of the repository settings under .github/scripts/
+.github/              # Dependabot, issue & pull request templates, code owners, and under
+                      # .github/scripts/ the sensor of the repository settings and the
+                      # project's own checks of the action references and the pins
 .devcontainer/        # Dev Container definition (base image + Features)
 .vscode/              # shared editor settings
 .editorconfig         # editor-neutral formatting baseline

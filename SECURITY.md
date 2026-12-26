@@ -81,9 +81,11 @@ The workflows run actions of two owners, GitHub's own (`actions/*`) and that of 
 (`hivevm/*`), referenced by their major version tag, and
 [`.github/dependabot.yml`](.github/dependabot.yml) raises a pull request when one publishes a new
 major. A tag is mutable: whoever controls the action's repository can repoint it. The project
-decided for the major tag in [SEC-action-references](docs/adr/SEC-action-references.md). The check
-[`scripts/host/github/check-action-refs.sh`](scripts/host/github/check-action-refs.sh) fails on
-every reference outside that form and on an action of another owner, which joins only by an ADR.
+decided for the major tag in [SEC-action-references](docs/adr/SEC-action-references.md).
+`nuc gate` runs `nuc sense action-refs --require major-tag`, which fails on every reference
+outside that form. The check
+[`.github/scripts/check-action-refs.sh`](.github/scripts/check-action-refs.sh) fails on an
+action of another owner, which joins only by an ADR.
 
 ## Supported versions
 

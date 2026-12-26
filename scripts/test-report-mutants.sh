@@ -30,8 +30,7 @@
 #     sets the file to one in the runner's temporary directory and the root to the job's
 #     workspace, and the step after it appends that file, where it exists, to the
 #     host's summary file whether the gate step passed or failed; no script under scripts/
-#     outside a host's adapter names that file's variable; each is seen to fail on a copy that
-#     breaks it.
+#     names that file's variable; each is seen to fail on a copy that breaks it.
 #   - Two cases run the real cargo-mutants on a fixture crate: one whose change adds a branch no
 #     test reaches asserts the one survivor by its file and line, and one whose change only adds
 #     a test holds no mutant. Without cargo-mutants they skip with a notice outside CI and fail in
@@ -46,8 +45,8 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
+# shellcheck source-path=SCRIPTDIR source=../.agents/lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/selftest.sh"
 SENSOR="$ROOT/scripts/report-mutants.sh"
 # CI sets MUTANTS_REPORT_FILE to a file its job summary reads and MUTANTS_REPORT_ROOT to its work
 # tree; a case of this self-test names its own file and root, so that no fixture's report reaches
@@ -397,9 +396,9 @@ check "a base that does not resolve exits 2" test "$?" -eq 2
 # --- the report on the host's summary ---------------------------------------------------------
 
 # The host's variable for the summary of a step, held apart so that this file does not name it:
-# no script under scripts/ outside a host's adapter may (NUC-host-is-an-adapter).
+# no script under scripts/ may, since a host's adapter is the directory the host reads
+# (NUC-host-is-an-adapter).
 summary_var="GITHUB_STEP""_SUMMARY"
-adapter_dir="scripts/host"
 
 # steps <workflow> — each line of the workflow's steps behind the number of its step and a tab,
 # comments and blank lines left out; the steps of a job count on from a thousand above the last
@@ -478,10 +477,10 @@ appends_report() {
 # shellcheck disable=SC2317,SC2329 # run by check
 fails() { ! "$@"; }
 
-# names_summary <root> — the files under <root>/scripts/ outside a host's adapter that name the
-# host's variable for the summary, one a line; none prints nothing.
+# names_summary <root> — the files under <root>/scripts/ that name the host's variable for the
+# summary, one a line; none prints nothing.
 names_summary() {
-  grep -rlF -- "$summary_var" "$1/scripts" 2> /dev/null | grep -v "^$1/$adapter_dir/" || true
+  grep -rlF -- "$summary_var" "$1/scripts" 2> /dev/null || true
 }
 
 if [[ -f "$workflow" ]]; then
@@ -514,15 +513,12 @@ if [[ -f "$workflow" ]]; then
   check "a workflow whose step after the gate step appends another file is seen" \
     fails appends_report "$work/checks-other-file.yml"
 fi
-check "no script under scripts/ outside a host's adapter names the host's summary variable" \
+check "no script under scripts/ names the host's summary variable" \
   test -z "$(names_summary "$ROOT")"
 names="$work/names"
-mkdir -p "$names/scripts/lib" "$names/$adapter_dir/github"
-echo "echo hi >> \"\$$summary_var\"" > "$names/$adapter_dir/github/report.sh"
-echo "echo mutants" > "$names/scripts/lib/report.sh"
-check "a script in a host's adapter may name the host's summary variable" test -z "$(names_summary "$names")"
+mkdir -p "$names/scripts/lib"
 echo "echo mutants >> \"\$$summary_var\"" > "$names/scripts/lib/report.sh"
-check "a script outside a host's adapter that names the host's summary variable is seen" \
+check "a script under scripts/ that names the host's summary variable is seen" \
   test "$(names_summary "$names")" == "$names/scripts/lib/report.sh"
 
 # --- the real cargo-mutants on a fixture crate -------------------------------------------------

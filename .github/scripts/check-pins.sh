@@ -20,17 +20,17 @@
 # passes with a line that says so.
 #
 # Usage:
-#     scripts/host/github/check-pins.sh [--root <dir>]
+#     .github/scripts/check-pins.sh [--root <dir>]
 # Exit code 0 when every pin agrees, 1 otherwise, and 2 on an argument it does not read.
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=../../lib/bash.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../lib/bash.sh"
+# shellcheck source-path=SCRIPTDIR source=../../.agents/lib/bash.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../.agents/lib/bash.sh"
 
-# shellcheck source-path=SCRIPTDIR source=../../lib/root.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../../lib/root.sh"
-usage="scripts/host/github/check-pins.sh [--root <dir>]"
+# shellcheck source-path=SCRIPTDIR source=../../.agents/lib/root.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../.agents/lib/root.sh"
+usage=".github/scripts/check-pins.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 
