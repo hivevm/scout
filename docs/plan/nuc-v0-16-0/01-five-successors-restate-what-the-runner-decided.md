@@ -8,6 +8,7 @@
 Five proposed ADRs, each the successor of one accepted ADR of the project's that the runner of
 v0.14.3 binds. Each restates its predecessor clause by clause and replaces only the runner's
 mechanics and the paths that move. The maintainer reads them before ticket 02 removes the runner.
+Where the *Context* or the *Alternatives* tell history, they name the runner of v0.14.3 in words.
 
 - **Successor of OPS-rust-toolchain-with-fuzzing.** Clause 6: a `[[check]]` table of `nuc.toml`
   runs `scripts/check-build.sh`, in place of a `run` line of the runner. Clause 7: CI installs
@@ -15,9 +16,10 @@ mechanics and the paths that move. The maintainer reads them before ticket 02 re
   names `.github/workflows/fuzz.yml`, in place of the `# Not a gate:` line. Its *Enforcement*
   names nuc's rule `github/check-lists` in place of the runner's discovery, and
   `.github/scripts/check-pins.sh` in place of the path under `scripts/host/github/`.
-- **Successor of OPS-dev-container.** Clause 6: the CI job installs cargo-deny and the rest of its
-  clause before the step that runs `nuc gate --ci`. Its *Applies to* and *Enforcement* name
-  `.github/scripts/check-pins.sh`.
+- **Successor of OPS-dev-container.** Clause 6: the CI job installs cargo-deny and the rest of
+  its clause before the step that runs `nuc gate --ci`. Its *Enforcement* names nuc's rules
+  `devcontainer/` in place of `scripts/check-devcontainer.sh`. Its *Applies to* and
+  *Enforcement* name `.github/scripts/check-pins.sh`.
 - **Successor of SEC-secret-scanning.** Clause 2: a `[[check]]` table runs
   `scripts/check-secrets.sh`. Its *Applies to* names `.github/scripts/check-pins.sh`.
 - **Successor of OPS-mutants-on-the-diff.** The sensor is `scripts/report-mutants.sh`, which a
@@ -36,7 +38,7 @@ The identifiers are the maintainer's to choose. The session proposes them first 
 files under the names the maintainer picks. Proposals, which the session may better:
 
 - `OPS-rust-toolchain-gated-by-nuc`
-- `OPS-dev-container-for-nuc-0-13`
+- `OPS-dev-container-with-nuc`
 - `SEC-secret-scan-as-declared-check`
 - `OPS-mutants-as-declared-sensor`
 - `SEC-action-references-by-nuc-sense`
@@ -58,7 +60,8 @@ The base is `feat/nuc-v0-16-0`. `<new>` is the five new files, `<old>` the five 
 - [ ] Given each file of `<new>`, when `grep -c` runs on it for the line
       `- **Status:** 🟡 proposed` and for a line that starts `- **Supersedes:**` and links its
       predecessor's file, then each counts 1.
-- [ ] Given `<new>`, when `git grep -nE 'check-all\.sh|Not a gate|NUC-checks-are-bash|scripts/host/'
+- [ ] Given `<new>`, when `git grep -nE
+      'check-all\.sh|check-devcontainer\.sh|Not a gate|NUC-checks-are-bash|scripts/host/'
       -- <new>` runs, then it prints nothing.
 - [ ] Given `<new>`, when `git grep -nE` runs with the patterns `not_gates`,
       `nuc gate --ci`, `\[\[check\]\]`, `report-mutants\.sh`, `\.github/scripts/check-pins\.sh`,
