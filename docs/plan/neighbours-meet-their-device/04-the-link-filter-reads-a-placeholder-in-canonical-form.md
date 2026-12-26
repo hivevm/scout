@@ -22,8 +22,9 @@ placeholder `address:198.51.100.1`, and `address:2001:db8::10%eth0` those of
   is written in canonical form. A value without `:`, and a value of another kind, stay as written.
 - Neither store changes, since each placeholder end of the kind address that a store holds is
   already canonical. The REST adapter keeps the query as typed.
-- The entry of `core-app` in `docs/ARCHITECTURE.md` says that the filter of the links reads a
-  placeholder of the kind address in canonical form.
+- The entry of `core-app` in `docs/ARCHITECTURE.md` says "the filter of the links reads a
+  placeholder of the kind address in canonical form", on one line from "filter" to
+  "placeholder".
 
 ## Acceptance criteria
 
@@ -44,20 +45,21 @@ placeholder `address:198.51.100.1`, and `address:2001:db8::10%eth0` those of
       `placeholder=chassis-id:198.51.100.1` lists none: a value of another kind stays as
       written. The same test decides it. This part passes before the change. Given a link set by
       hand to the placeholder end `patch-panel`, which holds no `:`, the filter
-      `placeholder=patch-panel` lists it: a value without `:` stays as written.
+      `placeholder=patch-panel` lists it: a value without `:` stays as written. This part
+      passes before the change too.
 - [ ] Given the new test, when `git grep -n -B2
       a_filter_of_links_by_a_placeholder_reads_its_address_in_canonical_form
       crates/app/tests/rest.rs` runs, then the line `// Verifies: API-rest-on-axum-with-tokens`
       stands above it, as above
       `a_filter_of_links_by_an_end_without_a_scope_matches_in_every_scope`.
-- [ ] Given the change, when `git grep -n "fn placeholder_id" crates/` runs, then it finds one line,
-      in `crates/core-model/src/topology.rs`.
+- [ ] Given the change, when `git grep -n "fn placeholder_id(" crates/` runs, then it finds
+      one line, in `crates/core-model/src/topology.rs`.
 - [ ] Given the change, when `git diff origin/main...HEAD -- crates/app/tests/
       crates/mod-topology/tests/ | grep -c '^-[^-]'` runs, then it counts 0: no existing test
       changes, among them `a_filter_of_links_by_an_end_without_a_scope_matches_in_every_scope` and
       those of the topology in `crates/app/tests/topology.rs`.
-- [ ] Given the change, when `git grep -n "canonical form" docs/ARCHITECTURE.md` runs, then it
-      finds a line in the entry of `core-app` that names the filter of the links.
+- [ ] Given the change, when `git grep -n "filter of the links reads a placeholder"
+      docs/ARCHITECTURE.md` runs, then it finds one line, in the entry of `core-app`.
 - [ ] Given the change, when `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md
       crates/adapter-sqlite/ crates/adapter-memory/ crates/adapter-rest/src/
       crates/core-model/src/credential.rs` runs, then it shows nothing.
