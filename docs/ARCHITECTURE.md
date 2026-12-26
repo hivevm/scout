@@ -6,7 +6,7 @@
 > is updated in the same change as the structure it describes
 > ([NUC-documents-are-fixed](adr/NUC-documents-are-fixed.md)).
 >
-> **Last design revision:** 2026-12-24, due after 50 changes. The number is this project's to
+> **Last design revision:** 2026-12-26, due after 50 changes. The number is this project's to
 > set ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
 
 ## Context
@@ -170,9 +170,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   the device of a report among the inventory's devices by the lookup of `core-model`, since a
   `mod-*` crate depends on no other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A
   chassis ID or a management address that names no device is no identifier of a neighbour, and a
-  neighbour left with none gives no link and no placeholder. Such a report
-  still names its reporter's port, with its description, and adds no neighbour to it, so it alone
-  makes no port shared. A report of a neighbour that no device holds finds its placeholder by its
+  neighbour left with none gives no link and no placeholder. Such a report still names its
+  reporter's port, with its description, and adds no neighbour to it, so it alone makes no port
+  shared. A report of a neighbour that no device holds finds its placeholder by its
   strongest identifier that names exactly one placeholder, unless the two contradict, else joins
   the one founded first of those its identifiers name and it does not contradict, else founds one.
   A chassis ID both hold decides whether they contradict; else names that one protocol reported
@@ -182,10 +182,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   identifier is taken joins the one founded first that holds its first identifier, and no id
   takes a suffix, all by
   [API-devices-merge-by-identifier-strength §22](adr/API-devices-merge-by-identifier-strength.md).
-  A management address counts in its
-  canonical form, so an IPv4-mapped address names the device or the placeholder at its IPv4
-  address. A device is silent where the failure list in force of each of its subjects, keyed by
-  the whole subject the list names, says the target did not answer
+  A management address counts in its canonical form, so an IPv4-mapped address names the device
+  or the placeholder at its IPv4 address. A device is silent where the failure list in force of
+  each of its subjects, keyed by the whole subject the list names, says the target did not answer
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A link is
   confirmed, one-sided, in conflict, stale, or set by hand, and names its evidence; only a port
   that resolves to an interface contradicts, and a port name that does not resolve is kept as a
@@ -249,13 +248,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
 - **`simulator`** — the binary of the load test of Q-5 and of the recordings of real devices, of
   the role other. One run of the load test over 50,000 simulated devices took 31 minutes on 24
   cores at 15c04cd (2026-12-24), so Q-5 holds on SQLite and no PostgreSQL adapter follows.
-  `simulator serve`
-  answers SNMPv2c for a network of generated devices on consecutive loopback addresses and one
-  shared port, each on a UDP socket of its own that tokio waits on, through `respond` of
-  `adapter-snmp`, so it needs a limit of open files above the devices; a seed fixes the data,
-  so two runs see the same. Each device has the system group, four interfaces, and four LLDP
-  neighbours, a ring and a chord, each link reported from both ends. `simulator census` counts
-  the observations a database stores, by kind, through `SqliteRepository::census`.
+  `simulator serve` answers SNMPv2c for a network of generated devices on consecutive loopback
+  addresses and one UDP port they all use, each on a UDP socket of its own that tokio waits on,
+  through `respond` of `adapter-snmp`, so it needs a limit of open files above the devices; a
+  seed fixes the data, so two runs see the same. Each device has the system group, four
+  interfaces, and four LLDP neighbours, a ring and a chord, each link reported from both ends.
+  `simulator census` counts the observations a database stores, by kind, through
+  `SqliteRepository::census`.
   `scripts/load-test.sh` runs both against `scout serve`, on a human's instruction.
   `simulator record` writes the recording of a real device from a database of `scout serve`,
   through `SqliteRepository::every_observation`, anonymized by its module `recording`, which
