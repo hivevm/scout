@@ -1,6 +1,6 @@
 # SEC-secret-scan-as-declared-check: gitleaks scans every push beside GitHub's push protection as a check nuc.toml declares, and recorded device data is committed without its credentials
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** every commit, `.gitleaks.toml`, `scripts/check-secrets.sh`, the `[[check]]` table of `nuc.toml` that runs it, recorded device data under crates/, `.devcontainer/devcontainer.json`, `.github/workflows/checks.yml`, `.github/scripts/check-pins.sh`

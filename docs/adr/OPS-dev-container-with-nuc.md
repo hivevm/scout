@@ -1,6 +1,6 @@
 # OPS-dev-container-with-nuc: The nuc-checked Dev Container stays on the template's base image, gains Rust by its Feature and cargo-deny by cargo install, and reaches no container engine
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `.devcontainer/`, the toolchain steps of `.github/workflows/checks.yml`, `.github/scripts/check-pins.sh`

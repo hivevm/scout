@@ -1,6 +1,6 @@
 # SEC-action-references-by-nuc-sense: The workflows reference the actions of GitHub and of hivevm by their major version tag, raised by Dependabot, and a check holds it through nuc's sensor
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `.github/workflows/`, `.github/dependabot.yml`, `.github/scripts/check-action-refs.sh`, `nuc.toml`

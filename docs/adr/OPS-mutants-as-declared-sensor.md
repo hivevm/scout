@@ -1,6 +1,6 @@
 # OPS-mutants-as-declared-sensor: A sensor that nuc.toml declares runs cargo-mutants on the lines a branch changes, so that a test seen to fail is shown, not claimed
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `.devcontainer/devcontainer.json`, the toolchain steps of `.github/workflows/checks.yml`, the `[[check]]` tables of `nuc.toml` that run the sensor and its self-test, `scripts/report-mutants.sh` and its self-test `scripts/test-report-mutants.sh`, `.github/scripts/check-pins.sh`, the *Proof* of a hand-off that changes the crates

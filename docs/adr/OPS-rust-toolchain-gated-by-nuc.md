@@ -1,6 +1,6 @@
 # OPS-rust-toolchain-gated-by-nuc: Rust 1.100 in one Cargo workspace, gated through nuc by clippy, rustfmt, the tests, and cargo-deny, and fuzzed weekly by cargo-fuzz
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-26
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `deny.toml`, `crates/`, `scripts/check-build.sh`, the `[[check]]` table of `nuc.toml` that runs it, `.github/workflows/checks.yml`, `.github/workflows/fuzz.yml`, the `not_gates` entry of `nuc.toml`, the README's Build, Test & Run section, `.github/scripts/check-pins.sh`
