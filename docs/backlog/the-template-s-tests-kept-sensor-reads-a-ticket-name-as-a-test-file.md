@@ -19,3 +19,5 @@ or in the host's issues.
 **Where:** `is_test_path` in `scripts/sensor-tests-kept.sh` and the cases after "a source file
 is not a test" in `scripts/test-sensor-tests-kept.sh`, against the template's; the `tests-kept`
 sense of `nuc`.
+
+Drafted: 2026-12-25

@@ -14,5 +14,8 @@ A fix needs the interface's `ifDescr` first. `inventory.interface/1` holds `ifNa
 `ifDescr`. A fix adds a field for it, and `mod-topology` then matches an `interface-name`
 that names no interface against that field, when exactly one interface holds it.
 
+On 2026-12-25 the maintainer answered that the first CDP vendor is not near (question 4 of the
+review of the plan of the spec neighbour-reports), so that spec left this entry here.
+
 **Where:** `resolve` in `crates/mod-topology/src/port.rs`; the CDP port in
 `crates/adapter-snmp/src/neighbours.rs`.
