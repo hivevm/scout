@@ -1337,6 +1337,69 @@ fn a_neighbour_known_only_by_what_names_no_device_gives_no_link_and_no_placehold
     }
 }
 
+/// The ports of a topology, as their device, their port's name, and whether they are shared.
+fn port_summary(topology: &Topology) -> Vec<(&str, &str, bool)> {
+    topology
+        .ports
+        .iter()
+        .map(|p| (p.device.0.as_str(), p.port.name.as_str(), p.shared))
+        .collect()
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn a_neighbour_with_no_identifier_keeps_its_reporters_port_listed() {
+    let mut described = a();
+    described.interfaces[1].description = "to the lab".into();
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &announcing("ge2", "", "", &["fe80::2"]));
+    let topology = seen.derive(&[described]);
+    assert_eq!(
+        port_summary(&topology),
+        [("a", "ge2", false)],
+        "{topology:#?}"
+    );
+    assert_eq!(topology.ports[0].description, "to the lab");
+    assert!(topology.links.is_empty(), "{topology:#?}");
+    assert!(topology.placeholders.is_empty(), "{topology:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn a_neighbour_with_no_identifier_makes_no_port_shared() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &sees(named("ge1"), "b", named("ge2")))
+        .report("r1", "192.0.2.1", &announcing("ge1", "", "", &["fe80::1"]));
+    let topology = seen.derive(&[a(), b()]);
+    assert_eq!(
+        port_summary(&topology),
+        [("a", "ge1", false)],
+        "{topology:#?}"
+    );
+    let ends: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(
+        ends,
+        [(known("a"), known("b"), State::OneSided)],
+        "{topology:#?}"
+    );
+    assert_eq!(topology.links[0].ends[0].port.name, "ge1");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn a_neighbour_with_no_identifier_neither_confirms_nor_contradicts_a_link() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.2", &sees(named("ge1"), "a", named("ge1")))
+        .report("r1", "192.0.2.1", &announcing("ge1", "", "", &["fe80::1"]));
+    let topology = seen.derive(&[a(), b()]);
+    let states: Vec<_> = topology.links.iter().map(summary).collect();
+    assert_eq!(
+        states,
+        [(known("b"), known("a"), State::OneSided)],
+        "{topology:#?}"
+    );
+}
+
 // Verifies: API-devices-merge-by-identifier-strength G-8
 #[test]
 fn a_neighbour_announcing_a_loopback_management_address_finds_its_device() {
