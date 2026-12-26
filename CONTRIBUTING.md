@@ -85,7 +85,7 @@ scripts/              # the project's own checks, sensors, and self-tests, which
 .gitattributes        # line-ending normalization (LF everywhere), the ADR index merged by its driver
 .gitignore            # what git leaves out, .scratch/ for session artifacts among it
 .agents/skills/       # the procedures of AGENTS.md as Agent Skills, one directory each,
-                      # with their scripts, templates, and maps (claim.sh, remap.sh, ticket.md)
+                      # with their scripts, templates, and maps (remap.sh, ticket.md)
 .agents/lib/          # the library the scripts of the skills and of .github/scripts/ source
 .claude/CLAUDE.md     # pointer for Claude Code to read AGENTS.md
 .claude/skills/       # pointers (one symlink per skill) for Claude Code to read .agents/skills/
