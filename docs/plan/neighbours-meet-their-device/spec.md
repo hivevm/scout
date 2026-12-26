@@ -10,7 +10,7 @@
 ## Problem
 
 An operator and a security team read the topology to learn which device sits behind which port.
-Three things in it overstate or leave out what the neighbours reported.
+Four things in it overstate or leave out what the neighbours reported.
 
 - A port is missing where its only report names a neighbour by nothing that identifies a device,
   such as a link-local management address alone. A port that two neighbours were reported at,
@@ -113,15 +113,22 @@ data.
   - A report of a neighbour that no device holds finds its placeholder by the rule of the device
     lookup of `core-model`: its strongest identifier that names exactly one placeholder, unless
     the report and that placeholder contradict.
-  - They contradict where both hold values of one strong or medium kind and share none, as
-    today. Where no such kind decides, they contradict where both hold a name reported by one
-    protocol and the two names differ. Names of two protocols are not compared, since LLDP's
+  - They contradict where both hold values of one strong or medium kind and share none, as the
+    device lookup does today for the kinds stronger than the one that names. A report and a
+    placeholder that share a chassis ID do not contradict, whatever their names. Where no such
+    kind decides, they contradict where both hold names reported by one protocol and share none
+    of them. Names of two protocols are not compared, since LLDP's
     system name and CDP's device ID are different fields of no fixed format.
+  - A report that finds no placeholder so, and whose identifiers name several placeholders,
+    joins the one founded first of those it does not contradict. A report that contradicts
+    each of them founds one.
   - A report that finds no placeholder founds one.
-  - A placeholder's id is written from its best identifier once all reports are read, so the
-    order stored does not decide it where one neighbour is reported several times. Where a
-    placeholder founded earlier holds that id, the later one takes its next identifier, its name.
-    No id takes a suffix, since a suffixed id names no identifier a device could hold.
+  - A placeholder's identifier must be the kind and the value of one of its identifiers.
+    `mod-topology` must write it once all reports are read, to the placeholders in the order
+    they were founded. Each takes the first of its identifiers that no earlier placeholder
+    took: a chassis ID, then an address, then a name, and within one kind the value that
+    sorts first as text.
+  - No id takes a suffix, since a suffixed id names no identifier a device could hold.
   - The doc of a placeholder in `core-model` drops "its best identifier" for the rule. That is no
     ADR.
 - **Where that rule is decided (Q5 a).** A new clause of the proposed
@@ -130,7 +137,8 @@ data.
   clause's *Enforcement* names the tests of the implementing ticket by the names that ticket
   fixes, so that no implementing session changes the ADR. The ticket also carries the questions
   the clause has to settle and the session could not: a report whose identifiers name several
-  placeholders, and the port of clause 21.
+  placeholders, the port of clause 21, and a placeholder each of whose identifiers an earlier
+  placeholder took.
 - **The filter by a placeholder (E5, Q6 a).** The core writes the placeholder of a link filter in
   canonical form, at the links of its inquiry, before the store. The function that writes a
   placeholder's text moves from `mod-topology` to `core-model`, so that the topology and the
@@ -166,7 +174,7 @@ data.
 - A link set by hand whose end names a placeholder by an identifier other than its id. It stays
   as named (ARC-hand-set-links-are-corrections §4), as it does today.
 - Writing a placeholder end in canonical form at the REST intake (not Q3 c of mapped-addresses),
-  and any change of either store. `crates/adapter-sqlite/src/` stays unchanged.
+  and any change of either store. The SQLite store stays unchanged.
 - Credential code, which no ticket touches (DEV-agent-harness-of-three §11).
 - Any change of the specification, of an accepted ADR, or of the status of any ADR.
 
