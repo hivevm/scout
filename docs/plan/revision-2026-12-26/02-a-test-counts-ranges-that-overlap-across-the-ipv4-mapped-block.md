@@ -36,8 +36,8 @@ changes no line outside the test module.
   number of addresses of the union outside the block, as the test writes it.
 - [ ] Given the existing cases of `ranges_count_each_address_once`, when the change lands, then
   none of their lines changes.
-- [ ] Given the tree after the change, when `git diff --stat` reads it, then only
-  `crates/core-app/src/core.rs` changes, and only inside `mod tests`.
+- [ ] Given the tree after the change, when `git diff --stat origin/main...HEAD -- crates/`
+  reads it, then only `crates/core-app/src/core.rs` changes, and only inside `mod tests`.
 - [ ] `scripts/check-all.sh` passes.
 
 ## Read first
