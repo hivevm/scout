@@ -133,7 +133,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   address. A known limit: two devices that a split by hand keeps apart while they share a serial
   number are told apart by nothing else, so a sighting of that serial at a new address goes to the
   device founded first, whichever of the two moved. The operator may then see the move on the
-  wrong device, and the other device left with its old address and state.
+  wrong device, and the other device left with its old address and state. A second known limit: a
+  merge whose side joined a device before that side was ever seen alone takes two corrections to
+  undo, the first naming the side by its identifiers to split it off and give it an identifier,
+  and a second naming both devices so that the split outlasts a move. The operator writes both,
+  and both stay in force.
   Its components, interfaces, and listed addresses are those of its lists in force, each
   list keyed by subject and kind within the device and ranked by the order stored: a complete list
   replaces the lists stored before it, an incomplete one only adds, and a device lists those of all
