@@ -14,8 +14,8 @@ use core_app::{
 };
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::{
-    Auth, Batch, Cipher, Credential, Device, DeviceId, Digest, Identifier, Kind, Observation,
-    Privacy, Secret, Security, Source,
+    AddressRange, Auth, Batch, Cipher, Credential, Device, DeviceId, Digest, Identifier, Kind,
+    Name, Observation, Privacy, Scope, Secret, Security, Source,
 };
 use prost::Message;
 use tempfile::TempDir;
@@ -756,6 +756,36 @@ fn a_recorded_topology_of_schema_version_4_still_decodes() {
         .unwrap();
     let links: Vec<_> = listed.items.into_iter().map(|scoped| scoped.link).collect();
     assert_eq!(links, topology.links);
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+/// A scope body stored before a range held its ends in their canonical form, with a range and an
+/// exclusion in IPv4-mapped form, is listed by its IPv4 addresses.
+#[test]
+fn a_recorded_scope_in_ipv4_mapped_form_is_listed_by_its_ipv4_addresses() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    drop(open(&path, TestClock::new()));
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute(
+            "INSERT INTO scopes (name, body) VALUES ('lab', ?1)",
+            [recorded("stored-scope.v8.hex")],
+        )
+        .unwrap();
+    drop(connection);
+    let repository = open(&path, TestClock::new());
+    let ip = |text: &str| text.parse().unwrap();
+    let range = |first, last| AddressRange::new(ip(first), ip(last)).unwrap();
+    assert_eq!(
+        repository.scopes().unwrap(),
+        [Scope {
+            ranges: vec![range("192.0.2.10", "192.0.2.12")],
+            exclusions: vec![range("192.0.2.11", "192.0.2.11")],
+            hop_limit: 2,
+            ..Scope::named(Name::new("lab").unwrap())
+        }]
+    );
 }
 
 // Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave

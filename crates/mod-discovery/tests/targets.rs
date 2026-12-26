@@ -608,6 +608,37 @@ fn a_neighbour_announcing_an_ipv4_mapped_address_is_queried_at_the_ipv4_address(
     assert_eq!(run.reason_for("::ffff:192.0.2.20"), Some(Reason::Excluded));
 }
 
+// Verifies: G-2 Q-2
+#[test]
+fn an_exclusion_in_ipv4_mapped_form_keeps_the_ipv4_address_out() {
+    let mut run = Run::new(
+        scope(&["192.0.2.1-192.0.2.30"], &["::ffff:192.0.2.20"], 2),
+        &["192.0.2.1"],
+    );
+    run.step();
+    run.reports("192.0.2.1", &["::ffff:192.0.2.20"]);
+    assert!(run.step().is_empty());
+    assert_eq!(run.jobs_naming("192.0.2.20"), 0);
+    assert_eq!(run.reason_for("::ffff:192.0.2.20"), Some(Reason::Excluded));
+}
+
+// Verifies: G-2 Q-2
+#[test]
+fn a_starting_range_in_ipv4_mapped_form_is_queried_at_the_ipv4_address() {
+    let mut run = Run::new(
+        scope(
+            &["192.0.2.1-192.0.2.30", "::ffff:192.0.2.1-::ffff:192.0.2.30"],
+            &[],
+            2,
+        ),
+        &["::ffff:192.0.2.2"],
+    );
+    assert_eq!(run.step(), ["192.0.2.2"]);
+    run.reports("192.0.2.2", &["::ffff:192.0.2.2"]);
+    assert!(run.step().is_empty());
+    assert_eq!(run.jobs_naming("192.0.2.2"), 1);
+}
+
 // Verifies: API-devices-merge-by-identifier-strength G-2
 #[test]
 fn a_neighbour_announcing_only_a_link_local_address_has_no_address() {

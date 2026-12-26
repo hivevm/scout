@@ -29,7 +29,8 @@ impl Scope {
     }
 }
 
-/// The addresses of one family from a first to a last, both included.
+/// The addresses of one family from a first to a last, both included, each in its canonical form:
+/// an IPv4-mapped address counts as its IPv4 address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AddressRange {
     first: IpAddr,
@@ -37,10 +38,11 @@ pub struct AddressRange {
 }
 
 impl AddressRange {
-    /// The range from `first` to `last`, or `None` if they differ in family or `last` lies before
-    /// `first`.
+    /// The range from `first` to `last` in their canonical form, or `None` if in that form they
+    /// differ in family or `last` lies before `first`.
     #[must_use]
     pub fn new(first: IpAddr, last: IpAddr) -> Option<Self> {
+        let (first, last) = (first.to_canonical(), last.to_canonical());
         (first.is_ipv4() == last.is_ipv4() && first <= last).then_some(Self { first, last })
     }
 
@@ -62,9 +64,10 @@ impl AddressRange {
         (bits(self.last) - bits(self.first)).saturating_add(1)
     }
 
-    /// Whether it holds the address.
+    /// Whether it holds the address, read in its canonical form.
     #[must_use]
     pub fn contains(&self, address: IpAddr) -> bool {
+        let address = address.to_canonical();
         address.is_ipv4() == self.first.is_ipv4() && self.first <= address && address <= self.last
     }
 
@@ -102,7 +105,7 @@ mod tests {
         assert!(range.contains(ip("192.0.2.10")));
         assert!(range.contains(ip("192.0.2.12")));
         assert!(!range.contains(ip("192.0.2.13")));
-        assert!(!range.contains(ip("::ffff:192.0.2.11")));
+        assert!(range.contains(ip("::ffff:192.0.2.11")));
         assert_eq!(
             range.addresses().collect::<Vec<_>>(),
             [ip("192.0.2.10"), ip("192.0.2.11"), ip("192.0.2.12")]
@@ -129,6 +132,23 @@ mod tests {
         let all =
             AddressRange::new(ip("::"), ip("ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff")).unwrap();
         assert_eq!(all.size(), u128::MAX);
+    }
+
+    #[test]
+    fn a_range_in_ipv4_mapped_form_holds_its_ipv4_addresses() {
+        let range = AddressRange::new(ip("::ffff:192.0.2.10"), ip("::ffff:192.0.2.12")).unwrap();
+        assert_eq!(range.first(), ip("192.0.2.10"));
+        assert_eq!(range.last(), ip("192.0.2.12"));
+        assert!(range.contains(ip("192.0.2.11")));
+        assert!(range.contains(ip("::ffff:192.0.2.11")));
+    }
+
+    #[test]
+    fn a_range_that_runs_into_the_ipv4_mapped_block_is_none() {
+        assert_eq!(
+            AddressRange::new(ip("::fffe:ffff:ffff"), ip("::ffff:0.0.0.5")),
+            None
+        );
     }
 
     #[test]

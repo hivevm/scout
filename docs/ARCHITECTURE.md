@@ -46,11 +46,12 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
 - **`core-model`** — the envelope of an observation, the observation kinds the core knows, the
   devices derived from them and the one lookup of a device among them by its identifiers, the
   topology derived from the neighbours they report, the scopes discovery is bound to and the
-  `Name` that keeps the rule of their names, the jobs of a run, and the credentials a collector
-  reads a device with, which the scan dispatch takes beside a job and whose secrets show themselves
-  to no formatter and zero their memory on drop. Its one function of the lists in force, by the
-  order stored, serves every domain module, as does its reading of the run and the kind of an
-  observation
+  `Name` that keeps the rule of their names, the ranges of a scope, which hold each address in its
+  canonical form, so that an IPv4-mapped address counts as its IPv4 address, the jobs of a run,
+  and the credentials a collector reads a device with, which the scan dispatch takes beside a job
+  and whose secrets show themselves to no formatter and zero their memory on drop. Its one
+  function of the lists in force, by the order stored, serves every domain module, as does its
+  reading of the run and the kind of an observation
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its one parse of the
   enterprise number of an object identifier serves the adapter that names a vendor by it and the
   inventory that keeps it. Its one rule of what names no device, and of what a device's own list
@@ -139,10 +140,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
   the allowed ranges, within the hop limit. Reports that share an address name one device; it
   gets one job per run, and none while any of its addresses lies in an exclusion. An address that
-  names no device joins no two reports, and an IPv4-mapped address counts as its IPv4 address. It
-  names each neighbour it does not follow, with the reason. It is the `Planner` of a run, which
-  `app` wires, and reads the `collect.failure/1` of a job for it: the step `client` is the
-  server's fault.
+  names no device joins no two reports, and an IPv4-mapped address counts as its IPv4 address, in
+  a report and in an allowed range, an exclusion, or a starting range. It names each neighbour it
+  does not follow, with the reason. It is the `Planner` of a run, which `app` wires, and reads
+  the `collect.failure/1` of a job for it: the step `client` is the server's fault.
 - **`mod-topology`** — a domain module: derives links from the `topology.neighbor/1` reports of a
   scope and the devices of the inventory. Its lists in force of a device's neighbours by one
   protocol count, by the order stored: a complete list replaces the lists stored before it; an
@@ -163,7 +164,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   yields the ports reported, the shared ones marked, and a hint at each loop. A link set by hand,
   a `topology.correction/1`, wins at its ports: a derived link with the same two ends joins its
   reports to it, and another derived link at either port is not listed
-  ([ARC-hand-set-links-are-corrections](adr/ARC-hand-set-links-are-corrections.md)). It is the
+  ([ARC-hand-set-links-are-corrections](adr/ARC-hand-set-links-are-corrections.md)). An end of
+  such a link that names the placeholder of an address ends at the device that holds the address
+  as written, else at the device of its canonical form, else stays as named. It is the
   `Deriver` `topology`, and reads the devices of the inventory from its derive input.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
   It waits before each request until it keeps the rate per collector and the rate per target, 2%

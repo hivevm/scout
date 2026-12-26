@@ -770,6 +770,23 @@ fn a_scope_is_defined_listed_and_refused_over_the_limit() {
 
 // Verifies: API-rest-on-axum-with-tokens
 #[test]
+fn a_scope_written_in_ipv4_mapped_form_is_listed_by_its_ipv4_addresses() {
+    let api = Api::start();
+    let operator = api.token("operator", "operate");
+    let scope = json!({ "ranges": ["::ffff:192.0.2.0/120"] });
+    let defined = api.send("PUT", "/api/v1/scopes/lab", Some(&operator), Some(&scope));
+    assert_eq!(defined.status, 200, "{}", defined.body);
+    let listed = api.get("/api/v1/scopes", &operator);
+    assert_eq!(
+        listed.body["items"][0]["ranges"],
+        json!(["192.0.2.0-192.0.2.255"]),
+        "{}",
+        listed.body
+    );
+}
+
+// Verifies: API-rest-on-axum-with-tokens
+#[test]
 fn a_hop_limit_over_its_bound_is_refused_with_400_naming_it_and_the_bound() {
     let api = Api::start();
     let operator = api.token("operator", "operate");
