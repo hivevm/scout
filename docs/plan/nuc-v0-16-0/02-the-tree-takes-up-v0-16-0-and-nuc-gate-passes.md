@@ -21,7 +21,7 @@ and v0.16.0, by the map in the notes of v0.16.0.
    commit leaves the tree on v0.14.3, green under `scripts/check-all.sh`.
 2. **The rebuild, by the maintainer.** The pin commit is reviewed alone. On the maintainer's
    instruction it goes onto `feat/nuc-v0-16-0`, and the session stops. Before the stop it
-   copies the outputs of the dry run of step 2.1 from `/tmp` to `.scratch/` of the primary
+   copies `/tmp/nuc-dry-upgrade.out` and `/tmp/nuc-dry-check.out` to `.scratch/` of the primary
    checkout, since a rebuild discards `/tmp`. The maintainer rebuilds only while no session
    runs: ticket 01 stands at one of its stops with its work committed. The maintainer checks
    `feat/nuc-v0-16-0` out in `/workspaces/scout`, so no other worktree may hold it then, and
