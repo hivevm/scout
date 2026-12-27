@@ -181,8 +181,8 @@ stay.
   `dot1qVlanCurrentTable` with `dot1qVlanFdbId`, indexed by the `TimeFilter` `dot1qVlanTimeMark`
   and `dot1qVlanIndex`. Its status learned(3) says the port was learned and is in use; self(4)
   says the address is one of the device's own.
-- RFC 4293, *Management Information Base for the Internet Protocol (IP)*
-  (<https://rfc-editor.org/rfc/rfc4293.html>): `ipNetToPhysicalTable`, version-neutral, indexed by
+- RFC 4293, *Management Information Base for the Internet Protocol (IP)*,
+  <https://www.rfc-editor.org/rfc/rfc4293.txt>: `ipNetToPhysicalTable`, version-neutral, indexed by
   interface, address type, and address, its types other, invalid, dynamic, static, and local; and
   `ipNetToMediaTable`, deprecated in its favour, IPv4 alone, without local. Its address type is an
   `InetAddressType`, so a row may be `ipv4z` or `ipv6z`, or of another type.
@@ -203,10 +203,11 @@ exact column numbers of each table are read from the RFC text by the implementin
 - Negative: every queried device costs requests more, also one without a table (Q-5). Each column
   is a walk by GetBulk, so an empty table costs one request per column read. A device without any
   table costs eight requests more: two columns each of the two forwarding tables and of the two
-  resolution tables. Its maps are not read (clauses 9, 10). It also stores two observations more,
-  one empty complete list of each kind. A table of n rows costs about n divided by the rows of one
-  GetBulk, per column, and its maps. Every request goes through the paced session, so the rate of
-  Q-2 holds.
+  resolution tables. Its maps are not read (clauses 9, 10). Such a device also stores two
+  observations more, one empty complete list of each kind. A test counts the eight requests
+  against an agent of the simulator that serves no table. A table of n rows costs about n divided
+  by the rows of one GetBulk, per column, and its maps. Every request goes through the paced
+  session, so the rate of Q-2 holds.
 - Negative: one vendor's switches give the forwarding table of the default VLAN alone without the
   per-VLAN reading. Their endpoints in other VLANs stay unknown. The spec states it as a known
   limit.
@@ -236,6 +237,11 @@ The tests cite this ADR with `Verifies: API-forwarding-and-resolution-entries`:
     3, 5, 6, 12);
   - `the_media_table_is_read_where_the_physical_table_has_no_row` (clause 12);
   - `the_media_table_is_read_where_the_physical_table_has_no_ipv4_row` (clause 12);
+  - `an_empty_resolution_table_is_one_complete_observation_that_sets_nothing` (clauses 6, 7);
+  - `a_resolution_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answered`
+    (clause 6);
+  - `a_device_without_a_table_costs_eight_requests_and_reads_no_map` (clauses 7, 9, 10, 12),
+    which counts the requests the agent sees;
   - `each_type_is_sent_by_its_name` (clause 13);
   - `a_mac_address_of_another_length_is_sent_empty` (clause 14);
   - `an_address_of_another_type_is_sent_empty_and_a_zone_is_dropped` (clause 14).
