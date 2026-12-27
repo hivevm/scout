@@ -259,7 +259,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   interfaces, and four LLDP neighbours, a ring and a chord, each link reported from both ends.
   `simulator census` counts the observations a database stores, by kind, through
   `SqliteRepository::census`.
-  `scripts/load-test.sh` runs both against `scout serve`, on a human's instruction.
+  `scripts/load-test.sh` runs both against `scout serve`, on a human's instruction. A known
+  limit: its self-test runs it on stubs of both binaries and of curl, so a change to a flag, a
+  setting it writes, or a line it reads of `scout` or `simulator` shows only on a real run.
   `simulator record` writes the recording of a real device from a database of `scout serve`,
   through `SqliteRepository::every_observation`, anonymized by its module `recording`, which
   makes up every value that could name the device or its network and refuses what still looks
