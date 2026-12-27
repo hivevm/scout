@@ -36,7 +36,8 @@ none exists.
   `- uses: docker://alpine:3`, when the check runs on it, then it exits 0.
 - [ ] Given a fixture whose workflow holds `- uses: "actions/checkout@v7"` and
   `- uses: 'hivevm/nuc-tools@v0'`, when the check runs on it, then it exits 0; and given
-  `- uses: "someone/tool@v1"`, then it exits 1 and names the owner `someone`.
+  `- uses: "someone/tool@v1"`, then it exits 1 and names the owner `someone`; and given
+  `- uses: .someone/tool@v1`, then it exits 1.
 - [ ] Given a fixture root without `.github/workflows/`, when the check runs on it, then it
   exits 0 and prints a line that names `.github/workflows/`.
 - [ ] Given a fixture of major tags of `actions`, when the check runs on it, then it exits 0 and

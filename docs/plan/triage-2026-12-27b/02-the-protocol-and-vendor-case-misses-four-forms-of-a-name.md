@@ -79,6 +79,7 @@ unattended, under NUC-large-work-is-planned §10:
   on the seven forms and on `ScopedLink` prove it right.
 - Stop: the session writes what it found here and hands off where the stricter case finds a name
   in the code of the core or in `schema/`, a real use or a word that only holds the letters,
-  since the core and the schemas do not change here; where points 3 or 4 of the backlog entry
-  would have to change with it; where a clause of an ADR would have to change; or where the
-  checks stay red after three attempts.
+  since the core and the schemas do not change here; where either gap the backlog entry keeps, the
+  first literal of a line of `VENDORS` or protobuf's single-quoted strings, would have to change
+  with it; where a clause of an ADR would have to change; or where the checks stay red after
+  three attempts.

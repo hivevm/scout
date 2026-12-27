@@ -37,7 +37,7 @@ such finding.
 
 - [ ] Given the change, when `git grep -n 'library copies' -- CONTRIBUTING.md` runs, then it
   prints nothing; and the comment on `scripts/` in the tree still names `lib/`.
-- [ ] Given the change, when `git grep -n -e 'skips itself' -e 'check-shell' --
+- [ ] Given the change, when `git grep -n -e 'skips itself' -e 'shell lint' -e 'check-shell' --
   .devcontainer/devcontainer.json` runs, then it prints nothing; and the comment on
   `postCreateCommand` says that a gate without ShellCheck fails.
 - [ ] Given the change, when `git diff <base> -- .devcontainer/devcontainer.json` runs, then
@@ -50,7 +50,7 @@ such finding.
 ## Read first
 
 - Touches: `CONTRIBUTING.md`, the comment on `scripts/` in the tree of the repository (`:79-80`);
-  `.devcontainer/devcontainer.json`, the comment on `postCreateCommand` (`:40-46`).
+  `.devcontainer/devcontainer.json`, the comment on `postCreateCommand` (`:40-48`).
 - Read only: the headers of `scripts/lib/git.sh` and `scripts/lib/rules.sh`; the checks
   "ShellCheck" and "Own ShellCheck" of `nuc.toml`; the row of `pre-push` under "Git hooks" in
   `CONTRIBUTING.md`.

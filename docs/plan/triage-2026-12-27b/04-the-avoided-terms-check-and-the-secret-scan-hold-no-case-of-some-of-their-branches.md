@@ -11,12 +11,13 @@
 Two of the project's own checks have branches that no case of their self-tests runs, so a change
 that breaks one passes its self-test. No code is wrong today.
 
-- `scripts/check-avoided-terms.sh` reads a renamed file by `-M` (`:107`), so a rename counts by
-  the lines it changes. Its lexer skips a C string `c"…"` and a byte string `b"…"` (`:254`), a
-  byte char `b'…'` (`:255`), a raw byte string `br"…"` and a raw C string `cr"…"` (`:256-258`),
-  and a char literal beyond ASCII (`:222`). Neither `scripts/test-check-avoided-terms.sh` nor its
-  table `scripts/fixtures/check-avoided-terms.txt` holds a case of any of them; the table's only
-  raw string is `r#"…"#` (`:55`, `:64`).
+- `scripts/check-avoided-terms.sh` reads a renamed file by `-M` (`:107`), so a rename counts
+  by the lines it changes. Its lexer skips a C string `c"…"` (`:254`, in the branch of the
+  byte string `b"…"`), a byte char `b'…'` (`:255`), a raw byte string `br"…"` and a raw C
+  string `cr"…"` (`:256-258`), and a char literal beyond ASCII (`:222`). Neither
+  `scripts/test-check-avoided-terms.sh` nor its table
+  `scripts/fixtures/check-avoided-terms.txt` holds a case of any of them. The table holds a
+  byte string `b"…"` (`:63`), and its only raw string is `r#"…"#` (`:55`, `:64`).
 - `scripts/check-secrets.sh` runs gitleaks without `--config` where `.gitleaks.toml` is missing
   (`:40-41`). Each fixture of `scripts/test-check-secrets.sh` copies the project's
   `.gitleaks.toml` (`:42`), so no case runs that branch.
@@ -31,7 +32,7 @@ second quote.
 
 ## Acceptance criteria
 
-- [ ] Given a row of the table for each of `c"…"`, `b"…"`, `b'…'`, `br"…"`, `cr"…"`, and a char
+- [ ] Given a row of the table for each of `c"…"`, `b'…'`, `br"…"`, `cr"…"`, and a char
   literal beyond ASCII, each with an avoided word inside the literal that passes, or with an
   avoided word after it that fails, when the self-test runs, then each row passes.
 - [ ] Given the check with one of the branches at `:222` and `:254-258` removed, when the
