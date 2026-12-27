@@ -18,7 +18,6 @@
 #     of open files too low for the devices fail it, and an argument it does not read exits 2.
 #
 # Verifies: NUC-checks-run-by-nuc
-# Inputs: scripts/load-test.sh scripts/lib/ .agents/lib/
 #
 # Usage:
 #     scripts/test-load-test.sh

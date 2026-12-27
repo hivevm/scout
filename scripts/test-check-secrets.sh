@@ -10,7 +10,6 @@
 # credentials are built at run time, so this file carries none.
 #
 # Verifies: SEC-secret-scan-as-declared-check
-# Inputs: scripts/check-secrets.sh .gitleaks.toml scripts/lib/ .agents/lib/
 #
 # Usage:
 #     scripts/test-check-secrets.sh

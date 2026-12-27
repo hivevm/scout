@@ -37,7 +37,6 @@
 #     CI (CI=true), where the job installs it.
 #
 # Verifies: OPS-mutants-as-declared-sensor NUC-checks-run-by-nuc
-# Inputs: scripts/report-mutants.sh scripts/lib/ .agents/lib/ rust-toolchain.toml .devcontainer/devcontainer.json .github/workflows/checks.yml
 #
 # Usage:
 #     scripts/test-report-mutants.sh
