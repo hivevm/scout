@@ -134,6 +134,30 @@ pub mod identifier {
         }
     }
 
+    /// Whether a MAC address is the virtual address of a router group, which several devices
+    /// share, and so names no device as a MAC address or as a chassis ID
+    /// (API-devices-merge-by-identifier-strength §2 and §21): VRRP for IPv4 and IPv6 (RFC 5798
+    /// §7.3), HSRP version 1 (RFC 2281 §6.1), and HSRP version 2, `0000.0c9f.f000`–`ffff` for
+    /// IPv4 and `0005.73a0.0000`–`0fff` for IPv6 (Cisco, *Configuring HSRP* and *HSRP for IPv6*).
+    #[must_use]
+    pub fn is_virtual_router_mac(value: &str) -> bool {
+        let digits: String = value
+            .chars()
+            .filter(char::is_ascii_hexdigit)
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        digits.len() == 12
+            && [
+                "00005e0001",
+                "00005e0002",
+                "00000c07ac",
+                "00000c9ff",
+                "000573a00",
+            ]
+            .iter()
+            .any(|prefix| digits.starts_with(prefix))
+    }
+
     /// Whether a device's own list of addresses leaves an address out
     /// (API-devices-merge-by-identifier-strength §21): the unspecified or a loopback address, in
     /// IPv4 and in IPv6, an IPv4-mapped address read as its IPv4 address. It keeps a link-local

@@ -1385,6 +1385,85 @@ fn a_neighbour_with_no_identifier_keeps_the_description_its_report_gives() {
     assert_eq!(topology.ports[0].description, "to the lab");
 }
 
+/// Two neighbours named `x` and `y` that no device holds, each announcing the chassis ID and no
+/// management address, reported by one device at two of its ports.
+fn two_neighbours_announcing(chassis_id: &str) -> Topology {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.1", &announcing("ge1", "x", chassis_id, &[]))
+        .report("r1", "192.0.2.1", &announcing("ge2", "y", chassis_id, &[]));
+    seen.derive(&[a()])
+}
+
+/// Asserts that a virtual MAC address announced as the chassis ID of two neighbours founds no
+/// placeholder by it: they are the placeholders of their names, with two links.
+fn assert_no_placeholder_by_a_virtual_mac(chassis_id: &str) {
+    let topology = two_neighbours_announcing(chassis_id);
+    assert_eq!(
+        placeholder_ids(&topology),
+        ["name:x", "name:y"],
+        "{chassis_id}: {topology:#?}"
+    );
+    assert!(
+        topology.placeholders.iter().all(|p| p
+            .identifiers
+            .iter()
+            .all(|i| i.kind != identifier::CHASSIS_ID)),
+        "{chassis_id}: {topology:#?}"
+    );
+    assert_eq!(topology.links.len(), 2, "{chassis_id}: {topology:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn two_neighbours_announcing_one_virtual_mac_as_their_chassis_id_are_two_placeholders() {
+    assert_no_placeholder_by_a_virtual_mac("00:00:5e:00:01:01");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn every_form_of_a_virtual_mac_as_a_chassis_id_founds_no_placeholder() {
+    for chassis_id in [
+        "00:00:5e:00:01:07",
+        "00:00:5E:00:02:07",
+        "0000.0c07.ac01",
+        "00:00:0c:9f:f0:01",
+        "0005.73a0.0fff",
+    ] {
+        assert_no_placeholder_by_a_virtual_mac(chassis_id);
+    }
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn a_neighbour_known_only_by_a_virtual_mac_gives_no_link_and_keeps_its_reporters_port_listed() {
+    let mut seen = Observations::default();
+    seen.report(
+        "r1",
+        "192.0.2.1",
+        &announcing("ge2", "", "00:00:5e:00:01:01", &[]),
+    );
+    let topology = seen.derive(&[a()]);
+    assert!(topology.links.is_empty(), "{topology:#?}");
+    assert!(topology.placeholders.is_empty(), "{topology:#?}");
+    assert_eq!(
+        port_summary(&topology),
+        [("a", "ge2", false)],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8
+#[test]
+fn a_mac_of_the_documentation_range_as_a_chassis_id_is_one_placeholder() {
+    let topology = two_neighbours_announcing("00:00:5e:00:53:01");
+    assert_eq!(
+        placeholder_ids(&topology),
+        ["chassis-id:00:00:5e:00:53:01"],
+        "{topology:#?}"
+    );
+    assert_eq!(topology.links.len(), 2, "{topology:#?}");
+}
+
 // Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
 #[test]
 fn a_neighbour_with_no_identifier_makes_no_port_shared() {
@@ -1425,23 +1504,73 @@ fn a_neighbour_with_no_identifier_neither_confirms_nor_contradicts_a_link() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
-#[test]
-fn a_neighbour_announcing_only_empty_addresses_keeps_its_link_placeholder_and_port() {
+/// The topology a report by `a` at its port `ge1` derives, of a neighbour that announces the
+/// name and the management addresses given and no chassis ID, `a` the only device.
+fn derived_from(name: &str, addresses: &[&str]) -> Topology {
     let mut seen = Observations::default();
-    seen.report("r1", "192.0.2.1", &announcing("ge1", "", "", &[""]));
-    let topology = seen.derive(&[a()]);
+    seen.report("r1", "192.0.2.1", &announcing("ge1", name, "", addresses));
+    seen.derive(&[a()])
+}
+
+// Verifies: G-8
+#[test]
+fn a_neighbour_announcing_only_empty_addresses_is_dropped_with_its_port() {
+    assert_eq!(
+        derived_from("", &[""]),
+        Observations::default().derive(&[a()])
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn a_neighbour_announcing_only_several_empty_addresses_is_dropped_with_its_port() {
+    assert_eq!(
+        derived_from("", &["", ""]),
+        Observations::default().derive(&[a()])
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn a_named_neighbour_announcing_an_empty_address_is_the_placeholder_of_its_name() {
+    let topology = derived_from("x", &[""]);
     let ends: Vec<_> = topology.links.iter().map(summary).collect();
     assert_eq!(
         ends,
         [(
             known("a"),
-            EndDevice::Placeholder("address:".into()),
+            EndDevice::Placeholder("name:x".into()),
             State::OneSided
         )],
         "{topology:#?}"
     );
-    assert_eq!(placeholder_ids(&topology), ["address:"], "{topology:#?}");
+    assert_eq!(placeholder_ids(&topology), ["name:x"], "{topology:#?}");
+    assert!(
+        topology.placeholders[0]
+            .identifiers
+            .iter()
+            .all(|i| i.kind != identifier::ADDRESS),
+        "{topology:#?}"
+    );
+}
+
+// Verifies: G-8
+#[test]
+fn an_empty_address_beside_an_address_is_no_identifier_of_its_placeholder() {
+    let topology = derived_from("", &["", "192.0.2.5"]);
+    assert_eq!(
+        placeholder_ids(&topology),
+        ["address:192.0.2.5"],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+#[test]
+fn an_empty_address_beside_one_that_names_no_device_keeps_its_reporters_port_listed() {
+    let topology = derived_from("", &["", "fe80::1"]);
+    assert!(topology.links.is_empty(), "{topology:#?}");
+    assert!(topology.placeholders.is_empty(), "{topology:#?}");
     assert_eq!(
         port_summary(&topology),
         [("a", "ge1", false)],

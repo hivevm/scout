@@ -12,7 +12,7 @@ use core_model::schema::inventory::correction::v1::{Correction, correction::Acti
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
-use core_model::{Conflict, Device, Identifier, Kind, Observation, Source};
+use core_model::{Conflict, Device, Identifier, Kind, Merge, Observation, Source};
 use mod_inventory::Inventory;
 use prost::Message;
 use std::collections::BTreeSet;
@@ -1193,6 +1193,91 @@ fn an_undone_claim_stays_two_devices_run_after_run() {
     );
 }
 
+const FIRST: &str = "192.0.2.1";
+const SECOND: &str = "192.0.2.2";
+const THIRD_MODEL: &str = "1.3.6.1.4.1.890.1.17";
+
+/// A weak device of `earlier_model` asked at `earlier`, then one of `later_model` asked at
+/// `later`; then a device of `THIRD_MODEL` at each address, which holds it now; then a sighting of
+/// `ZYXEL` with weak identifiers alone, asked at both, for which clause 9 fails at both. The
+/// sighting comes last.
+fn weak_at_two_addresses(
+    (earlier, earlier_model): (&str, &str),
+    (later, later_model): (&str, &str),
+) -> Vec<Probe> {
+    vec![
+        Probe::new("r1", 1_000, &[("address", earlier)]).system(earlier_model),
+        Probe::new("r2", 2_000, &[("address", later)]).system(later_model),
+        Probe::new("r3", 3_000, &[("address", FIRST)]).system(THIRD_MODEL),
+        Probe::new("r3", 3_000, &[("address", SECOND)]).system(THIRD_MODEL),
+        Probe::new("r4", 4_000, &[("address", FIRST), ("address", SECOND)]).system(ZYXEL),
+    ]
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+#[test]
+fn a_weak_sighting_at_two_addresses_joins_the_device_founded_last_of_both() {
+    let mut probes = weak_at_two_addresses((FIRST, ZYXEL), (SECOND, ZYXEL));
+    let devices = derive(probes, vec![]);
+    assert_eq!(
+        which(&devices),
+        [
+            format!("lab/address={FIRST}/object={ZYXEL} at []"),
+            format!("lab/address={FIRST}/object={THIRD_MODEL} at []"),
+            format!("lab/address={SECOND}/object={ZYXEL} at [{FIRST} {SECOND}]"),
+            format!("lab/address={SECOND}/object={THIRD_MODEL} at []"),
+        ],
+        "{devices:#?}"
+    );
+    probes = weak_at_two_addresses((FIRST, ZYXEL), (SECOND, ZYXEL));
+    probes.pop();
+    let before = derive(probes, vec![]);
+    let earlier = |devices: &[Device]| {
+        let id = format!("lab/address={FIRST}/object={ZYXEL}");
+        devices.iter().find(|d| d.id.0 == id).cloned()
+    };
+    assert_eq!(earlier(&devices), earlier(&before), "{devices:#?}");
+    assert!(earlier(&before).is_some(), "{before:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+#[test]
+fn a_weak_sighting_at_two_addresses_joins_the_later_device_at_the_first_address() {
+    let devices = derive(
+        weak_at_two_addresses((SECOND, ZYXEL), (FIRST, ZYXEL)),
+        vec![],
+    );
+    assert_eq!(
+        which(&devices),
+        [
+            format!("lab/address={FIRST}/object={ZYXEL} at [{FIRST} {SECOND}]"),
+            format!("lab/address={FIRST}/object={THIRD_MODEL} at []"),
+            format!("lab/address={SECOND}/object={ZYXEL} at []"),
+            format!("lab/address={SECOND}/object={THIRD_MODEL} at []"),
+        ],
+        "{devices:#?}"
+    );
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+#[test]
+fn a_weak_sighting_at_two_addresses_skips_the_later_device_whose_object_disagrees() {
+    let devices = derive(
+        weak_at_two_addresses((FIRST, ZYXEL), (SECOND, OTHER_MODEL)),
+        vec![],
+    );
+    assert_eq!(
+        which(&devices),
+        [
+            format!("lab/address={FIRST}/object={ZYXEL} at [{FIRST} {SECOND}]"),
+            format!("lab/address={FIRST}/object={THIRD_MODEL} at []"),
+            format!("lab/address={SECOND}/object={OTHER_MODEL} at []"),
+            format!("lab/address={SECOND}/object={THIRD_MODEL} at []"),
+        ],
+        "{devices:#?}"
+    );
+}
+
 /// Asserts that a split of each merge's `held` against its `joined` could tell the two apart: no
 /// side is empty, and the two differ. Each side of a merge by the rules is contained in what the
 /// device holds at the moment of the merge, the first time of the observations that gives the
@@ -2208,6 +2293,131 @@ fn a_merge_by_hand_names_devices_by_their_identifiers() {
         "{:#?}",
         after[2]
     );
+}
+
+/// A device known by the engine ID `engine` at `address`, in run `run`.
+fn engine_at(run: &str, at_ms: i64, address: &str, engine: &str) -> Vec<Observation> {
+    probe(Probe::new(run, at_ms, &[("address", address), ("engine-id", engine)]).system(ZYXEL))
+}
+
+fn engines(ids: &[&str]) -> Vec<Identifier> {
+    ids.iter().map(|e| Identifier::of("engine-id", e)).collect()
+}
+
+/// The merges by hand of each device.
+fn merges_by_hand(devices: &[Device]) -> Vec<Vec<Merge>> {
+    let by_hand = |d: &Device| d.merges.iter().filter(|m| m.by_hand).cloned().collect();
+    devices.iter().map(by_hand).collect()
+}
+
+/// The merge by hand of the correction `merge` of `e1` and `e2` with `e3`.
+fn merge_of_e1_e2_with_e3() -> Merge {
+    Merge {
+        by: None,
+        held: engines(&["e1", "e2"]),
+        joined: engines(&["e3"]),
+        evidence: vec!["merge".to_owned()],
+        by_hand: true,
+    }
+}
+
+// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+#[test]
+fn a_merge_by_hand_one_side_of_which_matches_no_device_joins_the_devices_of_the_other() {
+    let merge = correction(
+        "merge",
+        2_000,
+        Action::Merge,
+        &engines(&["e1", "e2"]),
+        &engines(&["e3"]),
+    );
+    let devices = derive_all(
+        [
+            engine_at("r1", 1_000, A, "e1"),
+            engine_at("r1", 1_000, B, "e2"),
+            vec![merge],
+        ]
+        .concat(),
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    let sides = merge_of_e1_e2_with_e3();
+    assert_eq!(merges_by_hand(&devices), [vec![sides]], "{devices:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+#[test]
+fn a_stored_merge_by_hand_joins_the_device_of_its_other_side_once_it_appears() {
+    let merge = correction(
+        "merge",
+        2_000,
+        Action::Merge,
+        &engines(&["e1", "e2"]),
+        &engines(&["e3"]),
+    );
+    let c = "192.0.2.12";
+    let after = derive_batches(vec![
+        [
+            engine_at("r1", 1_000, A, "e1"),
+            engine_at("r1", 1_000, B, "e2"),
+            vec![merge],
+        ]
+        .concat(),
+        engine_at("r3", 3_000, c, "e3"),
+    ]);
+    assert_eq!(after[0].len(), 1, "{:#?}", after[0]);
+    assert_eq!(after[1].len(), 1, "{:#?}", after[1]);
+    assert_eq!(after[1][0].id, after[0][0].id);
+    assert_eq!(after[1][0].addresses, [A, B, c]);
+    let sides = merge_of_e1_e2_with_e3();
+    assert_eq!(
+        merges_by_hand(&after[1]),
+        [vec![sides.clone(), sides]],
+        "{:#?}",
+        after[1]
+    );
+}
+
+// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+#[test]
+fn a_merge_by_hand_whose_other_side_names_no_device_joins_the_devices_of_the_first() {
+    let mut merge = correction("merge", 2_000, Action::Merge, &engines(&["e1", "e2"]), &[]);
+    let mut payload = Correction::decode(merge.payload.as_slice()).unwrap();
+    payload.second_devices = vec!["lab/serial=890:X".to_owned()];
+    merge.payload = payload.encode_to_vec();
+    merge
+        .subject
+        .push(Identifier::of("device", "lab/serial=890:X"));
+    let devices = derive_all(
+        [
+            engine_at("r1", 1_000, A, "e1"),
+            engine_at("r1", 1_000, B, "e2"),
+            vec![merge],
+        ]
+        .concat(),
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].addresses, [A, B]);
+}
+
+// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+#[test]
+fn a_merge_by_hand_of_one_device_with_none_leaves_it_until_the_other_appears() {
+    let merge = correction(
+        "merge",
+        2_000,
+        Action::Merge,
+        &engines(&["e1"]),
+        &engines(&["e3"]),
+    );
+    let without = derive_batches(vec![engine_at("r1", 1_000, A, "e1")]);
+    let after = derive_batches(vec![
+        [engine_at("r1", 1_000, A, "e1"), vec![merge]].concat(),
+        engine_at("r3", 3_000, B, "e3"),
+    ]);
+    assert_eq!(after[0], without[0]);
+    assert_eq!(merges_by_hand(&after[0]), [vec![]]);
+    assert_eq!(after[1].len(), 1, "{:#?}", after[1]);
+    assert_eq!(after[1][0].addresses, [A, B]);
 }
 
 // Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3

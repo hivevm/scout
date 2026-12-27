@@ -60,7 +60,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its one parse of the
   enterprise number of an object identifier serves the adapter that names a vendor by it and the
   inventory that keeps it. Its one rule of what names no device, and of what a device's own list
-  of addresses leaves out, serves the topology, discovery, and the inventory
+  of addresses leaves out, serves the topology, discovery, and the inventory, and its one check of
+  a virtual MAC address of VRRP or HSRP, which names no device either, serves the topology and the
+  inventory
   ([API-devices-merge-by-identifier-strength](adr/API-devices-merge-by-identifier-strength.md)).
   Its rule of what names no device and its canonical form of an address read an IPv6 address
   without its zone. Its one writing of the identifier of a placeholder, `placeholder_id`, serves
@@ -130,22 +132,22 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   now, where the sighting or that device is known by weak identifiers alone and their sysObjectIDs
   agree or one is unknown. So a device known by its address keeps its identifier when it answers
   with a strong or medium identifier. Failing that, a sighting with weak identifiers alone is
-  recognized as the device founded last of those known by weak identifiers alone that were asked
-  there. A virtual MAC address of VRRP or HSRP counts as no identifier. A new device takes its
-  identifier from its scope and its best strong or medium identifier, or, known by weak identifiers
-  alone, from the first address it was asked at, or else the first identifier of its subject, and
-  its sysObjectID where known. Nothing random enters it, and one handed out before is told apart by
-  a suffix. A split keeps the identifier on the side seen first, and a side without an alias of its
-  own gets a new one. A side of a correction named by a device outlasts the device's move to another
-  address. A known limit: where nothing but a split by hand tells two devices with the same serial
-  number apart, a sighting of that serial number at a new address goes to the device founded first,
-  whichever of the two moved. The operator may then see the move on the wrong device, while the
-  other device keeps its old address and state. A second known limit: one correction undoes a merge
-  whose side joined a device before that side was ever seen alone. It names the side by its
-  identifiers, splits it off, and gives it an identifier. Where the two sides differ in nothing but
-  their addresses, such as one serial number at two addresses, that split lasts only while each
-  device stays at its address. A second correction that names both devices then makes the split
-  outlast a move. The operator writes both, and both stay in force. A merge by hand that names
+  recognized as the device founded last of those known by weak identifiers alone that were asked at
+  an address it was asked at. A virtual MAC address of VRRP or HSRP counts as no identifier. A new
+  device takes its identifier from its scope and its best strong or medium identifier, or, known by
+  weak identifiers alone, from the first address it was asked at, or else the first identifier of
+  its subject, and its sysObjectID where known. Nothing random enters it, and one handed out before
+  is told apart by a suffix. A split keeps the identifier on the side seen first, and a side without
+  an alias of its own gets a new one. A side of a correction named by a device outlasts the device's
+  move to another address. A known limit: where nothing but a split by hand tells two devices with
+  the same serial number apart, a sighting of that serial number at a new address goes to the device
+  founded first, whichever of the two moved. The operator may then see the move on the wrong device,
+  while the other device keeps its old address and state. A second known limit: one correction
+  undoes a merge whose side joined a device before that side was ever seen alone. It names the side
+  by its identifiers, splits it off, and gives it an identifier. Where the two sides differ in
+  nothing but their addresses, such as one serial number at two addresses, that split lasts only
+  while each device stays at its address. A second correction that names both devices then makes the
+  split outlast a move. The operator writes both, and both stay in force. A merge by hand that names
   devices records no sides. The operator undoes it by a split of the same devices under the same
   subject. A device's components, interfaces, and listed addresses are those of its lists in force,
   each list keyed by subject and kind within the device and ranked by the order stored: a complete
@@ -165,39 +167,39 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
 - **`mod-topology`** — a domain module: derives links from the `topology.neighbor/1` reports of a
   scope and the devices of the inventory. Its lists in force of a device's neighbours by one
   protocol count, by the order stored: a complete list replaces the lists stored before it; an
-  incomplete list only adds. Each end is a device or
-  a placeholder, with its port resolved to an interface by the type of its identifier. It finds
-  the device of a report among the inventory's devices by the lookup of `core-model`, since a
-  `mod-*` crate depends on no other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A
-  chassis ID or a management address that names no device is no identifier of a neighbour, and a
-  neighbour left with none gives no link and no placeholder. Such a report still names its
-  reporter's port, with its description, and adds no neighbour to it, so it alone makes no port
-  shared. A report of a neighbour that no device holds finds its placeholder by its
-  strongest identifier that names exactly one placeholder, unless the two contradict, else joins
-  the one founded first of those its identifiers name and it does not contradict, else founds one.
-  A chassis ID both hold decides whether they contradict; else names that one protocol reported
-  do, and names of two protocols never contradict. Once all reports are read, each placeholder in
-  the order founded takes the first of its identifiers no earlier one took, a chassis ID, then an
-  address, then a name, and within one kind the value that sorts first as text. One whose every
-  identifier is taken joins the one founded first that holds its first identifier, and no id
-  takes a suffix, all by
-  [API-devices-merge-by-identifier-strength §22](adr/API-devices-merge-by-identifier-strength.md).
-  A management address counts in its canonical form, so an IPv4-mapped address names the device
-  or the placeholder at its IPv4 address. A device is silent where the failure list in force of
-  each of its subjects, keyed by the whole subject the list names, says the target did not answer
-  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A link is
-  confirmed, one-sided, in conflict, stale, or set by hand, and names its evidence; only a port
-  that resolves to an interface contradicts, and a port name that does not resolve is kept as a
-  port hint. Two reports that name each other's port by names that resolve to no interface
-  confirm a link only where each names the other's port as the other names its own. It also
-  yields the ports reported, the shared ones marked, and a hint at each loop. A link set by hand,
-  a `topology.correction/1`, wins at its ports: a derived link with the same two ends joins its
-  reports to it, and another derived link at either port is not listed
-  ([ARC-hand-set-links-are-corrections](adr/ARC-hand-set-links-are-corrections.md)). An end of
-  such a link that names the placeholder of an address ends at the device that holds the address
-  as written, else at the device of its canonical form, else stays as the placeholder of its
-  canonical form. It is the `Deriver` `topology`, and reads the devices of the inventory from its
-  derive input.
+  incomplete list only adds. Each end is a device or a placeholder, with its port resolved to an
+  interface by the type of its identifier. It finds the device of a report among the inventory's
+  devices by the lookup of `core-model`, since a `mod-*` crate depends on no other
+  ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A chassis ID or a management address
+  that names no device is no identifier of a neighbour, nor is a chassis ID that is a virtual MAC
+  address, and a neighbour left with none gives no link and no placeholder. Such a report still
+  names its reporter's port, with its description, and adds no neighbour to it, so it alone makes no
+  port shared. A report of a neighbour that no device holds finds its placeholder by its strongest
+  identifier that names exactly one placeholder, unless the two contradict, else joins the one
+  founded first of those its identifiers name and it does not contradict, else founds one. A chassis
+  ID both hold decides whether they contradict; else names that one protocol reported do, and names
+  of two protocols never contradict. Once all reports are read, each placeholder in the order
+  founded takes the first of its identifiers no earlier one took, a chassis ID, then an address,
+  then a name, and within one kind the value that sorts first as text. One whose every identifier is
+  taken joins the one founded first that holds its first identifier, and no id takes a suffix, all
+  by
+  [API-devices-merge-by-identifier-strength §22](adr/API-devices-merge-by-identifier-strength.md). A
+  management address counts in its canonical form, so an IPv4-mapped address names the device or the
+  placeholder at its IPv4 address. A device is silent where the failure list in force of each of its
+  subjects, keyed by the whole subject the list names, says the target did not answer
+  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A link is confirmed,
+  one-sided, in conflict, stale, or set by hand, and names its evidence; only a port that resolves
+  to an interface contradicts, and a port name that does not resolve is kept as a port hint. Two
+  reports that name each other's port by names that resolve to no interface confirm a link only
+  where each names the other's port as the other names its own. It also yields the ports reported,
+  the shared ones marked, and a hint at each loop. A link set by hand, a `topology.correction/1`,
+  wins at its ports: a derived link with the same two ends joins its reports to it, and another
+  derived link at either port is not listed
+  ([ARC-hand-set-links-are-corrections](adr/ARC-hand-set-links-are-corrections.md)). An end of such
+  a link that names the placeholder of an address ends at the device that holds the address as
+  written, else at the device of its canonical form, else stays as the placeholder of its canonical
+  form. It is the `Deriver` `topology`, and reads the devices of the inventory from its derive
+  input.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
   It waits before each request until it keeps the rate per collector and the rate per target, 2%
   below each, and counts a request to a target from when it returned. A request the reader's

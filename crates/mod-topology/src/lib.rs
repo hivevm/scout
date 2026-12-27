@@ -28,10 +28,12 @@
 //! ports is not listed (ARC-hand-set-links-are-corrections).
 //!
 //! A port's description is the one the inventory lists for its interface, else the one its report
-//! gives. A description alone derives no link. A report that names no neighbour is dropped with its
-//! port. One whose every identifier names no device gives no link and no placeholder, but it
-//! still names its reporter's port, as no neighbour of that port, so it alone makes no port shared
-//! (API-devices-merge-by-identifier-strength §21).
+//! gives. A description alone derives no link. An empty chassis ID, management address, or name is
+//! none announced. A report that names no neighbour is dropped with its port. A chassis ID that is
+//! a virtual MAC address of VRRP or HSRP is no identifier of a neighbour, beside what names no
+//! device. A report left with no identifier gives no link and no placeholder, but it still names
+//! its reporter's port, as no neighbour of that port, so it alone makes no port shared
+//! (API-devices-merge-by-identifier-strength §2 and §21).
 //!
 //! A report of a neighbour that no device holds finds its placeholder by its strongest identifier
 //! that names exactly one placeholder, unless the two contradict; else it joins the one founded
@@ -199,15 +201,19 @@ fn silent(observations: &[Observation], devices: &Lookup<'_>) -> HashSet<usize> 
 }
 
 /// What a report names its neighbour by: its chassis ID, its management addresses in their
-/// canonical form, and its name. A chassis ID or a management address that names no device is
-/// none of them (API-devices-merge-by-identifier-strength §21).
+/// canonical form, and its name. An empty value is none announced. A chassis ID or a management
+/// address that names no device is none of them, and nor is a chassis ID that is a virtual MAC
+/// address (API-devices-merge-by-identifier-strength §2 and §21).
 fn neighbour_ids(neighbor: &Neighbor) -> Vec<Identifier> {
     let mut ids = Vec::new();
-    if !neighbor.chassis_id.is_empty() && !identifier::names_no_device(&neighbor.chassis_id) {
+    if !neighbor.chassis_id.is_empty()
+        && !identifier::names_no_device(&neighbor.chassis_id)
+        && !identifier::is_virtual_router_mac(&neighbor.chassis_id)
+    {
         ids.push(Identifier::of(identifier::CHASSIS_ID, &neighbor.chassis_id));
     }
     for address in &neighbor.management_addresses {
-        if !identifier::names_no_device(address) {
+        if !address.is_empty() && !identifier::names_no_device(address) {
             ids.push(Identifier::of(
                 identifier::ADDRESS,
                 &identifier::canonical(address),
@@ -355,7 +361,7 @@ impl Built {
     fn add(&mut self, report: &Report<'_>, devices: &Lookup<'_>, far: &Far<'_>, ids: &[String]) {
         let neighbor = &report.neighbor;
         if neighbor.chassis_id.is_empty()
-            && neighbor.management_addresses.is_empty()
+            && neighbor.management_addresses.iter().all(String::is_empty)
             && neighbor.name.is_empty()
         {
             return;

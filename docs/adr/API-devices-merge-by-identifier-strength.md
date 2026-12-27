@@ -1,6 +1,6 @@
 # API-devices-merge-by-identifier-strength: The inventory merges sightings into devices by the strength of their identifiers, and each device keeps the identifier it got when first seen
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-25
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/mod-inventory/`, `DeviceId`, `Device`, `Alias`, and `Merge` of `crates/core-model/`, the rating of identifiers in `crates/core-model/src/kinds.rs`, `schema/scout/inventory/correction/v1/`, the device filter by an identifier or an alias in the Repository port of `crates/core-app/` and its contract tests, the functions of `crates/core-model/` that decide what names no device and what a device's own list leaves out, their readers in `crates/mod-topology/` and `crates/mod-discovery/`, and the placeholders of `crates/mod-topology/` and `Placeholder` of `crates/core-model/`
@@ -42,9 +42,9 @@ holds it. The maintainer decided on 2026-12-25 that the rule stands in this ADR,
 and not in an ADR of its own.
 
 Clause 22 is new too, the placeholder counterpart of clause 8. It states the rule of the feature
-spec neighbours-meet-their-device, `docs/plan/neighbours-meet-their-device/spec.md`, under
-*Implementation decisions*. The topology named a placeholder by the strongest identifier of each
-report, and joined every report that gave the same one. So two neighbours that no device holds
+spec neighbours-meet-their-device, `docs/plan/neighbours-meet-their-device/spec.md` at a427729,
+under *Implementation decisions*. The topology named a placeholder by the strongest identifier of
+each report, and joined every report that gave the same one. So two neighbours that no device holds
 and that announce one address, such as a shared virtual address, met as one placeholder, also
 where their names differed. Conversely, one neighbour reported by LLDP with its chassis ID and by
 CDP without one was two placeholders, and its reporter's port was marked shared. The maintainer
@@ -93,14 +93,12 @@ answered the case on 2026-12-25: the code's rule stands as clause 7 states it. *
 considered* names the preference for the strongest shared identifier as rejected, with the
 reason.
 
-Two further limits the maintainer accepted on 2026-12-22 stand as backlog entries, not as
-differences:
+Two further limits the maintainer accepted on 2026-12-22 stand as known limits in the entry of
+`mod-inventory` in `docs/ARCHITECTURE.md`, not as differences:
 
-- which of two devices with the same fixed identifiers a sighting at a new address continues
-  (`docs/backlog/same-serial-move-is-undecided.md`);
+- which of two devices with the same fixed identifiers a sighting at a new address continues;
 - that undoing a merge whose side had no identifier of its own takes two corrections, and that a
-  merge by hand that names devices records no sides
-  (`docs/backlog/undoing-a-merge-takes-two-corrections.md`).
+  merge by hand that names devices records no sides.
 
 ## Decision
 
@@ -268,10 +266,10 @@ first identifier, with those merged into it as aliases.
 **Out of scope:**
 
 - which of two devices with the same fixed identifiers a sighting at a new address continues. The
-  inventory gives it to the device founded first today, and a later decision may change that
-  (the backlog entry `docs/backlog/same-serial-move-is-undecided.md`);
-- a single correction that undoes a merge whose side had no identifier of its own
-  (the backlog entry `docs/backlog/undoing-a-merge-takes-two-corrections.md`);
+  inventory gives it to the device founded first today, and a later decision may change that (a
+  known limit in the entry of `mod-inventory` in `docs/ARCHITECTURE.md`);
+- a single correction that undoes a merge whose side had no identifier of its own (the second
+  known limit there);
 - how the inventory reads observations into sightings, and the lists in force of a device, which
   [API-lists-in-force-by-order](API-lists-in-force-by-order.md) decides;
 - when and from what the inventory derives, which [API-derive-per-wave](API-derive-per-wave.md)
@@ -348,10 +346,11 @@ None.
   and Q-3 of the specification.
 - The code at 78da8a3: `crates/mod-inventory/src/identity.rs`, `names.rs`, `output.rs`, and
   `sighting.rs`, and `strength` in `crates/core-model/src/kinds.rs`.
-- The virtual MAC addresses of clause 2, as `is_virtual_router_mac` in
-  `crates/mod-inventory/src/sighting.rs` checks them, each read again on 2026-12-25. Its comment
-  cites the two RFCs as below. For HSRP version 2 it names Cisco's *Configuring HSRP* and *HSRP
-  for IPv6*; the chapters of the guide below state the same ranges.
+- The virtual MAC addresses of clause 2, as `is_virtual_router_mac` checks them, each read again
+  on 2026-12-25. The function stood in `crates/mod-inventory/src/sighting.rs` then and stands in
+  `crates/core-model/src/kinds.rs` now. Its comment cites the two RFCs as below. For HSRP
+  version 2 it names Cisco's *Configuring HSRP* and *HSRP for IPv6*; the chapters of the guide
+  below state the same ranges.
   - RFC 5798, section 7.3: `00-00-5E-00-01-{VRID}` for VRRP over IPv4 and `00-00-5E-00-02-{VRID}`
     over IPv6 (<https://www.rfc-editor.org/rfc/rfc5798>);
   - RFC 2281, section 6.1: `0000.0C07.ACXX` for HSRP version 1
@@ -434,9 +433,13 @@ here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
   `a_later_answer_without_components_stays_with_the_device_at_its_address`,
   `an_identified_sighting_claims_no_device_that_lost_its_address`,
   `undoing_the_recognition_of_a_weak_sighting_restores_both_devices`,
-  `a_contradicting_sighting_is_recognized_as_the_device_known_by_its_address_alone`.
+  `a_contradicting_sighting_is_recognized_as_the_device_known_by_its_address_alone`,
+  `an_object_identifier_with_one_leading_dot_agrees_with_it_without`.
 - Clause 10: `undoing_the_claim_of_an_address_that_answered_restores_both_devices`,
-  `an_undone_claim_stays_two_devices_run_after_run`.
+  `an_undone_claim_stays_two_devices_run_after_run`,
+  `a_weak_sighting_at_two_addresses_joins_the_device_founded_last_of_both`,
+  `a_weak_sighting_at_two_addresses_joins_the_later_device_at_the_first_address`,
+  `a_weak_sighting_at_two_addresses_skips_the_later_device_whose_object_disagrees`.
 - Clause 11:
   `i2_another_serial_number_at_the_same_address_is_a_new_device_that_takes_the_address`,
   `a_weak_identifier_alone_merges_no_two_devices`.
@@ -444,7 +447,8 @@ here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
   `a_device_with_only_an_address_is_recognized_by_address_scope_and_object_identifier`,
   `an_address_that_answered_becomes_the_device_queried_there`,
   `i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses`,
-  `a_device_asked_at_no_address_is_named_by_the_first_identifier_of_its_subject`.
+  `a_device_asked_at_no_address_is_named_by_the_first_identifier_of_its_subject`,
+  `a_device_first_seen_with_a_leading_dot_is_named_by_the_object_identifier_without_it`.
 - Clause 13: `the_same_observations_derived_twice_from_no_results_give_the_same_identifiers`,
   `undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices`.
 - Clause 14:
@@ -476,7 +480,11 @@ here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
   `a_merge_by_hand_after_a_split_keeps_the_identifier_of_the_device_seen_first`,
   `undoing_a_merge_by_hand_restores_both_devices`,
   `a_device_that_holds_both_sides_of_a_split_counts_for_the_stronger_one`,
-  `a_merge_by_hand_names_devices_by_their_identifiers`.
+  `a_merge_by_hand_names_devices_by_their_identifiers`,
+  `a_merge_by_hand_one_side_of_which_matches_no_device_joins_the_devices_of_the_other`,
+  `a_stored_merge_by_hand_joins_the_device_of_its_other_side_once_it_appears`,
+  `a_merge_by_hand_whose_other_side_names_no_device_joins_the_devices_of_the_first`,
+  `a_merge_by_hand_of_one_device_with_none_leaves_it_until_the_other_appears`.
 - Clause 20: `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves`.
 - Clause 21:
   - in `links.rs`:
@@ -485,10 +493,25 @@ here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
     `a_neighbour_with_an_unspecified_chassis_id_finds_its_device_by_its_management_address`,
     `a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_address`,
     `a_neighbour_known_only_by_what_names_no_device_gives_no_link_and_no_placeholder`,
-    `a_neighbour_announcing_a_loopback_management_address_finds_its_device`;
+    `a_neighbour_announcing_a_loopback_management_address_finds_its_device`,
+    `a_neighbour_announcing_a_zoned_address_finds_its_device_at_the_address_without_the_zone`,
+    `two_neighbours_announcing_one_zoned_link_local_chassis_id_are_two_placeholders`,
+    `two_neighbours_announcing_one_zoned_link_local_management_address_are_two_placeholders`,
+    `a_chassis_id_with_a_percent_after_no_ipv6_address_stays_as_written`,
+    `a_neighbour_with_no_identifier_keeps_its_reporters_port_listed`,
+    `a_neighbour_with_no_identifier_keeps_the_description_its_report_gives`,
+    `a_neighbour_with_no_identifier_makes_no_port_shared`,
+    `a_neighbour_with_no_identifier_neither_confirms_nor_contradicts_a_link`,
+    `two_neighbours_announcing_one_virtual_mac_as_their_chassis_id_are_two_placeholders`,
+    `every_form_of_a_virtual_mac_as_a_chassis_id_founds_no_placeholder`,
+    `a_neighbour_known_only_by_a_virtual_mac_gives_no_link_and_keeps_its_reporters_port_listed`,
+    `a_mac_of_the_documentation_range_as_a_chassis_id_is_one_placeholder`,
+    `an_empty_address_beside_one_that_names_no_device_keeps_its_reporters_port_listed`;
   - in `targets.rs`: `two_neighbours_that_share_only_a_link_local_address_are_two_devices`,
     `a_neighbour_announcing_an_ipv4_mapped_address_is_queried_at_the_ipv4_address`,
-    `a_neighbour_announcing_only_a_link_local_address_has_no_address`;
+    `a_neighbour_announcing_only_a_link_local_address_has_no_address`,
+    `a_neighbour_announcing_a_zoned_address_is_queried_at_the_address_without_the_zone`,
+    `a_neighbour_announcing_only_a_zoned_link_local_address_has_no_address`;
   - in `identity.rs`:
     `a_device_lists_no_unspecified_or_loopback_address_but_keeps_the_address_it_was_asked_at`,
     `r1_the_recorded_device_without_components_is_known_by_its_engine_id`.
@@ -505,7 +528,10 @@ here cites this ADR with `Verifies: API-devices-merge-by-identifier-strength`:
   `a_name_finds_its_placeholder_whichever_protocol_reported_it`,
   `a_neighbour_whose_two_addresses_name_two_placeholders_joins_the_one_founded_first`,
   `a_placeholder_with_two_addresses_takes_the_one_that_sorts_first_as_text`,
-  `a_chassis_id_that_names_one_placeholder_wins_over_an_address_that_names_another`.
+  `a_chassis_id_that_names_one_placeholder_wins_over_an_address_that_names_another`,
+  `identifiers_of_one_strength_that_each_name_another_placeholder_find_none`,
+  `a_neighbour_without_a_name_does_not_contradict_a_placeholder_that_holds_names`,
+  `the_placeholder_joined_by_one_that_does_not_stay_holds_its_identifiers`.
 
 The case of *Out of scope* that this ADR leaves undecided stands in
 `an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves` as the inventory
