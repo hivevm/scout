@@ -7,6 +7,9 @@
 # of this domain fails the check wherever it stands, in a commit, staged, or changed, and the
 # failure names its file. The redaction marker REDACTED, a field of the code, and a clean
 # repository pass. A fixture without .gitleaks.toml holds the check to gitleaks' default rules.
+# A config that GITLEAKS_CONFIG names or GITLEAKS_CONFIG_TOML holds, and that misses a
+# credential of this domain, does not hide it: the check passes .gitleaks.toml as --config,
+# which wins.
 # Without gitleaks the check skips outside CI and fails in CI. The fake credentials are built at
 # run time, so this file carries none.
 #
@@ -61,6 +64,16 @@ fails_naming() {
   local out rc
   fixture "$1"; out="$(bash "$CHECK" --root "$1" 2>&1)"; rc=$?
   ((rc == 1)) && [[ "$out" == *"$2"* ]]
+}
+# with <variable> <value> <command> [<arg>...] — run the command with the variable exported for
+# it alone, in a subshell, so that it reaches no other case.
+# shellcheck disable=SC2317,SC2329 # run by check
+with() { (export "$1=$2"; "${@:3}"); }
+# misses <dir> <config> — gitleaks, with the config as --config, finds nothing in the fixture.
+# shellcheck disable=SC2317,SC2329 # run by check
+misses() {
+  fixture "$1"
+  gitleaks git --no-banner --no-color --log-level error --config "$2" "$1" > /dev/null 2>&1
 }
 
 # The fake credentials, assembled so that no line of this file holds one.
@@ -131,6 +144,19 @@ check "a repository without .gitleaks.toml and without a secret passes" passes "
 commit "$d" ci.env.sample "GITHUB_TOKEN=$fake_token"
 check "a provider token without .gitleaks.toml fails and names its file" \
   fails_naming "$d" "ci.env.sample"
+
+# A config of the caller's, named by GITLEAKS_CONFIG or held in GITLEAKS_CONFIG_TOML, that has
+# gitleaks' default rules alone and so misses the SNMP community: the check's --config wins.
+defaults="$work/defaults.toml"
+printf '[extend]\nuseDefault = true\n' > "$defaults"
+d="$(repo caller)"
+commit "$d" walk.toml "$key_c = \"$fake_comm\""
+check "the caller's config with the default rules alone misses the SNMP community" \
+  misses "$d" "$defaults"
+check "an SNMP community fails and names its file under GITLEAKS_CONFIG" \
+  with GITLEAKS_CONFIG "$defaults" fails_naming "$d" "walk.toml"
+check "an SNMP community fails and names its file under GITLEAKS_CONFIG_TOML" \
+  with GITLEAKS_CONFIG_TOML "$(cat "$defaults")" fails_naming "$d" "walk.toml"
 
 # Without gitleaks on PATH: a notice outside CI, an error in CI.
 d="$(repo notool)"
