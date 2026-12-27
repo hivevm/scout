@@ -4,13 +4,13 @@
 
 # avoid_terms <glossary> — the items an entry of the glossary lists under _Avoid:_, its lines
 # joined, split at commas and semicolons, without a leading 'and', a trailing period, italics, code
-# span backticks, or a placeholder in angle brackets. Each item it reads is
-# 'A<TAB>word<TAB>term<TAB>qualifier': one to three words in lower case, letters beyond ASCII
-# among them, then 'alone' where the item ends so, else nothing; 'in prose' at its end reads as
-# nothing, since only prose is read. Each item it cannot read is 'U<TAB>line<TAB>item<TAB>term', by
-# the line it starts on, each term 'T<TAB>term' in lower case. An entry is its '- **Term**' line
-# and the indented lines after it; prose outside one lists nothing (NUC-documents-are-fixed §5); an
-# indented list item ends a list.
+# span backticks, or a placeholder in angle brackets. Each item it reads is 'A<TAB>word<TAB>term':
+# one to three words in lower case, letters beyond ASCII among them; an item that ends in 'alone'
+# or 'in prose' reads as the item without those words. Each item it cannot read, of more than three
+# words or with punctuation, is 'U<TAB>line<TAB>item<TAB>term', by the line it starts on, and each
+# term is 'T<TAB>term' in lower case. An entry is its '- **Term**' line and the indented lines
+# after it; prose outside one lists nothing (NUC-documents-are-fixed §5); an indented list item
+# ends a list.
 avoid_terms() {
   [[ -f "$1" ]] || return 0
   awk '
@@ -24,7 +24,7 @@ avoid_terms() {
         q = ""; if (w ~ / alone$/) { q = "alone"; sub(/ alone$/, "", w) } else sub(/ in prose$/, "", w)
         k = split(w, parts2, " ")
         if (k > 3 || w ~ /^[-.\047]/ || w ~ /[\[\]!"#$%&()*+,\/:;<=>?@\\^_`{|}~]/) printf "U\t%d\t%s\t%s\n", at, w (q ? " " q : ""), term
-        else printf "A\t%s\t%s\t%s\n", w, term, q
+        else printf "A\t%s\t%s\n", w, term
       }
     }
     function done() { if (open) take(list, from); open = 0 }

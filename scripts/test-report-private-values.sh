@@ -12,7 +12,6 @@
 # the sensor without a list says so in one line, that no file of the session's reach but this one
 # sets the variable, and the arguments the sensor refuses.
 #
-#
 # Usage:
 #     scripts/test-report-private-values.sh
 # Exit code 0 when every case passes, 1 otherwise.

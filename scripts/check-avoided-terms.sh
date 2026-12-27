@@ -9,8 +9,11 @@
 # rename changes. It fails on each identifier on such a line in which an avoided word stands as a
 # word part, by the line, the identifier, and the word. Other files, such as Cargo.toml or recorded
 # device data, hold no identifier of the code and are not read. The qualifiers of an item are
-# ignored: one marked 'alone', the fourth column avoid_terms gives, counts as any other, and one
-# marked 'in prose', which avoid_terms drops, counts in code too. The glossary has neither today.
+# ignored: one marked 'alone' counts as the item without that word, and one marked 'in prose'
+# counts in code too, since avoid_terms drops both. The glossary has neither today. An item that
+# avoid_terms cannot read, of more than three words or with punctuation, stops the check, by the
+# line of docs/GLOSSARY.md it starts on and the item, since a check that reads nothing passes on
+# anything.
 #
 # Only identifiers count, never a comment, a doc comment, or a literal. A name inside a string
 # literal is out of scope, SQL included: a column node_id in a CREATE TABLE string passes.
@@ -41,9 +44,9 @@
 # The change is the working tree, untracked files included, against the merge base of HEAD with
 # origin/main, else main, which is how its table of nuc.toml runs it, in CI too: on a pull request's
 # merge checkout that is the pull request's change, on a push to main it is empty. Exit code 0 when
-# no added identifier holds an avoided word, 1 otherwise, and 2 on an argument it does not read or
-# a glossary it cannot read. With neither origin/main nor main, it notes that there is nothing to
-# compare and exits 0, but 2 when the environment sets CI.
+# no added identifier holds an avoided word, 1 otherwise, and 2 on an argument it does not read, a
+# glossary it cannot read, or an item of it the check cannot read. With neither origin/main nor
+# main, it notes that there is nothing to compare and exits 0, but 2 when the environment sets CI.
 
 set -uo pipefail
 
@@ -78,6 +81,20 @@ range="$(git rev-parse --short "$base")..working tree"
 # The glossary as the change has it.
 avoid="$(avoid_terms docs/GLOSSARY.md 2>/dev/null)" \
   || { echo "$name ($range): could not read docs/GLOSSARY.md." >&2; exit 2; }
+# An item the check cannot read stops it: a check that reads nothing passes on anything.
+unread=()
+while IFS=$'\t' read -r kind at item of; do
+  [[ "$kind" == U ]] || continue
+  unread+=("docs/GLOSSARY.md:$at: the item \"$item\" of $of is more than three words or holds\
+ punctuation [code/avoided-term:unread]")
+done <<< "$avoid"
+if ((${#unread[@]})); then
+  echo "$name ($range): docs/GLOSSARY.md lists under _Avoid:_ ${#unread[@]} item(s) the check" \
+    "cannot read:" >&2
+  printf '  - %s\n' "${unread[@]}" >&2
+  echo "Write each as one to three words without punctuation, or move it out of the list." >&2
+  exit 2
+fi
 if ! grep -q $'^A\t' <<< "$avoid"; then
   echo "$name ($range): docs/GLOSSARY.md lists no word under _Avoid:_, so nothing to look for."
   exit 0

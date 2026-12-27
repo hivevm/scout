@@ -12,7 +12,7 @@
 #
 # Until the root holds a Cargo.toml there is nothing to build, and the check passes with a line
 # that says so. Without cargo or cargo-deny on PATH the check skips with a notice outside CI; in
-# a CI run (CI=true) a missing tool is an error, never a silent skip, as the shell lint does.
+# a CI run (CI=true) a missing tool is an error, never a silent skip, as the secret scan does.
 # Cargo writes only under target/, which no other check reads.
 #
 # Usage:

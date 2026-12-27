@@ -2,13 +2,14 @@
 #
 # One case per line, seven fields separated by ' | ':
 #
-#   <pass or fail> | <what the output holds, or -> | <name> | <how> | <file> | <before> | <after>
+#   <outcome> | <what the output holds, or -> | <name> | <how> | <file> | <before> | <after>
 #
-# A run exits 0 for pass and 1 for fail. The second field is '<key>', then ' @ <subject>' for each
-# datum the line names: the file and line, the identifier, and the word in double quotes. A line
-# of the output ends in '[<key>]' and holds each subject, in that order and with no ASCII letter,
-# digit, hyphen, or underscore beside it; the rest of its wording is free. '!<key>' holds where no
-# such line is printed.
+# The outcome is pass, fail, or error: a run exits 0, 1, or 2. The second field is '<key>', then
+# ' @ <subject>' for each datum the line names: the file and line, the identifier, and the word,
+# or the item of the glossary the check cannot read, in double quotes. A line of the output ends in
+# '[<key>]' and holds each subject, in that order and with no ASCII letter, digit, hyphen, or
+# underscore beside it; the rest of its wording is free. '!<key>' holds where no such line is
+# printed.
 #
 # A blank line, or one that starts with '#' after any blanks, is a comment; any other line that
 # is no case stops the self-test and names the line.
@@ -20,7 +21,8 @@
 # '\n' standing for a line break, and either leaves it in the working tree ('tree'), or commits it
 # on the branch change with main behind it and leaves the tree clean ('commit'), the way a pull
 # request reaches the check. Either way the check runs without arguments, as its table of nuc.toml
-# runs it.
+# runs it. A case whose <file> is docs/GLOSSARY.md writes a glossary of its own over that one, for
+# a glossary the check stops on.
 
 # --- an avoided word in an identifier fails ------------------------------------------------------
 fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ Node @ "node" | a public enum Node | tree | crates/a/src/lib.rs | - | pub enum Node { A }
@@ -86,3 +88,7 @@ fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | the al
 
 # --- nothing to find -----------------------------------------------------------------------------
 pass | !code/avoided-term:listed | an identifier of the glossary's terms | tree | crates/a/src/lib.rs | - | pub struct Device { pub collector: u8, pub link: u8 }
+
+# --- an item of the glossary the check cannot read stops it ---------------------------------------
+error | code/avoided-term:unread @ docs/GLOSSARY.md:4 @ "the program that polls" | an item of four words | tree | docs/GLOSSARY.md | - | # Glossary\n\n- **Collector** — the program that queries devices.\n  _Avoid:_ poller, the program that polls,\n  poller (legacy).
+error | code/avoided-term:unread @ docs/GLOSSARY.md:5 @ "poller (legacy)" | an item with a parenthesis, on the line it starts on | tree | docs/GLOSSARY.md | - | # Glossary\n\n- **Collector** — the program that queries devices.\n  _Avoid:_ poller, the program that polls,\n  poller (legacy).
