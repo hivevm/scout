@@ -41,7 +41,8 @@ lists the locations and the moves by a scope, a device, and a page, for each rol
       crates/core-model/src/credential.rs` shows nothing, and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
-not `origin/main`. That branch is `fold/feat-2026-12-27` until it reaches `main`, and `main` after.
+not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` once this plan is on
+`main`.
 
 ## Read first
 

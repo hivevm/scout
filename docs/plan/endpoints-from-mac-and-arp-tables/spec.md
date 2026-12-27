@@ -1,14 +1,14 @@
 # Spec: Endpoints, their links, and their moves from the MAC and ARP tables
 
-<!-- Planned on 2026-12-27 on fold/feat-2026-12-27, the integration branch the plan and every
-     ticket start from until it reaches main, then main. The maintainer answered points
-     1 to 6 and 8 of the questions asked ahead of the work on 2026-12-27. The session of step 2.1
+<!-- Planned on 2026-12-27 on a branch from main. The plan lands on main by its own PR; every ticket
+     starts from the spec's feat/ branch, cut from main after that. The maintainer answered points 1
+     to 6 and 8 of the questions asked ahead of the work on 2026-12-27. The session of step 2.1
      listed questions 1 to 15 that those points leave open, each with its options and a
-     recommendation. After round 1 of the review, the maintainer answered all of them on
-     2026-12-27, points 9 to 16: question 14 by a change of the specification (point 9), the
-     others as named below. After round 2, the maintainer answered its questions A to D on
-     2026-12-27, points 23 to 26, of which 23 and 24 replace 20 and 21. Every value below is a
-     documentation value: RFC 5737 and RFC 3849 addresses and RFC 7042 MAC addresses. -->
+     recommendation. After round 1 of the review, the maintainer answered all of them on 2026-12-27,
+     points 9 to 16: question 14 by a change of the specification (point 9), the others as named
+     below. After round 2, the maintainer answered its questions A to D on 2026-12-27, points 23 to
+     26, of which 23 and 24 replace 20 and 21. Every value below is a documentation value: RFC 5737
+     and RFC 3849 addresses and RFC 7042 MAC addresses. -->
 
 ## Problem
 

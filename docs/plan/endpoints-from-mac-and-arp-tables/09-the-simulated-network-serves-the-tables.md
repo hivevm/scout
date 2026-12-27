@@ -41,7 +41,8 @@ and their resolved addresses, and the load test can measure Q-5 with the tables.
       nothing, and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
-not `origin/main`. That branch is `fold/feat-2026-12-27` until it reaches `main`, and `main` after.
+not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` once this plan is on
+`main`.
 
 ## Read first
 
