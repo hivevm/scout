@@ -43,3 +43,8 @@ none. Few entries that hold beat many that are skimmed; which go is
   administrator token stays" is checked inside the write that could break it, never read first and
   written after. A check before the write let two revocations at once both succeed in the review of
   ticket 06 of `snmp-discovery`, 22 of 40 rounds.
+- **A sensor of the project's own is `scripts/report-<name>.sh`** — its self-test,
+  `scripts/test-report-<name>.sh`, cites NUC-checks-run-by-nuc in its `Verifies:` line by hand,
+  since the rule `traceability/sensor-tests` binds only a script `scripts/sensor-<name>.sh`. A
+  further sensor takes the same name, so that review holds all of them one way and none falls
+  under the rule by its name alone.
