@@ -214,7 +214,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   alone
   ([ARC-collector-between-core-and-protocols](adr/ARC-collector-between-core-and-protocols.md)).
   `app` builds it with the SNMP reader and puts it behind the `Gate` of the runs. It runs in the
-  server's process.
+  server's process. A known limit: the collector part of Q-7, that the server accepts observations
+  only from enrolled collectors over mutual TLS, has no test, since no collector runs apart from
+  the server and none is enrolled. The traceability check counts Q-7 as tested all the same,
+  since the tests of its API part cite it. A spec that runs the collector in a process of its own
+  takes the part up, with enrolment.
 - **`adapter-snmp`** — the SNMP reader of the collector, on `proto-snmp` of IMEdge by git, pinned
   by rev, with IMEdge's copy of async-snmp as the workspace's patch
   ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
