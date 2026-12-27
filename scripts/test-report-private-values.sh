@@ -39,7 +39,7 @@ FIXED_NAME=test FIXED_EMAIL=test@example.invalid
 BASE=2e833e6af411f669e135dead68d243f42817b8fb
 export GIT_AUTHOR_DATE="$FIXED_DATE" GIT_COMMITTER_DATE="$FIXED_DATE"
 
-# An identity the environment names wins over the config of a fixture. The fixtures are built
+# An identity the environment names wins over any git config. The fixtures are built
 # under one of other values, as a caller may export, so that a commit made without the pin shows.
 export GIT_AUTHOR_NAME=caller GIT_AUTHOR_EMAIL=caller@example.invalid
 export GIT_COMMITTER_NAME=caller GIT_COMMITTER_EMAIL=caller@example.invalid
@@ -218,8 +218,8 @@ people="$(for c in "$work"/case-*; do git -C "$c" log --all --format='%an <%ae> 
 check "every commit of every fixture holds the fixed author and committer" \
   test "$people" == "$FIXED_NAME <$FIXED_EMAIL> $FIXED_NAME <$FIXED_EMAIL>"
 # The base commit, built under a TZ east of UTC, with SHA-256 as git's default, and under the
-# identity of the caller's stand-in, has the hash BASE names: two runs, on any day, by anyone,
-# give the same hashes.
+# identity of the caller's stand-in, has the hash BASE names: neither the day, the zone, git's
+# default format, nor the identity a caller exports changes the hashes.
 built="$(export TZ=XYZ-13:45 GIT_DEFAULT_HASH=sha256; git -C "$(repo constant)" rev-parse main)"
 check "the base commit of a fixture has the constant hash" test "$built" == "$BASE"
 # The leak check reads the hashes in the output: it finds the part of the MAC in the range of the
