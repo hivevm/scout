@@ -60,7 +60,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its one parse of the
   enterprise number of an object identifier serves the adapter that names a vendor by it and the
   inventory that keeps it. Its one rule of what names no device, and of what a device's own list
-  of addresses leaves out, serves the topology, discovery, and the inventory
+  of addresses leaves out, serves the topology, discovery, and the inventory, and its one check of
+  a virtual MAC address of VRRP or HSRP, which names no device either, serves the topology and the
+  inventory
   ([API-devices-merge-by-identifier-strength](adr/API-devices-merge-by-identifier-strength.md)).
   Its rule of what names no device and its canonical form of an address read an IPv6 address
   without its zone. Its one writing of the identifier of a placeholder, `placeholder_id`, serves
@@ -169,8 +171,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   a placeholder, with its port resolved to an interface by the type of its identifier. It finds
   the device of a report among the inventory's devices by the lookup of `core-model`, since a
   `mod-*` crate depends on no other ([ARC-ports-and-adapters](adr/ARC-ports-and-adapters.md)). A
-  chassis ID or a management address that names no device is no identifier of a neighbour, and a
-  neighbour left with none gives no link and no placeholder. Such a report still names its
+  chassis ID or a management address that names no device is no identifier of a neighbour, nor is
+  a chassis ID that is a virtual MAC address, and a neighbour left with none gives no link and no
+  placeholder. Such a report still names its
   reporter's port, with its description, and adds no neighbour to it, so it alone makes no port
   shared. A report of a neighbour that no device holds finds its placeholder by its
   strongest identifier that names exactly one placeholder, unless the two contradict, else joins

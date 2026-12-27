@@ -113,28 +113,6 @@ fn id_of(identifier: &Identifier) -> Id {
     (identifier.kind.clone(), identifier.value.clone())
 }
 
-/// Whether a MAC address is the virtual address of a router group, which several devices share:
-/// VRRP for IPv4 and IPv6 (RFC 5798 §7.3), HSRP version 1 (RFC 2281 §6.1), and HSRP version 2,
-/// `0000.0c9f.f000`–`ffff` for IPv4 and `0005.73a0.0000`–`0fff` for IPv6 (Cisco, *Configuring HSRP*
-/// and *HSRP for IPv6*).
-pub(crate) fn is_virtual_router_mac(value: &str) -> bool {
-    let digits: String = value
-        .chars()
-        .filter(char::is_ascii_hexdigit)
-        .map(|c| c.to_ascii_lowercase())
-        .collect();
-    digits.len() == 12
-        && [
-            "00005e0001",
-            "00005e0002",
-            "00000c07ac",
-            "00000c9ff",
-            "000573a00",
-        ]
-        .iter()
-        .any(|prefix| digits.starts_with(prefix))
-}
-
 /// One observation's payload, if it is of a kind the inventory reads and decodes.
 enum Fact {
     Reachable(Reachable),
@@ -305,7 +283,8 @@ fn recognize(sighting: &mut Sighting) {
             identifier::ADDRESS => {
                 sighting.asked.insert(value.clone());
             }
-            identifier::MAC | identifier::CHASSIS_ID if is_virtual_router_mac(value) => {}
+            identifier::MAC | identifier::CHASSIS_ID
+                if identifier::is_virtual_router_mac(value) => {}
             _ => {
                 sighting.identifiers.insert((kind.clone(), value.clone()));
             }
