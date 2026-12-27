@@ -72,8 +72,7 @@ reads the variable's config, misses the credential, and the case fails.
 unattended, under NUC-large-work-is-planned §10:
 
 - The self-test decides criteria 1, 2, 3, and 5. The edit of criterion 4, made by hand and
-  reverted, decides it. `git diff --stat` decides criterion 6, and
-  the gate criterion 7.
+  reverted, decides it. `git diff --stat` decides criterion 6, and the gate criterion 7.
 - The scope is one self-test. A wrong result costs one revert.
 - It touches nothing DEV-agent-harness-of-three keeps with the maintainer: no ADR and no
   `docs/SPECIFICATION.md` (DEV-agent-harness-of-three §1), and no code that stores, encrypts,

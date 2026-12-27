@@ -91,9 +91,9 @@ value is made up.
 
 unattended, under NUC-large-work-is-planned §10:
 
-- The self-test decides criteria 1, 2, 5, and 6. The edit of criterion 3, made by hand and
-  reverted, decides it. `git grep` decides criteria 4 and 5, `git diff --stat` criterion 7, and
-  the gate criterion 8.
+- The self-test decides criteria 1, 2, and 6, and the second half of criterion 5. The edit of
+  criterion 3, made by hand and reverted, decides it. `git grep` decides criterion 4, `git diff`
+  the first half of criterion 5 and criterion 7, and the gate criterion 8.
 - The scope is one self-test and the header of its table. A wrong result costs one revert.
 - It touches nothing DEV-agent-harness-of-three keeps with the maintainer: no ADR and no
   `docs/SPECIFICATION.md` (DEV-agent-harness-of-three §1), and no code that stores, encrypts,

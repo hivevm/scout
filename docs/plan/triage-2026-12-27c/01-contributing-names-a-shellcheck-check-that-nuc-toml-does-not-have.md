@@ -28,7 +28,9 @@ project's. Ticket 05 of triage-2026-12-27b edited the same file on the same grou
 
 ## Acceptance criteria
 
-- [ ] Given the change, when `git grep -n 'Setup ShellCheck'` runs, then it prints nothing.
+- [ ] Given the change, when
+  `` git grep -n 'Setup ShellCheck' -- . ':(exclude)docs/backlog' `` runs, then it prints
+  nothing. The backlog entry on the template's close keeps the label, as the template's.
 - [ ] Given the change, when
   `` git grep -n -F '`ShellCheck` and `Own ShellCheck`' -- CONTRIBUTING.md `` runs, then it
   prints the sentence; and each label it names is the `label` of a `[[check]]` table of
