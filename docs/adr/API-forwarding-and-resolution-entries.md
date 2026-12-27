@@ -78,8 +78,9 @@ We will send each entry of a forwarding or resolution table as one observation o
      nothing.
    - A table cut off must be marked incomplete, with a `collect.failure/1` that names its step and
      says the target answered ([API-lists-in-force-by-order §2](API-lists-in-force-by-order.md)).
-7. A device that answers neither table of a kind must send no observation of that kind.
-   - Its lists of that kind stay as they were.
+7. A table that answers no row must count as read to its end with no entry, as a neighbour table
+   does.
+   - A device that gives no forwarding table thus sends the empty complete list of clause 6.
 
 **The forwarding table.**
 
@@ -190,10 +191,9 @@ The tests cite this ADR with `Verifies: API-forwarding-and-resolution-entries`:
 - Tests of `crates/adapter-snmp/tests/forwarding.rs`, against the agents of the simulator:
   - `a_forwarding_table_read_to_its_end_is_a_complete_list_of_one_observation_per_entry` (clauses
     1, 3, 5, 6);
-  - `an_empty_forwarding_table_is_one_complete_observation_that_sets_nothing` (clause 6);
+  - `an_empty_forwarding_table_is_one_complete_observation_that_sets_nothing` (clauses 6, 7);
   - `a_forwarding_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answered`
     (clause 6);
-  - `a_device_without_a_forwarding_table_sends_no_forwarding_observation` (clause 7);
   - `a_bridge_port_is_read_as_its_interface_index` (clause 9);
   - `the_bridge_table_is_read_where_the_vlan_table_has_no_row` (clause 8);
   - `a_filtering_database_of_one_vlan_gives_its_vlan` (clause 10);
