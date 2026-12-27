@@ -20,7 +20,7 @@ use core_model::schema::topology::correction::v1::{
 };
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
 use core_model::topology::{EndDevice, Link, State, Topology};
-use core_model::{Batch, DeviceId, Identifier, Kind, Observation, Source};
+use core_model::{Batch, DeviceId, Identifier, Kind, Name, Observation, Scope, Source};
 use prost::Message;
 use tempfile::TempDir;
 
@@ -31,8 +31,16 @@ struct Wired {
     _dir: Option<TempDir>,
 }
 
+/// Defines the scope `lab`, which the intake requires of every observation.
+fn define_lab(repository: &Arc<dyn Repository>) {
+    repository
+        .define_scope(&Scope::named(Name::new("lab").unwrap()))
+        .unwrap();
+}
+
 fn in_memory() -> Wired {
     let repository: Arc<dyn Repository> = Arc::new(MemoryRepository::new());
+    define_lab(&repository);
     Wired {
         core: Core::new(repository.clone(), app::derivers()),
         repository,
@@ -45,6 +53,7 @@ fn on_sqlite() -> Wired {
     let path = dir.path().join("scout.db");
     let repository: Arc<dyn Repository> =
         Arc::new(SqliteRepository::open(&path, Arc::new(SystemClock)).unwrap());
+    define_lab(&repository);
     Wired {
         core: Core::new(repository.clone(), app::derivers()),
         repository,

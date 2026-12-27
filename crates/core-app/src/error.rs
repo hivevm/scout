@@ -15,11 +15,12 @@ impl std::error::Error for StoreError {}
 /// Why a batch was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IntakeError {
-    /// An observation of the batch lacks what every observation carries.
+    /// An observation of the batch lacks what every observation carries, or names a scope that is
+    /// no name or is not defined.
     Invalid {
         /// The position of the observation in the batch.
         index: usize,
-        /// What it lacks.
+        /// What it lacks, or what is wrong with its scope.
         reason: &'static str,
     },
     /// The repository failed.

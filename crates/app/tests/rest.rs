@@ -162,6 +162,12 @@ impl Api {
     fn submit(&self, batch: Batch) {
         self.app.core().submit(batch).unwrap();
     }
+
+    /// Defines the scope of the name, with no ranges, through the core.
+    fn define(&self, name: &str) {
+        let scope = core_model::Scope::named(core_model::Name::new(name).unwrap());
+        self.app.core().define_scope(&scope).unwrap();
+    }
 }
 
 fn observation(
@@ -248,6 +254,7 @@ fn three_switches(api: &Api) {
     let mut observations = switch(A, B);
     observations.extend(switch(B, A));
     observations.extend(switch(C, "198.51.100.1"));
+    api.define("lab");
     api.submit(Batch { observations });
 }
 
@@ -330,6 +337,8 @@ fn a_filter_of_links_by_an_end_without_a_scope_matches_in_every_scope() {
         observation.id = format!("office/{}", observation.id);
     }
     observations.extend(office);
+    api.define("lab");
+    api.define("office");
     api.submit(Batch { observations });
 
     let in_lab = api.get("/api/v1/links?scope=lab", &reader);
