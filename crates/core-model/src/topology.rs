@@ -125,7 +125,11 @@ pub struct Port {
     /// Its description: the one the inventory lists for its interface, else the one its report
     /// gives.
     pub description: String,
-    /// Whether it is a shared port: more than one neighbour was reported at it.
+    /// Whether it is a shared port: more than one neighbour that the system tells apart, each a
+    /// device or a placeholder, sits behind it. A report whose neighbour is left with no
+    /// identifier adds no neighbour (API-devices-merge-by-identifier-strength §21), and the
+    /// reports that find the same placeholder add it once
+    /// (API-devices-merge-by-identifier-strength §22).
     pub shared: bool,
 }
 

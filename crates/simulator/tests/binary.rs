@@ -1,6 +1,6 @@
 //! The binary `simulator`: `serve` answers each generated device at its own loopback address and
-//! the shared port, `census` refuses a path without a database, and `record` prints the recording
-//! of a database and refuses what it cannot record.
+//! the one UDP port they all use, `census` refuses a path without a database, and `record` prints
+//! the recording of a database and refuses what it cannot record.
 
 use std::io::{BufRead, BufReader};
 use std::net::UdpSocket;
