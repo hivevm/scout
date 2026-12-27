@@ -1,0 +1,224 @@
+# Spec: Endpoints, their links, and their moves from the MAC and ARP tables
+
+<!-- Planned on 2026-12-27 on feat/2026-12-27-devices-and-endpoints. The maintainer answered points
+     1 to 6 and 8 of the questions asked ahead of the work on 2026-12-27. The session of step 2.1
+     listed questions 1 to 15 that those points leave open, each with its options and a
+     recommendation. Each one with a safe default is drafted with it and marked "assumed,
+     question n" below. Question 14 has none and stays open. The hand-off of the plan carries the
+     questions; the answers revise this spec and the proposed ADRs. Every value below is a
+     documentation value: RFC 5737 and RFC 3849 addresses and RFC 7042 MAC addresses. -->
+
+## Problem
+
+A security team reads the system to learn what is in the network and where it sits. Today it sees
+only the devices that answer SNMP and the links their neighbour protocols report.
+
+- Printers, phones, cameras, and workstations answer no query and speak no neighbour protocol.
+  The switches know them, by the MAC addresses they learned at their ports, and the routers know
+  their IP addresses. The system reads neither table, so those devices are missing.
+- Where two switches speak no neighbour protocol, or one of them is configured not to, the link
+  between them is missing too.
+- When a device shows up at another port, in another VLAN, or at another address, nobody learns
+  of it. That is the first sign of a device someone moved, or of one that pretends to be another.
+
+## Solution
+
+- Each run reads the forwarding table of every switch and the resolution table of every router
+  and host it queries, by the standard MIBs.
+- Each MAC address that those tables name and that no queried device holds becomes an endpoint: a
+  device of the inventory, known by that MAC address as a weak identifier. A MAC address a queried
+  device holds as its own names that device. The operator finds the endpoint in the one list of
+  devices, with the IP addresses the routers resolve to its MAC address.
+- Where no neighbour protocol reports, the topology derives a link from an endpoint to the switch
+  port it was learned at, and from one switch to another over facing ports that leave no doubt.
+  Each such link is marked derived, never confirmed, and names its forwarding entries. In doubt,
+  there is no link.
+- Each endpoint has a latest location: its switch port, its VLAN, and its addresses. When that
+  location changes, the system records the move with its time. Moves are kept for a configurable
+  time, default 90 days. The latest location always stays.
+
+## Existing behaviour
+
+- The SNMP reader reads the system group, the engine ID, ENTITY-MIB, IF-MIB, IP-MIB's address
+  table, and the neighbour tables of LLDP-MIB and CISCO-CDP-MIB. It reads no forwarding table and
+  no resolution table. Its tests against the agents of the simulator pin each reading, and they
+  stay. The new readings add steps after the neighbour tables. No existing observation changes.
+- The inventory merges sightings by the rules of API-devices-merge-by-identifier-strength, pinned
+  by the tests of the identity rules by name. They stay, and no assertion of them changes. The
+  kind `mac` stays the base MAC address of a device, a medium identifier. An endpoint gets a kind
+  of its own, `learned-mac`, which that ADR's clause 1 already rates weak.
+- A device lists the addresses it was asked at and those its own answer lists. That stays, and
+  the addresses of resolution entries are listed apart, so the recognition by address of that
+  ADR's clause 9 reads exactly what it reads today.
+- The topology derives links from neighbour reports in five states, pinned by the tests of the
+  links, of the topology in `app`, and of the REST lists. They stay. A sixth state, derived, joins
+  them. No derived link stands at a port where a neighbour report is in force, so no link of
+  today changes. A link set by hand still wins at its ports.
+- The stores keep a link's state as a number. The new state is a new number without a schema
+  version, as `by-hand` was. The locations and moves need a new schema version of the SQLite store,
+  whose migration carries every result of the version before.
+- The simulator's agents serve the objects a test gives them, and the simulator's network serves
+  the system group, four interfaces, and LLDP neighbours. Both stay, and both learn the new tables.
+- The anonymizer of a recording refuses what still looks like real data. It learns the MAC and IP
+  addresses of the new kinds before a recording with them can be committed.
+
+Nothing stored is rewritten. A database of the version before opens, migrates, and derives the
+new results from the first run that reads the new tables. There is no legacy data to move.
+
+## Goals served
+
+- G-9: the links the MAC tables give where no neighbour protocol reports.
+- G-10: each MAC address linked to its IP addresses, from the ARP and IPv6 neighbour tables.
+- G-7: the move of an endpoint to another switch port, VLAN, or address, with its time.
+- G-5: a learned MAC address is weak and merges no two devices. Every endpoint names its evidence.
+- G-17: a table cut off removes nothing, and a derived link at a silent switch is stale.
+- Q-3: a derived link is never confirmed, names its entries, and is not derived in doubt.
+- Q-8: each new reading is a parser of device data with a fuzz target.
+- Q-5 is touched: each entry is an observation. The load test measures it again, on the
+  maintainer's instruction (ticket 09).
+
+## User stories
+
+1. As a security team, I want every MAC address the switches learned to be a device in the
+   inventory, so that I see the printers, phones, and cameras no query reaches.
+2. As a security team, I want each endpoint listed with the IP addresses the routers resolve to its
+   MAC address, IPv4 and IPv6, so that I can tell which address a device uses.
+3. As an operator, I want a MAC address that a queried switch or router holds as its own to name
+   that device, so that no device shows twice.
+4. As an operator, I want an endpoint that is later queried to keep its identifier and its
+   history, so that its moves and evidence stay with it.
+5. As an operator, I want a link from each endpoint to the access port it was learned at, so that
+   I know which port to shut when it misbehaves.
+6. As an operator, I want a link between two switches that speak no neighbour protocol, where
+   their tables leave no doubt, so that the topology has no gap there.
+7. As a security team, I want every such link marked derived and naming its forwarding entries,
+   never confirmed, so that I never take an inference for a fact.
+8. As a security team, I want no link where the tables disagree, such as an endpoint at two access
+   ports at once, so that the topology never overstates.
+9. As an operator, I want a port behind which several endpoints sit marked shared, so that I see
+   an unmanaged switch or a hypervisor there.
+10. As a security team, I want each move of an endpoint to another port, VLAN, or address recorded
+    with its time, so that I see a device that was moved or that pretends to be another.
+11. As an operator, I want to set how long moves are kept, default 90 days, while the latest
+    location of each endpoint always stays, so that the history stays bounded.
+12. As an operator, I want to list the locations and moves through the API by a scope and a
+    device, so that my tools read them.
+13. As the maintainer, I want the simulator to serve the tables first and a recording of a real
+    switch to follow, so that the rules are tested offline and then against real data.
+
+## Implementation decisions
+
+- **The observations** (API-forwarding-and-resolution-entries). Two new kinds, one forwarding
+  entry and one resolution entry per observation, the subject the reporting device, a table read
+  to its end a complete list (assumed, question 5). The reader reads Q-BRIDGE-MIB's forwarding
+  table, else BRIDGE-MIB's, maps each bridge port to its interface, and gives the VLAN where the
+  filtering database maps to one (assumed, question 12). It reads `ipNetToPhysicalTable`, else
+  `ipNetToMediaTable` (point 6). It sends every status and type; the rules read only some
+  (assumed, question 1). It reads no table per VLAN (point 3; the backlog entry on the forwarding
+  table of a VLAN per community or context). Each reading gets a fuzz target.
+- **The endpoint** (API-endpoints-by-learned-mac). The inventory makes a sighting of each MAC
+  address of a learned forwarding entry or a dynamic or static resolution entry, per run, known
+  by the weak identifier `learned-mac` (point 1).
+  - A MAC address that exactly one device holds as its own names that device, and founds nothing:
+    a base MAC address, a chassis ID, an interface's MAC address, or a self entry of the device's
+    own table (assumed, question 9). It is a lookup in `core-model`, which the topology shares.
+  - A MAC address with the group bit set, and a virtual MAC address of VRRP or HSRP, name no
+    device.
+  - A sighting of a MAC address joins the device that holds it as its `learned-mac`, else founds an
+    endpoint named by its scope and its MAC address.
+  - A queried device whose interface lists an endpoint's MAC address continues that endpoint, where
+    no other rule joins it (assumed, question 8).
+  - Each device lists the addresses resolved to its MAC addresses, with their MAC address and
+    evidence, apart from the addresses it holds. A resolved address recognizes no device. An
+    address outside the allowed ranges is listed too (assumed, question 10).
+  - A resolution entry makes no link (assumed, question 11). A run queries no resolved address
+    (assumed, question 7).
+  - The ADR adds clauses beside those of API-devices-merge-by-identifier-strength and supersedes
+    nothing (assumed, question 15).
+- **The derived link** (ARC-links-derived-from-forwarding-tables, point 2). A link in the new state
+  derived, from learned entries alone, never confirmed, stale at a silent switch (assumed, question
+  4). - A port is an uplink where a neighbour report is in force or where the switch learned another
+    switch there.
+  - An endpoint gets a link at a port that is no uplink, unless another switch learned it at a port
+    that is no uplink too (assumed, question 13). Several endpoints at one port are several links,
+    and the port is shared (assumed, question 3).
+  - Two switches get a link where neither facing port has a neighbour report, each learned the
+    other there, and the switches each learned there are disjoint and together every other switch
+    of the scope (assumed, question 2).
+  - A link set by hand wins at its ports, and a derived link never stands beside a link of reports
+    between the same two devices.
+- **The moves** (ARC-moves-kept-by-the-topology, point 4). The topology keeps each endpoint's latest
+  location and its moves as results of its own, carried forward from its earlier results. A move
+  takes the time of the first observation of its new location. A derivation drops a move older
+  than the retention, measured back from the scope's newest observation, and never the latest
+  location. The retention is the setting `move_retention_days` of `scout serve`, default 90
+  (assumed, question 6). The SQLite store adds tables in a new schema version. The REST adapter
+  lists locations and moves for each role.
+- **Data protection (open, question 14).** Whether the specification's constraint on personal data
+  covers the locations and moves of endpoints stays open. Only the maintainer changes the
+  specification. Ticket 07 records no move until the maintainer answers.
+- **Known limits**, which the architecture overview states once their tickets land:
+  - a switch that gives its forwarding table per VLAN only gives the default VLAN's (point 3);
+  - two managed switches with an unmanaged one between them look adjacent;
+  - an endpoint that a queried device shows to be itself by a serial number stays a second device
+    until a merge by hand;
+  - private MAC addresses make an endpoint of each address.
+- The glossary gains *Forwarding entry*, *Resolution entry*, *Learned MAC address*, *Uplink*,
+  *Location*, and *Move*. *Endpoint* widens to a device known by its learned MAC address. *Link*
+  gains the state derived. Each ticket adds the terms it settles.
+
+## Testing decisions
+
+- The readings are tested against the agents of the simulator, beside the tests of the neighbour
+  tables, through the reader the collector calls. Each cites API-forwarding-and-resolution-entries.
+- The endpoint rules are tested through the inventory's `Deriver` from generated observations,
+  beside the tests of the identity rules. Each cites API-endpoints-by-learned-mac and G-5 or G-10.
+- The derived links and the moves are tested through the topology's `Deriver` from generated
+  observations and devices, beside the tests of the links. They cite
+  ARC-links-derived-from-forwarding-tables with G-9 and Q-3, and ARC-moves-kept-by-the-topology
+  with G-7.
+- A run end to end over the agents of the simulator, wired by `app` on a SQLite file, lists an
+  endpoint, its derived link, and its move through the REST API, as the tests of runs do today.
+- The stores pass the contract tests for locations and moves, and the SQLite store's migration
+  test.
+- The tests named in the *Enforcement* of the four ADRs are the names each ticket writes, so no
+  implementing session changes an ADR.
+- No existing test changes an assertion. Each ticket's criteria check it by a search of its diff.
+
+## Out of scope
+
+- The per-VLAN reading of one vendor's BRIDGE-MIB, by a community or a v3 context per VLAN
+  (point 3). It touches the credentials of a job, so it is a backlog entry.
+- Vendor MIBs of forwarding or resolution tables.
+- Queries of addresses that a resolution table names (question 7).
+- The VLANs, trunks, aggregates, and STP states of G-11, beyond the map of a filtering database to
+  its VLAN.
+- The relaxed forms of the complement criterion, which derive switch links from incomplete tables.
+- An alert on a move, and a merge of an endpoint into a device without a correction by hand.
+- Credential code, which no ticket touches (DEV-agent-harness-of-three §11).
+- Any change of the specification, of an accepted ADR, or of the status of any ADR.
+
+## ADR impact
+
+- Bind the work, as `nuc sense binding-adrs --sections --path` lists them for the paths of the
+  tickets: API-derive-per-wave, API-devices-merge-by-identifier-strength,
+  API-lists-in-force-by-order, API-rest-on-axum-with-tokens, API-snmp-through-proto-snmp,
+  ARC-collector-between-core-and-protocols, ARC-hand-set-links-are-corrections,
+  ARC-ports-and-adapters, ARC-protobuf-schemas, ARC-synchronous-core,
+  ARC-topology-derives-after-the-inventory, OPS-rust-toolchain-gated-by-nuc,
+  SEC-credentials-sealed-in-sqlite, and SEC-secret-scan-as-declared-check for the recording, and by
+  their prose DEV-agent-harness-of-three, NUC-decisions-cite-tests, NUC-documents-are-fixed,
+  NUC-large-work-is-planned, and NUC-main-only-via-pr.
+- The plan proposes four ADRs, each in a commit of ADRs only before the plan's other commits:
+  - API-forwarding-and-resolution-entries: the kinds, the lists, and the MIBs read;
+  - API-endpoints-by-learned-mac: the endpoint as a device, its identifier, its lookup and
+    recognition, and its resolved addresses;
+  - ARC-links-derived-from-forwarding-tables: the state derived, the uplink, and the two rules of
+    a derived link;
+  - ARC-moves-kept-by-the-topology: the location, the move, its retention, its store, and its API.
+- Every ticket depends on at least one of them and stops while it is proposed. Only the maintainer
+  decides an ADR and its status (DEV-agent-harness-of-three §1).
+- No accepted ADR changes. API-endpoints-by-learned-mac adds to
+  API-devices-merge-by-identifier-strength,
+  and ARC-moves-kept-by-the-topology adds a route to clause 7 of API-rest-on-axum-with-tokens, each
+  without superseding it.
