@@ -168,8 +168,8 @@ instruction per action.
      and the base that the reviewing session reported to the dispatching session.
    - The dispatching session has fetched the remote's `main`. The branch is up to date with it:
      its merge base with the remote's `main` is the head of that `main`.
-   - `nuc sense review-binding`, run at the head against that `main`, reports that the
-     hand-off binds. It lists no commit, no merge, and no moved base.
+   - `nuc sense review-binding`, run at the head, reports that the hand-off binds. It lists no
+     commit, no merge, and no moved base.
    - Before the merge, the required checks of the pull request are green at that head.
 
    Before the deletion, the dispatching session must have fetched the remote's `main`, and
