@@ -37,12 +37,16 @@ The forces:
 - An unmanaged switch between two managed ones learns nothing the system reads. Its two
   neighbours look adjacent.
 
-The maintainer decided questions 2, 3, 4, and 13 of the spec on 2026-12-27, each by its
-recommendation a (point 16). After the review of the plan, the maintainer decided on the same day:
+The maintainer decided questions 2 and 3 of the spec with their limits (point 13), question 4
+(point 14), and question 13 (point 16) on 2026-12-27, each by its recommendation a. After the
+review of the plan, the maintainer decided on the same day:
 
 - no switch link across a router, and shared links at an uplink the system cannot recognize, are
   known limits, named in the spec and in this ADR (point 13);
-- a derived link whose end did not answer is `Stale`, as every link under G-17 (point 14).
+- a derived link whose end did not answer is `Stale`, as every link under G-17 (point 14);
+- an endpoint that a queried switch has at an access port, and that another switch learned at a
+  port it cannot recognize as an uplink, loses its link, its location, and its moves. That is a
+  known limit too (Q-3, point 26).
 
 ## Decision
 
@@ -162,11 +166,17 @@ ports and nothing is in doubt.
 - Negative: a scope that spans a router finds no switch link at all. Clause 7 asks for every
   forwarding device of the scope, and no MAC address crosses a router. The maintainer accepted it
   as a known limit on 2026-12-27 (point 13).
-- Negative: an uplink to a switch that is not queried, or whose own MAC address aged out, is no
-  uplink by clause 4. Every endpoint behind it is linked at that port, and the port is shared. An
-  endpoint that ages out at its own switch first then moves to that port and back
-  (ARC-moves-kept-by-the-topology). The maintainer accepted it as a known limit on 2026-12-27
-  (point 13).
+- Negative: a port that leads to another switch is no uplink by clause 4 where no neighbour report
+  is in force there and the table holds no MAC address of a forwarding device there. That is so
+  where the other switch is not queried, and where its own MAC address aged out or was never
+  learned. Clause 5 reads such a port as an access port.
+  - An endpoint that no other forwarding device learned at an access port is linked at that port,
+    and the port is shared. An endpoint that ages out at its own switch first then moves to that
+    port and back (ARC-moves-kept-by-the-topology).
+  - An endpoint at an access port of a queried switch that is also learned at such a port is at
+    two access ports. It gets no link, no location, and no move.
+  - The maintainer accepted the limit on 2026-12-27 (points 13 and 26). The recording of the
+    Zyxel shows how often it bites.
 - Negative: a silent switch keeps its lists in force. An endpoint that moved away from it stays at
   two access ports, with no link and no move, until the switch answers.
 - Follow-ups: the relaxed criterion, once a recording shows the strict one misses links; the
