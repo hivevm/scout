@@ -12,7 +12,6 @@
 # the sensor without a list says so in one line, that no file of the session's reach but this one
 # sets the variable, and the arguments the sensor refuses.
 #
-# Inputs: scripts/report-private-values.sh scripts/fixtures/report-private-values.txt nuc.toml scripts/lib/ .agents/lib/ .github/ .claude/ .agents/ docs/plan/
 #
 # Usage:
 #     scripts/test-report-private-values.sh

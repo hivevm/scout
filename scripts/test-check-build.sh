@@ -13,7 +13,6 @@
 #   - an argument it does not read exits 2.
 #
 # Verifies: OPS-rust-toolchain-gated-by-nuc
-# Inputs: scripts/check-build.sh scripts/lib/ .agents/lib/
 #
 # Usage:
 #     scripts/test-check-build.sh

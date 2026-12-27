@@ -10,7 +10,6 @@
 # arguments, and a glossary without an _Avoid:_ list.
 #
 # Verifies: NUC-documents-are-fixed
-# Inputs: scripts/check-avoided-terms.sh scripts/lib/ .agents/lib/ scripts/fixtures/check-avoided-terms.txt
 #
 # Usage:
 #     scripts/test-check-avoided-terms.sh
