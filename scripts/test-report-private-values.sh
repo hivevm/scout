@@ -27,12 +27,21 @@ TABLE="$ROOT/scripts/fixtures/report-private-values.txt"
 # case names a list it wrote itself, or none.
 unset SCOUT_PRIVATE_VALUES
 
+# Every commit of a fixture, of each step, gets one fixed date with its UTC offset, and each
+# fixture one object format, so that its hashes depend on the table alone and a run gives the
+# hashes of the last, whatever the clock, TZ, or GIT_DEFAULT_HASH. A short hash stands in the
+# output; one that holds a part of a value of its case would fail the leak check on the runs of
+# that second only. BASE is the hash of the base commit of every fixture under that date.
+FIXED_DATE=2001-02-03T04:05:06+01:00
+BASE=2e833e6af411f669e135dead68d243f42817b8fb
+export GIT_AUTHOR_DATE="$FIXED_DATE" GIT_COMMITTER_DATE="$FIXED_DATE"
+
 # repo <name> — a git repository with the branch main of one commit, which holds base.txt, and
 # the branch 'work' off it, checked out; printed as its path.
 repo() {
   local dir="$work/$1"
   mkdir -p "$dir"
-  git -C "${dir:?}" init -q -b main
+  git -C "${dir:?}" init -q -b main --object-format=sha1
   git -C "$dir" config user.email test@example.invalid
   git -C "$dir" config user.name test
   echo base > "$dir/base.txt"
@@ -76,6 +85,26 @@ leaks() {
         [[ "$out" == *"${f:i:k}"* ]] && return 0
       done
     done < <(forms "$v")
+  done
+  return 1
+}
+
+# hashes <dir> — the short hashes of the commits of a fixture, as the output gives them, each with
+# the '..' of a range on either side, one a line.
+hashes() { git -C "$1" log --all --format=..%h..; }
+
+# cause <hashes> <value...> — where a hash of the text holds a run of five characters of a value,
+# or a shorter value whole, as the leak check reads them, a message that names that hash as the
+# cause: a fault of the fixture, not of the sensor. Nothing, and status 1, where none does.
+cause() {
+  local h text="$1"
+  shift
+  for h in $text; do
+    if leaks "$h" "$@"; then
+      echo "the hash $h of the fixture holds a part of a value: a fault of the fixture, not of" \
+        "the sensor; FIXED_DATE needs another date"
+      return 0
+    fi
   done
   return 1
 }
@@ -146,9 +175,14 @@ while IFS= read -r line; do
   [[ "$rc" == 0 ]] || ok=0
   mapfile -t fields <<< "${want// & /$'\n'}"
   for field in "${fields[@]}"; do expectation "$d" "$out" "$field" || ok=0; done
-  if ((${#values[@]})) && leaks "$out" "${values[@]}"; then
-    ok=0
-    echo "FAIL: $name — the output holds a part of a value" >&2
+  if ((${#values[@]})); then
+    if why="$(cause "$(hashes "$d")" "${values[@]}")"; then
+      ok=0
+      echo "FAIL: $name — $why" >&2
+    elif leaks "$out" "${values[@]}"; then
+      ok=0
+      echo "FAIL: $name — the output holds a part of a value" >&2
+    fi
   fi
   if ((ok)); then
     passed=$((passed + 1))
@@ -159,6 +193,23 @@ while IFS= read -r line; do
   fi
 done < "$TABLE"
 check "the table holds cases" test "$i" -gt 0
+dates="$(for c in "$work"/case-*; do
+  git -C "$c" log --all --format='%ad %cd' --date=iso-strict
+done | sort -u)"
+check "every commit of every fixture holds the fixed date" \
+  test "$dates" == "$FIXED_DATE $FIXED_DATE"
+# The base commit, built under a TZ east of UTC and with SHA-256 as git's default, has the hash
+# BASE names: two runs, on any day, give the same hashes.
+built="$(export TZ=XYZ-13:45 GIT_DEFAULT_HASH=sha256; git -C "$(repo constant)" rev-parse main)"
+check "the base commit of a fixture has the constant hash" test "$built" == "$BASE"
+# The leak check reads the hashes in the output: it finds the part of the MAC in the range of the
+# red run. The hash check names such a hash as the cause, and none in a range clear of it.
+mac=0e:5f:a2:c4:9b:71
+check "the leak check finds a part of the MAC in a range of short hashes" \
+  leaks "(the staged and unstaged changes and 2e5a2c4..2e5a2c4)" "$mac"
+check "the hash check names a hash that holds a part of the MAC as the cause" \
+  output_holds "$(cause 2e5a2c4..2e5a2c4 "$mac")" "hash 2e5a2c4..2e5a2c4 of the fixture"
+check "the hash check names no hash clear of the MAC" test -z "$(cause 9300e7c..9300e7c "$mac")"
 
 # expect <exit code> <name> <needle> [args...] — run the sensor on the fixture $d, without a list
 # and with HOME at an empty directory; its output must contain the needle.

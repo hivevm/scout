@@ -24,7 +24,10 @@
 # The tree is a list of steps separated by '; ', applied in order to a git repository with the
 # branch main of one commit, which holds base.txt, and the branch 'work' off it, checked out. The
 # sensor runs without arguments, reading the staged and unstaged changes and the commits of
-# main..work, with HOME at an empty directory of the case and SCOUT_PRIVATE_VALUES unset.
+# main..work, with HOME at an empty directory of the case and SCOUT_PRIVATE_VALUES unset. Every
+# commit of the repository carries the self-test's one fixed date, so its hashes depend on the
+# steps alone and stand from run to run. A short hash that holds a part of a value of its case
+# fails the case as a fault of the fixture, not of the sensor, and its leak check is skipped.
 #
 #   list <value>          the value appended to the case's list, a file of its own outside the
 #                         fixture, and SCOUT_PRIVATE_VALUES set to that file
