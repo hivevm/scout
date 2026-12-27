@@ -77,7 +77,7 @@ clippy.toml           # clippy: the methods it refuses, std::env::temp_dir among
 .gitleaks.toml        # gitleaks: the default rules and those for device credentials
                       # (SEC-secret-scan-as-declared-check)
 scripts/              # the project's own checks, sensors, and self-tests, which nuc.toml declares,
-                      # their library copies under lib/, and the load test, run on instruction
+                      # the code they share under lib/, and the load test, run on instruction
 .github/workflows/    # checks.yml: one job that runs the checks by nuc gate --ci
 .github/              # Dependabot, issue & pull request templates, code owners, and under
                       # .github/scripts/ the sensor of the repository settings and the
