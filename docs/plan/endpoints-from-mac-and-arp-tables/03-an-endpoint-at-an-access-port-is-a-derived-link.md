@@ -1,7 +1,8 @@
 # Ticket: An endpoint at an access port is a derived link
 
-<!-- Cut from docs/plan/endpoints-from-mac-and-arp-tables/spec.md on 2026-12-27. Questions 3, 4,
-     and 13 of step 2.1 are drafted with their recommendations. Every value here is a
+<!-- Cut from docs/plan/endpoints-from-mac-and-arp-tables/spec.md on 2026-12-27. The maintainer
+     decided questions 3, 4, and 13 of step 2.1 on 2026-12-27, each by its recommendation a, and
+     that a derived link whose end did not answer is stale (point 14). Every value here is a
      documentation value. -->
 
 ## What to build
@@ -14,7 +15,9 @@ entries, and is listed by the API.
   schema version, the memory store keeps it, and the REST list shows `derived`
   (ARC-links-derived-from-forwarding-tables §1).
 - `mod-topology` reads the learned forwarding entries in force, finds each MAC address's device by
-  the lookup of ticket 02, else the endpoint that holds its `learned-mac` (clauses 2, 3).
+  the lookup of ticket 02, else the endpoint that holds its `learned-mac` (clause 2). A forwarding
+  device holds an observation that sets a MAC address; an empty complete list makes none
+  (clause 3).
 - A port is an uplink where a neighbour report is in force, or where the switch learned another
   forwarding device (clause 4).
 - A link from the switch's port to an endpoint, the endpoint's end naming no port, where no other
@@ -34,6 +37,9 @@ entries, and is listed by the API.
       lists one link A port 5 to E in the state `Derived` with the entry as evidence:
       `an_endpoint_learned_at_an_access_port_is_a_derived_link_with_its_entry_as_evidence` of
       `crates/mod-topology/tests/forwarding.rs`.
+- [ ] Given a queried device whose forwarding list in force is the empty complete list, learned by
+      A at port 5, then it gets its derived link:
+      `a_device_with_an_empty_forwarding_list_is_no_forwarding_device`.
 - [ ] Given an LLDP report of A at port 5 in force, then no derived link is at port 5:
       `a_port_with_a_neighbour_report_gives_no_derived_link`.
 - [ ] Given A learned switch B's own MAC address at port 1 and E at port 1, then no endpoint link is
@@ -60,9 +66,12 @@ entries, and is listed by the API.
       `crates/app/tests/rest.rs` decide it.
 - [ ] Given each new test, the line above it cites
       `Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3`.
-- [ ] Given the change, `git diff origin/main...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
-      0; `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md schema/` shows
+- [ ] Given the change, `git diff <base>...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
+      0; `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md schema/` shows
       nothing; `nuc gate` passes.
+
+`<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
+not `origin/main`.
 
 ## Read first
 
@@ -88,13 +97,13 @@ entries, and is listed by the API.
 unattended once ARC-links-derived-from-forwarding-tables is accepted. The conditions of
 NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 12, a search and `nuc gate` the last.
+- Tests decide criteria 1 to 13, a search and `nuc gate` the last.
 - The scope is one new rule of the topology, one state through the stores and the REST list. No
   schema version and no schema changes. A wrong result costs one revert.
 - It changes no ADR and not the specification, and touches no credential code
   (clauses 1, 11 of DEV-agent-harness-of-three). One open ticket, worked in sequence.
 - A wrong result shows as a derived link where a report stands, a confirmed state, or an existing
-  test of the links failing. Criteria 1, 3, and 5, seen to fail before the change, prove it right.
+  test of the links failing. Criteria 1, 4, and 6, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off where
   ARC-links-derived-from-forwarding-tables is still proposed, where an existing test of the links,
   of the topology in `app`, or of the REST lists has to change an assertion, where the store needs

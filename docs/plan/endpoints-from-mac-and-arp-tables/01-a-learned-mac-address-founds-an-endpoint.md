@@ -16,7 +16,10 @@ endpoint per learned MAC address that no device holds, known by the identifier `
   gives them (clause 15).
 - The reader reads both tables after the neighbour tables, maps each bridge port to its interface,
   and sends one observation per entry, a table read to its end a complete list, a table cut off
-  incomplete with its failure (clauses 5, 6, 7, 9, and 11 for the BRIDGE-MIB statuses).
+  incomplete with its failure (clauses 5, 6, 7, 9, and 11 for the BRIDGE-MIB statuses). It reads
+  the port map only where the forwarding table has a row (clause 9).
+- `crates/fuzz` gains a target for the reading of BRIDGE-MIB's forwarding table and its port map,
+  through the seam of the feature `fuzzing`, with seeds and a replay test (clause 16).
 - `core-model` names `learned-mac` and the MAC addresses that name no device
   (clauses 1, 2 of API-endpoints-by-learned-mac).
 - The inventory reads the learned forwarding entries in force, makes one sighting per MAC address
@@ -27,6 +30,8 @@ endpoint per learned MAC address that no device holds, known by the identifier `
 - The glossary gains *Forwarding entry* and *Learned MAC address*, and *Endpoint* widens. The
   entries of `core-model`, `mod-inventory`, and `adapter-snmp` in `docs/ARCHITECTURE.md` say what
   they now read and found.
+- From this ticket on, every run stores `topology.forwarding/1`, which `simulator record` does not
+  know until ticket 10. No run can be recorded in between (the spec, *Existing behaviour*).
 
 ## Acceptance criteria
 
@@ -45,6 +50,8 @@ endpoint per learned MAC address that no device holds, known by the identifier `
 - [ ] Given a bridge port 7 mapped to interface 3, and one mapped to none, when read, then the
       entries carry 3 and 0 and keep their bridge ports:
       `a_bridge_port_is_read_as_its_interface_index`.
+- [ ] Given an agent with an empty forwarding table and a port map, when read, then no request
+      reads the port map: `a_map_is_read_only_where_its_forwarding_table_has_a_row`.
 - [ ] Given a forwarding list in force with a learned entry of `00:00:5e:00:53:01`, when the
       inventory derives, then it lists an endpoint with the identifier `learned-mac` of that MAC
       address and the entry as evidence:
@@ -53,8 +60,8 @@ endpoint per learned MAC address that no device holds, known by the identifier `
 - [ ] Given the same entry in a second run, when the inventory derives from its earlier results,
       then it lists the same endpoint with the same identifier:
       `the_same_learned_mac_address_in_a_later_run_stays_one_endpoint`.
-- [ ] Given entries of `01:00:5e:00:00:01`, `ff:ff:ff:ff:ff:ff`, and `00:00:5e:00:01:01`, when the
-      inventory derives, then no endpoint is founded:
+- [ ] Given entries of `01:00:5e:00:00:01`, `ff:ff:ff:ff:ff:ff`, `00:00:5e:00:01:01`, and
+      `00:00:00:00:00:00`, when the inventory derives, then no endpoint is founded:
       `a_group_or_virtual_router_mac_address_founds_no_endpoint`.
 - [ ] Given the same observations derived twice from no results, then the endpoints get the same
       identifiers: `the_endpoints_of_the_same_entries_get_the_same_identifiers`.
@@ -64,19 +71,26 @@ endpoint per learned MAC address that no device holds, known by the identifier `
       `a_run_over_a_switch_lists_the_endpoints_it_learned` of `crates/app/tests/run.rs` decides it.
 - [ ] Given the recorded bytes of `topology.forwarding/1`, the test of `core-model` that decodes
       every kind decodes them.
+- [ ] Given the fuzz target, when `cargo test -p adapter-snmp --test fuzz_replay` runs, then it
+      replays its seeds; the replay test cites `Verifies: API-forwarding-and-resolution-entries
+      Q-8`.
 - [ ] Given each new test, the line above it cites `Verifies:` with
       API-forwarding-and-resolution-entries for the reader and API-endpoints-by-learned-mac G-5
       for the inventory, and G-9 for the run.
-- [ ] Given the change, `git diff origin/main...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
+- [ ] Given the change, `git diff <base>...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
       0: no existing test changes.
-- [ ] Given the change, `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md
+- [ ] Given the change, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md
       crates/core-model/src/credential.rs` shows nothing, and `nuc gate` passes.
+
+`<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
+not `origin/main`.
 
 ## Read first
 
 - Touches: `schema/scout/topology/forwarding/v1/`, `crates/core-model/src/kinds.rs`,
   `crates/core-model/` (the test of the recorded bytes), `crates/adapter-snmp/src/` (the reader,
-  `mib.rs`, `simulator.rs`), `crates/adapter-snmp/tests/forwarding.rs`,
+  `mib.rs`, `simulator.rs`, `fuzzing.rs`), `crates/adapter-snmp/tests/forwarding.rs`,
+  `crates/adapter-snmp/tests/fuzz/`, `crates/adapter-snmp/tests/fuzz_replay.rs`, `crates/fuzz/`,
   `crates/mod-inventory/src/`, `crates/mod-inventory/tests/endpoints.rs`,
   `crates/app/tests/run.rs`, `docs/ARCHITECTURE.md`, `docs/GLOSSARY.md`.
 - `docs/adr/API-forwarding-and-resolution-entries.md` and
@@ -87,8 +101,9 @@ endpoint per learned MAC address that no device holds, known by the identifier `
   read each arc from the RFC text.
 - Glossary: device, endpoint, identifier, observation, complete list, sighting.
 - `docs/CONVENTIONS.md`, whole.
+- `docs/adr/OPS-rust-toolchain-gated-by-nuc.md` clauses 10, 14, for the fuzz target.
 - The golden path: the reading of the neighbour tables (`neighbours.rs` of the adapter and its
-  test), the sightings of `mod-inventory`, and
+  test), the existing fuzz targets with their seeds, the sightings of `mod-inventory`, and
   `a_run_finds_two_neighbours_and_leaves_the_excluded_agent_alone`
   of `run.rs`.
 - The seams: the reader through its tests against the agents; the inventory's `Deriver`; the REST
@@ -103,14 +118,14 @@ endpoint per learned MAC address that no device holds, known by the identifier `
 unattended once API-forwarding-and-resolution-entries and API-endpoints-by-learned-mac are
 accepted. The conditions of NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 10; a search and `nuc gate` decide the last three.
+- Tests decide criteria 1 to 12; a search and `nuc gate` decide the last three.
 - The scope is a new kind, a new reading, and a new rule of the inventory beside the old ones. A
   wrong result costs one revert.
 - It changes no ADR and not the specification (DEV-agent-harness-of-three §1). It reads no
   credential beyond what the reader already holds, and stores, encrypts, decrypts, assigns, or
   hands out none (clause 11). It is the one open ticket of the plan, worked in sequence (point 8).
 - A wrong result shows as a missing or extra observation, a device too many, or an existing test
-  of the reader, the identity rules, or the runs failing. Criteria 1, 5, and 9, seen to fail
+  of the reader, the identity rules, or the runs failing. Criteria 1, 6, and 10, seen to fail
   before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
   - API-forwarding-and-resolution-entries or API-endpoints-by-learned-mac is still proposed when

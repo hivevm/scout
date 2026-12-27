@@ -1,16 +1,17 @@
 # Ticket: The operator sets the retention of moves and lists locations and moves through the API
 
-<!-- Cut from docs/plan/endpoints-from-mac-and-arp-tables/spec.md on 2026-12-27. Point 4 of the
-     maintainer's answers; question 6 of step 2.1 is drafted with its recommendation. Every value
-     here is a documentation value. -->
+<!-- Cut from docs/plan/endpoints-from-mac-and-arp-tables/spec.md on 2026-12-27. Points 4 and 12
+     of the maintainer's answers; the maintainer decided question 6 of step 2.1 on 2026-12-27 by
+     its recommendation a. Every value here is a documentation value. -->
 
 ## What to build
 
-`scout serve` reads `move_retention_days`, default 90, and hands it to the topology. The REST API
+`scout serve` reads `move_retention_days`, default 90, and hands it to the prune. The REST API
 lists the locations and the moves by a scope, a device, and a page, for each role.
 
 - The setting in the file `serve` reads, with the bounds of `retention_days`
-  (ARC-moves-kept-by-the-topology §7); `Config` carries it, and `app` wires it into the topology.
+  (ARC-moves-kept-by-the-topology §7); `Config` carries it, and `app` passes it to each prune in
+  place of ticket 07's 90 days.
 - The inquiry lists locations and moves, through the Repository port of ticket 07.
 - The REST adapter serves `GET /api/v1/locations` and `GET /api/v1/moves`, each with the query
   parameters `scope`, `device`, and the page parameters of the links, for read, operate, and
@@ -21,8 +22,8 @@ lists the locations and the moves by a scope, a device, and a page, for each rol
 ## Acceptance criteria
 
 - [ ] Given a configuration with `move_retention_days = 30`, when `serve` reads it, then the
-      topology drops moves older than 30 days; a value of 0 or over the bound of `retention_days`
-      is refused with its name and the bounds:
+      prune after a run deletes the moves older than 30 days; a value of 0 or over the bound of
+      `retention_days` is refused with its name and the bounds:
       `move_retention_days_is_read_and_a_value_out_of_bounds_is_refused` of
       `crates/app/tests/serve.rs`.
 - [ ] Given no such line, then the retention is 90 days:
@@ -35,9 +36,12 @@ lists the locations and the moves by a scope, a device, and a page, for each rol
       `the_locations_are_filtered_by_a_device` of the same file.
 - [ ] Given each new test, the line above it cites `Verifies: ARC-moves-kept-by-the-topology G-7
       G-16`, and the tests of roles cite Q-7 too.
-- [ ] Given the change, `git diff origin/main...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
-      0, `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md schema/
+- [ ] Given the change, `git diff <base>...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
+      0, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md schema/
       crates/core-model/src/credential.rs` shows nothing, and `nuc gate` passes.
+
+`<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
+not `origin/main`.
 
 ## Read first
 
@@ -48,8 +52,8 @@ lists the locations and the moves by a scope, a device, and a page, for each rol
 - `docs/adr/ARC-moves-kept-by-the-topology.md` clauses 7, 9;
   `docs/adr/API-rest-on-axum-with-tokens.md`
   clause 7 and its route table.
-- The golden path: `retention_days` in `serve.rs` and its test; the link list with its filter and
-  page in `routes.rs` and `rest.rs`.
+- The golden path: `retention_days` in `serve.rs` and its test, and how `app` passes it to the
+  prune; the link list with its filter and page in `routes.rs` and `rest.rs`.
 - The seam: the binary through `serve.rs`; HTTP requests in `rest.rs`.
 
 ## Blocked by

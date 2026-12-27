@@ -1,9 +1,9 @@
 # Ticket: A MAC address a device holds names that device, and a queried endpoint keeps its
 identifier
 
-<!-- Cut from docs/plan/endpoints-from-mac-and-arp-tables/spec.md on 2026-12-27. Questions 8 and
-     9 of step 2.1 are drafted with their recommendations. Every value here is a documentation
-     value. -->
+<!-- Cut from docs/plan/endpoints-from-mac-and-arp-tables/spec.md on 2026-12-27. The maintainer
+     decided questions 8 and 9 of step 2.1 on 2026-12-27, each by its recommendation a. Every
+     value here is a documentation value. -->
 
 ## What to build
 
@@ -18,7 +18,8 @@ interface stays the same device.
 - The inventory founds and joins nothing for a MAC address the lookup names (clause 5).
 - A sighting of a query that no rule of API-devices-merge-by-identifier-strength joins, and whose
   interface lists the `learned-mac` of exactly one endpoint, joins that endpoint, unless a split
-  by hand keeps the two apart (clause 8).
+  by hand keeps the two apart, and only while the endpoint is known by weak identifiers alone
+  (clause 8).
 - The entry of `mod-inventory` in `docs/ARCHITECTURE.md` states both, and the known limit that an
   endpoint a queried device shows to be itself by a serial number stays a second device until a
   merge by hand.
@@ -39,13 +40,20 @@ interface stays the same device.
       `an_endpoint_that_answers_with_its_mac_address_keeps_its_identifier`.
 - [ ] Given the same, and a split by hand of the endpoint from the queried device, when it derives,
       then two devices stay: `an_endpoint_split_by_hand_from_a_device_stays_apart`.
+- [ ] Given the endpoint of criterion 3 after it joined a device with a serial number, and a second
+      query that answers with another serial number and lists the same MAC address, then two
+      devices stay:
+      `a_second_device_that_lists_a_continued_endpoints_mac_address_stays_apart`.
 - [ ] Given a test of `core-model` that cites API-endpoints-by-learned-mac, when it runs, then it
       holds the lookup of clause 5 and the rule of clause 2.
 - [ ] Given each new test, the line above it cites `Verifies: API-endpoints-by-learned-mac G-5`.
-- [ ] Given the change, `git diff origin/main...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
+- [ ] Given the change, `git diff <base>...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
       0, and `cargo test -p mod-inventory --test identity` passes unchanged.
-- [ ] Given the change, `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md
+- [ ] Given the change, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md
       schema/` shows nothing, and `nuc gate` passes.
+
+`<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
+not `origin/main`.
 
 ## Read first
 
@@ -69,7 +77,7 @@ interface stays the same device.
 unattended once API-endpoints-by-learned-mac is accepted. The conditions of
 NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 6, a search and `nuc gate` the rest.
+- Tests decide criteria 1 to 7, a search and `nuc gate` the rest.
 - The scope is one lookup of `core-model` and two rules of the inventory. A wrong result costs one
   revert.
 - It changes no ADR and not the specification, and touches no credential code

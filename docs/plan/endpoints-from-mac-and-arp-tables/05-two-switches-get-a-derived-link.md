@@ -1,9 +1,9 @@
 # Ticket: Two switches without neighbour reports are a derived link where their tables leave no
 doubt
 
-<!-- Cut from docs/plan/endpoints-from-mac-and-arp-tables/spec.md on 2026-12-27. Question 2 of
-     step 2.1 is drafted with its recommendation, the strict complement criterion. Every value
-     here is a documentation value. -->
+<!-- Cut from docs/plan/endpoints-from-mac-and-arp-tables/spec.md on 2026-12-27. The maintainer
+     decided question 2 of step 2.1 on 2026-12-27 by its recommendation a, the strict complement
+     criterion, and named its limits (point 13). Every value here is a documentation value. -->
 
 ## What to build
 
@@ -16,8 +16,11 @@ every other switch of the scope.
 - The rule of clause 7, and no link of clause 7 at a port that would link to more than one port
   (clause 8). The evidence is the entries of both ports that name the other switch (clause 9).
   Clauses 10 and 11 and the stale state hold as in ticket 03.
-- The entry of `mod-topology` in `docs/ARCHITECTURE.md` states the rule, and the known limit that
-  two managed switches with an unmanaged one between them look adjacent.
+- The entry of `mod-topology` in `docs/ARCHITECTURE.md` states the rule and its known limits: two
+  managed switches with an unmanaged one between them look adjacent; a scope that spans a router
+  finds no switch link; an uplink to a switch not queried, or whose own MAC address aged out, is
+  a shared access port; an endpoint that moved away from a silent switch has no link
+  (ARC-links-derived-from-forwarding-tables, *Consequences*).
 
 ## Acceptance criteria
 
@@ -37,9 +40,12 @@ every other switch of the scope.
 - [ ] Given the endpoints of ticket 03's tests, they pass unchanged.
 - [ ] Given each new test, the line above it cites
       `Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3`.
-- [ ] Given the change, `git diff origin/main...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
-      0, `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md schema/` shows
+- [ ] Given the change, `git diff <base>...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
+      0, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md schema/` shows
       nothing, and `nuc gate` passes.
+
+`<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
+not `origin/main`.
 
 ## Read first
 

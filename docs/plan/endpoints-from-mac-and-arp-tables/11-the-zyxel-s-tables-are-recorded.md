@@ -19,8 +19,8 @@ real device.
 - Tests derive the endpoints, derived links, and resolved addresses from the recordings and pin
   what the Zyxel gives: which of Q-BRIDGE-MIB and BRIDGE-MIB it answers, its statuses, and its
   resolution table, if it has one.
-- Where the Zyxel's answers show a rule of tickets 01 to 06 wrong, the session records a backlog
-  entry and does not fix it here.
+- Where the Zyxel's answers show a rule of tickets 01 to 06 or 12 wrong, the session records a
+  backlog entry and does not fix it here.
 - The entry of `simulator` in `docs/ARCHITECTURE.md` names what the recordings now hold.
 
 ## Acceptance criteria
@@ -35,8 +35,11 @@ real device.
       `crates/mod-inventory/tests/endpoints.rs`.
 - [ ] Given the existing tests of the recordings, when they run on the new recordings, then they
       pass unchanged; where one would have to change, the session stops.
-- [ ] Given the change, `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md`
+- [ ] Given the change, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md`
       shows nothing, and `nuc gate` passes.
+
+`<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
+not `origin/main`.
 
 ## Read first
 

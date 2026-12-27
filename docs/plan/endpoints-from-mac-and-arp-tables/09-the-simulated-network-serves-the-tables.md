@@ -15,8 +15,9 @@ and their resolved addresses, and the load test can measure Q-5 with the tables.
 - With `k` above 0, each device's forwarding table holds its own MAC address as `self`, the MAC
   addresses of the other devices learned at the ring port that leads to them, and its endpoints
   learned at their access ports. Its resolution table resolves the addresses of its endpoints.
-- With `k` at 0, the devices serve what they serve today, so the measured load test stays as it
-  was.
+- With `k` at 0, the devices serve no table, so the load test measures the cost of the empty
+  readings alone: eight requests more per device, and two more stored observations
+  (API-forwarding-and-resolution-entries, *Consequences*).
 - The module doc of the simulator, its usage line, and the entry of `simulator` in
   `docs/ARCHITECTURE.md` name the flag. `scripts/load-test.sh` passes `--endpoints` only where its
   caller sets it, and its self-test holds that.
@@ -35,9 +36,12 @@ and their resolved addresses, and the load test can measure Q-5 with the tables.
       the variable that sets `--endpoints`.
 - [ ] Given each new test, the line above it cites the ADRs whose rules it derives through, with
       G-9 and G-10.
-- [ ] Given the change, `git diff origin/main...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
-      0, `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md schema/` shows
+- [ ] Given the change, `git diff <base>...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
+      0, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md schema/` shows
       nothing, and `nuc gate` passes.
+
+`<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
+not `origin/main`.
 
 ## Read first
 
@@ -53,7 +57,7 @@ and their resolved addresses, and the load test can measure Q-5 with the tables.
 ## Blocked by
 
 - docs/plan/endpoints-from-mac-and-arp-tables/05-two-switches-get-a-derived-link.md
-- docs/plan/endpoints-from-mac-and-arp-tables/06-a-mac-address-lists-its-resolved-addresses.md
+- docs/plan/endpoints-from-mac-and-arp-tables/12-a-device-lists-its-resolved-addresses.md
 
 ## Mode
 
@@ -71,6 +75,6 @@ NUC-large-work-is-planned §10, each answered:
 - The load test itself runs on the maintainer's instruction alone. The session does not run it; the
   hand-off names the command with `--endpoints` for the maintainer to measure Q-5.
 - Stop: the session writes what it found into this ticket and hands off where one of the three
-  ADRs is still proposed, where criterion 1 shows a rule of tickets 01 to 06 deriving wrongly (a
-  finding for the backlog, not a fix here), or where `nuc gate` is still red after three attempts
-  at one cause.
+  ADRs is still proposed, where criterion 1 shows a rule of tickets 01 to 06 or 12 deriving
+  wrongly (a finding for the backlog, not a fix here), or where `nuc gate` is still red after
+  three attempts at one cause.

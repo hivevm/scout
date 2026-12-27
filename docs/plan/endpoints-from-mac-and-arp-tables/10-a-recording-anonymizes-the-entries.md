@@ -32,9 +32,12 @@ kinds, and refuses what still looks like real data. Today it fails on a kind it 
 - [ ] Given a recording whose entry holds a MAC address the anonymizer did not make up, when it is
       checked, then it is refused: `a_recording_that_still_holds_a_real_mac_address_is_refused`.
 - [ ] Given each new test, the line above it cites what the existing tests of `recording.rs` cite.
-- [ ] Given the change, `git diff origin/main...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
-      0, `git diff --stat origin/main...HEAD -- docs/adr/ docs/SPECIFICATION.md schema/
+- [ ] Given the change, `git diff <base>...HEAD -- crates/*/tests/ | grep -c '^-[^-]'` counts
+      0, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md schema/
       crates/simulator/recorded/` shows nothing, and `nuc gate` passes.
+
+`<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
+not `origin/main`.
 
 ## Read first
 
@@ -50,7 +53,7 @@ kinds, and refuses what still looks like real data. Today it fails on a kind it 
 
 ## Blocked by
 
-- docs/plan/endpoints-from-mac-and-arp-tables/06-a-mac-address-lists-its-resolved-addresses.md
+- docs/plan/endpoints-from-mac-and-arp-tables/06-the-reader-reads-the-resolution-table.md
 
 ## Mode
 
