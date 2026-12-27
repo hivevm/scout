@@ -3,7 +3,8 @@
 <!-- Filed on 2026-12-27 from the backlog entry nuc-s-comment-width-rule-is-not-taken-up, by the
      maintainer's triage of that day, without a spec. Found by the branch that moved nuc from
      0.13.0 to 0.14.0 and its review round 1. The maintainer decided at that triage to take up the
-     rule. It waits for tickets 01 to 05, since it rewraps comment lines across the tree. -->
+     rule. It waits for tickets 01 to 05, since it rewraps comment lines across the tree, and for
+     ticket 07, filed later that day from the audit of the scripts, for the same reason. -->
 
 ## What to build
 
@@ -64,6 +65,8 @@ docs/plan/triage-2026-12-27/03-an-observation-s-scope-is-not-checked-at-the-inta
 docs/plan/triage-2026-12-27/04-the-pin-check-reads-no-cache-key.md
 
 docs/plan/triage-2026-12-27/05-the-protocol-and-vendor-case-of-the-core-reads-only-whole-words-of-src.md
+
+docs/plan/triage-2026-12-27/07-the-avoided-terms-check-skips-an-item-it-cannot-read.md
 
 ## Mode
 
