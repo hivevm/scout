@@ -1,5 +1,5 @@
-//! The sealer of the credentials by XChaCha20-Poly1305 of RustCrypto, under the key of a key file of
-//! the server (SEC-credentials-sealed-in-sqlite §1 to §4).
+//! The sealer of the credentials by XChaCha20-Poly1305 of RustCrypto, under the key of a key file
+//! of the server (SEC-credentials-sealed-in-sqlite §1 to §4).
 //!
 //! The key file holds exactly the 32 bytes of the key, and only the service may read it: a file of
 //! mode 0600 that [`create_key`] makes. [`FileSealer::open`] refuses a key file on which the group

@@ -360,8 +360,9 @@ fn text(value: &Value) -> String {
 }
 
 /// An identifier of octets as text, as `SnmpAdminString` and the display strings of the MIBs hold
-/// it; in hexadecimal if the octets are no UTF-8, so that two binary identifiers stay two. It is the
-/// one function that decides between text and hexadecimal for each identifier the adapter sends.
+/// it; in hexadecimal if the octets are no UTF-8, so that two binary identifiers stay two. It is
+/// the one function that decides between text and hexadecimal for each identifier the adapter
+/// sends.
 pub(crate) fn text_or_hex(bytes: &[u8]) -> String {
     std::str::from_utf8(bytes).map_or_else(
         |_| hex(bytes),

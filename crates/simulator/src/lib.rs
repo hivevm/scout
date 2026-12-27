@@ -6,8 +6,8 @@
 //! device's `ge3` facing the `ge4` of the device `stride` places on. The seed picks the stride and
 //! goes into each device's engine ID. Every link is reported from both of its ends.
 //!
-//! [`recording`] writes and reads the recording of a real device, anonymized, which the tests of the
-//! domain modules derive from.
+//! [`recording`] writes and reads the recording of a real device, anonymized, which the tests of
+//! the domain modules derive from.
 
 use std::net::Ipv4Addr;
 

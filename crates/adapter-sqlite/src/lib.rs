@@ -86,11 +86,11 @@ CREATE INDEX devices_by_id ON devices (id);
 ///   incomplete one, `NULL`. Version 2 stored the entries of a list one by one, so the step takes
 ///   the complete observations of one key stored in one transaction as one list.
 /// - Version 4 adds the tables of the topology (ARC-topology-derives-after-the-inventory §5):
-///   `topology_links`, `topology_placeholders`, `topology_ports`, and `topology_loops`, each row one
-///   item of a derive scope by its position, encoded as one body. A link row also holds the device
-///   or placeholder of each end as a column, by which a filter finds it, and its scope is the derive
-///   scope of its row. Version 3 stored no topology, so the step adds no row and leaves the results
-///   it holds as they are.
+///   `topology_links`, `topology_placeholders`, `topology_ports`, and `topology_loops`, each row
+///   one item of a derive scope by its position, encoded as one body. A link row also holds the
+///   device or placeholder of each end as a column, by which a filter finds it, and its scope is
+///   the derive scope of its row. Version 3 stored no topology, so the step adds no row and leaves
+///   the results it holds as they are.
 /// - Version 5 adds `scopes`, each scope by its name with its ranges as one body, and `tokens`,
 ///   each token of the API by the SHA-256 hash of its secret, with its name and its role, never
 ///   its secret (API-rest-on-axum-with-tokens §6). Version 4 stored neither, so the step adds no

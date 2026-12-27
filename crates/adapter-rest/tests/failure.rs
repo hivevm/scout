@@ -223,10 +223,9 @@ fn a_failing_store_answers_500_with_nothing_of_its_cause() {
         address,
         &request("POST", "/api/v1/links", &secret, link),
     ));
-    // The scope of a credential is defined, and the keyring fails (SEC-credentials-sealed-in-sqlite).
-    // The community is the redaction marker of SEC-secret-scan-as-declared-check: the keyring fails
-    // before it
-    // matters.
+    // The scope of a credential is defined, and the keyring fails
+    // (SEC-credentials-sealed-in-sqlite). The community is the redaction marker of
+    // SEC-secret-scan-as-declared-check: the keyring fails before it matters.
     let credential = r#"{"name":"c","scope":"lab","community":"REDACTED"}"#;
     for (method, path) in [
         ("GET", "/api/v1/credentials"),

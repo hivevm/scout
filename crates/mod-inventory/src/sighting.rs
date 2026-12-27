@@ -19,9 +19,9 @@ pub(crate) type Id = (String, String);
 /// The component class whose serial numbers recognize a device.
 const CHASSIS: &str = "chassis";
 
-/// The kinds read as lists of a device, each keyed by its subject and kind. The lists in force count
-/// (API-lists-in-force-by-order §8, §9). A complete list with no entries is one complete observation
-/// of its kind with an empty payload.
+/// The kinds read as lists of a device, each keyed by its subject and kind. The lists in force
+/// count (API-lists-in-force-by-order §8, §9). A complete list with no entries is one complete
+/// observation of its kind with an empty payload.
 const LISTS: [(&str, u32); 3] = [kinds::COMPONENT, kinds::INTERFACE, kinds::NET_ADDRESS];
 
 /// What the observations of one subject in one run say about a device.

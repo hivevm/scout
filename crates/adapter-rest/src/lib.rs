@@ -1,5 +1,5 @@
-//! The REST API: the inquiry, the scopes, the corrections, the tokens, the credentials, and the runs, served
-//! on axum over rustls TLS, or on loopback alone, to bearer tokens of one role each
+//! The REST API: the inquiry, the scopes, the corrections, the tokens, the credentials, and the
+//! runs, served on axum over rustls TLS, or on loopback alone, to bearer tokens of one role each
 //! (API-rest-on-axum-with-tokens).
 //!
 //! No public item names a type of axum, hyper, or rustls (§1). The adapter calls every port
