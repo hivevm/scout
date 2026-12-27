@@ -35,9 +35,13 @@ The forces:
   device (that ADR's clause 8). An address a router resolves is a third party's claim.
 - That ADR is accepted. This ADR adds clauses beside its clauses 9, 21, and 22. It changes none
   of them (question 15 of the spec).
+- **Data protection**: the specification's constraint, as the maintainer extended it on
+  2026-12-27 (point 9), says that the MAC addresses and resolved addresses of endpoints can be
+  personal data. It bounds the retention of their locations and moves, which
+  ARC-moves-kept-by-the-topology decides. It names no retention of an endpoint itself.
 
-Questions 8, 9, 10, 11, and 15 of the spec were drafted with their recommendations, as the spec
-marks.
+The maintainer decided questions 8, 9, 10, 11, and 15 of the spec on 2026-12-27, each by its
+recommendation a (point 16).
 
 ## Decision
 
@@ -51,6 +55,7 @@ learned MAC address.
    - It is weak, as clause 1 of API-devices-merge-by-identifier-strength rates every other kind.
 2. These MAC addresses must name no device:
    - an empty one;
+   - the all-zero one;
    - one with the group bit set;
    - a virtual MAC address of VRRP or HSRP.
    - `core-model` must decide it in the one place that decides what names no device.
@@ -62,8 +67,8 @@ learned MAC address.
    - It must read a forwarding entry of the status `learned`.
    - It must read a resolution entry of the type `dynamic` or `static`.
    - It must read no other entry.
-4. Each MAC address of such entries that names a device must make one sighting of each run that
-   names it.
+4. Each MAC address of such entries that clause 2 does not exclude must make one sighting of each
+   run that names it.
    - Its subject is the identifier `learned-mac` of that MAC address.
    - Its evidence is the entries of that run that name the MAC address.
    - It is asked at no address.
@@ -82,11 +87,13 @@ learned MAC address.
 
 **The endpoint.**
 
-6. A sighting of clause 4 must join the device that holds its `learned-mac`, where exactly one
-   device holds it.
+6. A sighting of clause 4 that clause 5 does not name a device for must join the device that holds
+   its `learned-mac`.
+   - It must join none where several devices hold it.
    - This is the recognition of a sighting, as clause 9 of API-devices-merge-by-identifier-strength
      recognizes one by its address. It merges no two devices.
-7. A sighting of clause 4 that clause 6 joins to no device must found a device, the endpoint.
+7. A sighting of clause 4 that clause 5 names no device for must found a device, the endpoint.
+   - It must found none where clause 6 joins it to a device.
    - Its identifier is its scope and its `learned-mac`, by the third case of clause 12 of
      API-devices-merge-by-identifier-strength.
    - It was first seen at the earliest time of its entries.
@@ -95,7 +102,8 @@ learned MAC address.
    - clauses 5, 6, and 9 of API-devices-merge-by-identifier-strength join the sighting to no
      device;
    - exactly one endpoint holds that MAC address;
-   - no split by hand keeps the two apart.
+   - no split by hand keeps the two apart;
+   - that endpoint is known by weak identifiers alone.
 
    The endpoint keeps its identifier, by clause 14 of API-devices-merge-by-identifier-strength.
 
@@ -163,6 +171,12 @@ learned MAC address.
 - Negative: a network of private MAC addresses gives many endpoints that are one device each day.
 - Negative: an endpoint that a queried device turns out to be by a serial number stays a second
   device until a merge by hand.
+- Negative: two queried devices that list one MAC address, such as a clone, a bond, or a pair of
+  high availability, continue the endpoint once. The second stays a device of its own (clause 8).
+- Negative: an endpoint is a device, and pruning deletes no device (API-derive-per-wave §8). Its MAC
+  address and its resolved addresses stay listed after the endpoint left every table. The extended
+  constraint bounds its locations and moves, not the endpoint. The maintainer decides at the
+  acceptance whether that suffices.
 - Follow-ups: the glossary's entry *Endpoint* widens to a device known by its learned MAC address,
   also one never seen at a switch port; whether discovery queries resolved addresses; the merge of
   an endpoint into a device that holds its MAC address once it is queried.
@@ -180,12 +194,16 @@ The tests of `crates/mod-inventory/tests/endpoints.rs` cite this ADR with
 - `a_mac_address_two_devices_hold_as_their_own_names_neither` (clause 5);
 - `an_endpoint_that_answers_with_its_mac_address_keeps_its_identifier` (clause 8);
 - `an_endpoint_split_by_hand_from_a_device_stays_apart` (clause 8);
+- `a_second_device_that_lists_a_continued_endpoints_mac_address_stays_apart` (clause 8);
 - `a_device_lists_the_addresses_resolved_to_its_mac_address_apart_from_its_own` (clause 9);
 - `a_resolved_address_recognizes_no_device` (clause 9);
 - `the_endpoints_of_the_same_entries_get_the_same_identifiers` (clause 7, with clause 13 of
   API-devices-merge-by-identifier-strength).
 
 A test of `core-model` cites this ADR. It holds the lookup of clause 5 and the rule of clause 2.
+
+The test `a_resolution_entry_makes_no_link` of `crates/mod-topology/tests/forwarding.rs` cites this
+ADR (clause 10).
 
 **Not mechanically decidable:** that the inventory reads the entries through the function that
 selects the lists in force (clause 3). A copy may look like anything. Review reads the module, as
