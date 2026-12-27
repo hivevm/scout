@@ -19,7 +19,8 @@ endpoint per learned MAC address that no device holds, known by the identifier `
   incomplete with its failure (clauses 5, 6, 7, 9, and 11 for the BRIDGE-MIB statuses). It reads
   the port map only where the forwarding table has a row (clause 9).
 - `crates/fuzz` gains a target for the reading of BRIDGE-MIB's forwarding table and its port map,
-  through the seam of the feature `fuzzing`, with seeds and a replay test (clause 16).
+  through the seam of the feature `fuzzing`, with seeds and a replay test (clause 16). One seed
+  holds a row whose index gives no MAC address of six bytes, sent with `mac` empty (clause 14).
 - `core-model` names `learned-mac` and the MAC addresses that name no device
   (clauses 1, 2 of API-endpoints-by-learned-mac).
 - The inventory reads the learned forwarding entries in force, makes one sighting per MAC address

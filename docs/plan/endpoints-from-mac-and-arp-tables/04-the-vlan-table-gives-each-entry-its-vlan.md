@@ -38,8 +38,8 @@ and falls back to BRIDGE-MIB's table. The new reading gets its fuzz target.
 - [ ] Given an agent with an empty Q-BRIDGE table and a BRIDGE-MIB table of two entries, when read,
       then the two entries are sent with VLAN 0:
       `the_bridge_table_is_read_where_the_vlan_table_has_no_row`.
-- [ ] Given entries of the statuses other, invalid, learned, self, and mgmt, when read, then each is
-      sent as `other`, `invalid`, `learned`, `self`, and `static`:
+- [ ] Given entries of the statuses other, invalid, learned, self, and mgmt in each of the two
+      tables, when read, then each is sent as `other`, `invalid`, `learned`, `self`, and `static`:
       `each_status_is_sent_by_its_name`.
 - [ ] Given the fuzz targets, when `cargo test -p adapter-snmp --test fuzz_replay` runs, then it
       replays the seeds of ticket 01's target and of the new one;

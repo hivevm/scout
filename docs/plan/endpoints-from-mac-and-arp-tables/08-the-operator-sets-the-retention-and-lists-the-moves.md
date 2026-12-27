@@ -9,7 +9,7 @@
 `scout serve` reads `move_retention_days`, default 90, and hands it to the prune. The REST API
 lists the locations and the moves by a scope, a device, and a page, for each role.
 
-- The setting in the file `serve` reads, with the bounds of `retention_days`
+- The setting in the file `serve` reads, within the bounds `retention_days` allows
   (ARC-moves-kept-by-the-topology §7); `Config` carries it, and `app` passes it to each prune in
   place of ticket 13's 90 days.
 - The inquiry lists locations and moves, through the Repository port of ticket 07.
@@ -22,8 +22,8 @@ lists the locations and the moves by a scope, a device, and a page, for each rol
 ## Acceptance criteria
 
 - [ ] Given a configuration with `move_retention_days = 30`, when `serve` reads it, then the
-      prune after a run deletes the moves older than 30 days; a value of 0 or over the bound of
-      `retention_days` is refused with its name and the bounds:
+      prune after a run deletes the moves older than 30 days; a value of 0, or one over the
+      largest value `retention_days` may take, is refused with its name and the bounds:
       `move_retention_days_is_read_and_a_value_out_of_bounds_is_refused` of
       `crates/app/tests/serve.rs`.
 - [ ] Given no such line, then the retention is 90 days:

@@ -38,9 +38,8 @@ only the devices that answer SNMP and the links their neighbour protocols report
 - Each endpoint has a latest location: its switch port, its VLAN, and its addresses. When that
   location changes, the system records the move with its time. Moves are kept for a configurable
   time, default 90 days. The latest location stays for the retention of the observations after
-  its device left it. The MAC addresses,
-  resolved addresses, locations, and moves of endpoints can be personal data, as the
-  specification's data protection constraint says.
+  its device left it. The MAC addresses, resolved addresses, locations, and moves of endpoints
+  can be personal data, as the specification's data protection constraint says.
 
 ## Existing behaviour
 
@@ -183,10 +182,9 @@ recommendation a unless the bullet says otherwise.
   repository stamps it when a derivation first stores it as left, by the clock it stamps
   observations with, and drops the stamp when it is placed again. The repository's prune deletes
   a latest location whose stamp is older than the retention of the observations (point 24), and
-  a move older than the
-  setting `move_retention_days` of `scout serve`, default 90, by the clock it prunes observations
-  with. The SQLite store adds tables in a new schema version. The REST adapter lists locations and
-  moves for each role.
+  a move older than the setting `move_retention_days` of `scout serve`, default 90, by the clock
+  it prunes observations with. The SQLite store adds tables in a new schema version. The REST
+  adapter lists locations and moves for each role.
 - **Data protection** (point 9). The maintainer extended the specification's data protection
   constraint on 2026-12-27: the MAC addresses, resolved addresses, locations, and moves of
   endpoints can be personal data. Moves are kept no longer than their retention, the current
@@ -210,7 +208,10 @@ recommendation a unless the bullet says otherwise.
     - an endpoint at an access port of a queried switch that is also learned at such a port is at
       two access ports, and gets no link, no location, and no move;
   - a silent switch keeps its lists in force, so an endpoint that moved away from it stays at two
-    access ports, with no link and no move, until the switch answers;
+    access ports, with no link and no move, until the switch answers. An endpoint last learned at
+    a switch that stays silent or is no longer asked keeps its stale link and its latest location
+    without a bound, and the addresses a silent router resolves stay listed as long (the backlog
+    entry on a latest location at a switch that stays silent);
   - an endpoint that a queried device shows to be itself by a serial number stays a second device
     until a merge by hand;
   - an endpoint stays a device after it left every table, with its MAC address and without

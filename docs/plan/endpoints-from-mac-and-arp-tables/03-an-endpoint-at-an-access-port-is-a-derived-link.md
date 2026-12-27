@@ -51,8 +51,8 @@ entries, and is listed by the API.
 - [ ] Given an entry whose MAC address names no device, then no link:
       `an_entry_whose_mac_names_no_device_gives_no_link`.
 - [ ] Given a `static` and a `self` entry, then neither places anything:
-      `a_static_or_self_entry_places_nothing`. (The reader of ticket 04 sends `static`; the test
-      builds both entries itself.)
+      `a_static_or_self_entry_places_nothing`. (The reader sends `static` from ticket 01 on; the
+      test builds both entries itself.)
 - [ ] Given A silent by its failure list in force, then the derived link is stale:
       `a_derived_link_at_a_silent_switch_is_stale`.
 - [ ] Given a link set by hand at A port 5, then the derived link at port 5 is not listed:

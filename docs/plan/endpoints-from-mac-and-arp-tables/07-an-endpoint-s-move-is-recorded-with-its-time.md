@@ -24,7 +24,9 @@ them.
   left, from the clock it stamps observations with, keeps the stamp while it stays left, and
   drops it when it is stored as placed again (clause 2).
 - The glossary gains *Location* and *Move*. The entries of `mod-topology`, `adapter-sqlite`, and
-  `core-app` in `docs/ARCHITECTURE.md` state them.
+  `core-app` in `docs/ARCHITECTURE.md` state them. The entry of `mod-topology` names the known
+  limit: an endpoint last learned at a switch that stays silent or is no longer asked keeps its
+  stale link and its latest location without a bound.
 
 ## Acceptance criteria
 
