@@ -150,3 +150,25 @@ pub(crate) mod cdp {
     pub const IP: i32 = 1;
     pub const IPV6: i32 = 20;
 }
+
+/// BRIDGE-MIB, RFC 4188, `dot1dBridge` `1.3.6.1.2.1.17`: the column of `dot1dBasePortEntry`
+/// `1.3.6.1.2.1.17.1.4.1`, indexed by `dot1dBasePort`, and those of `dot1dTpFdbEntry`
+/// `1.3.6.1.2.1.17.4.3.1`, indexed by `dot1dTpFdbAddress`, the six octets of a MAC address.
+pub(crate) mod bridge {
+    pub const BASE_PORT_IF_INDEX: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 1, 4, 1, 2];
+    pub const TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 2];
+    pub const TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 3];
+
+    /// The status of `topology.forwarding/1` for a `dot1dTpFdbStatus`: learned(3), self(4),
+    /// mgmt(5) as `static`, invalid(2), and every other value as `other`.
+    pub fn status(number: i32) -> &'static str {
+        use core_model::kinds::forwarding_status;
+        match number {
+            2 => forwarding_status::INVALID,
+            3 => forwarding_status::LEARNED,
+            4 => forwarding_status::SELF,
+            5 => forwarding_status::STATIC,
+            _ => forwarding_status::OTHER,
+        }
+    }
+}

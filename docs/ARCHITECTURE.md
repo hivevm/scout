@@ -64,6 +64,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   a virtual MAC address of VRRP or HSRP, which names no device either, serves the topology and the
   inventory
   ([API-devices-merge-by-identifier-strength](adr/API-devices-merge-by-identifier-strength.md)).
+  It names the kind `topology.forwarding/1`, one entry of a device's forwarding table, and the weak
+  identifier `learned-mac`, a MAC address such an entry names. Its one rule of the MAC addresses
+  that name no device, the empty, the all-zero, a group address, and a virtual router's, serves
+  the inventory ([API-endpoints-by-learned-mac](adr/API-endpoints-by-learned-mac.md)).
   Its rule of what names no device and its canonical form of an address read an IPv6 address
   without its zone. Its one writing of the identifier of a placeholder, `placeholder_id`, serves
   the topology and the inquiry of the links alike. Its types are generated from the Protobuf
@@ -154,7 +158,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   list replaces the lists stored before it, an incomplete one only adds, and a device lists those of
   all its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A
   device lists no unspecified or loopback address of its own, but keeps each address it was asked
-  at.
+  at. It reads the learned entries of the forwarding lists in force too, and makes one sighting
+  per MAC address and run of those whose MAC address names a device, known by its `learned-mac`
+  and asked at no address. Such a sighting joins the device that holds its `learned-mac`, where
+  exactly one does, and else founds an endpoint, named by its scope and its `learned-mac`. The
+  sighting of a later run continues the identifier of the earlier endpoint that holds its
+  `learned-mac`, also once the list it was founded on is no longer in force
+  ([API-endpoints-by-learned-mac](adr/API-endpoints-by-learned-mac.md)).
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
@@ -226,11 +236,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
   of the job that the target answers, it reads the system group and the engine ID, then the
   ENTITY-MIB, IF-MIB, and IP-MIB tables, then the neighbour tables of LLDP-MIB and CISCO-CDP-MIB,
-  column by column with GetBulk; it sends no Set. Its system answer names the vendor of an
-  enterprise number in its own short table of the IANA registry, and the model where a vendor's
-  devices give it as their description, so that no vendor name stands in the core. A table read to
-  its end is a complete list, and its component table read with no row is one complete observation
-  of an empty payload, a complete list with no entries. A neighbour table read with no row is one
+  then the forwarding table `dot1dTpFdbTable` of BRIDGE-MIB, column by column with GetBulk; it
+  sends no Set. It sends each forwarding entry as one `topology.forwarding/1`, its bridge port
+  mapped to its interface by `dot1dBasePortIfIndex`, which it reads only where the table has a row
+  ([API-forwarding-and-resolution-entries](adr/API-forwarding-and-resolution-entries.md)).
+  Its system answer names the vendor of an enterprise number in its own short table of the IANA
+  registry, and the model where a vendor's devices give it as their description, so that no
+  vendor name stands in the core. A table read to its end is a complete list, and its component
+  table read with no row is one complete observation of an empty payload, a complete list with no
+  entries. A neighbour table read with no row is one
   complete `topology.neighbor/1` that sets its protocol alone, so that it replaces the list of that
   protocol and names no neighbour. The local LLDP port comes from the local port table, with its
   number beside it. A table cut off, or a neighbour table with a row whose index has not the arcs
@@ -249,8 +263,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   decoding of a query fed with answers a script of bytes makes up, one path per part of the query;
   `fuzz` enables it, so a build of the workspace compiles it, and a build of `app` alone leaves it
   out. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
-  standard library alone, which the end-to-end tests of `app` query, and its function `respond`,
-  which answers a message as such an agent does.
+  standard library alone, which the end-to-end tests of `app` query, with the objects of a device
+  and of the forwarding table of a bridge, and its function `respond`, which answers a message as
+  such an agent does.
 - **`simulator`** — the binary of the load test of Q-5 and of the recordings of real devices, of
   the role other. One run of the load test over 50,000 simulated devices took 31 minutes on 24
   cores at 15c04cd (2026-12-24), so Q-5 holds on SQLite and no PostgreSQL adapter follows.
@@ -267,7 +282,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `simulator record` writes the recording of a real device from a database of `scout serve`,
   through `SqliteRepository::every_observation`, anonymized by its module `recording`, which
   makes up every value that could name the device or its network and refuses what still looks
-  like real data. The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
+  like real data. A known limit: it knows no `topology.forwarding/1` yet, and every run stores one,
+  so it fails on the database of every run since that kind came. The recordings of the Zyxel
+  GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex` and
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v3.hex`.
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of

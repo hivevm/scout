@@ -76,6 +76,13 @@ pub mod topology {
             include!(concat!(env!("OUT_DIR"), "/scout.topology.neighbor.v1.rs"));
         }
     }
+    /// `topology.forwarding`: one entry of a device's forwarding table.
+    pub mod forwarding {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(env!("OUT_DIR"), "/scout.topology.forwarding.v1.rs"));
+        }
+    }
     /// `topology.correction`: a link set by hand.
     pub mod correction {
         /// Version 1.

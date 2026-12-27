@@ -47,6 +47,15 @@ mod oid {
     pub const LLDP_REM_SYS_NAME: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 1, 1, 9];
     pub const LLDP_REM_MAN_ADDR_IF_SUBTYPE: &[u32] = &[1, 0, 8802, 1, 1, 2, 1, 4, 2, 1, 3];
 
+    /// BRIDGE-MIB, RFC 4188, `dot1dBridge` `{ mib-2 17 }`: `dot1dBasePortIfIndex` of
+    /// `dot1dBasePortEntry` `1.3.6.1.2.1.17.1.4.1`, and `dot1dTpFdbPort` and `dot1dTpFdbStatus` of
+    /// `dot1dTpFdbEntry` `1.3.6.1.2.1.17.4.3.1`.
+    pub const DOT1D_BASE_PORT_IF_INDEX: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 1, 4, 1, 2];
+    pub const DOT1D_TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 2];
+    pub const DOT1D_TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 3];
+    /// `learned(3)` of `dot1dTpFdbStatus`.
+    pub const FDB_LEARNED: i64 = 3;
+
     /// `networkAddress(5)` of `LldpChassisIdSubtype`.
     pub const CHASSIS_NETWORK_ADDRESS: i64 = 5;
     /// `interfaceName(5)` of `LldpPortIdSubtype`.
@@ -503,6 +512,43 @@ impl Device {
             objects.insert(
                 column(oid::LLDP_REM_MAN_ADDR_IF_SUBTYPE, &address),
                 Value::Integer(2),
+            );
+        }
+        objects
+    }
+}
+
+/// The forwarding table of a bridge the agents of a test simulate, served by BRIDGE-MIB beside the
+/// objects of its [`Device`].
+#[derive(Clone, Debug, Default)]
+pub struct Bridge {
+    /// Each bridge port, with the interface index it maps to.
+    pub ports: Vec<(u32, u32)>,
+    /// Each MAC address the bridge learned, with the bridge port it learned it at.
+    pub learned: Vec<([u8; 6], u32)>,
+}
+
+impl Bridge {
+    /// The objects of the bridge: `dot1dBasePortTable` and `dot1dTpFdbTable`, indexed by the bridge
+    /// port and by the six octets of the MAC address.
+    #[must_use]
+    pub fn objects(&self) -> Objects {
+        let mut objects = Objects::new();
+        for (port, interface) in &self.ports {
+            objects.insert(
+                [oid::DOT1D_BASE_PORT_IF_INDEX, &[*port]].concat(),
+                Value::Integer(i64::from(*interface)),
+            );
+        }
+        for (mac, port) in &self.learned {
+            let index = mac.map(u32::from);
+            objects.insert(
+                [oid::DOT1D_TP_FDB_PORT, &index].concat(),
+                Value::Integer(i64::from(*port)),
+            );
+            objects.insert(
+                [oid::DOT1D_TP_FDB_STATUS, &index].concat(),
+                Value::Integer(oid::FDB_LEARNED),
             );
         }
         objects

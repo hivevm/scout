@@ -25,9 +25,12 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   _Avoid:_ node.
 - **Domain module** — a replaceable part of the core that derives results from observations, such
   as the topology.
-- **Endpoint** — a device seen at a switch port, without access of its own.
+- **Endpoint** — a device seen at a switch port, without access of its own. The inventory knows
+  it by its learned MAC address, also where no switch port names it.
 - **Enrolment** — admitting a collector to the server with a certificate of its own.
 - **Evidence** — the observations a derived result rests on.
+- **Forwarding entry** — one row of a device's forwarding table: a MAC address, the port it was
+  learned at, its VLAN, and its status.
 - **Hop limit** — how many neighbour steps a run follows from its starting addresses.
 - **Host** — a device that runs an operating system with software, such as a server or a
   workstation.
@@ -35,6 +38,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   engine ID), medium (LLDP chassis ID, base MAC), or weak (IP address in a scope, name).
   _Avoid:_ fingerprint.
 - **Job** — the order to one collector to query one target in a run.
+- **Learned MAC address** — a MAC address a forwarding or a resolution entry names. It is a weak
+  identifier of the device it names, not that device's own MAC address.
 - **Link** — a connection between two ends, each a device and a port, with its evidence and
   its state: confirmed, one-sided, conflict, stale, or set by hand.
   _Avoid:_ edge, cable.

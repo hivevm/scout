@@ -1,5 +1,6 @@
 //! One query of a target: its system group first, with each credential in turn until one is
-//! answered, then its components, interfaces, addresses, and neighbours with that credential.
+//! answered, then its components, interfaces, addresses, neighbours, and forwarding table with that
+//! credential.
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -124,6 +125,7 @@ impl<'a> Query<'a> {
         self.interfaces();
         self.addresses();
         self.neighbours();
+        self.forwarding();
         self.out
     }
 

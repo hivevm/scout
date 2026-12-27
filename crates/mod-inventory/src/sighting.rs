@@ -10,7 +10,8 @@ use core_model::schema::inventory::correction::v1::{Correction as Payload, corre
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
-use core_model::{Identifier, Observation};
+use core_model::schema::topology::forwarding::v1::Forwarding;
+use core_model::{Identifier, Observation, lists};
 use prost::Message;
 
 /// An identifier as a kind and a value, ordered.
@@ -247,6 +248,7 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
         }
     }
     let mut sightings: Vec<Sighting> = sightings.into_values().collect();
+    sightings.extend(endpoints(observations));
     sightings
         .sort_by(|a, b| (a.first_ms, &a.run, &a.subject).cmp(&(b.first_ms, &b.run, &b.subject)));
     carry_systems_forward(&mut sightings);
@@ -257,6 +259,46 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
         sightings,
         corrections: corrections.into_values().map(|(_, _, c)| c).collect(),
     }
+}
+
+/// The sightings of the endpoints: one per MAC address and run that the learned forwarding entries
+/// in force name, where the MAC address names a device (API-endpoints-by-learned-mac §2 to §4).
+///
+/// - The lists in force are selected by [`lists::in_force`], keyed by the reporting device's
+///   subject.
+/// - Its subject is the `learned-mac` of the MAC address, and it is asked at no address.
+/// - Its evidence is the entries of its run that name the MAC address, and it was seen first at the
+///   earliest of their times. Its last time stays unset: it serves only the history of the
+///   addresses a sighting was asked at.
+fn endpoints(observations: &[Observation]) -> Vec<Sighting> {
+    let forwarding: Vec<&Observation> = observations
+        .iter()
+        .filter(|o| o.is(kinds::FORWARDING))
+        .collect();
+    let mut sightings: BTreeMap<(String, String), Sighting> = BTreeMap::new();
+    for observation in lists::in_force(forwarding, |o| (subject_of(o), *o)) {
+        let Ok(entry) = Forwarding::decode(observation.payload.as_slice()) else {
+            continue;
+        };
+        if entry.status != kinds::forwarding_status::LEARNED
+            || identifier::mac_names_no_device(&entry.mac)
+        {
+            continue;
+        }
+        let run = observation.run().to_owned();
+        let at = observation.observed_at_ms;
+        let sighting = sightings
+            .entry((entry.mac.clone(), run.clone()))
+            .or_insert_with(|| Sighting {
+                subject: vec![(identifier::LEARNED_MAC.to_owned(), entry.mac)],
+                run,
+                first_ms: at,
+                ..Sighting::default()
+            });
+        sighting.first_ms = sighting.first_ms.min(at);
+        sighting.observations.push(observation.id.clone());
+    }
+    sightings.into_values().collect()
 }
 
 /// A sighting without a system answer keeps the last one of its subject: the repository does not

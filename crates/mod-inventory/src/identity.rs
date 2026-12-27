@@ -5,7 +5,9 @@
 //! forbids it. A sighting with weak identifiers alone is recognized as the device that holds an
 //! address it was asked at now, if their object identifiers agree or one is unknown, or else as
 //! the device founded last of all those known by weak identifiers alone that were asked at one
-//! of its addresses; it never joins two devices.
+//! of its addresses; it never joins two devices. A sighting of an endpoint, known by its
+//! `learned-mac` alone, joins the device that holds that `learned-mac`, where exactly one does
+//! (API-endpoints-by-learned-mac §6).
 //! A sighting with a stronger identifier claims only a device known by weak identifiers alone that
 //! holds its address now. A merge by hand comes last and wins.
 //!
@@ -384,6 +386,19 @@ impl<'a> Rules<'a> {
             .find_map(|g| asked_at(g).map(|address| (g, address.clone())))
     }
 
+    /// The device that holds the `learned-mac` of a sighting, where exactly one does, and that
+    /// identifier. It recognizes the sighting and merges no two devices.
+    fn learned_holder(&self, sighting: usize) -> Option<(usize, Id)> {
+        let id = self.sightings[sighting]
+            .identifiers
+            .iter()
+            .find(|(kind, _)| kind == identifier::LEARNED_MAC)?;
+        let mut holding = (0..self.groups.len())
+            .filter(|&g| self.groups[g].merged_into.is_none() && self.groups[g].ids.contains(id));
+        let holder = holding.next()?;
+        holding.next().is_none().then(|| (holder, id.clone()))
+    }
+
     fn place(&mut self, sighting: usize) {
         let s = &self.sightings[sighting];
         let ids = s.all_ids();
@@ -429,6 +444,9 @@ impl<'a> Rules<'a> {
             first
         } else if let Some((holder, address)) = self.holder_for(sighting) {
             let by = crate::sighting::address_id(&address);
+            self.join(holder, sighting, by);
+            holder
+        } else if let Some((holder, by)) = self.learned_holder(sighting) {
             self.join(holder, sighting, by);
             holder
         } else {

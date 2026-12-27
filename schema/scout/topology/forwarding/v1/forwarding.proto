@@ -1,0 +1,21 @@
+// topology.forwarding/1: one entry of a device's forwarding table, which MAC address it learned at
+// which port (ARC-protobuf-schemas, API-forwarding-and-resolution-entries).
+// The subject names the reporting device, as every observation of its query does.
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.topology.forwarding.v1;
+
+message Forwarding {
+  // The MAC address of the entry, six lowercase hexadecimal pairs separated by colons; empty where
+  // the device gave no MAC address of six bytes.
+  string mac = 1;
+  // The interface index of the port, 0 where the device maps the port to none.
+  uint32 interface_index = 2;
+  // The bridge port the device's table names, 0 for none. It is not an interface index.
+  uint32 bridge_port = 3;
+  // The VLAN of the entry, 0 where it is not known.
+  uint32 vlan = 4;
+  // One of `learned`, `self`, `static`, `invalid`, and `other`.
+  string status = 5;
+}

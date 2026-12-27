@@ -10,6 +10,7 @@ use core_model::schema::inventory::correction::v1::{Correction, correction::Acti
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
+use core_model::schema::topology::forwarding::v1::Forwarding;
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::{Batch, Identifier, Job, Kind, Observation, Source};
 use prost::Message;
@@ -258,6 +259,23 @@ fn recorded_topology_neighbor_v1_still_decodes() {
     assert_eq!(
         neighbor.management_addresses,
         ["192.0.2.20", "198.51.100.1"]
+    );
+}
+
+// Verifies: ARC-protobuf-schemas API-forwarding-and-resolution-entries
+#[test]
+fn recorded_topology_forwarding_v1_still_decodes() {
+    let forwarding =
+        Forwarding::decode(recorded("scout.topology.forwarding.v1").as_slice()).unwrap();
+    assert_eq!(
+        forwarding,
+        Forwarding {
+            mac: "00:00:5e:00:53:01".into(),
+            interface_index: 3,
+            bridge_port: 7,
+            vlan: 10,
+            status: "learned".into(),
+        }
     );
 }
 

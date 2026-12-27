@@ -43,6 +43,25 @@ pub const CORRECTION: (&str, u32) = ("inventory.correction", 1);
 /// [`port_id`].
 pub const NEIGHBOR: (&str, u32) = ("topology.neighbor", 1);
 
+/// One entry of a device's forwarding table: the MAC address, the interface index and the bridge
+/// port it was learned at, its VLAN, and its status, one of [`forwarding_status`]. A table read to
+/// its end is a complete list (API-forwarding-and-resolution-entries).
+pub const FORWARDING: (&str, u32) = ("topology.forwarding", 1);
+
+/// The statuses of a `topology.forwarding/1` entry.
+pub mod forwarding_status {
+    /// The device learned the MAC address at the port, and uses it.
+    pub const LEARNED: &str = "learned";
+    /// The MAC address is one of the device's own.
+    pub const SELF: &str = "self";
+    /// The entry was set by management.
+    pub const STATIC: &str = "static";
+    /// The entry is no longer valid, but not yet flushed.
+    pub const INVALID: &str = "invalid";
+    /// Any other status.
+    pub const OTHER: &str = "other";
+}
+
 /// A link set by hand between two ends, each a device or a placeholder and a port
 /// (ARC-hand-set-links-are-corrections). Its subject holds both ends.
 pub const LINK_CORRECTION: (&str, u32) = ("topology.correction", 1);
@@ -76,6 +95,10 @@ pub mod identifier {
     /// The base MAC address of a device, six lowercase hexadecimal pairs separated by colons, a
     /// medium identifier.
     pub const MAC: &str = "mac";
+    /// A MAC address that a forwarding or a resolution entry names, in the form of [`MAC`], a weak
+    /// identifier (API-endpoints-by-learned-mac §1). It names an endpoint, not the base MAC address
+    /// of a device.
+    pub const LEARNED_MAC: &str = "learned-mac";
 
     /// How much an identifier says about which device it names.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -158,6 +181,27 @@ pub mod identifier {
             .any(|prefix| digits.starts_with(prefix))
     }
 
+    /// Whether a MAC address that an entry names names no device (API-endpoints-by-learned-mac
+    /// §2): one that is no six hexadecimal pairs separated by colons, the empty one among them;
+    /// the all-zero one; one with the group bit of RFC 7042 §2.1 set, the broadcast address among
+    /// them; and a virtual MAC address of a router group, by [`is_virtual_router_mac`].
+    #[must_use]
+    pub fn mac_names_no_device(mac: &str) -> bool {
+        let octets: Option<Vec<u8>> = mac
+            .split(':')
+            .map(|pair| {
+                let hex = pair.len() == 2 && pair.bytes().all(|b| b.is_ascii_hexdigit());
+                hex.then(|| u8::from_str_radix(pair, 16).ok()).flatten()
+            })
+            .collect();
+        match octets.as_deref() {
+            Some(octets @ [first, _, _, _, _, _]) => {
+                octets.iter().all(|&o| o == 0) || first & 1 == 1 || is_virtual_router_mac(mac)
+            }
+            _ => true,
+        }
+    }
+
     /// Whether a device's own list of addresses leaves an address out
     /// (API-devices-merge-by-identifier-strength §21): the unspecified or a loopback address, in
     /// IPv4 and in IPv6, an IPv4-mapped address read as its IPv4 address. It keeps a link-local
@@ -190,4 +234,29 @@ pub mod port_id {
     pub const NETWORK_ADDRESS: &str = "network-address";
     /// An agent circuit ID of DHCP's relay agent information, in hexadecimal.
     pub const AGENT_CIRCUIT_ID: &str = "agent-circuit-id";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::identifier::mac_names_no_device;
+
+    // Verifies: API-endpoints-by-learned-mac
+    #[test]
+    fn a_mac_address_of_one_unicast_device_names_it_and_no_other_does() {
+        assert!(!mac_names_no_device("00:00:5e:00:53:01"));
+        assert!(!mac_names_no_device("02:00:5e:00:53:01"));
+        for none in [
+            "",
+            "00:00:00:00:00:00",
+            "01:00:5e:00:00:01",
+            "ff:ff:ff:ff:ff:ff",
+            "00:00:5e:00:01:01",
+            "00:00:5e:00:53",
+            "00:00:5e:00:53:01:02",
+            "00:00:5e:00:53:+1",
+            "00-00-5e-00-53-01",
+        ] {
+            assert!(mac_names_no_device(none), "{none:?}");
+        }
+    }
 }

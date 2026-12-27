@@ -1,0 +1,7 @@
+# topology.forwarding/1 as version 1 encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+0a 11 30 30 3a 30 30 3a 35 65 3a 30 30 3a 35 33 3a 30 31   # mac = "00:00:5e:00:53:01"
+10 03                                                     # interface_index = 3
+18 07                                                     # bridge_port = 7
+20 0a                                                     # vlan = 10
+2a 07 6c 65 61 72 6e 65 64                                # status = "learned"

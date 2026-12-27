@@ -15,6 +15,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use adapter_rest::Listen;
+use adapter_snmp::simulator::Bridge;
 use adapter_snmp::simulator::{Agent, Device, Neighbour};
 use app::{App, Config, Parts};
 use collector::{Collector, Pace, Rates, Reader};
@@ -239,6 +240,54 @@ fn a_run_finds_two_neighbours_and_leaves_the_excluded_agent_alone() {
     let links = api.list("links");
     assert_eq!(links.len(), 1, "{links:?}");
     assert_eq!(links[0]["state"], "confirmed", "{links:?}");
+}
+
+// Verifies: G-9 API-endpoints-by-learned-mac
+/// A switch at 127.0.0.1 whose forwarding table holds two learned entries: the run completes, and
+/// the API lists the switch and two endpoints, each known by its `learned-mac`.
+#[test]
+fn a_run_over_a_switch_lists_the_endpoints_it_learned() {
+    let bridge = Bridge {
+        ports: vec![(1, 1), (2, 2)],
+        learned: vec![
+            ([0x00, 0x00, 0x5e, 0x00, 0x53, 0x01], 1),
+            ([0x00, 0x00, 0x5e, 0x00, 0x53, 0x02], 2),
+        ],
+    };
+    let mut objects = switch(1, &[]).objects();
+    objects.extend(bridge.objects());
+    let address = "127.0.0.1:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let lab = Lab {
+        port: agent.address().port(),
+        agents: vec![agent],
+    };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.1/32"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]), ["127.0.0.1"], "{status}");
+    let devices = api.list("devices");
+    assert_eq!(devices.len(), 3, "{devices:?}");
+    let of_kind = |kind: &str| -> Vec<String> {
+        let mut values: Vec<String> = devices
+            .iter()
+            .flat_map(|d| d["identifiers"].as_array().unwrap().iter())
+            .filter(|i| i["kind"] == kind)
+            .map(|i| i["value"].as_str().unwrap().to_owned())
+            .collect();
+        values.sort();
+        values
+    };
+    assert_eq!(
+        of_kind("learned-mac"),
+        ["00:00:5e:00:53:01", "00:00:5e:00:53:02"],
+        "{devices:?}"
+    );
+    assert_eq!(of_kind("engine-id").len(), 1, "{devices:?}");
 }
 
 // Verifies: G-2

@@ -14,6 +14,7 @@ use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
+use core_model::schema::topology::forwarding::v1::Forwarding;
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::{Kind, Observation};
 use prost::Message;
@@ -56,6 +57,7 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Interfaces => of_kind(observations, kinds::INTERFACE),
         Path::Addresses => of_kind(observations, kinds::NET_ADDRESS),
         Path::Lldp | Path::Cdp => of_kind(observations, kinds::NEIGHBOR),
+        Path::Forwarding => of_kind(observations, kinds::FORWARDING),
     };
     payloads.any(|payload| match path {
         Path::System => System::decode(payload).is_ok_and(|s| !s.name.is_empty()),
@@ -63,6 +65,7 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Interfaces => Interface::decode(payload).is_ok_and(|i| i.index != 0),
         Path::Addresses => Address::decode(payload).is_ok_and(|a| !a.address.is_empty()),
         Path::Lldp | Path::Cdp => Neighbor::decode(payload).is_ok_and(|n| !n.name.is_empty()),
+        Path::Forwarding => Forwarding::decode(payload).is_ok_and(|f| !f.mac.is_empty()),
     })
 }
 
@@ -113,4 +116,24 @@ fn every_directory_of_inputs_names_a_target() {
             "tests/fuzz/{name} is no target's directory of inputs: {targets:?}"
         );
     }
+}
+
+/// The seeds of the forwarding table replay, and one of them holds a row whose index gives no MAC
+/// address of six bytes: its entry comes with `mac` empty and keeps its bridge port.
+// Verifies: API-forwarding-and-resolution-entries Q-8
+#[test]
+fn the_seeds_of_the_forwarding_table_replay_and_one_gives_an_entry_without_a_mac_address() {
+    let entries: Vec<Forwarding> = inputs(Path::Forwarding)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("seed-"))
+        .flat_map(|(_, bytes)| observe(Path::Forwarding, &bytes))
+        .filter(|o| o.kind == Some(Kind::of(kinds::FORWARDING.0, kinds::FORWARDING.1)))
+        .map(|o| Forwarding::decode(o.payload.as_slice()).unwrap())
+        .collect();
+    assert!(
+        entries
+            .iter()
+            .any(|f| f.mac.is_empty() && f.bridge_port != 0),
+        "{entries:?}"
+    );
 }
