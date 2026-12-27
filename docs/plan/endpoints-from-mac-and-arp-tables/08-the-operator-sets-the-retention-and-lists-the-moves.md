@@ -64,8 +64,7 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 ## Mode
 
-unattended once ARC-moves-kept-by-the-topology is accepted. The conditions of
-NUC-large-work-is-planned §10, each answered:
+unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
 - Tests decide criteria 1 to 5, a search and `nuc gate` the last.
 - The scope is one setting and two read routes. A wrong result costs one revert.
@@ -76,5 +75,6 @@ NUC-large-work-is-planned §10, each answered:
 - A wrong result shows as a route a role cannot reach, a refused valid setting, or an existing REST
   test failing. Criteria 1 and 3, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off where
-  ARC-moves-kept-by-the-topology is still proposed, where a route needs a role the ADR does not
+  the maintainer sent ARC-moves-kept-by-the-topology back or superseded it, or its text changed
+  since the plan landed on `main`, where a route needs a role the ADR does not
   name, or where `nuc gate` is still red after three attempts at one cause.

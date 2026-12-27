@@ -95,8 +95,8 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 ## Mode
 
-unattended once ARC-links-derived-from-forwarding-tables is accepted. The conditions of
-NUC-large-work-is-planned §10, each answered:
+unattended. The flip of ARC-links-derived-from-forwarding-tables to accepted follows this ticket
+(point 31). The conditions of NUC-large-work-is-planned §10, each answered:
 
 - Tests decide criteria 1 to 13, a search and `nuc gate` the last.
 - The scope is one new rule of the topology, one state through the stores and the REST list. No
@@ -106,6 +106,7 @@ NUC-large-work-is-planned §10, each answered:
 - A wrong result shows as a derived link where a report stands, a confirmed state, or an existing
   test of the links failing. Criteria 1, 4, and 6, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off where
-  ARC-links-derived-from-forwarding-tables is still proposed, where an existing test of the links,
+  the maintainer sent ARC-links-derived-from-forwarding-tables back or superseded it, or its text
+  changed since the plan landed on `main`, where an existing test of the links,
   of the topology in `app`, or of the REST lists has to change an assertion, where the store needs
   a schema version, or where `nuc gate` is still red after three attempts at one cause.

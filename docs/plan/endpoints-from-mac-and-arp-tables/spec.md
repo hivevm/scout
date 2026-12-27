@@ -256,7 +256,8 @@ recommendation a unless the bullet says otherwise.
 - The relaxed forms of the complement criterion, which derive switch links from incomplete tables.
 - An alert on a move, and a merge of an endpoint into a device without a correction by hand.
 - Credential code, which no ticket touches (DEV-agent-harness-of-three §11).
-- Any change of an accepted ADR, or of the status of any ADR.
+- Any change of an accepted ADR, or of the status of any ADR but the four flips of point 31, which
+  the dispatcher makes (*ADR impact*).
 - Any change of the specification but the data protection constraint of point 9, which the plan
   carries in a commit of its own.
 
@@ -278,8 +279,21 @@ recommendation a unless the bullet says otherwise.
   - ARC-links-derived-from-forwarding-tables: the state derived, the uplink, and the two rules of
     a derived link;
   - ARC-moves-kept-by-the-topology: the location, the move, its retention, its store, and its API.
-- Every ticket depends on at least one of them and stops while it is proposed. Only the maintainer
-  decides an ADR and its status (DEV-agent-harness-of-three §1).
+- Every ticket depends on at least one of them. The maintainer accepted the four on 2026-12-27
+  (point 28). Only the maintainer decides an ADR and its status (DEV-agent-harness-of-three §1).
+- A ticket implements its ADRs while they are proposed
+  (NUC-decisions-are-proposed-then-accepted §4).
+- Each ADR flips to accepted with the ticket whose tests first cite it
+  (NUC-decisions-are-proposed-then-accepted §5). An accepted ADR that no test cites fails
+  `nuc check` (NUC-decisions-cite-tests §3). The flips follow point 31:
+  - API-forwarding-and-resolution-entries and API-endpoints-by-learned-mac with ticket 01;
+  - ARC-links-derived-from-forwarding-tables with ticket 03;
+  - ARC-moves-kept-by-the-topology with ticket 07.
+- A flip changes the header line and the index row alone, in a commit of ADRs only on the spec's
+  `feat/` branch. The dispatcher makes it on the maintainer's recorded yes. The ticket's session
+  does not make it.
+- A ticket stops where the maintainer sent one of its ADRs back or superseded it, or where the
+  ADR's text changed since the plan landed on `main`.
 - No accepted ADR changes. API-endpoints-by-learned-mac adds to
   API-devices-merge-by-identifier-strength,
   and ARC-moves-kept-by-the-topology adds a route to clause 7 of API-rest-on-axum-with-tokens, each

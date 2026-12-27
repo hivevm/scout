@@ -62,9 +62,7 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 ## Mode
 
-unattended once API-forwarding-and-resolution-entries, API-endpoints-by-learned-mac, and
-ARC-links-derived-from-forwarding-tables are accepted. The conditions of
-NUC-large-work-is-planned §10, each answered:
+unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
 - Tests decide criteria 1 to 5, a search and `nuc gate` the last.
 - The scope is the simulator, a binary of the role other, and one flag of the load-test script. A
@@ -75,7 +73,9 @@ NUC-large-work-is-planned §10, each answered:
   Criterion 1, seen to fail before the change, proves it right.
 - The load test itself runs on the maintainer's instruction alone. The session does not run it; the
   hand-off names the command with `--endpoints` for the maintainer to measure Q-5.
-- Stop: the session writes what it found into this ticket and hands off where one of the three
-  ADRs is still proposed, where criterion 1 shows a rule of tickets 01 to 06 or 12 deriving
+- Stop: the session writes what it found into this ticket and hands off where the maintainer
+  sent API-forwarding-and-resolution-entries, API-endpoints-by-learned-mac, or
+  ARC-links-derived-from-forwarding-tables back or superseded it, or its text changed since the
+  plan landed on `main`, where criterion 1 shows a rule of tickets 01 to 06 or 12 deriving
   wrongly (a finding for the backlog, not a fix here), or where `nuc gate` is still red after
   three attempts at one cause.

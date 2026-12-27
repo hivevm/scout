@@ -86,9 +86,7 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 ## Mode
 
-unattended once API-forwarding-and-resolution-entries, API-endpoints-by-learned-mac, and
-ARC-links-derived-from-forwarding-tables are accepted. The conditions of
-NUC-large-work-is-planned §10, each answered:
+unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
 - Tests decide criteria 1 to 8, a search and `nuc gate` the last.
 - The scope is one rule of the inventory and one field of `Device` through two stores and the
@@ -98,7 +96,9 @@ NUC-large-work-is-planned §10, each answered:
 - A wrong result shows as a missing or extra address, an address kept after its entry left, a
   device recognized by a resolved address, or a test of the identity rules failing. Criteria 1,
   2, and 4, seen to fail before the change, prove it right.
-- Stop: the session writes what it found into this ticket and hands off where one of the three
-  ADRs is still proposed, where the SQLite store needs a schema version for the resolved
+- Stop: the session writes what it found into this ticket and hands off where the maintainer
+  sent API-forwarding-and-resolution-entries, API-endpoints-by-learned-mac, or
+  ARC-links-derived-from-forwarding-tables back or superseded it, or its text changed since the
+  plan landed on `main`, where the SQLite store needs a schema version for the resolved
   addresses, where a test of `identity.rs` has to change an assertion, or where `nuc gate` is
   still red after three attempts at one cause.

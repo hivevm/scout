@@ -75,8 +75,7 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 ## Mode
 
-unattended once API-endpoints-by-learned-mac is accepted. The conditions of
-NUC-large-work-is-planned §10, each answered:
+unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
 - Tests decide criteria 1 to 7, a search and `nuc gate` the rest.
 - The scope is one lookup of `core-model` and two rules of the inventory. A wrong result costs one
@@ -86,7 +85,8 @@ NUC-large-work-is-planned §10, each answered:
 - A wrong result shows as a device twice, a merge the identity tests forbid, or one of those tests
   failing. Criteria 1 and 3, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off where
-  API-endpoints-by-learned-mac is still proposed, where a test of `identity.rs` has to change an
+  the maintainer sent API-endpoints-by-learned-mac back or superseded it, or its text changed
+  since the plan landed on `main`, where a test of `identity.rs` has to change an
   assertion, where the rule of clause 8 contradicts a clause of
   API-devices-merge-by-identifier-strength,
   or where `nuc gate` is still red after three attempts at one cause.

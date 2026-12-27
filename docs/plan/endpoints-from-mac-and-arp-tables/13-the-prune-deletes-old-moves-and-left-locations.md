@@ -60,8 +60,7 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 ## Mode
 
-unattended once ARC-moves-kept-by-the-topology is accepted. The conditions of
-NUC-large-work-is-planned §10, each answered:
+unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
 - Tests decide criteria 1 to 5, a search and `nuc gate` the last.
 - The scope is two deletions of one method of one adapter and the value `app` passes it. It adds
@@ -73,7 +72,8 @@ NUC-large-work-is-planned §10, each answered:
   or before its retention, or another result deleted. Criteria 1 and 2, seen to fail before the
   change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
-  - ARC-moves-kept-by-the-topology is still proposed: it does nothing else;
+  - the maintainer sent ARC-moves-kept-by-the-topology back or superseded it, or its text changed
+    since the plan landed on `main`: the session does nothing else;
   - the prune has to delete another result than a move or a latest location;
   - an existing prune test has to change an assertion;
   - `nuc gate` is still red after three attempts at one cause.

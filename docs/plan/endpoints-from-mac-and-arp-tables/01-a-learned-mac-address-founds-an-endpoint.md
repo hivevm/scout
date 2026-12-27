@@ -120,8 +120,9 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 ## Mode
 
-unattended once API-forwarding-and-resolution-entries and API-endpoints-by-learned-mac are
-accepted. The conditions of NUC-large-work-is-planned §10, each answered:
+unattended. The flip of API-forwarding-and-resolution-entries and API-endpoints-by-learned-mac
+to accepted follows this ticket (point 31). The conditions of NUC-large-work-is-planned §10, each
+answered:
 
 - Tests decide criteria 1 to 12; a search and `nuc gate` decide the last three.
 - The scope is a new kind, a new reading, and a new rule of the inventory beside the old ones. A
@@ -133,8 +134,9 @@ accepted. The conditions of NUC-large-work-is-planned §10, each answered:
   of the reader, the identity rules, or the runs failing. Criteria 1, 6, and 10, seen to fail
   before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
-  - API-forwarding-and-resolution-entries or API-endpoints-by-learned-mac is still proposed when
-    the session starts: it does nothing else;
+  - the maintainer sent API-forwarding-and-resolution-entries or API-endpoints-by-learned-mac
+    back or superseded it, or its text changed since the plan landed on `main`: the session does
+    nothing else;
   - a criterion needs an ADR, the specification, or another schema than the new one changed;
   - an existing test has to change an assertion;
   - the RFC text names an object differently from the ADR;

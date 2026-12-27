@@ -91,7 +91,8 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 ## Mode
 
-unattended once ARC-moves-kept-by-the-topology is accepted. The maintainer answered question 14
+unattended. The flip of ARC-moves-kept-by-the-topology to accepted follows this ticket
+(point 31). The maintainer answered question 14
 on 2026-12-27 by the change of the specification's data protection constraint (point 9), which
 lands with the plan's pull request. The conditions of NUC-large-work-is-planned §10, each
 answered:
@@ -109,7 +110,8 @@ answered:
   the location stays left, or the migration test failing. Criteria 1, 3, 4, and 9, seen to fail
   before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
-  - ARC-moves-kept-by-the-topology is still proposed: it does nothing else;
+  - the maintainer sent ARC-moves-kept-by-the-topology back or superseded it, or its text changed
+    since the plan landed on `main`: the session does nothing else;
   - a store has to delete a result;
   - the migration loses a result of version 8;
   - an existing test of the links, the stores, or the prune has to change an assertion;

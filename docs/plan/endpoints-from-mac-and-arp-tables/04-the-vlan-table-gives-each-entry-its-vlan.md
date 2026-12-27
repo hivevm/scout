@@ -83,8 +83,7 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 ## Mode
 
-unattended once API-forwarding-and-resolution-entries is accepted. The conditions of
-NUC-large-work-is-planned §10, each answered:
+unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
 - Tests decide criteria 1 to 8, a search and `nuc gate` the last.
 - The scope is the reader of one adapter, its simulator, and one fuzz target. A wrong result
@@ -96,6 +95,7 @@ NUC-large-work-is-planned §10, each answered:
 - A wrong result shows as a wrong VLAN or status in the tests, or a run's endpoints missing.
   Criteria 1 and 4, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off where
-  API-forwarding-and-resolution-entries is still proposed, where the RFC text names an object
+  the maintainer sent API-forwarding-and-resolution-entries back or superseded it, or its text
+  changed since the plan landed on `main`, where the RFC text names an object
   differently from the ADR, where a fuzz target needs a change of the toolchain ADR, or where
   `nuc gate` is still red after three attempts at one cause.

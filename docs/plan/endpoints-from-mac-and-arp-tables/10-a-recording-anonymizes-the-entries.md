@@ -60,8 +60,7 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 ## Mode
 
-unattended once API-forwarding-and-resolution-entries is accepted. The conditions of
-NUC-large-work-is-planned §10, each answered:
+unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
 - Tests decide criteria 1 to 4, a search and `nuc gate` the last.
 - The scope is the anonymizer of one module of the simulator. A wrong result costs one revert.
@@ -71,6 +70,7 @@ NUC-large-work-is-planned §10, each answered:
   value let through, which criteria 1 and 3 catch. Both, seen to fail before the change, prove it
   right.
 - Stop: the session writes what it found into this ticket and hands off where
-  API-forwarding-and-resolution-entries is still proposed, where a value of the new kinds cannot
+  the maintainer sent API-forwarding-and-resolution-entries back or superseded it, or its text
+  changed since the plan landed on `main`, where a value of the new kinds cannot
   be made up without changing the shape the specification lets stay, or where `nuc gate` is still
   red after three attempts at one cause.
