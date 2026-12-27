@@ -688,6 +688,36 @@ fn a_device_with_only_an_address_is_recognized_by_address_scope_and_object_ident
 
 // Verifies: API-devices-merge-by-identifier-strength G-5
 #[test]
+fn an_object_identifier_with_one_leading_dot_agrees_with_it_without() {
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)]).system(ZYXEL),
+            Probe::new("r2", 2_000, &[("address", A)]).system(&format!(".{ZYXEL}")),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5
+#[test]
+fn a_device_first_seen_with_a_leading_dot_is_named_by_the_object_identifier_without_it() {
+    // One leading dot goes; several stay as they came, as `enterprise` reads them.
+    for (object_id, named) in [
+        (format!(".{ZYXEL}"), ZYXEL.to_owned()),
+        (format!("..{ZYXEL}"), format!("..{ZYXEL}")),
+    ] {
+        let devices = derive(
+            vec![Probe::new("r1", 1_000, &[("address", A)]).system(&object_id)],
+            vec![],
+        );
+        assert_eq!(devices.len(), 1, "{devices:#?}");
+        assert_eq!(devices[0].id.0, format!("lab/address={A}/object={named}"));
+    }
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5
+#[test]
 fn an_address_that_answered_becomes_the_device_queried_there() {
     let devices = derive(
         vec![

@@ -49,9 +49,14 @@ pub(crate) struct Sighting {
 }
 
 impl Sighting {
-    /// The object identifier of the device, empty if unknown.
+    /// The object identifier of the device, empty if unknown. One leading dot is read as without
+    /// it, as [`enterprise`] reads it; several leading dots stay as they came.
     pub fn object_id(&self) -> &str {
-        self.system.as_ref().map_or("", |s| s.object_id.as_str())
+        let object_id = self.system.as_ref().map_or("", |s| s.object_id.as_str());
+        object_id
+            .strip_prefix('.')
+            .filter(|rest| !rest.starts_with('.'))
+            .unwrap_or(object_id)
     }
 
     /// Its identifiers and the addresses asked together.
