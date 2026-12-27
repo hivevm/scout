@@ -37,9 +37,9 @@
     "index": "git config merge.adr-index.driver '.githooks/merge-adr-index %O %A %B %S %X %Y'"
   },
 
-  // Runs inside the container once it is created. ShellCheck comes from the base image's signed
-  // Debian archive, so the pre-push hook runs the shell lint CI runs; without it the lint skips
-  // itself locally. cargo-deny is built from crates.io at a pinned version
+  // Runs inside the container once it is created. ShellCheck is installed from the base image's
+  // signed Debian archive, since nuc gate runs it on the shell scripts, locally as in CI; a gate
+  // without it fails. cargo-deny is built from crates.io at a pinned version
   // (OPS-dev-container-with-nuc);
   // run in the workspace, cargo first installs the toolchain rust-toolchain.toml pins.
   // cargo-mutants, which the mutants sensor runs, is built after it in the same entry, since the
