@@ -7,8 +7,9 @@
 # of this domain fails the check wherever it stands, in a commit, staged, or changed, and the
 # failure names its file. The redaction marker REDACTED, a field of the code, and a clean
 # repository pass. A fixture without .gitleaks.toml holds the check to gitleaks' default rules.
-# A config that GITLEAKS_CONFIG or GITLEAKS_CONFIG_TOML names, and that misses a credential of
-# this domain, does not hide it: the check passes .gitleaks.toml as --config, which wins.
+# A config that GITLEAKS_CONFIG names or GITLEAKS_CONFIG_TOML holds, and that misses a
+# credential of this domain, does not hide it: the check passes .gitleaks.toml as --config,
+# which wins.
 # Without gitleaks the check skips outside CI and fails in CI. The fake credentials are built at
 # run time, so this file carries none.
 #
