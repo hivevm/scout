@@ -39,6 +39,8 @@ The forces:
   2026-12-27 (point 9), says that the MAC addresses and resolved addresses of endpoints can be
   personal data. It bounds the retention of their locations and moves, which
   ARC-moves-kept-by-the-topology decides. It names no retention of an endpoint itself.
+- The maintainer decided on 2026-12-27 that an endpoint itself is never removed, a named limit
+  of the spec, and that its resolved addresses go with their entries (points 22 and 25).
 
 The maintainer decided questions 8, 9, 10, 11, and 15 of the spec on 2026-12-27, each by its
 recommendation a (point 16).
@@ -87,13 +89,13 @@ learned MAC address.
 
 **The endpoint.**
 
-6. A sighting of clause 4 that clause 5 does not name a device for must join the device that holds
-   its `learned-mac`.
+6. A sighting of clause 4 whose MAC address no device holds as its own must join the device that
+   holds it as its `learned-mac`.
    - It must join none where several devices hold it.
    - This is the recognition of a sighting, as clause 9 of API-devices-merge-by-identifier-strength
      recognizes one by its address. It merges no two devices.
-7. A sighting of clause 4 that clause 5 names no device for must found a device, the endpoint.
-   - It must found none where clause 6 joins it to a device.
+7. A sighting of clause 4 whose MAC address no device holds, neither as its own nor as its
+   `learned-mac`, must found a device, the endpoint.
    - Its identifier is its scope and its `learned-mac`, by the third case of clause 12 of
      API-devices-merge-by-identifier-strength.
    - It was first seen at the earliest time of its entries.
@@ -117,6 +119,7 @@ learned MAC address.
    - Such an address must recognize no device, by clause 9 of
      API-devices-merge-by-identifier-strength or any other.
    - It must list an address outside the allowed ranges of its scope too.
+   - A device must list such an address only while a resolution entry in force resolves it.
 10. A resolution entry must make no link.
 
 **Out of scope:**
@@ -124,8 +127,8 @@ learned MAC address.
 - the links of an endpoint and its moves, which their own ADRs decide;
 - a device that queries a resolved address, which G-2 does not ask for;
 - private MAC addresses that a phone or laptop changes. Each is an endpoint of its own;
-- an endpoint that a device later shows to be itself by a strong or medium identifier. The two stay
-  apart, and the operator merges them by hand (G-13);
+- an endpoint that a device later shows to be itself by a strong or medium identifier, where
+  clause 8 does not join them. The two stay apart, and the operator merges them by hand (G-13);
 - how a correction by hand names an endpoint, which clause 18 of
   API-devices-merge-by-identifier-strength already decides.
 
@@ -174,12 +177,15 @@ learned MAC address.
 - Negative: two queried devices that list one MAC address, such as a clone, a bond, or a pair of
   high availability, continue the endpoint once. The second stays a device of its own (clause 8).
 - Negative: an endpoint is a device, and pruning deletes no device (API-derive-per-wave §8). Its MAC
-  address and its resolved addresses stay listed after the endpoint left every table. The extended
-  constraint bounds its locations and moves, not the endpoint. The maintainer decides at the
-  acceptance whether that suffices.
+  address stays listed after the endpoint left every table. Its resolved addresses go with their
+  entries. The extended constraint bounds its locations and moves, not the endpoint.
+  - The maintainer accepted this on 2026-12-27 as a named limit of the spec (points 22 and 25).
+  - Removing a device needs a decision of its own before the system runs in a network of
+    personal devices. The backlog holds it.
 - Follow-ups: the glossary's entry *Endpoint* widens to a device known by its learned MAC address,
-  also one never seen at a switch port; whether discovery queries resolved addresses; the merge of
-  an endpoint into a device that holds its MAC address once it is queried.
+  also one never seen at a switch port; whether discovery queries resolved addresses; the removal
+  of a device no longer seen; the merge of an endpoint into a device that holds its MAC address
+  once it is queried.
 
 ## Enforcement
 
@@ -197,6 +203,8 @@ The tests of `crates/mod-inventory/tests/endpoints.rs` cite this ADR with
 - `a_second_device_that_lists_a_continued_endpoints_mac_address_stays_apart` (clause 8);
 - `a_device_lists_the_addresses_resolved_to_its_mac_address_apart_from_its_own` (clause 9);
 - `a_resolved_address_recognizes_no_device` (clause 9);
+- `a_resolved_address_goes_with_its_entry` (clause 9);
+- `a_queried_device_lists_the_addresses_resolved_to_its_interfaces_mac_address` (clause 9);
 - `the_endpoints_of_the_same_entries_get_the_same_identifiers` (clause 7, with clause 13 of
   API-devices-merge-by-identifier-strength).
 
