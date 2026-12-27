@@ -5,10 +5,10 @@
 mod common;
 
 use app::{App, Config};
-use core_app::{DeviceFilter, Inquiry, ObservationIntake, Page};
+use core_app::{DeviceFilter, Inquiry, ObservationIntake, Page, ScopeDefinition};
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::system::v1::System;
-use core_model::{Batch, Device, Identifier, Kind, Observation, Source, kinds};
+use core_model::{Batch, Device, Identifier, Kind, Name, Observation, Scope, Source, kinds};
 use prost::Message;
 use tempfile::TempDir;
 
@@ -80,7 +80,9 @@ fn components<C: Inquiry>(core: &C) -> Vec<String> {
 }
 
 /// The runs of the criteria in turn on one core.
-fn lists_follow_the_last_complete_list<C: Inquiry + ObservationIntake>(core: &C) {
+fn lists_follow_the_last_complete_list<C: Inquiry + ObservationIntake + ScopeDefinition>(core: &C) {
+    core.define_scope(&Scope::named(Name::new("lab").unwrap()))
+        .unwrap();
     let first = core.submit(run("r1", &["X", "M"])).unwrap();
     assert_eq!(first.stored.len(), 3);
     assert_eq!(components(core), ["M", "X"]);

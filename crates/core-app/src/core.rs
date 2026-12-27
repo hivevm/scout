@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use core_model::topology::{EndDevice, placeholder_id};
-use core_model::{AddressRange, Batch, Device, Scope};
+use core_model::{AddressRange, Batch, Device, Name, Scope};
 
 use crate::derive::{DeriveInput, DeriveScope, Derived, Deriver};
 use crate::error::{DefineError, IntakeError, QueryError, StoreError};
@@ -80,6 +80,8 @@ fn validate(batch: &Batch) -> Result<(), IntakeError> {
             "no identifier"
         } else if observation.scope.is_empty() {
             "no scope"
+        } else if Name::new(&observation.scope).is_err() {
+            "a scope that is no name"
         } else if observation.subject.is_empty() {
             "no subject"
         } else if observation
@@ -115,6 +117,18 @@ impl ObservationIntake for Core {
 impl RunIntake for Core {
     fn take_in(&self, batch: Batch) -> Result<Receipt, IntakeError> {
         validate(&batch)?;
+        let defined = self.repository.scopes()?;
+        let undefined = batch.observations.iter().position(|observation| {
+            !defined
+                .iter()
+                .any(|scope| scope.name == observation.scope.as_str())
+        });
+        if let Some(index) = undefined {
+            return Err(IntakeError::Invalid {
+                index,
+                reason: "a scope not defined",
+            });
+        }
         let changes = self.repository.append(&batch)?;
         Ok(Receipt {
             stored: changes.stored,

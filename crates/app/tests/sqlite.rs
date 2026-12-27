@@ -71,6 +71,7 @@ fn after_a_restart_the_inquiry_lists_the_same_devices() {
     let config = config(&dir);
     let before = {
         let app = App::open(&config, common::idle()).unwrap();
+        define_lab(&app);
         let observations = vec![
             reachable("o1", "192.0.2.10", true),
             reachable("o2", "192.0.2.11", true),
@@ -99,6 +100,7 @@ fn the_configured_retention_decides_what_pruning_removes() {
         },
     )
     .unwrap();
+    define_lab(&app);
     // Two states of one subject: the first is a change older than the retention.
     for observation in [
         reachable("o1", "192.0.2.10", false),
@@ -156,6 +158,7 @@ fn a_device_keeps_its_identifier_from_batch_to_batch_and_across_a_restart() {
     let config = config(&dir);
     let first = {
         let app = App::open(&config, common::idle()).unwrap();
+        define_lab(&app);
         let observations = vec![reachable("o1", "192.0.2.10", true)];
         app.core().submit(Batch { observations }).unwrap();
         devices(&app)
@@ -188,6 +191,7 @@ fn a_device_keeps_its_identifier_after_pruning_removes_the_observation_it_was_fo
         },
     )
     .unwrap();
+    define_lab(&app);
     // Founded on an answered address, then known by its serial number, then the address answers
     // again in a later state, which leaves the founding observation an old change.
     for observations in [

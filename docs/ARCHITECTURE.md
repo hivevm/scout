@@ -355,7 +355,8 @@ lives between them. Only what a newcomer would otherwise reconstruct from code.
 
 An observation travels from a source through `ObservationIntake::submit` into the core. The core
 checks that each observation carries an identifier, a scope, a subject, and a kind with a
-version, and hands the repository the batch alone. In one unit of work, the repository stores
+version, that its scope is a name, and that the scope is defined, and hands the repository the
+batch alone. In one unit of work, the repository stores
 only what changes the lists in force of the same subject and kind in the same scope, as
 `to_store` of `core-app` decides for every adapter: a complete list, the observations of one
 subject, kind, and run, it compares as a whole with the last complete list before it and
