@@ -702,7 +702,7 @@ fn an_object_identifier_with_one_leading_dot_agrees_with_it_without() {
 // Verifies: API-devices-merge-by-identifier-strength G-5
 #[test]
 fn a_device_first_seen_with_a_leading_dot_is_named_by_the_object_identifier_without_it() {
-    // One leading dot goes; several stay as they came, as `enterprise` reads them.
+    // One leading dot goes, as `enterprise` reads it; several stay as they came.
     for (object_id, named) in [
         (format!(".{ZYXEL}"), ZYXEL.to_owned()),
         (format!("..{ZYXEL}"), format!("..{ZYXEL}")),
