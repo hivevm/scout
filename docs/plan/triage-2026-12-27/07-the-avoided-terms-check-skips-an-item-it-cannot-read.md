@@ -3,7 +3,8 @@
 <!-- Filed on 2026-12-27 from the read-only audit of the bash scripts of that day, without a spec.
      The maintainer decided that day how to file its findings: this ticket takes the rows of
      scripts/lib/rules.sh that nothing reads, by the audit's recommendation on its question 1,
-     and two stale comments beside them. The findings of check-pins.sh belong to ticket 04. -->
+     and two stale comments beside them. The branch of ticket 04 takes up the findings of
+     check-pins.sh. -->
 
 ## What to build
 

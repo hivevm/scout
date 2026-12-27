@@ -46,5 +46,5 @@ none. Few entries that hold beat many that are skimmed; which go is
 - **A sensor of the project's own is `scripts/report-<name>.sh`** — its self-test,
   `scripts/test-report-<name>.sh`, cites NUC-checks-run-by-nuc in its `Verifies:` line by hand,
   since the rule `traceability/sensor-tests` binds only a script `scripts/sensor-<name>.sh`. A
-  third takes the same name, so that review holds all of them one way and none falls under the
-  rule by its name alone.
+  further sensor takes the same name, so that review holds all of them one way and none falls
+  under the rule by its name alone.
