@@ -18,3 +18,5 @@ claim are open questions for the template beside it.
 **Where:** NUC-main-only-via-pr §2 and its *Latitude*; NUC-base-is-fixed §1; the `work-tickets`
 skill, section 2; the harness entry of the `propose-adr` catalogue;
 `docs/adr/DEV-agents-merge-bound-green-branches.md`, clause 7.
+
+Drafted: 2026-12-26
