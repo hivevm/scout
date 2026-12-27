@@ -442,7 +442,10 @@ impl<'a> Rules<'a> {
         }
     }
 
-    /// Applies a merge by hand: every device holding an identifier of either side becomes one.
+    /// Applies a merge by hand: every device holding an identifier or a device of either side
+    /// becomes one, also where one side matches no device. Each derivation applies the stored
+    /// correction again. A device that comes to hold a side no device held before joins the
+    /// others in the next derivation.
     fn merge_by_hand(&mut self, correction: &Correction) {
         let holding = |side: &Side| -> BTreeSet<usize> {
             (0..self.groups.len())
@@ -450,12 +453,8 @@ impl<'a> Rules<'a> {
                 .filter(|&g| touches(&self.holds(g), side))
                 .collect()
         };
-        let first = holding(&correction.first);
-        let second = holding(&correction.second);
-        if first.is_empty() || second.is_empty() {
-            return;
-        }
-        let all: BTreeSet<usize> = first.union(&second).copied().collect();
+        let mut all = holding(&correction.first);
+        all.extend(holding(&correction.second));
         let mut all = all.into_iter();
         let Some(into) = all.next() else { return };
         for from in all {

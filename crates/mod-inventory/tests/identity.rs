@@ -12,7 +12,7 @@ use core_model::schema::inventory::correction::v1::{Correction, correction::Acti
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
-use core_model::{Conflict, Device, Identifier, Kind, Observation, Source};
+use core_model::{Conflict, Device, Identifier, Kind, Merge, Observation, Source};
 use mod_inventory::Inventory;
 use prost::Message;
 use std::collections::BTreeSet;
@@ -2293,6 +2293,131 @@ fn a_merge_by_hand_names_devices_by_their_identifiers() {
         "{:#?}",
         after[2]
     );
+}
+
+/// A device known by the engine ID `engine` at `address`, in run `run`.
+fn engine_at(run: &str, at_ms: i64, address: &str, engine: &str) -> Vec<Observation> {
+    probe(Probe::new(run, at_ms, &[("address", address), ("engine-id", engine)]).system(ZYXEL))
+}
+
+fn engines(ids: &[&str]) -> Vec<Identifier> {
+    ids.iter().map(|e| Identifier::of("engine-id", e)).collect()
+}
+
+/// The merges by hand of each device.
+fn merges_by_hand(devices: &[Device]) -> Vec<Vec<Merge>> {
+    let by_hand = |d: &Device| d.merges.iter().filter(|m| m.by_hand).cloned().collect();
+    devices.iter().map(by_hand).collect()
+}
+
+/// The merge by hand of the correction `merge` of `e1` and `e2` with `e3`.
+fn merge_of_e1_e2_with_e3() -> Merge {
+    Merge {
+        by: None,
+        held: engines(&["e1", "e2"]),
+        joined: engines(&["e3"]),
+        evidence: vec!["merge".to_owned()],
+        by_hand: true,
+    }
+}
+
+// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+#[test]
+fn a_merge_by_hand_one_side_of_which_matches_no_device_joins_the_devices_of_the_other() {
+    let merge = correction(
+        "merge",
+        2_000,
+        Action::Merge,
+        &engines(&["e1", "e2"]),
+        &engines(&["e3"]),
+    );
+    let devices = derive_all(
+        [
+            engine_at("r1", 1_000, A, "e1"),
+            engine_at("r1", 1_000, B, "e2"),
+            vec![merge],
+        ]
+        .concat(),
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    let sides = merge_of_e1_e2_with_e3();
+    assert_eq!(merges_by_hand(&devices), [vec![sides]], "{devices:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+#[test]
+fn a_stored_merge_by_hand_joins_the_device_of_its_other_side_once_it_appears() {
+    let merge = correction(
+        "merge",
+        2_000,
+        Action::Merge,
+        &engines(&["e1", "e2"]),
+        &engines(&["e3"]),
+    );
+    let c = "192.0.2.12";
+    let after = derive_batches(vec![
+        [
+            engine_at("r1", 1_000, A, "e1"),
+            engine_at("r1", 1_000, B, "e2"),
+            vec![merge],
+        ]
+        .concat(),
+        engine_at("r3", 3_000, c, "e3"),
+    ]);
+    assert_eq!(after[0].len(), 1, "{:#?}", after[0]);
+    assert_eq!(after[1].len(), 1, "{:#?}", after[1]);
+    assert_eq!(after[1][0].id, after[0][0].id);
+    assert_eq!(after[1][0].addresses, [A, B, c]);
+    let sides = merge_of_e1_e2_with_e3();
+    assert_eq!(
+        merges_by_hand(&after[1]),
+        [vec![sides.clone(), sides]],
+        "{:#?}",
+        after[1]
+    );
+}
+
+// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+#[test]
+fn a_merge_by_hand_whose_other_side_names_no_device_joins_the_devices_of_the_first() {
+    let mut merge = correction("merge", 2_000, Action::Merge, &engines(&["e1", "e2"]), &[]);
+    let mut payload = Correction::decode(merge.payload.as_slice()).unwrap();
+    payload.second_devices = vec!["lab/serial=890:X".to_owned()];
+    merge.payload = payload.encode_to_vec();
+    merge
+        .subject
+        .push(Identifier::of("device", "lab/serial=890:X"));
+    let devices = derive_all(
+        [
+            engine_at("r1", 1_000, A, "e1"),
+            engine_at("r1", 1_000, B, "e2"),
+            vec![merge],
+        ]
+        .concat(),
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    assert_eq!(devices[0].addresses, [A, B]);
+}
+
+// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+#[test]
+fn a_merge_by_hand_of_one_device_with_none_leaves_it_until_the_other_appears() {
+    let merge = correction(
+        "merge",
+        2_000,
+        Action::Merge,
+        &engines(&["e1"]),
+        &engines(&["e3"]),
+    );
+    let without = derive_batches(vec![engine_at("r1", 1_000, A, "e1")]);
+    let after = derive_batches(vec![
+        [engine_at("r1", 1_000, A, "e1"), vec![merge]].concat(),
+        engine_at("r3", 3_000, B, "e3"),
+    ]);
+    assert_eq!(after[0], without[0]);
+    assert_eq!(merges_by_hand(&after[0]), [vec![]]);
+    assert_eq!(after[1].len(), 1, "{:#?}", after[1]);
+    assert_eq!(after[1][0].addresses, [A, B]);
 }
 
 // Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3

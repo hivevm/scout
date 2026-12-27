@@ -16,7 +16,8 @@ message Correction {
   enum Action {
     ACTION_UNSPECIFIED = 0;
     // The devices that hold an identifier or a device of `first` and those that hold one of
-    // `second` are one device.
+    // `second` are one device, also where one side matches no device. A device that comes to
+    // hold a side no device held before joins the others in the next derivation.
     ACTION_MERGE = 1;
     // A device that holds every identifier and every device of `first` is not joined with one
     // that holds every identifier and every device of `second`. One that holds both counts for
