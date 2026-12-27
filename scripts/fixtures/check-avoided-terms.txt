@@ -53,6 +53,11 @@ fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code a
 fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a char literal of a quote | tree | crates/a/src/lib.rs | - | fn f() { let q = '"'; let node = 1; }
 fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a char literal of an escape | tree | crates/a/src/lib.rs | - | fn f() { let q = '\''; let node = 1; }
 fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a raw string with a quote | tree | crates/a/src/lib.rs | - | fn f() { let s = r#"a"b"#; let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a byte char of a quote | tree | crates/a/src/lib.rs | - | fn f() { let q = b'"'; let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a C string with an escaped quote | tree | crates/a/src/lib.rs | - | fn f() { let s = c"a\"b"; let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a raw byte string that ends in a backslash | tree | crates/a/src/lib.rs | - | fn f() { let s = br"a\"; let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a raw C string that ends in a backslash | tree | crates/a/src/lib.rs | - | fn f() { let s = cr"a\"; let node = 1; }
+fail | code/avoided-term:listed @ crates/a/src/lib.rs:1 @ node @ "node" | code after a char beyond ASCII and a char of a quote | tree | crates/a/src/lib.rs | - | fn f() { let a = ['é','"']; let node = 1; }
 pass | !code/avoided-term:listed | a word in a line comment | tree | crates/a/src/lib.rs | - | // the pollers of a node
 pass | !code/avoided-term:listed | a word in a doc comment | tree | crates/a/src/lib.rs | - | /// The node.\nstruct Device;
 pass | !code/avoided-term:listed | a word in a block comment | tree | crates/a/src/lib.rs | - | /* the node */ struct Device;
@@ -62,6 +67,9 @@ pass | !code/avoided-term:listed | a word in a string | tree | crates/a/src/lib.
 pass | !code/avoided-term:listed | a word inside a string that spans lines | tree | crates/a/src/lib.rs | - | const S: &str = "a\nnode\n";
 pass | !code/avoided-term:listed | a word in a byte string | tree | crates/a/src/lib.rs | - | const S: &[u8] = b"node";
 pass | !code/avoided-term:listed | a word in a raw string | tree | crates/a/src/lib.rs | - | const S: &str = r#"node "edge""#;
+pass | !code/avoided-term:listed | a word in a C string | tree | crates/a/src/lib.rs | - | const S: &CStr = c"node";
+pass | !code/avoided-term:listed | a word in a raw byte string | tree | crates/a/src/lib.rs | - | const S: &[u8] = br#"node "edge""#;
+pass | !code/avoided-term:listed | a word in a raw C string | tree | crates/a/src/lib.rs | - | const S: &CStr = cr#"node "edge""#;
 pass | !code/avoided-term:listed | a word in a schema comment | tree | schema/a.proto | - | // a node\nmessage Device {}
 pass | !code/avoided-term:listed | a word in a single-quoted schema string | tree | schema/a.proto | - | option x = 'node';
 

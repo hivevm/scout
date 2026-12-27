@@ -8,8 +8,9 @@
 # scripts/fixtures/check-avoided-terms.txt, which says its format and what each case decides, so
 # that a port of the check is held to them. The reader counts a case of the outcome error, exit 2,
 # itself, since table_case maps pass and fail only. The cases below the table hold the checkout CI
-# has, the arguments, a glossary without an _Avoid:_ list, an item marked 'alone', which writes a
-# file besides the glossary, and the rows avoid_terms prints.
+# has, a file renamed on a branch, the prefixes of byte and C literals, the arguments, a glossary
+# without an _Avoid:_ list, an item marked 'alone', which writes a file besides the glossary, and
+# the rows avoid_terms prints.
 #
 # Verifies: NUC-documents-are-fixed
 #
@@ -133,6 +134,61 @@ check "no main to compare with passes locally, with a note" \
 out="$(CI=true bash "$CHECK" --root "$d" 2>&1)"; rc=$?
 check "no main to compare with fails in CI" \
   test "$rc" -eq 2 -a -n "$(grep -F 'origin/main' <<< "$out")"
+
+# --- a renamed file ------------------------------------------------------------------------------
+
+# A file on main that holds an avoided word, renamed on a branch. The rename counts by the lines it
+# changes: none when the file moves unchanged, the added line alone when it moves with one. Git
+# finds renames by default unless diff.renames is false, so the check asks for them with -M; the
+# fixture turns that setting off to hold the check to it.
+held='struct Node;\nstruct Device;\nstruct Collector;\nstruct Link;'
+renamed() {
+  local d
+  d="$(repo "$1")"
+  [[ -z "$2" ]] || git -C "$d" config diff.renames "$2"
+  write "$d" crates/a/src/lib.rs "$held"
+  git -C "$d" add -- crates/a/src/lib.rs && commit_in "$d" before
+  git -C "$d" checkout -q -b change
+  mkdir -p "$d/crates/b/src"
+  git -C "$d" mv crates/a/src/lib.rs crates/b/src/lib.rs
+  [[ -z "$3" ]] || write "$d" crates/b/src/lib.rs "$held\n$3"
+  git -C "$d" add -A && commit_in "$d" rename
+  echo "$d"
+}
+d="$(renamed rename-default '' '')"
+out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "a file renamed unchanged passes" test "$rc" -eq 0
+d="$(renamed rename-off false '')"
+out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "a file renamed unchanged passes with diff.renames false" test "$rc" -eq 0
+d="$(renamed rename-added false 'struct Edge;')"
+out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "a file renamed with a line added fails on that line" exits_with 1 "$rc" "$out" \
+  'code/avoided-term:listed @ crates/b/src/lib.rs:5 @ Edge @ "edge"'
+check "a file renamed with a line added fails on that line alone" \
+  test -n "$(grep -F '1 identifier(s)' <<< "$out")"
+
+# --- the prefixes of byte and C literals ---------------------------------------------------------
+
+# The lexer reads b"…", c"…", and b'…' as one literal, so their prefix is no identifier. Only a
+# glossary that avoids the prefix itself tells that from an identifier b or c before a plain
+# literal; the glossary of the table avoids neither.
+d="$(repo prefixes '# Glossary
+
+- **Device** — one unit the system recognizes.
+  _Avoid:_ b, c.')"
+write "$d" crates/a/src/lib.rs "fn f() { let x = b\"x\"; let y = b'x'; let z = c\"x\"; }"
+out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "the prefix of a byte string, a byte char, or a C string is no identifier" \
+  test "$rc" -eq 0
+d="$(repo prefix-ident '# Glossary
+
+- **Device** — one unit the system recognizes.
+  _Avoid:_ b, c.')"
+write "$d" crates/a/src/lib.rs "fn f() { let b = 1; }"
+out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "an identifier b of a glossary that avoids it fails" exits_with 1 "$rc" "$out" \
+  'code/avoided-term:listed @ crates/a/src/lib.rs:1 @ b @ "b"'
 
 # --- the glossary and the arguments --------------------------------------------------------------
 

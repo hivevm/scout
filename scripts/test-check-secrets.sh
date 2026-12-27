@@ -6,8 +6,9 @@
 # redaction marker, or code that names a credential, and runs the check against it. A credential
 # of this domain fails the check wherever it stands, in a commit, staged, or changed, and the
 # failure names its file. The redaction marker REDACTED, a field of the code, and a clean
-# repository pass. Without gitleaks the check skips outside CI and fails in CI. The fake
-# credentials are built at run time, so this file carries none.
+# repository pass. A fixture without .gitleaks.toml holds the check to gitleaks' default rules.
+# Without gitleaks the check skips outside CI and fails in CI. The fake credentials are built at
+# run time, so this file carries none.
 #
 # Verifies: SEC-secret-scan-as-declared-check
 #
@@ -121,6 +122,15 @@ check "a token of the Scout API in prose fails" fails "$d"
 d="$(repo token)"
 commit "$d" ci.env.sample "GITHUB_TOKEN=$fake_token"
 check "a provider token of the default rules fails" fails "$d"
+
+# Without .gitleaks.toml the check runs gitleaks on its default rules, with no --config.
+d="$(repo noconfig)"
+git -C "$d" rm -q .gitleaks.toml && git -C "$d" commit -qm "no configuration"
+commit "$d" device.toml 'description = "core switch"'
+check "a repository without .gitleaks.toml and without a secret passes" passes "$d"
+commit "$d" ci.env.sample "GITHUB_TOKEN=$fake_token"
+check "a provider token without .gitleaks.toml fails and names its file" \
+  fails_naming "$d" "ci.env.sample"
 
 # Without gitleaks on PATH: a notice outside CI, an error in CI.
 d="$(repo notool)"
