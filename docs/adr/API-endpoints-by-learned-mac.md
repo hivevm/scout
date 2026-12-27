@@ -207,6 +207,7 @@ The tests of `crates/mod-inventory/tests/endpoints.rs` cite this ADR with
 - `a_resolved_address_recognizes_no_device` (clause 9);
 - `a_resolved_address_goes_with_its_entry` (clause 9);
 - `a_queried_device_lists_the_addresses_resolved_to_its_interfaces_mac_address` (clause 9);
+- `an_endpoint_whose_mac_address_a_device_holds_as_its_own_lists_no_resolved_address` (clause 9);
 - `the_endpoints_of_the_same_entries_get_the_same_identifiers` (clause 7, with clause 13 of
   API-devices-merge-by-identifier-strength).
 

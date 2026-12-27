@@ -233,7 +233,8 @@ The tests cite this ADR with `Verifies: API-forwarding-and-resolution-entries`:
   - `the_bridge_table_is_read_where_the_vlan_table_has_no_row` (clause 8);
   - `a_filtering_database_of_one_vlan_gives_its_vlan` (clause 10);
   - `a_vlan_under_two_time_marks_counts_once` (clause 10);
-  - `each_status_is_sent_by_its_name` (clause 11).
+  - `each_status_is_sent_by_its_name` (clause 11);
+  - `a_forwarding_entry_whose_index_gives_no_mac_address_is_sent_with_mac_empty` (clause 14).
 - Tests of `crates/adapter-snmp/tests/resolution.rs`, against the agents of the simulator:
   - `a_resolution_table_read_to_its_end_is_a_complete_list_of_ipv4_and_ipv6_entries` (clauses 2,
     3, 5, 6, 12);
