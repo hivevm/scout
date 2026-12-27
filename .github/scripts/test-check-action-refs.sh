@@ -86,7 +86,7 @@ check "a reference that starts with '.' but not './' fails" fails \
   "$(repo dotted "- uses: .someone/tool@v1")"
 d="$work/bare"; mkdir -p "$d"
 check "a root without .github/workflows/ passes with a line that names it" passes_naming \
-  "$d" ".github/workflows/"
+  "$d" "No .github/workflows/"
 check "an argument it does not read exits 2" refuses \
   --root "$(repo extra "- uses: actions/checkout@v7")" --unknown
 check "the table of nuc.toml that runs nuc's sensor carries --require major-tag" \
