@@ -6,7 +6,9 @@
 # Dependabot raise it. A table of nuc.toml runs 'nuc sense action-refs --require major-tag' for
 # the form and for Dependabot's entry. This check fails on an action whose owner is neither
 # 'actions', GitHub's own, nor 'hivevm', the organization that owns this repository: another
-# owner joins by an ADR.
+# owner joins by an ADR. A local action './…' and a container 'docker://…' name no owner and are
+# skipped; a quote before a reference is dropped. A root without .github/workflows/ has nothing to
+# read and passes with a line that says so.
 #
 # Usage:
 #     .github/scripts/check-action-refs.sh [--root <dir>]
@@ -23,6 +25,11 @@ usage=".github/scripts/check-action-refs.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
 
+if [[ ! -d .github/workflows ]]; then
+  echo "No .github/workflows/ — the action references check has nothing to read."
+  exit 0
+fi
+
 # The owners: GitHub's own and the organization that owns this repository.
 allowed="actions hivevm"
 strangers=0
@@ -38,3 +45,4 @@ while IFS= read -r hit; do
   strangers=$((strangers + 1))
 done < <(grep -rnE '^[[:space:]]*(-[[:space:]]*)?uses:' .github/workflows/ 2>/dev/null)
 ((strangers == 0)) || exit 1
+echo "Action references check passed: every action of .github/workflows/ is of: $allowed."
