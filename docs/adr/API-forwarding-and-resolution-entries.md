@@ -121,6 +121,8 @@ We will send each entry of a forwarding or resolution table as one observation o
     - An entry whose address is neither an IPv4 nor an IPv6 address must be sent with `address`
       empty.
     - The reader must drop the zone of a zoned address.
+    - A forwarding entry whose index gives no MAC address of six bytes must be sent with `mac`
+      empty.
 
 **The simulator and the parsers.**
 

@@ -125,10 +125,11 @@ a move older than its own retention.
    - The deletions of this clause and of clause 2 narrow clauses 8, 12, and 15 of
      API-derive-per-wave, which this ADR extends by these two exemptions. Under them pruning
      deletes no result, an adapter deletes no result, and the repository returns the earlier
-     results as last committed. They delete no other result.
+     results as last committed. A prune must delete no other result.
 7. `scout serve` must read the move retention from the setting `move_retention_days`.
    - Its default is 90 days.
-   - It must lie within the bounds of `retention_days`.
+   - Its value must lie within the bounds that `retention_days` allows for its own value. It may
+     be larger or smaller than the value of `retention_days`.
    - `app` must pass it to each prune.
 
 **The stores and the API.**
@@ -205,6 +206,12 @@ a move older than its own retention.
 - Negative: an endpoint that left every table for longer than the retention, counted from the
   first derivation that stored its latest location as left, loses its latest location. Its next
   location records no move.
+- Negative: a latest location stays placed for as long as a list in force places its device. A
+  switch that is silent, or that is no longer asked, keeps its lists in force
+  (API-lists-in-force-by-order §8). An endpoint last learned there stays placed and gets no stamp,
+  and no prune deletes its latest location, however long ago the switch last answered. The stale
+  derived link shows the same port for as long. The retention of clause 2 does not bound this
+  case.
 - Negative: an endpoint that goes from address X to Y and back to X records one move, since the
   latest location still holds X.
 - Negative: a latest location gathers every address its device held at that port, for as long as
@@ -213,7 +220,8 @@ a move older than its own retention.
   retention until the next run. "Moves are kept no longer than their retention" holds only while
   runs go on.
 - Negative: the results grow by one location per endpoint and its moves within the retention.
-- Follow-ups: an alert on a move.
+- Follow-ups: an alert on a move; how the lists of a subject that stays silent or is no longer
+  asked end, which bounds the case of a latest location at a silent switch.
 
 ## Enforcement
 

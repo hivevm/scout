@@ -113,7 +113,8 @@ learned MAC address.
 
 9. Each device must list the addresses that the resolution entries of clause 3 resolve to its MAC
    addresses.
-   - Its MAC addresses are those it holds as its own by clause 5, and its `learned-mac`.
+   - Its MAC addresses are those it holds as its own by clause 5, and its `learned-mac` where no
+     device holds that MAC address as its own.
    - It must list each with its MAC address and its evidence.
    - It must list them apart from the addresses it holds.
    - Such an address must recognize no device, by clause 9 of
@@ -157,12 +158,11 @@ learned MAC address.
 
 ## Sources / Prior art
 
-- IEEE Std 802, *Overview and Architecture*: the individual and group bit of a MAC address, the
-  low bit of its first octet as written. Recalled, not checked against the text by this session;
-  the implementing ticket checks it.
+- RFC 7042, section 2.1, <https://www.rfc-editor.org/rfc/rfc7042.txt>: the Group bit is the bit
+  01 of the initial octet of a MAC address. Its section 2.1.2 gives the documentation range of MAC
+  addresses the tests use.
 - RFC 5798 (VRRP) and RFC 2281 (HSRP), for the virtual MAC addresses that the core already reads
   as naming no device.
-- RFC 7042, for the documentation range of MAC addresses the tests use.
 - API-devices-merge-by-identifier-strength, its clauses 1, 8, 9, 12, 14, and 22, and the
   maintainer's reading of G-5 under its clause 22.
 
@@ -178,7 +178,9 @@ learned MAC address.
   high availability, continue the endpoint once. The second stays a device of its own (clause 8).
 - Negative: an endpoint is a device, and pruning deletes no device (API-derive-per-wave §8). Its MAC
   address stays listed after the endpoint left every table. Its resolved addresses go with their
-  entries. The extended constraint bounds its locations and moves, not the endpoint.
+  entries. The resolution list of a router that is silent or no longer asked stays in force, so
+  the addresses it resolves stay listed until it answers again. The extended constraint bounds its
+  locations and moves, not the endpoint.
   - The maintainer accepted this on 2026-12-27 as a named limit of the spec (points 22 and 25).
   - Removing a device needs a decision of its own before the system runs in a network of
     personal devices. The backlog holds it.
