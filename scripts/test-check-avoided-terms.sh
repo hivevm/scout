@@ -6,8 +6,10 @@
 # it before and after a change, and asserts the exit code and the file, line, identifier, and
 # word of the line that names an avoided term. The cases stand in the table
 # scripts/fixtures/check-avoided-terms.txt, which says its format and what each case decides, so
-# that a port of the check is held to them. The cases below the table hold the checkout CI has, the
-# arguments, and a glossary without an _Avoid:_ list.
+# that a port of the check is held to them. The reader counts a case of the outcome error, exit 2,
+# itself, since table_case maps pass and fail only. The cases below the table hold the checkout CI
+# has, the arguments, a glossary without an _Avoid:_ list, an item marked 'alone', which writes a
+# file besides the glossary, and the rows avoid_terms prints.
 #
 # Verifies: NUC-documents-are-fixed
 #
@@ -59,11 +61,16 @@ write() {
   printf '%s\n' "${3//\\n/$'\n'}" > "$1/$2"
 }
 
+# exits_with <want> <exit code> <output> <field> — whether a run exited <want> and its output
+# meets the field of a case of a table.
+# shellcheck disable=SC2317,SC2329 # run by check
+exits_with() { [[ "$2" == "$1" ]] && table_holds "$3" "$4"; }
+
 # table_cases <prefix> — run each case of the table against $CHECK.
 table_cases() {
   local n=0 line want needle name how file before after d out rc
   while IFS= read -r line; do
-    table_row "$line" "^(pass|fail) \\| " || continue
+    table_row "$line" "^(pass|fail|error) \\| " || continue
     n=$((n + 1))
     IFS=$'\x1f' read -r want needle name how file before after <<< "${line// | /$'\x1f'}"
     d="$(repo "$1-$n")"
@@ -82,7 +89,13 @@ table_cases() {
       *) echo "fixture table: unknown way '$how' in '$name'" >&2; exit 2 ;;
     esac
     out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
-    table_case "$name" "$want" "$needle" "$rc" "$out"
+    if [[ "$want" == error ]]; then
+      # table_case maps pass and fail only; an error is exit 2 and a key.
+      [[ "$needle" != - ]] || { echo "fixture table: the case '$name' names no key" >&2; exit 2; }
+      check "$name (expected error with '$needle', exit $rc)" exits_with 2 "$rc" "$out" "$needle"
+    else
+      table_case "$name" "$want" "$needle" "$rc" "$out"
+    fi
   done < "$TABLE"
   ((n > 0)) || { echo "FAIL: no case read from $TABLE" >&2; failed=$((failed + 1)); }
 }
@@ -129,6 +142,23 @@ d="$(repo bare '# Glossary
 write "$d" crates/a/src/lib.rs "struct Node;"
 out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
 check "a glossary without an _Avoid:_ list passes" test "$rc" -eq 0
+
+# An item marked 'alone' reads as the item without that word.
+d="$(repo alone '# Glossary
+
+- **Collector** — the program that queries devices.
+  _Avoid:_ poller alone.')"
+write "$d" crates/a/src/lib.rs "fn f() { let pollers = 1; }"
+out="$(bash "$CHECK" --root "$d" 2>&1)"; rc=$?
+check "an item marked alone fails on its word, as an item without the mark" exits_with 1 "$rc" \
+  "$out" 'code/avoided-term:listed @ crates/a/src/lib.rs:1 @ pollers @ "poller"'
+
+# What avoid_terms prints of an item: 'A<TAB>word<TAB>term', three fields.
+printf '%s\n' '# Glossary' '' '- **Collector** — the program that queries devices.' \
+  '  _Avoid:_ poller alone, node.' > "$work/two-items.md"
+rows="$(source "$ROOT/scripts/lib/rules.sh" && avoid_terms "$work/two-items.md" | grep $'^A\t')"
+check "avoid_terms prints an item as three fields, none after the term" \
+  test "$rows" == $'A\tpoller\tCollector\nA\tnode\tCollector'
 
 d="$(repo args)"
 out="$(bash "$CHECK" --root "$d" main 2>&1)"; rc=$?
