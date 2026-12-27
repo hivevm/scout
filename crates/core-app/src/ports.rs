@@ -48,6 +48,12 @@ pub trait Inquiry {
     /// Lists the links that match the filter, one page at a time, each with its scope
     /// (API-rest-on-axum-with-tokens §11).
     ///
+    /// A placeholder at the filter's end matches the links of the placeholder that
+    /// [`placeholder_id`](core_model::topology::placeholder_id) writes from it, split once at its
+    /// first `:`. So a value of the kind address matches in canonical form, and a placeholder
+    /// without `:` matches as written. The REST test
+    /// `a_filter_of_links_by_a_placeholder_reads_its_address_in_canonical_form` decides it.
+    ///
     /// # Errors
     ///
     /// Fails with the repository.
