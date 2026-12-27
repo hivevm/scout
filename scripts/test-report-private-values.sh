@@ -27,14 +27,31 @@ TABLE="$ROOT/scripts/fixtures/report-private-values.txt"
 # case names a list it wrote itself, or none.
 unset SCOUT_PRIVATE_VALUES
 
-# Every commit of a fixture, of each step, gets one fixed date with its UTC offset, and each
-# fixture one object format, so that its hashes depend on the table alone and a run gives the
-# hashes of the last, whatever the clock, TZ, or GIT_DEFAULT_HASH. A short hash stands in the
+# Every commit of a fixture, of each step, gets one fixed date with its UTC offset, one fixed
+# author and committer, and each fixture one object format. So its hashes depend on the table, the
+# date, the identity, and the object format, and a run gives the hashes of the last, whatever the
+# clock, TZ, GIT_DEFAULT_HASH, or the identity the caller exports. A short hash stands in the
 # output; one that holds a part of a value of its case would fail the leak check on the runs of
-# that second only. BASE is the hash of the base commit of every fixture under that date.
+# that second only. BASE is the hash of the base commit of every fixture under that date and
+# that identity.
 FIXED_DATE=2001-02-03T04:05:06+01:00
+FIXED_NAME=test FIXED_EMAIL=test@example.invalid
 BASE=2e833e6af411f669e135dead68d243f42817b8fb
 export GIT_AUTHOR_DATE="$FIXED_DATE" GIT_COMMITTER_DATE="$FIXED_DATE"
+
+# An identity the environment names wins over any git config. The fixtures are built
+# under one of other values, as a caller may export, so that a commit made without the pin shows.
+export GIT_AUTHOR_NAME=caller GIT_AUTHOR_EMAIL=caller@example.invalid
+export GIT_COMMITTER_NAME=caller GIT_COMMITTER_EMAIL=caller@example.invalid
+
+# commit_in <dir> <args...> — git commit in the fixture, quiet, as the fixed author and committer.
+commit_in() {
+  local dir="$1"
+  shift
+  GIT_AUTHOR_NAME="$FIXED_NAME" GIT_AUTHOR_EMAIL="$FIXED_EMAIL" \
+    GIT_COMMITTER_NAME="$FIXED_NAME" GIT_COMMITTER_EMAIL="$FIXED_EMAIL" \
+    git -C "$dir" commit -q "$@"
+}
 
 # repo <name> — a git repository with the branch main of one commit, which holds base.txt, and
 # the branch 'work' off it, checked out; printed as its path.
@@ -42,11 +59,9 @@ repo() {
   local dir="$work/$1"
   mkdir -p "$dir"
   git -C "${dir:?}" init -q -b main --object-format=sha1
-  git -C "$dir" config user.email test@example.invalid
-  git -C "$dir" config user.name test
   echo base > "$dir/base.txt"
   git -C "$dir" add base.txt
-  git -C "$dir" commit -q -m base
+  commit_in "$dir" -m base
   git -C "$dir" switch -q -c work
   echo "$dir"
 }
@@ -151,20 +166,20 @@ while IFS= read -r line; do
       stage) write "$d" "${arg%% *}" "${arg#* }"; git -C "$d" add -- "${arg%% *}" ;;
       commit)
         write "$d" "${arg%% *}" "${arg#* }"; git -C "$d" add -- "${arg%% *}"
-        git -C "$d" commit -q -m work ;;
+        commit_in "$d" -m work ;;
       edit) write "$d" "${arg%% *}" "${arg#* }" ;;
-      message) git -C "$d" commit -q --allow-empty -m "$(printf '%b' "$arg")" ;;
+      message) commit_in "$d" --allow-empty -m "$(printf '%b' "$arg")" ;;
       config) git -C "$d" config "${arg%% *}" "${arg#* }" ;;
       touch) : > "$d/$arg"; git -C "$d" add -- "$arg" ;;
       merge)
         git -C "$d" switch -q -c side main; write "$d" side.txt side; git -C "$d" add side.txt
-        git -C "$d" commit -q -m side; git -C "$d" switch -q work
+        commit_in "$d" -m side; git -C "$d" switch -q work
         git -C "$d" merge -q --no-ff --no-commit side > /dev/null 2>&1
         write "$d" "${arg%% *}" "${arg#* }"; git -C "$d" add -- "${arg%% *}"
-        git -C "$d" commit -q -m merge ;;
+        commit_in "$d" -m merge ;;
       conflict)
-        git -C "$d" switch -q -c side; write "$d" base.txt theirs; git -C "$d" commit -q -am side
-        git -C "$d" switch -q work; write "$d" base.txt ours; git -C "$d" commit -q -am ours
+        git -C "$d" switch -q -c side; write "$d" base.txt theirs; commit_in "$d" -am side
+        git -C "$d" switch -q work; write "$d" base.txt ours; commit_in "$d" -am ours
         git -C "$d" merge -q side > /dev/null 2>&1
         write "$d" base.txt "$arg" ;;
       *) echo "fixture table: unknown step '$step' in: $line" >&2; exit 2 ;;
@@ -198,8 +213,13 @@ dates="$(for c in "$work"/case-*; do
 done | sort -u)"
 check "every commit of every fixture holds the fixed date" \
   test "$dates" == "$FIXED_DATE $FIXED_DATE"
-# The base commit, built under a TZ east of UTC and with SHA-256 as git's default, has the hash
-# BASE names: two runs, on any day, give the same hashes.
+people="$(for c in "$work"/case-*; do git -C "$c" log --all --format='%an <%ae> %cn <%ce>'; done \
+  | sort -u)"
+check "every commit of every fixture holds the fixed author and committer" \
+  test "$people" == "$FIXED_NAME <$FIXED_EMAIL> $FIXED_NAME <$FIXED_EMAIL>"
+# The base commit, built under a TZ east of UTC, with SHA-256 as git's default, and under the
+# identity of the caller's stand-in, has the hash BASE names: neither the day, the zone, git's
+# default format, nor the identity a caller exports changes the hashes.
 built="$(export TZ=XYZ-13:45 GIT_DEFAULT_HASH=sha256; git -C "$(repo constant)" rev-parse main)"
 check "the base commit of a fixture has the constant hash" test "$built" == "$BASE"
 # The leak check reads the hashes in the output: it finds the part of the MAC in the range of the
