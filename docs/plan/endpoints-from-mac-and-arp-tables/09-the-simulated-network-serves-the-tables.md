@@ -73,9 +73,9 @@ unattended. The conditions of NUC-large-work-is-planned §10, each answered:
   Criterion 1, seen to fail before the change, proves it right.
 - The load test itself runs on the maintainer's instruction alone. The session does not run it; the
   hand-off names the command with `--endpoints` for the maintainer to measure Q-5.
-- Stop: the session writes what it found into this ticket and hands off where the maintainer
-  sent API-forwarding-and-resolution-entries, API-endpoints-by-learned-mac, or
-  ARC-links-derived-from-forwarding-tables back or superseded it, or its text changed since the
-  plan landed on `main`, where criterion 1 shows a rule of tickets 01 to 06 or 12 deriving
-  wrongly (a finding for the backlog, not a fix here), or where `nuc gate` is still red after
-  three attempts at one cause.
+- Stop: the session writes what it found into this ticket and hands off where the maintainer sent
+  API-forwarding-and-resolution-entries, API-endpoints-by-learned-mac, or
+  ARC-links-derived-from-forwarding-tables back or superseded it, or its text changed since the plan
+  landed on `main` other than by its flip to accepted, where criterion 1 shows a rule of tickets 01
+  to 06 or 12 deriving wrongly (a finding for the backlog, not a fix here), or where `nuc gate` is
+  still red after three attempts at one cause.

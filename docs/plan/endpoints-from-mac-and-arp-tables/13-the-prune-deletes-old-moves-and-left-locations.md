@@ -73,7 +73,8 @@ unattended. The conditions of NUC-large-work-is-planned §10, each answered:
   change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
   - the maintainer sent ARC-moves-kept-by-the-topology back or superseded it, or its text changed
-    since the plan landed on `main`: the session does nothing else;
+    since the plan landed on `main` other than by its flip to accepted: the session does nothing
+    else;
   - the prune has to delete another result than a move or a latest location;
   - an existing prune test has to change an assertion;
   - `nuc gate` is still red after three attempts at one cause.

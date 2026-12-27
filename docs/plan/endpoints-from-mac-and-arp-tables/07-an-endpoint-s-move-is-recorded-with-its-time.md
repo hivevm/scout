@@ -111,7 +111,8 @@ answered:
   before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
   - the maintainer sent ARC-moves-kept-by-the-topology back or superseded it, or its text changed
-    since the plan landed on `main`: the session does nothing else;
+    since the plan landed on `main` other than by its flip to accepted: the session does nothing
+    else;
   - a store has to delete a result;
   - the migration loses a result of version 8;
   - an existing test of the links, the stores, or the prune has to change an assertion;

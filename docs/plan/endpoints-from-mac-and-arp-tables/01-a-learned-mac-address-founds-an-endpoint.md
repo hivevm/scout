@@ -124,19 +124,19 @@ unattended. The flip of API-forwarding-and-resolution-entries and API-endpoints-
 to accepted follows this ticket (point 31). The conditions of NUC-large-work-is-planned §10, each
 answered:
 
-- Tests decide criteria 1 to 12; a search and `nuc gate` decide the last three.
+- Tests decide criteria 1 to 13; a search and `nuc gate` decide the last three.
 - The scope is a new kind, a new reading, and a new rule of the inventory beside the old ones. A
   wrong result costs one revert.
 - It changes no ADR and not the specification (DEV-agent-harness-of-three §1). It reads no
   credential beyond what the reader already holds, and stores, encrypts, decrypts, assigns, or
   hands out none (clause 11). It is the one open ticket of the plan, worked in sequence (point 8).
 - A wrong result shows as a missing or extra observation, a device too many, or an existing test
-  of the reader, the identity rules, or the runs failing. Criteria 1, 6, and 10, seen to fail
+  of the reader, the identity rules, or the runs failing. Criteria 1, 7, and 11, seen to fail
   before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off in any of these cases:
-  - the maintainer sent API-forwarding-and-resolution-entries or API-endpoints-by-learned-mac
-    back or superseded it, or its text changed since the plan landed on `main`: the session does
-    nothing else;
+  - the maintainer sent API-forwarding-and-resolution-entries or API-endpoints-by-learned-mac back
+    or superseded it, or its text changed since the plan landed on `main` other than by its flip to
+    accepted: the session does nothing else;
   - a criterion needs an ADR, the specification, or another schema than the new one changed;
   - an existing test has to change an assertion;
   - the RFC text names an object differently from the ADR;

@@ -94,8 +94,8 @@ unattended. The conditions of NUC-large-work-is-planned §10, each answered:
   (clauses 1, 11 of DEV-agent-harness-of-three). One open ticket, worked in sequence.
 - A wrong result shows as a missing or extra entry, a wrong type, or an address kept with its
   zone. Criteria 1, 3, and 6, seen to fail before the change, prove it right.
-- Stop: the session writes what it found into this ticket and hands off where
-  the maintainer sent API-forwarding-and-resolution-entries back or superseded it, or its text
-  changed since the plan landed on `main`, where the RFC text names an object
+- Stop: the session writes what it found into this ticket and hands off where the maintainer sent
+  API-forwarding-and-resolution-entries back or superseded it, or its text changed since the plan
+  landed on `main` other than by its flip to accepted, where the RFC text names an object
   differently from the ADR, where the reading needs another count of requests than eight for a
   device without a table, or where `nuc gate` is still red after three attempts at one cause.

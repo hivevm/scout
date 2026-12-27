@@ -285,7 +285,8 @@ recommendation a unless the bullet says otherwise.
   (NUC-decisions-are-proposed-then-accepted §4).
 - Each ADR flips to accepted with the ticket whose tests first cite it
   (NUC-decisions-are-proposed-then-accepted §5). An accepted ADR that no test cites fails
-  `nuc check` (NUC-decisions-cite-tests §3). The flips follow point 31:
+  `nuc check` (NUC-decisions-cite-tests §3). The flips follow point 31, the dispatcher's
+  decision of 2026-12-27 on where each flip lands:
   - API-forwarding-and-resolution-entries and API-endpoints-by-learned-mac with ticket 01;
   - ARC-links-derived-from-forwarding-tables with ticket 03;
   - ARC-moves-kept-by-the-topology with ticket 07.
@@ -293,7 +294,7 @@ recommendation a unless the bullet says otherwise.
   `feat/` branch. The dispatcher makes it on the maintainer's recorded yes. The ticket's session
   does not make it.
 - A ticket stops where the maintainer sent one of its ADRs back or superseded it, or where the
-  ADR's text changed since the plan landed on `main`.
+  ADR's text changed since the plan landed on `main` other than by its flip to accepted.
 - No accepted ADR changes. API-endpoints-by-learned-mac adds to
   API-devices-merge-by-identifier-strength,
   and ARC-moves-kept-by-the-topology adds a route to clause 7 of API-rest-on-axum-with-tokens, each

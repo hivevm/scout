@@ -17,7 +17,8 @@ and falls back to BRIDGE-MIB's table. The new reading gets its fuzz target.
   only where `dot1qTpFdbTable` has a row (clause 10). It maps every status, `mgmt` to `static`
   (clause 11).
 - `crates/fuzz` gains a target for Q-BRIDGE-MIB's table and its VLAN map, through the seam of the
-  feature `fuzzing`, with seeds, replayed by the replay test of ticket 01 (clause 16).
+  feature `fuzzing`, with seeds, replayed by the replay test of ticket 01 (clause 16). One seed
+  holds a row whose index gives no MAC address of six bytes (clause 14).
 - The entry of `adapter-snmp` in `docs/ARCHITECTURE.md` names the tables, the fuzz targets, and
   the known limit of a switch that gives its table per VLAN only (point 3, the backlog entry on
   the forwarding table of a VLAN per community or context).
@@ -94,8 +95,8 @@ unattended. The conditions of NUC-large-work-is-planned §10, each answered:
   credentials of a job. One open ticket, worked in sequence.
 - A wrong result shows as a wrong VLAN or status in the tests, or a run's endpoints missing.
   Criteria 1 and 4, seen to fail before the change, prove it right.
-- Stop: the session writes what it found into this ticket and hands off where
-  the maintainer sent API-forwarding-and-resolution-entries back or superseded it, or its text
-  changed since the plan landed on `main`, where the RFC text names an object
-  differently from the ADR, where a fuzz target needs a change of the toolchain ADR, or where
-  `nuc gate` is still red after three attempts at one cause.
+- Stop: the session writes what it found into this ticket and hands off where the maintainer sent
+  API-forwarding-and-resolution-entries back or superseded it, or its text changed since the plan
+  landed on `main` other than by its flip to accepted, where the RFC text names an object
+  differently from the ADR, where a fuzz target needs a change of the toolchain ADR, or where `nuc
+  gate` is still red after three attempts at one cause.

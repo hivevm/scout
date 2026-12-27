@@ -105,8 +105,8 @@ unattended. The flip of ARC-links-derived-from-forwarding-tables to accepted fol
   (clauses 1, 11 of DEV-agent-harness-of-three). One open ticket, worked in sequence.
 - A wrong result shows as a derived link where a report stands, a confirmed state, or an existing
   test of the links failing. Criteria 1, 4, and 6, seen to fail before the change, prove it right.
-- Stop: the session writes what it found into this ticket and hands off where
-  the maintainer sent ARC-links-derived-from-forwarding-tables back or superseded it, or its text
-  changed since the plan landed on `main`, where an existing test of the links,
-  of the topology in `app`, or of the REST lists has to change an assertion, where the store needs
-  a schema version, or where `nuc gate` is still red after three attempts at one cause.
+- Stop: the session writes what it found into this ticket and hands off where the maintainer sent
+  ARC-links-derived-from-forwarding-tables back or superseded it, or its text changed since the plan
+  landed on `main` other than by its flip to accepted, where an existing test of the links, of the
+  topology in `app`, or of the REST lists has to change an assertion, where the store needs a schema
+  version, or where `nuc gate` is still red after three attempts at one cause.

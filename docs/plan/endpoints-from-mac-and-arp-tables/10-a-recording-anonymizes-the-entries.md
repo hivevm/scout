@@ -69,8 +69,8 @@ unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 - A wrong result shows as a made-up value that no longer matches its interface, or a real-looking
   value let through, which criteria 1 and 3 catch. Both, seen to fail before the change, prove it
   right.
-- Stop: the session writes what it found into this ticket and hands off where
-  the maintainer sent API-forwarding-and-resolution-entries back or superseded it, or its text
-  changed since the plan landed on `main`, where a value of the new kinds cannot
-  be made up without changing the shape the specification lets stay, or where `nuc gate` is still
-  red after three attempts at one cause.
+- Stop: the session writes what it found into this ticket and hands off where the maintainer sent
+  API-forwarding-and-resolution-entries back or superseded it, or its text changed since the plan
+  landed on `main` other than by its flip to accepted, where a value of the new kinds cannot be made
+  up without changing the shape the specification lets stay, or where `nuc gate` is still red after
+  three attempts at one cause.

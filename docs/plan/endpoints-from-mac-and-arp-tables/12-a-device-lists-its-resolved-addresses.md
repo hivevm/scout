@@ -71,11 +71,12 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
   `crates/mod-inventory/tests/endpoints.rs`, `crates/mod-topology/tests/forwarding.rs`,
   `crates/adapter-sqlite/src/`, `crates/adapter-memory/`, `crates/adapter-rest/src/json.rs`,
   `crates/app/tests/run.rs`, `docs/ARCHITECTURE.md`.
-- `docs/adr/API-endpoints-by-learned-mac.md` clauses 3, 4, 9, 10;
+- `docs/adr/API-endpoints-by-learned-mac.md` clauses 3, 4, 5, 8, 9, 10;
   `docs/adr/API-devices-merge-by-identifier-strength.md` clauses 8, 9.
 - Glossary: device, endpoint, resolution entry, sighting.
 - The golden path: ticket 01's endpoint from a forwarding entry, and the addresses a device holds
-  through `Device`, the stores, and the REST list.
+  through `Device`, the stores, and the REST list, and ticket 02's
+  `an_endpoint_split_by_hand_from_a_device_stays_apart` for the split.
 - The seams: the inventory's `Deriver`; the REST API of a run.
 
 ## Blocked by
@@ -88,17 +89,17 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 8, a search and `nuc gate` the last.
+- Tests decide criteria 1 to 9, a search and `nuc gate` the last.
 - The scope is one rule of the inventory and one field of `Device` through two stores and the
   REST list. A wrong result costs one revert.
 - It changes no ADR and not the specification, and touches no credential code
   (clauses 1, 11 of DEV-agent-harness-of-three). One open ticket, worked in sequence.
 - A wrong result shows as a missing or extra address, an address kept after its entry left, a
   device recognized by a resolved address, or a test of the identity rules failing. Criteria 1,
-  2, and 4, seen to fail before the change, prove it right.
-- Stop: the session writes what it found into this ticket and hands off where the maintainer
-  sent API-forwarding-and-resolution-entries, API-endpoints-by-learned-mac, or
-  ARC-links-derived-from-forwarding-tables back or superseded it, or its text changed since the
-  plan landed on `main`, where the SQLite store needs a schema version for the resolved
-  addresses, where a test of `identity.rs` has to change an assertion, or where `nuc gate` is
-  still red after three attempts at one cause.
+  2, and 5, seen to fail before the change, prove it right.
+- Stop: the session writes what it found into this ticket and hands off where the maintainer sent
+  API-forwarding-and-resolution-entries, API-endpoints-by-learned-mac, or
+  ARC-links-derived-from-forwarding-tables back or superseded it, or its text changed since the plan
+  landed on `main` other than by its flip to accepted, where the SQLite store needs a schema version
+  for the resolved addresses, where a test of `identity.rs` has to change an assertion, or where
+  `nuc gate` is still red after three attempts at one cause.

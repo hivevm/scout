@@ -73,8 +73,8 @@ unattended. The conditions of NUC-large-work-is-planned §10, each answered:
   (clauses 1, 11 of DEV-agent-harness-of-three). One open ticket, worked in sequence.
 - A wrong result shows as a link the chain does not hold, or a test of ticket 03 failing.
   Criteria 1 and 2, seen to fail before the change, prove it right.
-- Stop: the session writes what it found into this ticket and hands off where
-  the maintainer sent ARC-links-derived-from-forwarding-tables back or superseded it, or its text
-  changed since the plan landed on `main`, where the rule of clause 7 gives
-  a link the chain of criterion 1 does not hold, or where `nuc gate` is still red after three
-  attempts at one cause.
+- Stop: the session writes what it found into this ticket and hands off where the maintainer sent
+  ARC-links-derived-from-forwarding-tables back or superseded it, or its text changed since the plan
+  landed on `main` other than by its flip to accepted, where the rule of clause 7 gives a link the
+  chain of criterion 1 does not hold, or where `nuc gate` is still red after three attempts at one
+  cause.
