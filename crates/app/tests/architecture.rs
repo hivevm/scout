@@ -445,9 +445,14 @@ const ADAPTER_NAMES: &[&str] = &[
 /// The word parts of a text in lower case, split as `scripts/check-avoided-terms.sh` splits an
 /// identifier: at each character that is not alphanumeric, between a lower case letter or a digit
 /// and a capital, before the last capital of a run that a lower case letter follows, and between
-/// letters and digits. So `lldp_port`, `D-Link`, and `LldpReport` are two parts each.
+/// letters and digits. So `lldp_port`, `D-Link`, and `LldpReport` are two parts each. A `v` before
+/// a digit is a part of its own, so `cdpv2`, `CDPv2`, and `HPv2` are three parts each.
 fn words(text: &str) -> Vec<String> {
     let chars: Vec<char> = text.chars().collect();
+    let version = |i: usize| {
+        matches!(chars.get(i), Some('v' | 'V'))
+            && chars.get(i + 1).is_some_and(char::is_ascii_digit)
+    };
     let mut parts = Vec::new();
     let mut part = String::new();
     for (i, &c) in chars.iter().enumerate() {
@@ -459,10 +464,11 @@ fn words(text: &str) -> Vec<String> {
         }
         if !part.is_empty() {
             let prev = chars[i - 1];
-            let next_lower = chars.get(i + 1).is_some_and(|n| n.is_lowercase());
+            let next_lower = chars.get(i + 1).is_some_and(|n| n.is_lowercase()) && !version(i + 1);
             let breaks = (c.is_uppercase() && (prev.is_lowercase() || prev.is_numeric()))
                 || (c.is_uppercase() && prev.is_uppercase() && next_lower)
-                || c.is_numeric() != prev.is_numeric();
+                || c.is_numeric() != prev.is_numeric()
+                || version(i);
             if breaks {
                 parts.push(std::mem::take(&mut part));
             }
@@ -477,14 +483,16 @@ fn words(text: &str) -> Vec<String> {
 
 /// Whether a line of code names one name of `ADAPTER_NAMES` in any case (Q-4). A name of one word
 /// of four letters or more counts anywhere inside a word, as in `snmpv3` and `lldpd`; a shorter
-/// name or a name of several words counts as a run of word parts, as in `HpSwitch` and `TpLink`.
+/// name or a name of several words counts as a run of word parts, as in `HpSwitch` and `TpLink`,
+/// or as one word part of its parts joined, as in `tplink` but not `ScopedLink`.
 fn names(line: &str, name: &str) -> bool {
     let lower = name.to_lowercase();
     if lower.chars().count() >= 4 && lower.chars().all(char::is_alphanumeric) {
         line.to_lowercase().contains(&lower)
     } else {
         let wanted = words(name);
-        words(line).windows(wanted.len()).any(|w| w == wanted)
+        let parts = words(line);
+        parts.windows(wanted.len()).any(|w| w == wanted) || parts.contains(&wanted.concat())
     }
 }
 
@@ -1037,6 +1045,65 @@ let path = \"savedpath\";
             "f.rs:4: cdp in a core crate",
             "f.rs:5: TP-Link in a core crate",
         ]
+    );
+}
+
+// Verifies: Q-4
+#[test]
+fn a_several_word_vendor_name_written_as_one_lower_case_word_is_found() {
+    let source = "\
+mod tplink;
+let dlink = 1;
+struct Dlink;
+const extremenetworks: u8 = 0;
+";
+    assert_eq!(
+        name_violations("f.rs", source),
+        [
+            "f.rs:1: TP-Link in a core crate",
+            "f.rs:2: D-Link in a core crate",
+            "f.rs:3: D-Link in a core crate",
+            "f.rs:4: Extreme Networks in a core crate",
+        ]
+    );
+}
+
+// Verifies: Q-4
+#[test]
+fn a_short_name_with_a_version_letter_behind_it_is_found() {
+    let source = "\
+let v = cdpv2;
+const V: &str = CDPv2;
+struct HPv2;
+struct CDPV2;
+";
+    assert_eq!(
+        name_violations("f.rs", source),
+        [
+            "f.rs:1: cdp in a core crate",
+            "f.rs:2: cdp in a core crate",
+            "f.rs:3: HP in a core crate",
+            "f.rs:4: cdp in a core crate",
+        ]
+    );
+}
+
+// Verifies: Q-4
+#[test]
+fn a_word_that_only_holds_the_letters_of_a_joined_name_passes() {
+    let source = "\
+pub struct ScopedLink;
+fn links() -> Vec<ScopedLink>
+";
+    assert_eq!(name_violations("f.rs", source), Vec::<String>::new());
+}
+
+// Verifies: Q-4
+#[test]
+fn a_v_that_no_digit_follows_is_no_version_letter() {
+    assert_eq!(
+        name_violations("f.rs", "let hpvalue = 1;\n"),
+        Vec::<String>::new()
     );
 }
 
