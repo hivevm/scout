@@ -255,6 +255,24 @@ mod tests {
             ]),
             21
         );
+        // The second lies inside the first and the third inside the first alone: the reach must
+        // stay the first, or the third counts again.
+        assert_eq!(
+            size(&[
+                range("10.0.0.0", "10.0.0.20"),
+                range("10.0.0.2", "10.0.0.5"),
+                range("10.0.0.10", "10.0.0.15")
+            ]),
+            21
+        );
+        // Two of one family with a gap between them neither overlap nor touch, so both count.
+        assert_eq!(
+            size(&[
+                range("10.0.0.0", "10.0.0.9"),
+                range("10.0.0.20", "10.0.0.29")
+            ]),
+            20
+        );
         assert_eq!(
             size(&[range("10.0.0.0", "10.0.0.3"), range("::", "::3")]),
             8
