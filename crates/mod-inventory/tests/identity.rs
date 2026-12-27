@@ -1193,6 +1193,91 @@ fn an_undone_claim_stays_two_devices_run_after_run() {
     );
 }
 
+const FIRST: &str = "192.0.2.1";
+const SECOND: &str = "192.0.2.2";
+const THIRD_MODEL: &str = "1.3.6.1.4.1.890.1.17";
+
+/// A weak device of `earlier_model` asked at `earlier`, then one of `later_model` asked at
+/// `later`; then a device of `THIRD_MODEL` at each address, which holds it now; then a sighting of
+/// `ZYXEL` with weak identifiers alone, asked at both, for which clause 9 fails at both. The
+/// sighting comes last.
+fn weak_at_two_addresses(
+    (earlier, earlier_model): (&str, &str),
+    (later, later_model): (&str, &str),
+) -> Vec<Probe> {
+    vec![
+        Probe::new("r1", 1_000, &[("address", earlier)]).system(earlier_model),
+        Probe::new("r2", 2_000, &[("address", later)]).system(later_model),
+        Probe::new("r3", 3_000, &[("address", FIRST)]).system(THIRD_MODEL),
+        Probe::new("r3", 3_000, &[("address", SECOND)]).system(THIRD_MODEL),
+        Probe::new("r4", 4_000, &[("address", FIRST), ("address", SECOND)]).system(ZYXEL),
+    ]
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+#[test]
+fn a_weak_sighting_at_two_addresses_joins_the_device_founded_last_of_both() {
+    let mut probes = weak_at_two_addresses((FIRST, ZYXEL), (SECOND, ZYXEL));
+    let devices = derive(probes, vec![]);
+    assert_eq!(
+        which(&devices),
+        [
+            format!("lab/address={FIRST}/object={ZYXEL} at []"),
+            format!("lab/address={FIRST}/object={THIRD_MODEL} at []"),
+            format!("lab/address={SECOND}/object={ZYXEL} at [{FIRST} {SECOND}]"),
+            format!("lab/address={SECOND}/object={THIRD_MODEL} at []"),
+        ],
+        "{devices:#?}"
+    );
+    probes = weak_at_two_addresses((FIRST, ZYXEL), (SECOND, ZYXEL));
+    probes.pop();
+    let before = derive(probes, vec![]);
+    let earlier = |devices: &[Device]| {
+        let id = format!("lab/address={FIRST}/object={ZYXEL}");
+        devices.iter().find(|d| d.id.0 == id).cloned()
+    };
+    assert_eq!(earlier(&devices), earlier(&before), "{devices:#?}");
+    assert!(earlier(&before).is_some(), "{before:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+#[test]
+fn a_weak_sighting_at_two_addresses_joins_the_later_device_at_the_first_address() {
+    let devices = derive(
+        weak_at_two_addresses((SECOND, ZYXEL), (FIRST, ZYXEL)),
+        vec![],
+    );
+    assert_eq!(
+        which(&devices),
+        [
+            format!("lab/address={FIRST}/object={ZYXEL} at [{FIRST} {SECOND}]"),
+            format!("lab/address={FIRST}/object={THIRD_MODEL} at []"),
+            format!("lab/address={SECOND}/object={ZYXEL} at []"),
+            format!("lab/address={SECOND}/object={THIRD_MODEL} at []"),
+        ],
+        "{devices:#?}"
+    );
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+#[test]
+fn a_weak_sighting_at_two_addresses_skips_the_later_device_whose_object_disagrees() {
+    let devices = derive(
+        weak_at_two_addresses((FIRST, ZYXEL), (SECOND, OTHER_MODEL)),
+        vec![],
+    );
+    assert_eq!(
+        which(&devices),
+        [
+            format!("lab/address={FIRST}/object={ZYXEL} at [{FIRST} {SECOND}]"),
+            format!("lab/address={FIRST}/object={THIRD_MODEL} at []"),
+            format!("lab/address={SECOND}/object={OTHER_MODEL} at []"),
+            format!("lab/address={SECOND}/object={THIRD_MODEL} at []"),
+        ],
+        "{devices:#?}"
+    );
+}
+
 /// Asserts that a split of each merge's `held` against its `joined` could tell the two apart: no
 /// side is empty, and the two differ. Each side of a merge by the rules is contained in what the
 /// device holds at the moment of the merge, the first time of the observations that gives the

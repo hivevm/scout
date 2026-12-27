@@ -2,9 +2,10 @@
 //!
 //! Sightings are taken in the order they were seen. A strong or a medium identifier joins a
 //! sighting to the device that holds it, unless a strong identifier contradicts or a split by hand
-//! forbids it. A sighting with weak identifiers alone is recognized as the device that holds its
-//! address now, if their object identifiers agree or one is unknown, or else as the device founded
-//! last of those known by weak identifiers alone that were asked there; it never joins two devices.
+//! forbids it. A sighting with weak identifiers alone is recognized as the device that holds an
+//! address it was asked at now, if their object identifiers agree or one is unknown, or else as
+//! the device founded last of all those known by weak identifiers alone that were asked at one
+//! of its addresses; it never joins two devices.
 //! A sighting with a stronger identifier claims only a device known by weak identifiers alone that
 //! holds its address now. A merge by hand comes last and wins.
 //!
@@ -349,10 +350,11 @@ impl<'a> Rules<'a> {
     /// The device that may recognize a sighting by an address it was asked at, and that address.
     /// It is the device that holds the address now, if it is known by weak identifiers alone or
     /// the sighting is. Failing that, a sighting with weak identifiers alone is recognized by the
-    /// device founded last of those known by weak identifiers alone that were asked there, such as
-    /// one a split by hand keeps from the holder. Its object identifier must agree, or one of the
-    /// two be unknown; a sighting without an answer of its own carries that of the last answer of
-    /// its subject, so this is mostly the device asked there last.
+    /// device founded last of all those known by weak identifiers alone that were asked at any
+    /// address the sighting was asked at, such as one a split by hand keeps from the holder, with
+    /// the first of those addresses both were asked at. Its object identifier must agree, or one
+    /// of the two be unknown; a sighting without an answer of its own carries that of the last
+    /// answer of its subject, so this is mostly the device asked there last.
     fn holder_for(&self, sighting: usize) -> Option<(usize, String)> {
         let s = &self.sightings[sighting];
         let ids = s.all_ids();
@@ -370,17 +372,16 @@ impl<'a> Rules<'a> {
         if holder.is_some() || !weak_sighting {
             return holder;
         }
-        s.asked.iter().find_map(|address| {
-            let id = crate::sighting::address_id(address);
-            (0..self.groups.len())
-                .rev()
-                .filter(|&g| self.groups[g].merged_into.is_none())
-                .find(|&g| {
-                    let group = &self.groups[g];
-                    group.ids.contains(&id) && !group.is_identified() && may(g)
-                })
-                .map(|g| (g, address.clone()))
-        })
+        let asked_at = |g: usize| {
+            s.asked
+                .iter()
+                .find(|a| self.groups[g].ids.contains(&crate::sighting::address_id(a)))
+        };
+        (0..self.groups.len())
+            .rev()
+            .filter(|&g| self.groups[g].merged_into.is_none())
+            .filter(|&g| !self.groups[g].is_identified() && may(g))
+            .find_map(|g| asked_at(g).map(|address| (g, address.clone())))
     }
 
     fn place(&mut self, sighting: usize) {
