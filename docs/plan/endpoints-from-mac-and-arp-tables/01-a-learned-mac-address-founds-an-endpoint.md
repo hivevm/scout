@@ -83,7 +83,7 @@ endpoint per learned MAC address that no device holds, known by the identifier `
       crates/core-model/src/credential.rs` shows nothing, and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
-not `origin/main`.
+not `origin/main`. That branch is `fold/feat-2026-12-27` until it reaches `main`, and `main` after.
 
 ## Read first
 

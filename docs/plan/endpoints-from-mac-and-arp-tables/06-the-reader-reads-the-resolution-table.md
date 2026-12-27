@@ -37,6 +37,14 @@ them on each device.
 - [ ] Given an agent whose physical table holds `2001:db8::31` alone and whose media table holds
       `192.0.2.31`, when read, then both entries are sent:
       `the_media_table_is_read_where_the_physical_table_has_no_ipv4_row`.
+- [ ] Given an agent with no resolution table, when read, then it sends one complete observation
+      that sets nothing; given one cut off, then its observations are incomplete with their
+      failure: `an_empty_resolution_table_is_one_complete_observation_that_sets_nothing` and
+      `a_resolution_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answered`.
+- [ ] Given an agent that serves no forwarding and no resolution table, when the reader reads
+      both tables, then the agent sees eight requests for them and none for a map:
+      `a_device_without_a_table_costs_eight_requests_and_reads_no_map`, by the requests the agent
+      counts.
 - [ ] Given entries of each type, then each is sent by its name: `each_type_is_sent_by_its_name`.
 - [ ] Given an entry whose physical address has five bytes, then it is sent with `mac` empty:
       `a_mac_address_of_another_length_is_sent_empty`.
@@ -52,7 +60,7 @@ them on each device.
       shows nothing, and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
-not `origin/main`.
+not `origin/main`. That branch is `fold/feat-2026-12-27` until it reaches `main`, and `main` after.
 
 ## Read first
 
@@ -61,13 +69,14 @@ not `origin/main`.
   `mib.rs`, `simulator.rs`, `fuzzing.rs`), `crates/adapter-snmp/tests/resolution.rs`,
   `crates/adapter-snmp/tests/fuzz/`, `crates/adapter-snmp/tests/fuzz_replay.rs`, `crates/fuzz/`,
   `docs/ARCHITECTURE.md`, `docs/GLOSSARY.md`.
-- `docs/adr/API-forwarding-and-resolution-entries.md` clauses 2 to 7, 12 to 16;
+- `docs/adr/API-forwarding-and-resolution-entries.md` clauses 2 to 16, *Consequences* on Q-5;
   `docs/adr/OPS-rust-toolchain-gated-by-nuc.md` clauses 10, 14.
 - RFC 4293 for `ipNetToPhysicalTable` and `ipNetToMediaTable`: read each arc and index from the
   RFC text. The address type is an `InetAddressType`.
 - The golden path: ticket 01's forwarding reading and its fuzz target, and the reading of IP-MIB's
   address table.
-- The seam: the reader through its tests against the agents.
+- The seam: the reader through its tests against the agents; the count of requests an agent saw,
+  as `crates/adapter-snmp/tests/simulator.rs` reads it.
 
 ## Blocked by
 
@@ -78,7 +87,7 @@ not `origin/main`.
 unattended once API-forwarding-and-resolution-entries is accepted. The conditions of
 NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 8, a search and `nuc gate` the last.
+- Tests decide criteria 1 to 10, a search and `nuc gate` the last.
 - The scope is a new kind, a new reading of one adapter, its simulator, and two fuzz targets. A
   wrong result costs one revert.
 - It changes no ADR and not the specification, and touches no credential code
@@ -87,4 +96,5 @@ NUC-large-work-is-planned §10, each answered:
   zone. Criteria 1, 3, and 6, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off where
   API-forwarding-and-resolution-entries is still proposed, where the RFC text names an object
-  differently from the ADR, or where `nuc gate` is still red after three attempts at one cause.
+  differently from the ADR, where the reading needs another count of requests than eight for a
+  device without a table, or where `nuc gate` is still red after three attempts at one cause.

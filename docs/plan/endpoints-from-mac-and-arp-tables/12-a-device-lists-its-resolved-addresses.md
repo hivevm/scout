@@ -14,8 +14,9 @@ endpoint.
 - The inventory reads the dynamic and static entries in force: a MAC address no device holds
   founds an endpoint, as a forwarding entry does (clauses 3, 4 of API-endpoints-by-learned-mac).
 - Each device lists each address resolved to one of its MAC addresses, with that MAC address and
-  its evidence, apart from the addresses it holds; such an address recognizes no device (clause
-  9). An address outside the allowed ranges is listed too. A run queries none of them.
+  its evidence, apart from the addresses it holds; such an address recognizes no device, and it is
+  listed only while an entry in force resolves it (clause 9). An address outside the allowed
+  ranges is listed too. A run queries none of them.
 - `Device` of `core-model` gains the resolved addresses; the stores keep them, and the REST list
   of devices shows them. The SQLite store keeps them as a new field of the stored body of a
   device, which a body of the version before decodes as empty, without a schema version.
@@ -31,6 +32,13 @@ endpoint.
       addresses it holds:
       `a_device_lists_the_addresses_resolved_to_its_mac_address_apart_from_its_own` of
       `crates/mod-inventory/tests/endpoints.rs`.
+- [ ] Given a queried device whose interface holds `00:00:5e:00:53:32` as its MAC address, and a
+      resolution entry of `192.0.2.32` to that MAC address, when the inventory derives, then that
+      device lists `192.0.2.32` as resolved, apart from the addresses it holds, and no endpoint is
+      founded: `a_queried_device_lists_the_addresses_resolved_to_its_interfaces_mac_address`.
+- [ ] Given the entry of criterion 1 leaves the resolution list in force, when the inventory
+      derives, then the endpoint lists the address no longer:
+      `a_resolved_address_goes_with_its_entry`.
 - [ ] Given a weak device asked at `192.0.2.31`, and a resolution entry of `192.0.2.31` to an
       endpoint's MAC address, then the endpoint and the device stay two:
       `a_resolved_address_recognizes_no_device`.
@@ -49,7 +57,7 @@ endpoint.
       nothing, and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
-not `origin/main`.
+not `origin/main`. That branch is `fold/feat-2026-12-27` until it reaches `main`, and `main` after.
 
 ## Read first
 
@@ -76,14 +84,14 @@ unattended once API-forwarding-and-resolution-entries, API-endpoints-by-learned-
 ARC-links-derived-from-forwarding-tables are accepted. The conditions of
 NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 6, a search and `nuc gate` the last.
+- Tests decide criteria 1 to 8, a search and `nuc gate` the last.
 - The scope is one rule of the inventory and one field of `Device` through two stores and the
   REST list. A wrong result costs one revert.
 - It changes no ADR and not the specification, and touches no credential code
   (clauses 1, 11 of DEV-agent-harness-of-three). One open ticket, worked in sequence.
-- A wrong result shows as a missing or extra address, a device recognized by a resolved address,
-  or a test of the identity rules failing. Criteria 1 and 2, seen to fail before the change, prove
-  it right.
+- A wrong result shows as a missing or extra address, an address kept after its entry left, a
+  device recognized by a resolved address, or a test of the identity rules failing. Criteria 1,
+  2, and 4, seen to fail before the change, prove it right.
 - Stop: the session writes what it found into this ticket and hands off where one of the three
   ADRs is still proposed, where the SQLite store needs a schema version for the resolved
   addresses, where a test of `identity.rs` has to change an assertion, or where `nuc gate` is

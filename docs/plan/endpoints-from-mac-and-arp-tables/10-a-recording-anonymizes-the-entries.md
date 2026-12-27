@@ -37,7 +37,7 @@ kinds, and refuses what still looks like real data. Today it fails on a kind it 
       crates/simulator/recorded/` shows nothing, and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
-not `origin/main`.
+not `origin/main`. That branch is `fold/feat-2026-12-27` until it reaches `main`, and `main` after.
 
 ## Read first
 
@@ -53,7 +53,9 @@ not `origin/main`.
 
 ## Blocked by
 
+- docs/plan/endpoints-from-mac-and-arp-tables/03-an-endpoint-at-an-access-port-is-a-derived-link.md
 - docs/plan/endpoints-from-mac-and-arp-tables/06-the-reader-reads-the-resolution-table.md
+- docs/plan/endpoints-from-mac-and-arp-tables/12-a-device-lists-its-resolved-addresses.md
 
 ## Mode
 

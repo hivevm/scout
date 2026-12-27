@@ -1,12 +1,14 @@
 # Spec: Endpoints, their links, and their moves from the MAC and ARP tables
 
-<!-- Planned on 2026-12-27 on feat/2026-12-27-devices-and-endpoints. The maintainer answered points
+<!-- Planned on 2026-12-27 on fold/feat-2026-12-27, the integration branch the plan and every
+     ticket start from until it reaches main, then main. The maintainer answered points
      1 to 6 and 8 of the questions asked ahead of the work on 2026-12-27. The session of step 2.1
      listed questions 1 to 15 that those points leave open, each with its options and a
      recommendation. After round 1 of the review, the maintainer answered all of them on
      2026-12-27, points 9 to 16: question 14 by a change of the specification (point 9), the
-     others as named below. Every value below is a documentation value: RFC 5737 and RFC 3849
-     addresses and RFC 7042 MAC addresses. -->
+     others as named below. After round 2, the maintainer answered its questions A to D on
+     2026-12-27, points 23 to 26, of which 23 and 24 replace 20 and 21. Every value below is a
+     documentation value: RFC 5737 and RFC 3849 addresses and RFC 7042 MAC addresses. -->
 
 ## Problem
 
@@ -35,7 +37,8 @@ only the devices that answer SNMP and the links their neighbour protocols report
   there is no link.
 - Each endpoint has a latest location: its switch port, its VLAN, and its addresses. When that
   location changes, the system records the move with its time. Moves are kept for a configurable
-  time, default 90 days. The latest location stays while the device is seen. The MAC addresses,
+  time, default 90 days. The latest location stays for the retention of the observations after
+  its device left it. The MAC addresses,
   resolved addresses, locations, and moves of endpoints can be personal data, as the
   specification's data protection constraint says.
 
@@ -66,9 +69,9 @@ only the devices that answer SNMP and the links their neighbour protocols report
 - `simulator record` fails on a kind it does not know. From ticket 01 on, every run stores
   `topology.forwarding/1`, so no run can be recorded between tickets 01 and 10.
 - The prune deletes the observations older than the retention and no result
-  (API-derive-per-wave §8), pinned by the prune tests of `app`. They stay. Ticket 07 adds two
-  deletions of results, the moves older than their retention and the latest locations no longer
-  seen, and no other.
+  (API-derive-per-wave §8), pinned by the prune tests of `app`. They stay. Ticket 13 adds two
+  deletions of results, the moves older than their retention and the latest locations left longer
+  than the retention of the observations, and no other.
 
 Nothing stored is rewritten. A database of the version before opens, migrates, and derives the
 new results from the first run that reads the new tables. There is no legacy data to move.
@@ -83,7 +86,8 @@ new results from the first run that reads the new tables. There is no legacy dat
 - Q-3: a derived link is never confirmed, names its entries, and is not derived in doubt.
 - Q-8: each new reading is a parser of device data with a fuzz target.
 - Q-5 is touched: each entry is an observation, and each queried device costs requests more, eight
-  where it serves no table, and two more stored observations. A table costs one request per
+  where it serves no table, and two more stored observations. Its maps are not read. A test of
+  ticket 06 counts the eight against an agent that serves no table. A table costs one request per
   GetBulk page of each column it reads. The load test measures it again, on the maintainer's
   instruction (ticket 09).
 - Q-2 holds: every new request goes through the paced session, so the rate per target stays.
@@ -111,8 +115,8 @@ new results from the first run that reads the new tables. There is no legacy dat
 10. As a security team, I want each move of an endpoint to another port, VLAN, or address recorded
     with its time, so that I see a device that was moved or that pretends to be another.
 11. As an operator, I want to set how long moves are kept, default 90 days, while the latest
-    location of each endpoint stays as long as the device is seen, so that the history stays
-    bounded.
+    location of each endpoint stays for the retention of the observations after the device left
+    it, so that the history stays bounded.
 12. As an operator, I want to list the locations and moves through the API by a scope and a
     device, so that my tools read them.
 13. As the maintainer, I want the simulator to serve the tables first and a recording of a real
@@ -141,14 +145,16 @@ recommendation a unless the bullet says otherwise.
     own table (question 9). It is a lookup in `core-model`, which the topology shares.
   - An empty or all-zero MAC address, one with the group bit set, and a virtual MAC address of
     VRRP or HSRP name no device.
-  - A sighting of a MAC address joins the device that holds it as its `learned-mac`, else founds an
-    endpoint named by its scope and its MAC address.
+  - A sighting of a MAC address that no device holds as its own joins the device that holds it as
+    its `learned-mac`. Where no device holds it either way, it founds an endpoint named by its
+    scope and its MAC address.
   - A queried device whose interface lists an endpoint's MAC address continues that endpoint, where
     no other rule joins it and the endpoint is known by weak identifiers alone (question 8). A
     second queried device that lists the same MAC address stays apart.
   - Each device lists the addresses resolved to its MAC addresses, with their MAC address and
     evidence, apart from the addresses it holds. A resolved address recognizes no device. An
-    address outside the allowed ranges is listed too (question 10).
+    address outside the allowed ranges is listed too (question 10). A resolved address goes with
+    its entry: a device lists it only while an entry in force resolves it (point 25).
   - A resolution entry makes no link (question 11). A run queries no resolved address
     (question 7).
   - The ADR adds clauses beside those of API-devices-merge-by-identifier-strength and supersedes
@@ -173,7 +179,11 @@ recommendation a unless the bullet says otherwise.
   earlier results (question 6). A latest location keeps an address that left the resolution table
   while its port stays, so an aged entry alone makes no move. A move takes the time of the
   observations that show what differs: the forwarding entries of a new port or VLAN, or the
-  resolution entries of a new address. The repository's prune deletes a move older than the
+  resolution entries of a new address. The topology marks a latest location placed or left. The
+  repository stamps it when a derivation first stores it as left, by the clock it stamps
+  observations with, and drops the stamp when it is placed again. The repository's prune deletes
+  a latest location whose stamp is older than the retention of the observations (point 24), and
+  a move older than the
   setting `move_retention_days` of `scout serve`, default 90, by the clock it prunes observations
   with. The SQLite store adds tables in a new schema version. The REST adapter lists locations and
   moves for each role.
@@ -181,24 +191,35 @@ recommendation a unless the bullet says otherwise.
   constraint on 2026-12-27: the MAC addresses, resolved addresses, locations, and moves of
   endpoints can be personal data. Moves are kept no longer than their retention, the current
   location only while the device is seen. The plan carries the change in a commit of its own,
-  which the maintainer accepts with the plan's pull request. ARC-moves-kept-by-the-topology reads
-  "seen" as: the repository still stores an observation of the latest location's evidence. The
-  prune deletes a latest location once it stores none, so the retention of the observations
-  bounds it. Ticket 07 no longer waits for an answer.
+  which the maintainer accepts with the plan's pull request. The maintainer read "while the
+  device is seen" on 2026-12-27 (point 24, which replaces point 21): a latest location stays for
+  the retention, counted from when the device left it. The stamp of the location gives that
+  count, so a switch whose table did not change for long does not cut it short. No ticket waits
+  for an answer.
 - **Known limits**, which the architecture overview states once their tickets land:
   - a switch that gives its forwarding table per VLAN only gives the default VLAN's (point 3);
   - two managed switches with an unmanaged one between them look adjacent;
   - a scope that spans a router finds no switch link at all, since the rule of two switches asks
     for every forwarding device of the scope and no MAC address crosses a router (point 13);
-  - an uplink to a switch that is not queried, or whose own MAC address aged out, is no uplink, so
-    every endpoint behind it is linked at that port, shared, and an endpoint that ages out at its
-    own switch first records a move to that port and back (point 13);
+  - a port that leads to another switch is no uplink where no neighbour report is in force there
+    and its table holds no MAC address of a forwarding device there, as where the other switch is
+    not queried or its own MAC address aged out or was never learned (points 13 and 26):
+    - an endpoint that no other switch learned at an access port is linked at that port, the port
+      is shared, and an endpoint that ages out at its own switch first records a move to that port
+      and back;
+    - an endpoint at an access port of a queried switch that is also learned at such a port is at
+      two access ports, and gets no link, no location, and no move;
   - a silent switch keeps its lists in force, so an endpoint that moved away from it stays at two
     access ports, with no link and no move, until the switch answers;
   - an endpoint that a queried device shows to be itself by a serial number stays a second device
     until a merge by hand;
-  - an endpoint stays a device after it left every table, with its MAC address and resolved
-    addresses, since pruning deletes no device;
+  - an endpoint stays a device after it left every table, with its MAC address and without
+    resolved addresses, since pruning deletes no device (points 22 and 25; the backlog entry on an
+    endpoint no longer seen);
+  - an endpoint that goes from address X to Y and back to X records one move, and a latest
+    location gathers every address its device held at that port while the port stays;
+  - the prune runs after a run alone, so a server that runs nothing keeps a move past its
+    retention until the next run;
   - private MAC addresses make an endpoint of each address.
 - The glossary gains *Forwarding entry*, *Resolution entry*, *Learned MAC address*, *Uplink*,
   *Location*, and *Move*. *Endpoint* widens to a device known by its learned MAC address. *Link*
@@ -262,7 +283,12 @@ recommendation a unless the bullet says otherwise.
   API-devices-merge-by-identifier-strength,
   and ARC-moves-kept-by-the-topology adds a route to clause 7 of API-rest-on-axum-with-tokens, each
   without superseding it.
-- ARC-moves-kept-by-the-topology narrows clause 8 of API-derive-per-wave, under which pruning
-  deletes no result, for moves and latest locations alone. The change of the specification moves
-  the basis of that clause, and its commit names it. The maintainer reconsiders API-derive-per-wave
-  in the same review and supersedes it if the narrowing does not suffice.
+- ARC-moves-kept-by-the-topology extends clauses 8, 12, and 15 of API-derive-per-wave for moves
+  and latest locations alone: under them pruning deletes no result, an adapter deletes no result,
+  and the repository returns the earlier results as last committed (point 23, which replaces
+  point 20). The acceptance of that ADR is the maintainer's explicit yes. The record's `Extends:`
+  field takes `NUC-` clauses alone, so the ADR names the three clauses in its clause 6. The
+  change of the specification moves the basis of the three clauses; its commit names clause 8
+  alone and stays as it is, since the branch is not rewritten. The backlog entry on moves and
+  latest locations exempt from API-derive-per-wave folds the two ADRs at the next
+  normalization.

@@ -18,8 +18,10 @@ every other switch of the scope.
   Clauses 10 and 11 and the stale state hold as in ticket 03.
 - The entry of `mod-topology` in `docs/ARCHITECTURE.md` states the rule and its known limits: two
   managed switches with an unmanaged one between them look adjacent; a scope that spans a router
-  finds no switch link; an uplink to a switch not queried, or whose own MAC address aged out, is
-  a shared access port; an endpoint that moved away from a silent switch has no link
+  finds no switch link; a port to another switch with no neighbour report and no MAC address of
+  a forwarding device is an access port, so an endpoint behind it is linked there, shared, and an
+  endpoint of a queried switch also learned there gets no link, no location, and no move; an
+  endpoint that moved away from a silent switch has no link
   (ARC-links-derived-from-forwarding-tables, *Consequences*).
 
 ## Acceptance criteria
@@ -45,7 +47,7 @@ every other switch of the scope.
       nothing, and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
-not `origin/main`.
+not `origin/main`. That branch is `fold/feat-2026-12-27` until it reaches `main`, and `main` after.
 
 ## Read first
 

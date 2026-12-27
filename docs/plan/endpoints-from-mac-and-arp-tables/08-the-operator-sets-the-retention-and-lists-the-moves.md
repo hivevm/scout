@@ -11,7 +11,7 @@ lists the locations and the moves by a scope, a device, and a page, for each rol
 
 - The setting in the file `serve` reads, with the bounds of `retention_days`
   (ARC-moves-kept-by-the-topology §7); `Config` carries it, and `app` passes it to each prune in
-  place of ticket 07's 90 days.
+  place of ticket 13's 90 days.
 - The inquiry lists locations and moves, through the Repository port of ticket 07.
 - The REST adapter serves `GET /api/v1/locations` and `GET /api/v1/moves`, each with the query
   parameters `scope`, `device`, and the page parameters of the links, for read, operate, and
@@ -41,7 +41,7 @@ lists the locations and the moves by a scope, a device, and a page, for each rol
       crates/core-model/src/credential.rs` shows nothing, and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
-not `origin/main`.
+not `origin/main`. That branch is `fold/feat-2026-12-27` until it reaches `main`, and `main` after.
 
 ## Read first
 
@@ -59,6 +59,7 @@ not `origin/main`.
 ## Blocked by
 
 - docs/plan/endpoints-from-mac-and-arp-tables/07-an-endpoint-s-move-is-recorded-with-its-time.md
+- docs/plan/endpoints-from-mac-and-arp-tables/13-the-prune-deletes-old-moves-and-left-locations.md
 
 ## Mode
 
