@@ -1149,7 +1149,8 @@ fn scopes_of(repository: &dyn Repository, filter: &LinkFilter) -> Vec<String> {
         .collect()
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave ARC-hand-set-links-are-corrections
+// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave
+// Verifies: ARC-hand-set-links-are-corrections
 /// A derived topology comes back as it was derived, every field and the order of every list, read
 /// by the next derivation and listed by the port; a derivation that replaces it leaves only its
 /// own links listed.

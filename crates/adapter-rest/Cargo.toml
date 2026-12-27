@@ -16,7 +16,8 @@ serde_json.workspace = true
 # API-rest-on-axum-with-tokens §1: only this crate names axum, axum-server, and rustls. axum
 # without its default features writes no log (§9).
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
-# §3: TLS through axum-server on rustls with the provider ring; `tls-rustls-ring` keeps aws-lc-rs out.
+# §3: TLS through axum-server on rustls with the provider ring; `tls-rustls-ring` keeps aws-lc-rs
+# out.
 axum-server = { version = "0.9.2", features = ["tls-rustls-ring"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 tokio = { version = "1.55.0", features = ["rt", "net"] }

@@ -504,8 +504,8 @@ impl Built {
     /// The links in conflict: each that one end reports and the other end, a reporting device,
     /// contradicts, and each link not confirmed that contradicts it. The other end contradicts by
     /// reporting another link at its port, or by reporting the first end's device at another port.
-    /// A link compatible with the first does not contradict it: a port that resolves to no interface
-    /// contradicts no port.
+    /// A link compatible with the first does not contradict it: a port that resolves to no
+    /// interface contradicts no port.
     fn conflicts(&self) -> HashSet<usize> {
         let mut by_from: HashMap<&EndKey, Vec<usize>> = HashMap::new();
         let mut by_pair: HashMap<(&EndDevice, &EndDevice), Vec<usize>> = HashMap::new();

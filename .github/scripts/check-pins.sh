@@ -57,7 +57,8 @@ first() { [[ -f "$2" ]] && sed -nE "s/$1/\\1/p" "$2" | head -n 1; }
 # within <address> <pattern> <file> — as first, among the lines a sed address selects.
 within() { [[ -f "$3" ]] && sed -n "$1p" "$3" | sed -nE "s/$2/\\1/p" | head -n 1; }
 
-# same <what> <a-name> <a-value> <b-name> <b-value> — fail when a value is missing or the two differ.
+# same <what> <a-name> <a-value> <b-name> <b-value> — fail when a value is missing or the two
+# differ.
 same() {
   if [[ -z "$3" ]]; then fail "$1: no pin found in $2"; return; fi
   if [[ -z "$5" ]]; then fail "$1: no pin found in $4"; return; fi

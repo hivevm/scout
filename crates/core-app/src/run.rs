@@ -302,8 +302,8 @@ impl Runner {
                 limit: SCOPE_LIMIT,
             });
         }
-        // A start range lies within where adding it to the allowed ranges adds no address. The local
-        // `size` shadows the function, hence its path.
+        // A start range lies within where adding it to the allowed ranges adds no address. The
+        // local `size` shadows the function, hence its path.
         let allowed = crate::core::size(&found.ranges);
         let mut with = found.ranges.clone();
         for range in &start {

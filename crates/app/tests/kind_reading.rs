@@ -65,7 +65,8 @@ fn hand_comparisons(text: &str) -> Vec<String> {
 
 /// The places in `text` that compare a kind's name with a constant of `core_model::kinds` and no
 /// version, each as the text it found: `== kinds::X.0` or `!= kinds::X.0`, in either order. A
-/// `match` guard `k if k == kinds::X.0` is of this form, and so is the field `k.name == kinds::X.0`.
+/// `match` guard `k if k == kinds::X.0` is of this form, and so is the field
+/// `k.name == kinds::X.0`.
 ///
 /// Whitespace is dropped first, as above, and so is a path before `kinds::`, so
 /// `core_model::kinds::X.0` is found as well. The field `.0` must end the constant: `kinds::X.0`

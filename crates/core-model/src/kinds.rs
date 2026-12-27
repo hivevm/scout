@@ -55,8 +55,8 @@ pub const FAILURE: (&str, u32) = ("collect.failure", 1);
 /// The steps a `collect.failure/1` names that the core tells apart.
 pub mod step {
     /// The collector's own client did not open, so the target was not asked: a fault of the server,
-    /// not of the target. A run stores nothing of such a query, so it does not count as the target's
-    /// silence.
+    /// not of the target. A run stores nothing of such a query, so it does not count as the
+    /// target's silence.
     pub const CLIENT: &str = "client";
 }
 

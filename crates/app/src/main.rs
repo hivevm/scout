@@ -6,9 +6,9 @@
 //! scout key create <path>
 //! ```
 //!
-//! `token create` makes a token (API-rest-on-axum-with-tokens §10). It prints the token's secret once
-//! to standard output, and nothing else. It creates the database where none exists at the path,
-//! so a mistyped path gives a token of a new database; the usage line says so.
+//! `token create` makes a token (API-rest-on-axum-with-tokens §10). It prints the token's secret
+//! once to standard output, and nothing else. It creates the database where none exists at the
+//! path, so a mistyped path gives a token of a new database; the usage line says so.
 //!
 //! `key create` makes the key file the credentials are sealed under: 32 random bytes in a new file
 //! of mode 0600 (SEC-credentials-sealed-in-sqlite §3). It refuses a path that exists, and prints

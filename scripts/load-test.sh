@@ -22,7 +22,8 @@
 # stubs of cargo, curl, and the two binaries, and a table of nuc.toml declares that self-test.
 #
 # Bash + coreutils + grep + sed + curl + cargo. Usage:
-#     scripts/load-test.sh [--root <dir>] [--devices <n>] [--seed <n>] [--snmp-port <port>] [--work <dir>]
+#     scripts/load-test.sh [--root <dir>] [--devices <n>] [--seed <n>] [--snmp-port <port>]
+#         [--work <dir>]
 # The root defaults to this repository; the devices to 1000, the seed to 1, the port to 16161.
 # Without --work it works in a temporary directory and removes it at the end. The binaries are
 # taken from the release directory of CARGO_TARGET_DIR, else of target/ under the root.
