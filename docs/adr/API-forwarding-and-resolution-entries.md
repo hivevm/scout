@@ -44,7 +44,10 @@ The forces:
   maps each VLAN to one.
 - **Q-5**: a switch may hold thousands of entries. One envelope per entry costs bytes per run.
 
-Questions 1, 5, and 12 of the spec were drafted with their recommendations, as the spec marks.
+The maintainer decided questions 1, 5, and 12 of the spec on 2026-12-27, each by its
+recommendation a (point 16). On the same day, after the review of the plan, the maintainer decided
+that the media table is also read where the physical table holds no IPv4 row (point 10). The
+maintainer also decided that this ADR stays one (point 15).
 
 ## Decision
 
@@ -89,10 +92,14 @@ We will send each entry of a forwarding or resolution table as one observation o
    - The reader must not read a table of a vendor's MIB, nor a table per VLAN by a community or a
      context.
 9. The reader must map each bridge port to its interface index by `dot1dBasePortIfIndex`.
+   - The reader must read that map only where its forwarding table has a row.
    - A bridge port the device maps to no interface must keep its number and set
      `interface_index` to 0.
 10. The reader must set `vlan` from `dot1qVlanFdbId`, where exactly one VLAN maps to the entry's
     filtering database. Otherwise it must set 0.
+    - The reader must read `dot1qVlanCurrentTable` only where `dot1qTpFdbTable` has a row.
+    - The table is indexed by a time mark and a VLAN. The reader must count a VLAN once, however
+      many time marks the walk gives it under.
 11. The reader must map each status of the MIB to its value of clause 1:
     - learned(3) to `learned`, self(4) to `self`, mgmt(5) to `static`, and invalid(2) to `invalid`;
     - every other value to `other`.
@@ -103,20 +110,24 @@ We will send each entry of a forwarding or resolution table as one observation o
 
 12. The reader must read the resolution table from `ipNetToPhysicalTable` of IP-MIB, for IPv4 and
     IPv6.
-    - Where that table has no row, the reader must read `ipNetToMediaTable`, for IPv4.
+    - Where that table has no IPv4 row, the reader must also read `ipNetToMediaTable`, for IPv4.
+    - This holds where the table has no row at all too.
 13. The reader must map each type of the MIB to its value of clause 2:
     - dynamic, static, local, and invalid to their names;
     - every other value to `other`.
 
     The reader must send every entry, whatever its type.
 14. An entry whose MAC address has not six bytes must be sent with `mac` empty.
+    - An entry whose address is neither an IPv4 nor an IPv6 address must be sent with `address`
+      empty.
+    - The reader must drop the zone of a zoned address.
 
 **The simulator and the parsers.**
 
 15. The agents of the simulator must serve the four tables and the two maps of clauses 8 to 12 from
     what a test gives them.
-16. `crates/fuzz` must hold a target for the decoding of each table of clauses 8 and 12, through
-    the seam of the adapter's feature `fuzzing`
+16. `crates/fuzz` must hold a target for each reading of clauses 8 to 12, its maps included,
+    through the seam of the adapter's feature `fuzzing`
     ([OPS-rust-toolchain-gated-by-nuc §10](OPS-rust-toolchain-gated-by-nuc.md)).
 
 **Out of scope:**
@@ -126,6 +137,11 @@ We will send each entry of a forwarding or resolution table as one observation o
 - the forwarding tables of a vendor's MIB, and the tables of a firewall's sessions;
 - the VLAN table of G-11, beyond the map of clause 10;
 - the order in which the reader reads its tables, beyond clauses 8 and 12.
+
+The ADR holds two decisions of different lifetimes. One is the kinds and lists of clauses 1 to 7.
+The other is the MIBs read in clauses 8 to 13. The maintainer kept them together on 2026-12-27
+(point 15). A later vendor table supersedes clauses 8 to 13 alone. The kinds of clauses 1 to 7
+stay.
 
 ## Latitude
 
@@ -145,29 +161,37 @@ We will send each entry of a forwarding or resolution table as one observation o
 - **Only learned entries** — smaller lists. A self entry recognizes the switch, and the status is
   evidence. The rules may read more statuses later without a new version.
 - **`ipNetToMediaTable` first** — it is deprecated and holds IPv4 alone. Point 6 decided the order.
+- **`ipNetToMediaTable` only where the physical table has no row** — the draft's fallback. An agent
+  that gives IPv6 in the physical table and IPv4 in the media table alone would lose every IPv4
+  entry. Point 10 reads the media table there too. It costs two requests on such a device.
+- **Every map read on every device** — two requests more on each device without a bridge table,
+  for a map that maps nothing.
 - **Two kinds per family, one for ARP and one for Neighbor Discovery** — a protocol name in the
   core, and the same rule twice.
 
 ## Sources / Prior art
 
-- RFC 4188, *Definitions of Managed Objects for Bridges* (BRIDGE-MIB): `dot1dBasePortTable`,
-  `dot1dTpFdbTable`, its status column.
+- RFC 4188, *Definitions of Managed Objects for Bridges* (BRIDGE-MIB),
+  <https://www.rfc-editor.org/rfc/rfc4188.txt>: `dot1dBasePortTable` with `dot1dBasePortIfIndex`,
+  `dot1dTpFdbTable` indexed by `dot1dTpFdbAddress`, the port 0 for "not learned", and the five
+  status values.
 - RFC 4363, *Definitions of Managed Objects for Bridges with Traffic Classes, Multicast Filtering,
-  and Virtual LAN Extensions* (Q-BRIDGE-MIB): `dot1qTpFdbTable`, indexed by `dot1qFdbId` and
-  `dot1qTpFdbAddress`; `dot1qVlanCurrentTable` with `dot1qVlanFdbId`. Its status learned(3) says
-  the port was learned and is in use; self(4) says the address is one of the device's own.
-  Consulted through <https://mibs.observium.org/object/Q-BRIDGE-MIB/dot1qTpFdbStatus> and the
-  text of the module at
-  <https://git.stg.centos.org/source-git/libsmi/raw/c8/f/mibs/ietf/Q-BRIDGE-MIB>.
+  and Virtual LAN Extensions* (Q-BRIDGE-MIB), <https://www.rfc-editor.org/rfc/rfc4363.txt>:
+  `dot1qTpFdbTable`, indexed by `dot1qFdbId` and `dot1qTpFdbAddress`, with the same status values;
+  `dot1qVlanCurrentTable` with `dot1qVlanFdbId`, indexed by the `TimeFilter` `dot1qVlanTimeMark`
+  and `dot1qVlanIndex`. Its status learned(3) says the port was learned and is in use; self(4)
+  says the address is one of the device's own.
 - RFC 4293, *Management Information Base for the Internet Protocol (IP)*
-  (<https://rfc-editor.org/rfc/rfc4293.html>): `ipNetToPhysicalTable`, version-neutral, and
-  `ipNetToMediaTable`, deprecated in its favour.
+  (<https://rfc-editor.org/rfc/rfc4293.html>): `ipNetToPhysicalTable`, version-neutral, indexed by
+  interface, address type, and address, its types other, invalid, dynamic, static, and local; and
+  `ipNetToMediaTable`, deprecated in its favour, IPv4 alone, without local. Its address type is an
+  `InetAddressType`, so a row may be `ipv4z` or `ipv6z`, or of another type.
 - RFC 7042, for the documentation range of MAC addresses the tests use.
 - The existing readings of the adapter: the neighbour tables of LLDP-MIB, sent one observation per
   neighbour, a table read to its end a complete list.
 
-The exact column numbers of each table are read from the RFC text by the implementing ticket. This
-session confirmed the tables and the status values through the sources above, not each arc.
+The review of the plan confirmed the objects, indexes, and values above against the RFC texts. The
+exact column numbers of each table are read from the RFC text by the implementing ticket.
 
 ## Consequences
 
@@ -176,6 +200,13 @@ session confirmed the tables and the status values through the sources above, no
 - Positive: the lists in force, the pruning, and silence work unchanged.
 - Negative: each entry costs an envelope. A switch with thousands of entries makes each run's batch
   larger, and every changed table is stored whole. The load test measures it again.
+- Negative: every queried device costs requests more, also one without a table (Q-5). Each column
+  is a walk by GetBulk, so an empty table costs one request per column read. A device without any
+  table costs eight requests more: two columns each of the two forwarding tables and of the two
+  resolution tables. Its maps are not read (clauses 9, 10). It also stores two observations more,
+  one empty complete list of each kind. A table of n rows costs about n divided by the rows of one
+  GetBulk, per column, and its maps. Every request goes through the paced session, so the rate of
+  Q-2 holds.
 - Negative: one vendor's switches give the forwarding table of the default VLAN alone without the
   per-VLAN reading. Their endpoints in other VLANs stay unknown. The spec states it as a known
   limit.
@@ -195,16 +226,21 @@ The tests cite this ADR with `Verifies: API-forwarding-and-resolution-entries`:
   - `a_forwarding_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answered`
     (clause 6);
   - `a_bridge_port_is_read_as_its_interface_index` (clause 9);
+  - `a_map_is_read_only_where_its_forwarding_table_has_a_row` (clauses 9, 10);
   - `the_bridge_table_is_read_where_the_vlan_table_has_no_row` (clause 8);
   - `a_filtering_database_of_one_vlan_gives_its_vlan` (clause 10);
+  - `a_vlan_under_two_time_marks_counts_once` (clause 10);
   - `each_status_is_sent_by_its_name` (clause 11).
 - Tests of `crates/adapter-snmp/tests/resolution.rs`, against the agents of the simulator:
   - `a_resolution_table_read_to_its_end_is_a_complete_list_of_ipv4_and_ipv6_entries` (clauses 2,
     3, 5, 6, 12);
   - `the_media_table_is_read_where_the_physical_table_has_no_row` (clause 12);
+  - `the_media_table_is_read_where_the_physical_table_has_no_ipv4_row` (clause 12);
   - `each_type_is_sent_by_its_name` (clause 13);
-  - `a_mac_address_of_another_length_is_sent_empty` (clause 14).
-- The replay tests of the fuzz targets cite this ADR and Q-8 (clause 16).
+  - `a_mac_address_of_another_length_is_sent_empty` (clause 14);
+  - `an_address_of_another_type_is_sent_empty_and_a_zone_is_dropped` (clause 14).
+- The replay test `crates/adapter-snmp/tests/fuzz_replay.rs` replays the seeds of each target and
+  cites this ADR and Q-8 (clause 16).
 
 **Not mechanically decidable:** that the reader reads no vendor table and no table per VLAN
 (clause 8). No test sees a request the agents do not answer. Review reads the reader.
