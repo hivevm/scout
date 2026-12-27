@@ -1,9 +1,9 @@
-# ARC-moves-kept-by-the-topology: The topology keeps each endpoint's latest location and its moves as results of its own, and drops a move older than a retention of its own
+# ARC-moves-kept-by-the-topology: The topology keeps each endpoint's latest location and its moves as results of its own, and the repository's prune drops a move older than a retention of its own
 
 - **Status:** 🟡 proposed
 - **Date:** 2026-12-27
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** `crates/mod-topology/`, the locations and moves of `crates/core-model/src/topology.rs`, their tables in `crates/adapter-sqlite/` and their store in `crates/adapter-memory/`, the inquiry and the Repository port of `crates/core-app/` and its contract tests, the routes of locations and moves in `crates/adapter-rest/`, the setting `move_retention_days` and the wiring of the topology in `crates/app/`
+- **Applies to:** `crates/mod-topology/`, the locations and moves of `crates/core-model/src/topology.rs`, their tables and their prune in `crates/adapter-sqlite/` and their store in `crates/adapter-memory/`, the inquiry and the Repository port of `crates/core-app/` and its contract tests, the routes of locations and moves in `crates/adapter-rest/`, the setting `move_retention_days`, the wiring of the topology, and the prune in `crates/app/`
 
 ## Context
 
@@ -14,6 +14,17 @@ lists the addresses resolved to its MAC address.
 
 The maintainer decided on 2026-12-27 (point 4): moves are kept for a configurable time, default 90
 days. The current location always stays.
+
+After the review of the plan, the maintainer decided on the same day:
+
+- the specification's data protection constraint is extended: the MAC addresses, resolved
+  addresses, locations, and moves of endpoints can be personal data. Moves are kept no longer
+  than their retention, and the current location only while the device is seen (point 9). This
+  narrows "always stays" of point 4;
+- a latest location keeps an address that aged out of the resolution table while the endpoint
+  stays at the same port. An aged entry alone makes no move (point 11);
+- the retention counts by the repository's clock, the one it prunes observations with (point 12);
+- question 6 of the spec takes its recommendation a (point 16).
 
 The forces:
 
@@ -31,14 +42,18 @@ The forces:
   link for an endpoint at two access ports, so it has no location to move to.
 - **G-16**: every datum through the API.
 - **Data protection**: the moves of an endpoint with their times can show where a person's device
-  was. The specification's constraint speaks of passive sources. Question 14 of the spec asks the
-  maintainer whether it covers moves. This ADR decides no part of it.
-
-Question 6 of the spec was drafted with its recommendation, as the spec marks.
+  was. The extended constraint bounds how long the moves and the location stay.
+- A complete list is stored only where it changes
+  ([API-lists-in-force-by-order §10](API-lists-in-force-by-order.md)). A scope whose lists do not
+  change stores nothing new, also while runs go on, and a scope is derived only where a batch
+  stored something ([API-derive-per-wave](API-derive-per-wave.md)). The prune runs after every
+  run.
+- [API-derive-per-wave §8](API-derive-per-wave.md): pruning deletes no result. The extended
+  constraint moves its basis for moves and locations.
 
 ## Decision
 
-We will keep each endpoint's latest location and its moves as results of the topology, and drop
+We will keep each endpoint's latest location and its moves as results of the topology, and prune
 a move older than its own retention.
 
 **The location.**
@@ -52,7 +67,14 @@ a move older than its own retention.
    - the time it was first seen there, and its evidence.
 2. The topology must keep each device's latest location from its earlier results, also where no
    link places the device now.
-   - A latest location must never drop.
+   - A latest location must keep each address it held while its forwarding device and port stay,
+     also where no resolution entry names the address now.
+   - While a link places the device at its latest location, the evidence of that location is the
+     observations in force that place it.
+   - The device is seen while the repository stores an observation of that evidence. Each prune
+     must delete each latest location whose evidence names no observation the repository still
+     stores, after it deleted the observations older than the retention.
+   - Nothing else must delete a latest location.
 
 **The move.**
 
@@ -63,19 +85,28 @@ a move older than its own retention.
    - an address that the latest location did not hold.
 4. A move must hold the device, the latest location before, the location after, its time, and its
    evidence.
-   - Its time is the earliest `observed_at_ms` of the observations that place the location after.
+   - Its time is the earliest `observed_at_ms` of the observations in force that show what
+     differs. They are the forwarding entries of the new port or VLAN, or the resolution entries
+     of the new address.
    - Its evidence is those observations.
 5. A device without a location now must record no move. Its next location records one where it
-   differs by clause 3.
+   differs by clause 3 from its latest location.
+   - A device whose latest location a prune deleted records no move at its next location. That
+     location becomes its latest location.
 
 **The retention.**
 
-6. A derivation must drop each move whose time lies more than the retention before the newest
-   `observed_at_ms` of the scope's observations.
-   - The topology must take the retention as a parameter from `app`, not from a clock.
-7. `scout serve` must read the retention from the setting `move_retention_days`.
+6. Each prune must delete each move whose time lies more than the move retention before the time
+   of the prune.
+   - The repository must read that time from the clock it prunes observations with.
+   - The move retention is a parameter of the prune, which `app` passes.
+   - The topology must not drop a move.
+   - The deletions of this clause and of clause 2 narrow clause 8 of API-derive-per-wave, under
+     which pruning deletes no result. They delete no other result.
+7. `scout serve` must read the move retention from the setting `move_retention_days`.
    - Its default is 90 days.
    - It must lie within the bounds of `retention_days`.
+   - `app` must pass it to each prune.
 
 **The stores and the API.**
 
@@ -87,8 +118,7 @@ a move older than its own retention.
 
 **Out of scope:**
 
-- whether the data-protection constraint covers moves, which the maintainer decides in the
-  specification;
+- the retention of an endpoint itself, which the extended constraint does not bound;
 - the moves of a device that no derived link places, such as one known by neighbour reports;
 - a move between two VLANs of which one is not known;
 - an alert on a move.
@@ -102,29 +132,46 @@ a move older than its own retention.
 - **The retention of the observations as the one setting** (question 6 b) — one setting less.
   An operator could then not keep moves longer than observations, nor drop them sooner.
 - **Moves derived anew from the stored history** (question 6 c) — no state of its own. The pruning
-  of the observations would take the last location of an endpoint that left every table, against
-  point 4.
+  of the observations would take the last location of an endpoint that left every table, and every
+  move with it, after the retention of the observations instead of the move retention.
+- **The topology drops moves, measured back from the newest `observed_at_ms` of the scope** — the
+  draft of the plan, without a clock in the module. A scope whose lists do not change stores
+  nothing new, also while runs go on, so it never ages its moves. A quiet network keeps a move for
+  a year under `move_retention_days = 90`, against the extended constraint. A collector whose clock
+  runs ahead drops moves that are in time. Point 12 rejects it.
 - **A clock in the deriver, or a time the core passes in** — a clock breaks
   ARC-ports-and-adapters §9. A time the core passes in changes the derive input of every module.
-  The newest observation of the scope is in the input already.
+  A scope is derived only where a batch stored something, so a quiet scope would not age either.
+- **The latest location kept for ever** — point 4 as first answered. Point 9 bounds it to while
+  the device is seen.
+- **The latest location dropped once no list in force places it** — the narrowest reading of "while
+  the device is seen". A forwarding entry ages out within minutes on most switches. An endpoint
+  idle over a night would lose its location, and a move across an absence would never be
+  recorded. G-7 would lose most moves. Clause 2 reads "seen" as the evidence the repository still
+  stores, which the retention of the observations bounds.
 - **The inventory keeps the moves** — it does not know the uplinks, so it cannot tell an access
   port from an uplink.
 
 ## Sources / Prior art
 
-- None outside the project. The forces are the project's ADRs above and point 4 of the
-  maintainer's answers.
+- None outside the project. The forces are the project's ADRs above and points 4, 9, 11, and 12
+  of the maintainer's answers.
 
 ## Consequences
 
-- Positive: an endpoint's move history outlasts the pruning of its observations, and its latest
-  location never drops.
+- Positive: an endpoint's move history outlasts the pruning of its observations, within the move
+  retention. Its latest location stays while the device is seen.
 - Positive: no clock enters the topology. The same observations and earlier results give the same
-  moves.
-- Negative: a scope without new observations never ages its moves. Its newest observation stays
-  the "now".
+  moves. The prune holds the retention in a quiet network too, since it runs after every run.
+- Negative: the prune deletes results, which API-derive-per-wave §8 excludes. Clause 6 narrows it
+  for moves and latest locations alone. The maintainer reconsiders that ADR with the change of the
+  specification, and supersedes it if the narrowing does not suffice.
+- Negative: a move's time is the stamp of its source, the prune's time the repository's clock. A
+  collector whose clock runs behind ages its moves sooner.
+- Negative: an endpoint that left every table for longer than the retention of the observations
+  loses its latest location. Its next location records no move.
 - Negative: the results grow by one location per endpoint and its moves within the retention.
-- Follow-ups: the data-protection question of the spec; an alert on a move.
+- Follow-ups: an alert on a move.
 
 ## Enforcement
 
@@ -133,14 +180,21 @@ this ADR with `Verifies: ARC-moves-kept-by-the-topology`:
 
 - `an_endpoint_at_another_port_records_a_move_with_the_time_of_its_entry` (clauses 1, 3, 4);
 - `an_endpoint_in_another_vlan_records_a_move` (clause 3);
-- `an_endpoint_at_a_new_address_records_a_move` (clause 3);
+- `an_endpoint_at_a_new_address_records_a_move` (clauses 3, 4), with the time of the resolution
+  entry;
+- `an_address_that_leaves_and_returns_records_no_move` (clauses 2, 3);
 - `an_endpoint_that_left_every_table_keeps_its_latest_location` (clauses 2, 5);
-- `a_move_older_than_the_retention_drops_and_the_latest_location_stays` (clauses 2, 6);
 - `an_endpoint_at_two_access_ports_records_no_move` (clause 5).
+
+The prune tests of `crates/app/tests/sqlite.rs`, with a supplied clock, cite this ADR:
+
+- `a_prune_deletes_a_move_older_than_the_move_retention` (clause 6);
+- `a_prune_deletes_a_latest_location_whose_evidence_it_no_longer_stores` (clause 2);
+- `a_prune_keeps_the_latest_location_of_a_device_still_placed` (clause 2).
 
 The contract tests of `core_app::repository_contract!` cite this ADR, against both adapters. They
 store and list locations and moves (clause 8). A test of `adapter-sqlite` cites it. A database of
 the schema version before opens, migrates, and keeps its results (clause 8). A test in
-`crates/app/tests/serve.rs` cites it. It reads `move_retention_days` and refuses a value out of
-bounds (clause 7). HTTP tests in `crates/app/tests/rest.rs` cite it. Each role lists the locations
-and moves of a scope (clause 9).
+`crates/app/tests/serve.rs` cites it. It reads `move_retention_days`, refuses a value out of
+bounds, and passes it to the prune (clause 7). HTTP tests in `crates/app/tests/rest.rs` cite it.
+Each role lists the locations and moves of a scope (clause 9).
