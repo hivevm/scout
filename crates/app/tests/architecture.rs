@@ -442,30 +442,89 @@ const ADAPTER_NAMES: &[&str] = &[
     "HPE",
 ];
 
-/// The words of a text in lower case, split at each character that is not alphanumeric, so that
-/// `lldp_port` and `D-Link` are two words each.
+/// The word parts of a text in lower case, split as `scripts/check-avoided-terms.sh` splits an
+/// identifier: at each character that is not alphanumeric, between a lower case letter or a digit
+/// and a capital, before the last capital of a run that a lower case letter follows, and between
+/// letters and digits. So `lldp_port`, `D-Link`, and `LldpReport` are two parts each.
 fn words(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(str::to_lowercase)
-        .collect()
+    let chars: Vec<char> = text.chars().collect();
+    let mut parts = Vec::new();
+    let mut part = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if !c.is_alphanumeric() {
+            if !part.is_empty() {
+                parts.push(std::mem::take(&mut part));
+            }
+            continue;
+        }
+        if !part.is_empty() {
+            let prev = chars[i - 1];
+            let next_lower = chars.get(i + 1).is_some_and(|n| n.is_lowercase());
+            let breaks = (c.is_uppercase() && (prev.is_lowercase() || prev.is_numeric()))
+                || (c.is_uppercase() && prev.is_uppercase() && next_lower)
+                || c.is_numeric() != prev.is_numeric();
+            if breaks {
+                parts.push(std::mem::take(&mut part));
+            }
+        }
+        part.extend(c.to_lowercase());
+    }
+    if !part.is_empty() {
+        parts.push(part);
+    }
+    parts
 }
 
-/// Each name of `ADAPTER_NAMES` in the code of one source file outside comments, matched as a
-/// word or a run of words in any case (Q-4).
+/// Whether a line of code names one name of `ADAPTER_NAMES` in any case (Q-4). A name of one word
+/// of four letters or more counts anywhere inside a word, as in `snmpv3` and `lldpd`; a shorter
+/// name or a name of several words counts as a run of word parts, as in `HpSwitch` and `TpLink`.
+fn names(line: &str, name: &str) -> bool {
+    let lower = name.to_lowercase();
+    if lower.chars().count() >= 4 && lower.chars().all(char::is_alphanumeric) {
+        line.to_lowercase().contains(&lower)
+    } else {
+        let wanted = words(name);
+        words(line).windows(wanted.len()).any(|w| w == wanted)
+    }
+}
+
+/// Each name of `ADAPTER_NAMES` in the code of one source file outside comments, a Rust or a
+/// `.proto` file (Q-4).
 fn name_violations(file: &str, source: &str) -> Vec<String> {
     let code = without_comments(source);
     let mut found = Vec::new();
     for (number, line) in code.lines().enumerate() {
-        let line_words = words(line);
         for name in ADAPTER_NAMES {
-            let wanted = words(name);
-            if line_words.windows(wanted.len()).any(|w| w == wanted) {
+            if names(line, name) {
                 found.push(format!("{file}:{}: {name} in a core crate", number + 1));
             }
         }
     }
     found
+}
+
+/// The file of the vendors that `adapter-snmp` knows, by their enterprise numbers.
+const VENDORS_FILE: &str = "crates/adapter-snmp/src/vendors.rs";
+
+/// Each vendor of `VENDORS` in the source of `VENDORS_FILE` that `ADAPTER_NAMES` lacks, and a
+/// finding where the source holds no vendor that the case could read (Q-4).
+fn vendor_violations(file: &str, source: &str) -> Vec<String> {
+    let table = source
+        .split_once("const VENDORS")
+        .and_then(|(_, rest)| rest.split_once("];"))
+        .map_or("", |(table, _)| table);
+    let vendors: Vec<&str> = table
+        .lines()
+        .filter_map(|line| line.split('"').nth(1))
+        .collect();
+    if vendors.is_empty() {
+        return vec![format!("{file}: no vendor of VENDORS was read")];
+    }
+    vendors
+        .into_iter()
+        .filter(|vendor| !ADAPTER_NAMES.contains(vendor))
+        .map(|vendor| format!("{file}: the vendor {vendor} is not in ADAPTER_NAMES"))
+        .collect()
 }
 
 fn workspace_root() -> PathBuf {
@@ -551,15 +610,16 @@ fn allowlist() -> BTreeSet<String> {
         .collect()
 }
 
-fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
+/// Each file under a directory, at any depth, whose name ends in the extension.
+fn files_with(dir: &Path, extension: &str, found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            rust_files(&path, found);
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            files_with(&path, extension, found);
+        } else if path.extension().is_some_and(|ext| ext == extension) {
             found.push(path);
         }
     }
@@ -587,15 +647,32 @@ fn the_workspace_keeps_the_dependency_rules() {
 // Verifies: Q-4
 #[test]
 fn the_core_names_no_protocol_or_vendor() {
-    let mut found = Vec::new();
+    let mut files = Vec::new();
     for krate in workspace().iter().filter(|c| is_core(&c.name)) {
-        let mut files = Vec::new();
-        rust_files(&krate.manifest.parent().unwrap().join("src"), &mut files);
-        assert!(!files.is_empty(), "{}: the sources were read", krate.name);
-        for file in files {
-            let source = std::fs::read_to_string(&file).unwrap();
-            found.extend(name_violations(&file.display().to_string(), &source));
+        let dir = krate.manifest.parent().unwrap();
+        let before = files.len();
+        files_with(&dir.join("src"), "rs", &mut files);
+        assert!(
+            files.len() > before,
+            "{}: the sources were read",
+            krate.name
+        );
+        if dir.join("build.rs").is_file() {
+            files.push(dir.join("build.rs"));
         }
+    }
+    let build = workspace_root().join("crates/core-model/build.rs");
+    assert!(
+        files.contains(&build),
+        "the build script of core-model was read"
+    );
+    let before = files.len();
+    files_with(&workspace_root().join("schema"), "proto", &mut files);
+    assert!(files.len() > before, "the schemas were read");
+    let mut found = Vec::new();
+    for file in files {
+        let source = std::fs::read_to_string(&file).unwrap();
+        found.extend(name_violations(&file.display().to_string(), &source));
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
@@ -611,7 +688,7 @@ fn the_core_holds_no_async_code() {
             if dir.join(sub).is_file() {
                 files.push(dir.join(sub));
             } else {
-                rust_files(&dir.join(sub), &mut files);
+                files_with(&dir.join(sub), "rs", &mut files);
             }
         }
         for file in files {
@@ -878,7 +955,7 @@ fn a_quote_in_a_char_literal_hides_no_async_code() {
 
 // Verifies: Q-4
 #[test]
-fn a_protocol_or_vendor_name_in_the_code_of_the_core_is_found_in_any_case_as_a_word() {
+fn a_protocol_or_vendor_name_in_the_code_of_the_core_is_found_in_any_case() {
     let source = "\
 pub fn f() -> &'static str {
     \"lldp\"
@@ -896,6 +973,7 @@ let inside = \"slldpx\";
             "f.rs:4: snmp in a core crate",
             "f.rs:4: lldp in a core crate",
             "f.rs:5: TP-Link in a core crate",
+            "f.rs:8: lldp in a core crate",
         ]
     );
 }
@@ -911,6 +989,89 @@ pub fn f() {} // Cisco, after Net-SNMP
    Juniper */
 ";
     assert_eq!(name_violations("f.rs", source), Vec::<String>::new());
+}
+
+// Verifies: Q-4
+#[test]
+fn a_protocol_name_glued_to_letters_or_digits_in_the_code_of_the_core_is_found() {
+    let source = "\
+struct LldpReport;
+fn snmp_target() -> SnmpTarget
+let v = snmpv3;
+const V: &str = SNMPv2c;
+use lldpd;
+let lldp_port = 1;
+let vendor = \"D-Link\";
+";
+    assert_eq!(
+        name_violations("f.rs", source),
+        [
+            "f.rs:1: lldp in a core crate",
+            "f.rs:2: snmp in a core crate",
+            "f.rs:3: snmp in a core crate",
+            "f.rs:4: snmp in a core crate",
+            "f.rs:5: lldp in a core crate",
+            "f.rs:6: lldp in a core crate",
+            "f.rs:7: D-Link in a core crate",
+        ]
+    );
+}
+
+// Verifies: Q-4
+#[test]
+fn a_short_or_several_word_name_in_the_code_of_the_core_is_found_by_its_word_parts() {
+    let source = "\
+struct HpSwitch;
+let cdpCache = 1;
+struct HPSwitch;
+let cdp2 = 1;
+struct TpLink;
+let path = \"savedpath\";
+";
+    assert_eq!(
+        name_violations("f.rs", source),
+        [
+            "f.rs:1: HP in a core crate",
+            "f.rs:2: cdp in a core crate",
+            "f.rs:3: HP in a core crate",
+            "f.rs:4: cdp in a core crate",
+            "f.rs:5: TP-Link in a core crate",
+        ]
+    );
+}
+
+// Verifies: Q-4
+#[test]
+fn a_protocol_name_in_a_field_of_a_schema_is_found_but_not_in_its_comments() {
+    let field = "message Neighbor {\n  string lldp_port = 1;\n}\n";
+    assert_eq!(
+        name_violations("n.proto", field),
+        ["n.proto:2: lldp in a core crate"]
+    );
+    let comment =
+        "message Neighbor {\n  // The port, as lldp_port names it.\n  string port = 1;\n}\n";
+    assert_eq!(name_violations("n.proto", comment), Vec::<String>::new());
+}
+
+// Verifies: Q-4
+#[test]
+fn a_vendor_of_the_snmp_adapter_that_the_names_of_the_core_lack_fails() {
+    let root = workspace_root();
+    let source = std::fs::read_to_string(root.join(VENDORS_FILE)).unwrap();
+    assert_eq!(
+        vendor_violations(VENDORS_FILE, &source),
+        Vec::<String>::new()
+    );
+    let added = source.replacen(
+        "(47196, \"HPE\"),",
+        "(47196, \"HPE\"),\n    (1, \"Acme\"),",
+        1,
+    );
+    assert_ne!(added, source, "the copy holds the added vendor");
+    assert_eq!(
+        vendor_violations("vendors.rs", &added),
+        ["vendors.rs: the vendor Acme is not in ADAPTER_NAMES"]
+    );
 }
 
 // Verifies: API-derive-per-wave
@@ -1348,7 +1509,7 @@ fn openers(source: &str) -> Vec<String> {
 fn one_constructor_opens_the_application_and_scout_serve_calls_it() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
-    rust_files(&src, &mut files);
+    files_with(&src, "rs", &mut files);
     let mut found = Vec::new();
     for file in &files {
         found.extend(openers(&std::fs::read_to_string(file).unwrap()));
