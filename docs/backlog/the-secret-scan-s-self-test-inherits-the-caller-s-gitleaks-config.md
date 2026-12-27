@@ -1,17 +1,19 @@
 # The secret scan's self-test inherits the caller's gitleaks config
 
 **Observed:** `scripts/test-check-secrets.sh` does not unset `GITLEAKS_CONFIG` and
-`GITLEAKS_CONFIG_TOML` at its start, so its cases read them from the caller's environment. Where
-the caller exports `GITLEAKS_CONFIG`, two cases change:
+`GITLEAKS_CONFIG_TOML` at its start, so its cases read them from the caller's environment. Two
+cases change:
 
 - The case without a config (`:144-146`) runs gitleaks without `--config`, so it reads the
-  caller's config. It fails where that config has no rule for the provider token. A config that
-  holds no rule was seen to fail it, 1 of 18 cases.
-- The `GITLEAKS_CONFIG_TOML` case (`:158-159`) stops deciding. `GITLEAKS_CONFIG` precedes
-  `GITLEAKS_CONFIG_TOML`, so where the caller's config finds the SNMP community, the case passes
-  with `--config` removed from `scripts/check-secrets.sh`. The `GITLEAKS_CONFIG` case still
-  fails then, so the removal is still caught. This was seen with the project's `.gitleaks.toml`
-  as the caller's config, 1 of 18 cases.
+  config that either variable gives. It fails where that config has no rule for the provider
+  token. A config that holds no rule was seen to fail it under each of the two variables, 1 of
+  18 cases failing each time.
+- The `GITLEAKS_CONFIG_TOML` case (`:158-159`) stops deciding where the caller exports
+  `GITLEAKS_CONFIG`. `GITLEAKS_CONFIG` precedes `GITLEAKS_CONFIG_TOML`, so where the caller's
+  config finds the SNMP community, the case passes with `--config` removed from
+  `scripts/check-secrets.sh`. The `GITLEAKS_CONFIG` case still fails then, so the removal is
+  still caught. This was seen with the project's `.gitleaks.toml` as the caller's config: 1 of
+  18 cases failed, the `GITLEAKS_CONFIG` case alone.
 
 The gate, the hooks, and CI export neither variable, and no script or `nuc.toml` sets one, so
 they are not affected. The smallest fix is one line after the `source` at `:26`,
