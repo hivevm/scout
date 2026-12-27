@@ -174,4 +174,8 @@ add "$d" .devcontainer/devcontainer.json 'gitleaks comes from its release' \
 check "another checksum above the gitleaks entry of the Dev Container is not read as gitleaks's" \
   passes "$d"
 
+d="$(copy key-other)"
+change "$d" .github/workflows/checks.yml 's/^([[:space:]]*key:[[:space:]]*)cargo-/\1rust-/'
+check "a workflow without a cargo cache key fails" fails "$d"
+
 summary "Pin check self-test"
