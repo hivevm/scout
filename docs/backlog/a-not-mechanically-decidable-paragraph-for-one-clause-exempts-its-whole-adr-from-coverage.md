@@ -12,7 +12,7 @@ paragraph for clause 3 alone, and
 [API-forwarding-and-resolution-entries](../adr/API-forwarding-and-resolution-entries.md) one for
 clause 8 alone. Both name the tests that decide their other clauses. Once both are accepted, a
 branch that drops every `Verifies:` marker citing them still passes `nuc check`. At `c9724e2` of
-the plan endpoints-from-mac-and-arp-tables, 14 of the 18 accepted project ADRs and 4 of the 6
+the plan endpoints-from-mac-and-arp-tables, 14 of the 18 accepted project ADRs and 3 of the 5
 proposed ones carry such a paragraph, so coverage guards few of the project's ADRs.
 
 Clause 4 lets the paragraph qualify "only when a human decides it, or when it governs how the
