@@ -217,7 +217,9 @@ rediscovered as a rejected alternative in an ADR.
   - Batfish, to be evaluated for reachability.
   - No connection to Icinga.
 - **Data protection:** traffic metadata can be personal data. Its handling is settled before a
-  passive source is connected.
+  passive source is connected. The MAC addresses, resolved addresses, locations, and moves of
+  endpoints can be personal data too. Moves are kept no longer than their retention, the current
+  location only while the device is seen.
 - **Team and time:** one maintainer, who works with coding agents. No deadline.
 
 ## Threats & Forbidden Actions
