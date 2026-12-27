@@ -224,6 +224,23 @@ mod tests {
             ]),
             11
         );
+        // The two share one address, 10.0.0.9, and count it once.
+        assert_eq!(
+            size(&[
+                range("10.0.0.0", "10.0.0.9"),
+                range("10.0.0.9", "10.0.0.18")
+            ]),
+            19
+        );
+        // A chain of three: the third overlaps the second alone, so the reach must advance.
+        assert_eq!(
+            size(&[
+                range("10.0.0.0", "10.0.0.9"),
+                range("10.0.0.5", "10.0.0.14"),
+                range("10.0.0.12", "10.0.0.20")
+            ]),
+            21
+        );
         assert_eq!(
             size(&[range("10.0.0.0", "10.0.0.3"), range("::", "::3")]),
             8
