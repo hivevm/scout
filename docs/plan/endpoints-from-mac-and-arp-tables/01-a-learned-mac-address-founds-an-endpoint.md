@@ -51,6 +51,9 @@ endpoint per learned MAC address that no device holds, known by the identifier `
 - [ ] Given a bridge port 7 mapped to interface 3, and one mapped to none, when read, then the
       entries carry 3 and 0 and keep their bridge ports:
       `a_bridge_port_is_read_as_its_interface_index`.
+- [ ] Given an agent whose forwarding table holds a row whose index gives five bytes where a MAC
+      address has six, when read, then that entry is sent with `mac` empty and keeps its bridge
+      port: `a_forwarding_entry_whose_index_gives_no_mac_address_is_sent_with_mac_empty`.
 - [ ] Given an agent with an empty forwarding table and a port map, when read, then no request
       reads the port map: `a_map_is_read_only_where_its_forwarding_table_has_a_row`.
 - [ ] Given a forwarding list in force with a learned entry of `00:00:5e:00:53:01`, when the

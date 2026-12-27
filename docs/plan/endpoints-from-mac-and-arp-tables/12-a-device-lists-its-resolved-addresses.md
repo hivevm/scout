@@ -36,6 +36,11 @@ endpoint.
       resolution entry of `192.0.2.32` to that MAC address, when the inventory derives, then that
       device lists `192.0.2.32` as resolved, apart from the addresses it holds, and no endpoint is
       founded: `a_queried_device_lists_the_addresses_resolved_to_its_interfaces_mac_address`.
+- [ ] Given an endpoint split by hand from a queried device that holds the endpoint's MAC address
+      `00:00:5e:00:53:34` as its own, and a resolution entry of `192.0.2.34` to that MAC address,
+      when the inventory derives, then the device lists `192.0.2.34` as resolved and the endpoint
+      lists no resolved address:
+      `an_endpoint_whose_mac_address_a_device_holds_as_its_own_lists_no_resolved_address`.
 - [ ] Given the entry of criterion 1 leaves the resolution list in force, when the inventory
       derives, then the endpoint lists the address no longer:
       `a_resolved_address_goes_with_its_entry`.

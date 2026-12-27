@@ -66,7 +66,8 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
   `crates/adapter-snmp/tests/forwarding.rs`, `crates/adapter-snmp/tests/fuzz/`,
   `crates/adapter-snmp/tests/fuzz_replay.rs`, `crates/fuzz/`, `crates/app/tests/run.rs`,
   `docs/ARCHITECTURE.md`.
-- `docs/adr/API-forwarding-and-resolution-entries.md` clauses 8 to 11, 15, 16;
+- `docs/adr/API-forwarding-and-resolution-entries.md` clauses 8 to 11, 14 (its bullet on a
+  forwarding entry), 15, 16;
   `docs/adr/OPS-rust-toolchain-gated-by-nuc.md` clauses 10, 14.
 - RFC 4363 (<https://www.rfc-editor.org/rfc/rfc4363.txt>) for `dot1qTpFdbTable`,
   `dot1qTpFdbPort`, `dot1qTpFdbStatus`, `dot1qVlanCurrentTable`, and `dot1qVlanFdbId`: read each
