@@ -18,8 +18,7 @@ No own script breaks either rule today:
 The `grep -q` rule guards against a flaky check, which a passing run does not show.
 
 **Where:** the project's own scripts under `scripts/` and `.github/scripts/`. The template's half
-is the unsent draft 22 of the design revision of 2026-12-27, which asks nuc to carry the two
-rules or its notes to name them. A check of the project's own comes only if the template declines
-draft 22. Found by the design revision of 2026-12-27, review round 1, lesser 4.
-
-Drafted: 2026-12-27
+is hivevm/nuc-tools#218 (open since 2026-12-25), which asks nuc to port the two rules or to
+record that they are dropped. A check of the project's own comes only if #218 is declined. Found
+by the design revision of 2026-12-27, review round 1, lesser 4. The maintainer's third triage of
+2026-12-27 dropped draft 22 of that revision, which asked the same.
