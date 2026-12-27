@@ -27,12 +27,14 @@ The session pins the identity of the fixture commits and makes the cause visible
   and email, whatever the caller exports. That covers the base commit of `repo` (`:39-51`) and
   the steps that commit (`commit`, `message`, `merge`, and `conflict`, `:151-168`). The session
   keeps the identity that `repo` sets today if it can, so that `BASE` stays as it is.
-- **A case that fails without it.** The caller's values reach the self-test as exports, so a
-  case that stands for the caller exports other values, as the case of the constant hash exports
-  `TZ` and `GIT_DEFAULT_HASH` in its subshell (`:203`). The pin must win over such an export, and
-  the case must fail without the pin in a run whose caller exports nothing. A case that reads
-  the identity of every commit of every fixture, beside the case of the dates (`:196-200`), holds
-  the steps as well.
+- **A case that fails without it.** The caller's values reach the self-test as exports, so a case
+  that stands for the caller exports other values, as the case of the constant hash exports `TZ` and
+  `GIT_DEFAULT_HASH` in its subshell (`:203`). The pin must win over such an export, and the case
+  must fail without the pin in a run whose caller exports nothing. A case that reads the identity of
+  every commit of every fixture, beside the case of the dates (`:196-200`), holds the steps only
+  where their commits are made under such an export: without one, the config that `repo` sets gives
+  the same identity, and the case passes with the pin removed. So `repo` and the steps share one
+  pin, or the fixtures of the table are built under an export of other values too.
 - **The comments.** The comment of the self-test and the header of the table name what the
   hashes depend on: the table or its steps, and the date, the identity, and the object format
   the self-test fixes. Neither says "alone" of what does not hold alone.
@@ -48,14 +50,16 @@ value is made up.
 - [ ] Given a run of the self-test with `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`,
   `GIT_COMMITTER_NAME`, and `GIT_COMMITTER_EMAIL` exported by its caller to other values, when it
   runs, then every case passes, the case of the constant hash among them.
-- [ ] Given the self-test with the pin of the identity removed, when it runs with none of the
-  four exported by its caller, then the new case fails.
+- [ ] Given the self-test with the pin of the identity removed from `repo`, or from any one of the
+  steps that commit, when it runs with none of the four exported by its caller, then a new case
+  fails.
 - [ ] Given the change, when `git grep -n -e 'table alone' -e 'steps alone' -- scripts` runs,
   then it prints nothing; and the comment of the self-test and the header of the table each name
   the identity among what the self-test fixes.
-- [ ] Given the change, when `git diff <base> -- scripts | grep -n '^+.*SCOUT_PRIVATE_VALUES'`
-  runs, then it prints nothing; and the self-test's own case that no file of the session's
-  reach but this one sets the variable passes.
+- [ ] Given the change, when
+  `git diff <base> -- scripts/test-report-private-values.sh | grep -n '^+.*SCOUT_PRIVATE_VALUES'`
+  runs, then it prints nothing; and the self-test's own case that no file of the session's reach
+  but this one sets the variable passes.
 - [ ] Given the existing rows of the table and the own cases, when the self-test runs, then each
   passes, with no row changed.
 - [ ] Given the change, when `git diff --stat <base>` runs, then it lists
