@@ -37,8 +37,8 @@ reads the variable's config, misses the credential, and the case fails.
   names the file.
 - [ ] Given the same fixture and `GITLEAKS_CONFIG_TOML` exported to the content of such a
   config, when the check runs, then it fails and names the file.
-- [ ] Given that config alone, when gitleaks scans the fixture with it as `--config`, then it
-  finds nothing: the case's config does miss the credential.
+- [ ] Given that config alone, when a case of the self-test has gitleaks scan the fixture with it
+  as `--config`, then it finds nothing: the case's config does miss the credential.
 - [ ] Given the check with `--config` removed from `:41`, when the self-test runs, then both new
   cases fail; and with the line restored, every case passes.
 - [ ] Given the existing cases, when the self-test runs, then each passes unchanged; and no case
@@ -71,8 +71,8 @@ reads the variable's config, misses the credential, and the case fails.
 
 unattended, under NUC-large-work-is-planned §10:
 
-- The self-test decides criteria 1, 2, and 5, and a run of gitleaks criterion 3. The edit of
-  criterion 4, made by hand and reverted, decides it. `git diff --stat` decides criterion 6, and
+- The self-test decides criteria 1, 2, 3, and 5. The edit of criterion 4, made by hand and
+  reverted, decides it. `git diff --stat` decides criterion 6, and
   the gate criterion 7.
 - The scope is one self-test. A wrong result costs one revert.
 - It touches nothing DEV-agent-harness-of-three keeps with the maintainer: no ADR and no
