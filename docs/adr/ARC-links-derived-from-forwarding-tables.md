@@ -37,7 +37,12 @@ The forces:
 - An unmanaged switch between two managed ones learns nothing the system reads. Its two
   neighbours look adjacent.
 
-Questions 2, 3, 4, and 13 of the spec were drafted with their recommendations, as the spec marks.
+The maintainer decided questions 2, 3, 4, and 13 of the spec on 2026-12-27, each by its
+recommendation a (point 16). After the review of the plan, the maintainer decided on the same day:
+
+- no switch link across a router, and shared links at an uplink the system cannot recognize, are
+  known limits, named in the spec and in this ADR (point 13);
+- a derived link whose end did not answer is `Stale`, as every link under G-17 (point 14).
 
 ## Decision
 
@@ -63,8 +68,8 @@ ports and nothing is in doubt.
      (API-endpoints-by-learned-mac §5), else as the endpoint that holds it as its `learned-mac`.
    - An entry whose MAC address names no device must give no link.
    - An entry whose `interface_index` resolves to no interface of its reporter must give no link.
-3. A forwarding device is a device with a list in force of `topology.forwarding/1` that holds an
-   entry.
+3. A forwarding device is a device whose lists in force of `topology.forwarding/1` hold an
+   observation that sets a MAC address.
 4. A port of a forwarding device is an uplink where one of these holds:
    - a neighbour report of the device at that port is in force, of any protocol;
    - the device learned there a MAC address that names another forwarding device.
@@ -86,7 +91,7 @@ ports and nothing is in doubt.
 
 7. The topology must link two forwarding devices, A at its port p and B at its port q,
    where all of these hold:
-   - no neighbour report of A at p and of B at q is in force;
+   - no neighbour report of A at p is in force, and none of B at q;
    - A learned at p a MAC address that names B, and B learned at q one that names A;
    - no forwarding device that A learned at p is one that B learned at q;
    - every forwarding device of the scope but A and B is one that A learned at p or B learned at
@@ -154,6 +159,16 @@ ports and nothing is in doubt.
   derived, not confirmed, and the evidence names the entries.
 - Negative: a network where one switch's table is incomplete gets no switch link across that
   switch.
+- Negative: a scope that spans a router finds no switch link at all. Clause 7 asks for every
+  forwarding device of the scope, and no MAC address crosses a router. The maintainer accepted it
+  as a known limit on 2026-12-27 (point 13).
+- Negative: an uplink to a switch that is not queried, or whose own MAC address aged out, is no
+  uplink by clause 4. Every endpoint behind it is linked at that port, and the port is shared. An
+  endpoint that ages out at its own switch first then moves to that port and back
+  (ARC-moves-kept-by-the-topology). The maintainer accepted it as a known limit on 2026-12-27
+  (point 13).
+- Negative: a silent switch keeps its lists in force. An endpoint that moved away from it stays at
+  two access ports, with no link and no move, until the switch answers.
 - Follow-ups: the relaxed criterion, once a recording shows the strict one misses links; the
   comparison with NeDi in the same network.
 
@@ -166,6 +181,7 @@ cite this ADR with `Verifies: ARC-links-derived-from-forwarding-tables`:
   2, 5, 9);
 - `a_port_with_a_neighbour_report_gives_no_derived_link` (clause 4);
 - `a_port_that_learned_another_switch_is_an_uplink_and_gives_no_endpoint_link` (clause 4);
+- `a_device_with_an_empty_forwarding_list_is_no_forwarding_device` (clause 3);
 - `two_endpoints_at_one_access_port_are_two_links_and_the_port_is_shared` (clause 6);
 - `an_endpoint_at_two_access_ports_gives_no_link` (clause 5);
 - `an_entry_whose_mac_names_no_device_gives_no_link` (clause 2);
