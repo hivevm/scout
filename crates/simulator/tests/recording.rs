@@ -783,3 +783,276 @@ fn the_check_finds_text_just_off_its_shape() {
         assert!(found.contains(shape), "{shape} is not found in:\n{found}");
     }
 }
+
+/// The real-looking MAC address of the recorded switch's interfaces, and of an endpoint it
+/// learned, of RFC 7042 for documentation; and the switch's own address, its resolved address,
+/// and the endpoint's, of RFC 5737's `198.51.100.0/24`, which the anonymizer reads as real.
+const SWITCH_MAC: &str = "00:00:5e:00:53:10";
+const ENDPOINT_MAC: &str = "00:00:5e:00:53:01";
+const SWITCH: &str = "198.51.100.10";
+const SWITCH_RESOLVED: &str = "198.51.100.20";
+const ENDPOINT: &str = "198.51.100.30";
+/// A multicast MAC address of RFC 7042 for documentation, which names no device.
+const MULTICAST_MAC: &str = "01:00:5e:90:10:01";
+/// A virtual MAC address of a VRRP router group, which names no device.
+const VRRP_MAC: &str = "00:00:5e:00:01:07";
+
+/// What a database stores of one switch's query: it answered; its ports 1 and 5, named `eth<n>`
+/// as the anonymizer names them so that the name stays, hold its MAC address; its forwarding table
+/// holds that MAC address as its own and the endpoint's as learned at port 5; and its resolution
+/// table resolves an address to each.
+fn entries() -> Vec<Observation> {
+    use core_model::kinds;
+    use core_model::schema::discovery::reachable::v1::Reachable;
+    use core_model::schema::net::resolution::v1::Resolution;
+    use core_model::schema::topology::forwarding::v1::Forwarding;
+    let interface = |index: u32| Interface {
+        index,
+        name: format!("eth{index}"),
+        r#type: 6,
+        mac: SWITCH_MAC.into(),
+        ..Interface::default()
+    };
+    let forwarding = |mac: &str, port: u32, status: &str| Forwarding {
+        mac: mac.into(),
+        interface_index: port,
+        bridge_port: port,
+        vlan: 1,
+        status: status.into(),
+    };
+    let resolution = |address: &str, mac: &str, kind: &str| Resolution {
+        address: address.into(),
+        mac: mac.into(),
+        interface_index: 1,
+        r#type: kind.into(),
+    };
+    let payloads = [
+        (
+            kinds::REACHABLE,
+            Reachable {
+                address: SWITCH.into(),
+            }
+            .encode_to_vec(),
+        ),
+        (kinds::INTERFACE, interface(1).encode_to_vec()),
+        (kinds::INTERFACE, interface(5).encode_to_vec()),
+        (
+            kinds::FORWARDING,
+            forwarding(SWITCH_MAC, 0, "self").encode_to_vec(),
+        ),
+        (
+            kinds::FORWARDING,
+            forwarding(ENDPOINT_MAC, 5, "learned").encode_to_vec(),
+        ),
+        (
+            kinds::RESOLUTION,
+            resolution(SWITCH_RESOLVED, SWITCH_MAC, "local").encode_to_vec(),
+        ),
+        (
+            kinds::RESOLUTION,
+            resolution(ENDPOINT, ENDPOINT_MAC, "dynamic").encode_to_vec(),
+        ),
+    ];
+    payloads
+        .into_iter()
+        .enumerate()
+        .map(|(n, (kind, payload))| Observation {
+            id: format!("scout/run-1/{SWITCH}/{n}"),
+            source: Some(Source {
+                collector: "scout".into(),
+                adapter: "snmp".into(),
+                run: "run-1".into(),
+            }),
+            observed_at_ms: 1_000,
+            scope: "office".into(),
+            subject: vec![Identifier::of("address", SWITCH)],
+            kind: Some(Kind::of(kind.0, kind.1)),
+            complete: true,
+            payload,
+        })
+        .collect()
+}
+
+// Verifies: Q-6
+/// The forwarding entry of the switch's own MAC address, its interfaces, and the resolution entry
+/// of it hold the same made-up MAC address; each resolution entry holds a made-up address of RFC
+/// 5737; the port, the interface index, the VLAN, the status, and the type stay.
+#[test]
+fn a_recording_makes_up_the_addresses_of_forwarding_and_resolution_entries() {
+    use core_model::kinds;
+    use core_model::schema::net::resolution::v1::Resolution;
+    use core_model::schema::topology::forwarding::v1::Forwarding;
+    let made = anonymize(&entries()).unwrap();
+    assert_eq!(suspicious(&made), Vec::<String>::new());
+    let macs: Vec<_> = of_kind::<Interface>(&made, kinds::INTERFACE)
+        .into_iter()
+        .map(|i| i.mac)
+        .collect();
+    assert_eq!(macs, ["02:00:00:00:00:01", "02:00:00:00:00:01"]);
+    let forwarding: Vec<_> = of_kind::<Forwarding>(&made, kinds::FORWARDING)
+        .into_iter()
+        .map(|f| (f.mac, f.interface_index, f.bridge_port, f.vlan, f.status))
+        .collect();
+    assert_eq!(
+        forwarding,
+        [
+            ("02:00:00:00:00:01".into(), 0, 0, 1, "self".into()),
+            ("02:00:00:00:00:02".into(), 5, 5, 1, "learned".into()),
+        ]
+    );
+    let resolution: Vec<_> = of_kind::<Resolution>(&made, kinds::RESOLUTION)
+        .into_iter()
+        .map(|r| (r.address, r.mac, r.interface_index, r.r#type))
+        .collect();
+    // The switch's own address is the first made up.
+    assert_eq!(
+        resolution,
+        [
+            (
+                "192.0.2.2".into(),
+                "02:00:00:00:00:01".into(),
+                1,
+                "local".into()
+            ),
+            (
+                "192.0.2.3".into(),
+                "02:00:00:00:00:02".into(),
+                1,
+                "dynamic".into()
+            ),
+        ]
+    );
+    // An entry that is gone, with an empty payload, and an entry of neither MAC nor address, as a
+    // device gives where its own is not of six bytes or of an IP address, stay so.
+    let mut empty = entries();
+    empty.truncate(1);
+    for (kind, payload) in [
+        (kinds::FORWARDING, Vec::new()),
+        (kinds::RESOLUTION, Vec::new()),
+        (kinds::FORWARDING, Forwarding::default().encode_to_vec()),
+        (kinds::RESOLUTION, Resolution::default().encode_to_vec()),
+    ] {
+        empty.push(with(kind, payload));
+    }
+    let made = anonymize(&empty).unwrap();
+    for (made, real) in made.iter().zip(&empty).skip(1) {
+        assert_eq!(made.payload, real.payload, "{made:?}");
+    }
+    // A MAC address that names no device is made up as one that names none either, numbered apart
+    // from the others, the same value by the same made-up one.
+    let mut groups = entries();
+    for mac in [MULTICAST_MAC, VRRP_MAC, MULTICAST_MAC, "00:00:00:00:00:00"] {
+        let entry = Forwarding {
+            mac: mac.into(),
+            interface_index: 5,
+            bridge_port: 5,
+            vlan: 1,
+            status: "learned".into(),
+        };
+        groups.push(with(kinds::FORWARDING, entry.encode_to_vec()));
+    }
+    let made = anonymize(&groups).unwrap();
+    assert_eq!(suspicious(&made), Vec::<String>::new());
+    let macs: Vec<_> = of_kind::<Forwarding>(&made, kinds::FORWARDING)
+        .into_iter()
+        .map(|f| f.mac)
+        .collect();
+    assert_eq!(
+        macs,
+        [
+            "02:00:00:00:00:01",
+            "02:00:00:00:00:02",
+            "03:00:00:00:00:01",
+            "03:00:00:00:00:02",
+            "03:00:00:00:00:01",
+            "03:00:00:00:00:03",
+        ]
+    );
+}
+
+// Verifies: Q-6
+/// A failure of reading the forwarding or the resolution table is refused by its reason, as one of
+/// every other step, and kept without one.
+#[test]
+fn a_failure_of_reading_the_entries_is_refused_by_its_reason() {
+    use core_model::kinds;
+    use core_model::schema::collect::failure::v1::Failure;
+    for step in ["forwarding", "resolution"] {
+        let failure = |reason: &str| {
+            let failure = Failure {
+                target: SWITCH.into(),
+                step: step.into(),
+                reason: reason.into(),
+                answered: true,
+            };
+            with(kinds::FAILURE, failure.encode_to_vec())
+        };
+        assert_eq!(
+            anonymize(&[failure("cut at row 4")]).unwrap_err().0,
+            format!("a failure with its reason, at step {step:?}")
+        );
+        let made = anonymize(&[failure("")]).unwrap();
+        assert_eq!(suspicious(&made), Vec::<String>::new());
+    }
+}
+
+// Verifies: Q-6
+/// An entry that still holds a MAC address or an address the anonymizer did not make up, or a
+/// status or a type of another shape than a word, is found.
+#[test]
+fn a_recording_that_still_holds_a_real_mac_address_is_refused() {
+    use core_model::kinds;
+    use core_model::schema::net::resolution::v1::Resolution;
+    use core_model::schema::topology::forwarding::v1::Forwarding;
+    let made = anonymize(&entries()).unwrap();
+    let mut forwarding = made[4].clone();
+    let mut entry = Forwarding::decode(forwarding.payload.as_slice()).unwrap();
+    entry.mac = ENDPOINT_MAC.into();
+    forwarding.payload = entry.encode_to_vec();
+    let mut resolution = made[6].clone();
+    let mut entry = Resolution::decode(resolution.payload.as_slice()).unwrap();
+    entry.address = ENDPOINT.into();
+    entry.mac = "00:00:5e:00:53:02".into();
+    resolution.payload = entry.encode_to_vec();
+    let status = with(
+        kinds::FORWARDING,
+        Forwarding {
+            status: "learned at desk 4".into(),
+            ..Forwarding::default()
+        }
+        .encode_to_vec(),
+    );
+    let kind = with(
+        kinds::RESOLUTION,
+        Resolution {
+            r#type: "Static".into(),
+            ..Resolution::default()
+        }
+        .encode_to_vec(),
+    );
+    let group = |mac: &str| {
+        let mut group = made[4].clone();
+        let mut entry = Forwarding::decode(group.payload.as_slice()).unwrap();
+        entry.mac = mac.into();
+        group.payload = entry.encode_to_vec();
+        group
+    };
+    // A made-up MAC address that names no device is admitted, a real one is not.
+    assert_eq!(
+        suspicious(&[group("03:00:00:00:00:01")]),
+        Vec::<String>::new()
+    );
+    let (multicast, vrrp) = (group(MULTICAST_MAC), group(VRRP_MAC));
+    let found = suspicious(&[forwarding, resolution, status, kind, multicast, vrrp]).join("\n");
+    for shape in [
+        "the MAC 00:00:5e:00:53:01",
+        "the MAC 00:00:5e:00:53:02",
+        "the MAC 01:00:5e:90:10:01",
+        "the MAC 00:00:5e:00:01:07",
+        "the IPv4 address 198.51.100.30",
+        "the forwarding status \"learned at desk 4\"",
+        "the resolution type \"Static\"",
+    ] {
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+}

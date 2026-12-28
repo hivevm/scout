@@ -11,10 +11,15 @@
 //! devices), the same value by the same made-up one throughout, in the order the values first
 //! appear, but that the descriptions of the uplinks are numbered first, over the neighbours seen:
 //!
-//! - a MAC by `02:00:00:00:00:01` on, locally administered, and an engine ID of the MAC format by
-//!   the same enterprise and that MAC;
+//! - a MAC by `02:00:00:00:00:01` on, locally administered, but a MAC that names no device (by
+//!   `kinds::identifier::mac_names_no_device`: a group, the all-zero, or a router group's virtual
+//!   MAC) by `03:00:00:00:00:01` on, whose group bit is set, so that it names none either; and an
+//!   engine ID of the MAC format by the same enterprise and that MAC; so the MAC of a forwarding
+//!   or a resolution entry is made up as that of the interface or the endpoint it names, and an
+//!   empty one stays;
 //! - an IPv4 address by `192.0.2.1` on and an IPv6 address by `2001:db8::1` on, the documentation
-//!   ranges of RFC 5737 and RFC 3849; the unspecified addresses stay;
+//!   ranges of RFC 5737 and RFC 3849, a resolution entry's too; the unspecified addresses and
+//!   an empty one stay;
 //! - the name of the scope by `lab`, the system name by `switch-1` on, a neighbour's name by
 //!   `neighbour-1` on, and a serial number by `SERIAL-1` on;
 //! - the name of an interface that has a MAC by `eth` and the number it ends in, so that the index
@@ -24,7 +29,8 @@
 //!
 //! The rest stays as the device answered it: the numbers, the states, the system's description
 //! and object identifier, a component's names, the names of interfaces without a MAC, a neighbour's
-//! port where it is a number, and its description. It fails on what it cannot make up:
+//! port where it is a number and its description, and an entry's bridge port, interface index,
+//! VLAN, status, and type. It fails on what it cannot make up:
 //!
 //! - a kind it does not know, read by its name and its version, so a later version of a kind
 //!   it knows too;
@@ -32,7 +38,9 @@
 //! - a port whose ID is neither a MAC, an address, nor a number;
 //! - an interface without a MAC not named by letters followed by digits;
 //! - a failure with a reason, or of a step it does not know;
-//! - a segment of an observation's ID that reads as a MAC.
+//! - a segment of an observation's ID that reads as a MAC;
+//! - more values than the made-up ranges hold: 254 IPv4 addresses, 65,535 IPv6 addresses, or
+//!   65,535 MACs of each of the two forms.
 //!
 //! [`suspicious`] checks every text it keeps against a stated shape, and reports that and what of
 //! a recording still looks like real data, so that `record` writes no text unread.
@@ -47,6 +55,8 @@ use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
+use core_model::schema::net::resolution::v1::Resolution;
+use core_model::schema::topology::forwarding::v1::Forwarding;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
 use core_model::{Identifier, Kind, Observation, Source};
 use prost::Message;
@@ -74,6 +84,8 @@ fn error(message: impl Into<String>) -> RecordingError {
 #[derive(Default)]
 struct Made {
     macs: BTreeMap<[u8; 6], [u8; 6]>,
+    /// The MACs that name no device, made up apart from the others.
+    groups: BTreeMap<[u8; 6], [u8; 6]>,
     v4: BTreeMap<Ipv4Addr, Ipv4Addr>,
     v6: BTreeMap<Ipv6Addr, Ipv6Addr>,
     systems: BTreeMap<String, String>,
@@ -155,6 +167,8 @@ enum Known {
     Interface,
     Address,
     Neighbor,
+    Forwarding,
+    Resolution,
     Failure,
 }
 
@@ -169,6 +183,8 @@ impl Known {
             (Self::Interface, kinds::INTERFACE),
             (Self::Address, kinds::NET_ADDRESS),
             (Self::Neighbor, kinds::NEIGHBOR),
+            (Self::Forwarding, kinds::FORWARDING),
+            (Self::Resolution, kinds::RESOLUTION),
             (Self::Failure, kinds::FAILURE),
         ]
         .into_iter()
@@ -188,6 +204,8 @@ const STEPS: &[&str] = &[
     "addresses",
     "lldp",
     "cdp",
+    "forwarding",
+    "resolution",
 ];
 
 /// The protocols a neighbour may be seen by.
@@ -241,18 +259,34 @@ fn is_id_segment(segment: &str) -> bool {
 }
 
 impl Made {
+    /// The made-up MAC of a real one, of the same class: `03:00:00` and a number where the real
+    /// one names no device, `02:00:00` and a number elsewhere.
     fn mac(&mut self, real: [u8; 6]) -> Result<[u8; 6], RecordingError> {
-        made_up(&mut self.macs, &real, |n| {
+        let (map, first) = if core_model::kinds::identifier::mac_names_no_device(&mac_text(real)) {
+            (&mut self.groups, 0x03)
+        } else {
+            (&mut self.macs, 0x02)
+        };
+        made_up(map, &real, |n| {
             let [high, low] = u16::try_from(n)
                 .map_err(|_| error("more MACs than a recording has room for"))?
                 .to_be_bytes();
-            Ok([0x02, 0, 0, 0, high, low])
+            Ok([first, 0, 0, 0, high, low])
         })
     }
 
     fn mac_of(&mut self, text: &str) -> Result<String, RecordingError> {
         let real = mac_bytes(text).ok_or_else(|| error(format!("not a MAC: {text:?}")))?;
         Ok(mac_text(self.mac(real)?))
+    }
+
+    /// The made-up MAC of a text, or none where the device gave none.
+    fn mac_unless_empty(&mut self, text: &str) -> Result<String, RecordingError> {
+        if text.is_empty() {
+            Ok(String::new())
+        } else {
+            self.mac_of(text)
+        }
     }
 
     fn address(&mut self, real: IpAddr) -> Result<IpAddr, RecordingError> {
@@ -426,11 +460,7 @@ impl Made {
             port,
             name,
         } = neighbor;
-        let chassis_id = if chassis_id.is_empty() {
-            String::new()
-        } else {
-            self.mac_of(&chassis_id)?
-        };
+        let chassis_id = self.mac_unless_empty(&chassis_id)?;
         Ok(Neighbor {
             management_addresses: management_addresses
                 .iter()
@@ -444,6 +474,42 @@ impl Made {
             chassis_id,
             port: port.as_ref().map(|p| self.port(p, false)).transpose()?,
             name: Self::named(&mut self.neighbours, &name, "neighbour-"),
+        })
+    }
+
+    fn forwarding(&mut self, entry: Forwarding) -> Result<Forwarding, RecordingError> {
+        let Forwarding {
+            mac,
+            interface_index,
+            bridge_port,
+            vlan,
+            status,
+        } = entry;
+        Ok(Forwarding {
+            mac: self.mac_unless_empty(&mac)?,
+            interface_index,
+            bridge_port,
+            vlan,
+            status,
+        })
+    }
+
+    fn resolution(&mut self, entry: Resolution) -> Result<Resolution, RecordingError> {
+        let Resolution {
+            address,
+            mac,
+            interface_index,
+            r#type,
+        } = entry;
+        Ok(Resolution {
+            address: if address.is_empty() {
+                address
+            } else {
+                self.address_of(&address)?
+            },
+            mac: self.mac_unless_empty(&mac)?,
+            interface_index,
+            r#type,
         })
     }
 
@@ -540,6 +606,8 @@ impl Made {
                 .encode_to_vec()
             }
             Known::Neighbor => self.neighbor(decoded(kind, payload)?)?.encode_to_vec(),
+            Known::Forwarding => self.forwarding(decoded(kind, payload)?)?.encode_to_vec(),
+            Known::Resolution => self.resolution(decoded(kind, payload)?)?.encode_to_vec(),
             Known::Failure => self.failure(decoded(kind, payload)?)?.encode_to_vec(),
         })
     }
@@ -663,6 +731,8 @@ fn decoded(observation: &Observation) -> String {
         Some(Known::Interface) => Interface::decode(payload).map(|p| format!("{p:?}")),
         Some(Known::Address) => Address::decode(payload).map(|p| format!("{p:?}")),
         Some(Known::Neighbor) => Neighbor::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::Forwarding) => Forwarding::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::Resolution) => Resolution::decode(payload).map(|p| format!("{p:?}")),
         Some(Known::Failure) => Failure::decode(payload).map(|p| format!("{p:?}")),
         None => Ok(format!("{payload:?}")),
     };
@@ -738,9 +808,9 @@ fn is_made(name: &str, prefix: &str) -> bool {
 /// real value; it checks these shapes:
 ///
 /// - a MAC, six pairs of hex digits or three groups of four, apart by `:`, `-`, `.`, or a space,
-///   starts with `02:00:00`;
+///   starts with `02:00:00` or `03:00:00`;
 /// - a run of exactly twelve hex digits, or of more with a letter among them, a MAC or an engine
-///   ID written together, ends in twelve digits that start with `020000`;
+///   ID written together, ends in twelve digits that start with `020000` or `030000`;
 /// - the kind is one it makes up, by its name and its version, and its payload decodes;
 /// - an IPv4 address is `0.0.0.0` or in `192.0.2.0/24`, and an IPv6 address `::` or in
 ///   `2001:db8::/32`;
@@ -761,10 +831,11 @@ fn is_made(name: &str, prefix: &str) -> bool {
 ///     and a port's ID is a number, an address, or a MAC;
 ///   - a neighbour's port description is letters followed by numbers, each after one of `:`, `/`,
 ///     `.`, or `-` but the first, such as `LAN:3`;
+///   - a forwarding entry's status and a resolution entry's type are words of lowercase letters;
 ///   - a failure names a step of `adapter-snmp` or of the collector, or none, and no reason.
 ///
 /// What it keeps unread are the numbers: the indexes, types, speeds, uptime, services, prefix
-/// lengths, port numbers, and the time an observation was made.
+/// lengths, port numbers, bridge ports, VLANs, and the time an observation was made.
 #[must_use]
 pub fn suspicious(observations: &[Observation]) -> Vec<String> {
     let mut found = Vec::new();
@@ -787,7 +858,8 @@ pub fn suspicious(observations: &[Observation]) -> Vec<String> {
 
 /// Whether hex digits are those of a made-up MAC, written together.
 fn is_made_mac(digits: &str) -> bool {
-    digits.to_ascii_lowercase().starts_with("020000")
+    let digits = digits.to_ascii_lowercase();
+    digits.starts_with("020000") || digits.starts_with("030000")
 }
 
 /// Why a token of hex digits, `:`, `.`, `-`, and spaces looks like a real address, if it does.
@@ -949,6 +1021,39 @@ fn decoded_or<T: prost::Message + Default>(
     })
 }
 
+/// What [`unmade`] finds in a forwarding or a resolution entry: its status or its type is a word.
+fn unmade_entry(
+    known: Option<Known>,
+    kind: &str,
+    payload: &[u8],
+    check: &mut impl FnMut(bool, &str, &str),
+) {
+    // The MAC and the address are read by `real_looking`, the rest are numbers.
+    let (what, word) = match known {
+        Some(Known::Forwarding) => {
+            let Forwarding {
+                mac: _,
+                interface_index: _,
+                bridge_port: _,
+                vlan: _,
+                status,
+            } = decoded_or::<Forwarding>(kind, payload, check);
+            ("forwarding status", status)
+        }
+        Some(Known::Resolution) => {
+            let Resolution {
+                address: _,
+                mac: _,
+                interface_index: _,
+                r#type,
+            } = decoded_or::<Resolution>(kind, payload, check);
+            ("resolution type", r#type)
+        }
+        _ => return,
+    };
+    check(word.is_empty() || is_word(&word), what, &word);
+}
+
 /// What [`unmade`] finds in the payload of an observation of the kind it makes up given, or that
 /// it is of none, by the kind named.
 fn unmade_payload(
@@ -1041,6 +1146,7 @@ fn unmade_payload(
             }
             check(is_made(&name, "neighbour-"), "neighbour's name", &name);
         }
+        Some(Known::Forwarding | Known::Resolution) => unmade_entry(known, kind, payload, check),
         Some(Known::Failure) => {
             let Failure {
                 target: _,

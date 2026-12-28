@@ -394,10 +394,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `simulator record` writes the recording of a real device from a database of `scout serve`,
   through `SqliteRepository::every_observation`, anonymized by its module `recording`, which
   makes up every value that could name the device or its network and refuses what still looks
-  like real data. A known limit: it knows no `topology.forwarding/1` and no `net.resolution/1`
-  yet, and every run stores one of each,
-  so it fails on the database of every run since that kind came. The recordings of the Zyxel
-  GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
+  like real data. Of a `topology.forwarding/1` and a `net.resolution/1` entry it makes up the
+  MAC address and the IP address, the same as those of the interfaces and the addresses, a MAC
+  address that names no device as one that names none either, and keeps the port, the interface
+  index, the VLAN, the status, and the type. A recording read back derives the endpoints and the
+  derived links of the stored observations, which
+  `a_recording_of_entries_derives_the_same_endpoints` in `crates/app/tests/recording.rs` holds.
+  The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex` and
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v3.hex`.
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
