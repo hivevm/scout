@@ -1,5 +1,5 @@
 //! The links the topology derives from forwarding entries, through its derivation, fed with
-//! generated observations and devices (ARC-links-derived-from-forwarding-tables): an endpoint at a
+//! generated observations and devices (ARC-forwarding-links-only-beyond-doubt): an endpoint at a
 //! port that is no uplink is a link in the state derived, with the entries as its evidence, and
 //! nothing in doubt gives one. The MAC addresses are those of RFC 7042 for documentation.
 
@@ -332,9 +332,10 @@ fn links_in_the_state_derived(
         .collect()
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
-fn an_endpoint_learned_at_an_access_port_is_a_derived_link_with_its_entry_as_evidence() {
+fn an_endpoint_learned_at_an_access_port_is_a_link_in_the_state_derived_with_its_entry_as_evidence()
+{
     let mut seen = Observations::default();
     seen.learned("r1", A, MAC_E, 5);
     let topology = seen.derive(&[a(), e()]);
@@ -349,7 +350,7 @@ fn an_endpoint_learned_at_an_access_port_is_a_derived_link_with_its_entry_as_evi
     assert!(topology.loops.is_empty());
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_device_with_an_empty_forwarding_list_is_no_forwarding_device() {
     let queried = switch("q", Q, MAC_Q);
@@ -359,9 +360,9 @@ fn a_device_with_an_empty_forwarding_list_is_no_forwarding_device() {
     assert_eq!(topology.links, [derived("a", 5, "q", &["o1"])]);
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
-fn a_port_with_a_neighbour_report_gives_no_derived_link() {
+fn a_port_with_a_neighbour_report_gives_no_link_of_forwarding_entries() {
     let mut seen = Observations::default();
     seen.reports("r1", A, 5, "198.51.100.1")
         .learned("r1", A, MAC_E, 5)
@@ -374,7 +375,7 @@ fn a_port_with_a_neighbour_report_gives_no_derived_link() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_port_that_learned_another_switch_is_an_uplink_and_gives_no_endpoint_link() {
     // The switch's MAC address is fed before the endpoint's, then after it.
@@ -398,7 +399,7 @@ fn a_port_that_learned_another_switch_is_an_uplink_and_gives_no_endpoint_link() 
     }
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn two_endpoints_at_one_access_port_are_two_links_and_the_port_is_shared() {
     let mut seen = Observations::default();
@@ -422,7 +423,7 @@ fn two_endpoints_at_one_access_port_are_two_links_and_the_port_is_shared() {
     assert_eq!(ports, [("a", "ge6", true), ("a", "ge4", false)]);
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn an_endpoint_at_two_access_ports_gives_no_link() {
     let mut seen = Observations::default();
@@ -459,7 +460,7 @@ fn an_endpoint_at_two_access_ports_gives_no_link() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn an_entry_whose_mac_names_no_device_gives_no_link() {
     let mut seen = Observations::default();
@@ -474,7 +475,7 @@ fn an_entry_whose_mac_names_no_device_gives_no_link() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn an_entry_at_no_interface_of_its_reporter_gives_no_link() {
     let mut seen = Observations::default();
@@ -489,7 +490,7 @@ fn an_entry_at_no_interface_of_its_reporter_gives_no_link() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn an_entry_at_no_interface_counts_as_a_second_place_and_gives_no_link() {
     // E at interface 0 and at port 5 of A, fed in both orders.
@@ -520,7 +521,7 @@ fn an_entry_at_no_interface_counts_as_a_second_place_and_gives_no_link() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_switch_known_by_a_self_entry_alone_makes_its_port_an_uplink() {
     // No identifier and no interface of B holds its bridge address; only its `self` entry does.
@@ -542,7 +543,7 @@ fn a_switch_known_by_a_self_entry_alone_makes_its_port_an_uplink() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_switch_that_learned_its_own_mac_address_keeps_the_endpoint_at_that_port() {
     let mut seen = Observations::default();
@@ -555,7 +556,7 @@ fn a_switch_that_learned_its_own_mac_address_keeps_the_endpoint_at_that_port() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn two_entries_of_one_endpoint_at_one_port_give_one_link_with_both_as_evidence() {
     let mut seen = Observations::default();
@@ -565,7 +566,7 @@ fn two_entries_of_one_endpoint_at_one_port_give_one_link_with_both_as_evidence()
     assert_eq!(topology.links, [derived("a", 5, "e", &["o0", "o1"])]);
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_static_or_self_entry_places_nothing() {
     let mut seen = Observations::default();
@@ -580,9 +581,9 @@ fn a_static_or_self_entry_places_nothing() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
-fn a_derived_link_at_a_silent_switch_is_stale() {
+fn a_link_of_forwarding_entries_at_a_silent_switch_is_stale() {
     let mut seen = Observations::default();
     seen.learned("r1", A, MAC_E, 5).failure("r2", A);
     let topology = seen.derive(&[a(), e()]);
@@ -591,9 +592,9 @@ fn a_derived_link_at_a_silent_switch_is_stale() {
     assert_eq!(topology.links, [stale]);
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
-fn a_link_set_by_hand_wins_over_a_derived_link_at_its_port() {
+fn a_link_set_by_hand_wins_over_a_link_of_forwarding_entries_at_its_port() {
     let mut seen = Observations::default();
     seen.learned("r1", A, MAC_E, 5)
         .learned("r1", A, MAC_F, 6)
@@ -614,9 +615,9 @@ fn a_link_set_by_hand_wins_over_a_derived_link_at_its_port() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
-fn two_devices_linked_by_reports_get_no_derived_link() {
+fn two_devices_linked_by_reports_get_no_link_of_forwarding_entries() {
     // B reports no forwarding entry, so it is no forwarding device and port 5 of A no uplink.
     let mut seen = Observations::default();
     seen.reports("r1", A, 1, B)
@@ -638,9 +639,9 @@ fn two_devices_linked_by_reports_get_no_derived_link() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
-fn a_report_between_other_devices_leaves_the_derived_link() {
+fn a_report_between_other_devices_leaves_the_link_of_forwarding_entries() {
     // B reports H, which no forwarding table lists: B's link to H is no link of A and H.
     let h = switch("h", "192.0.2.8", "00:00:5e:00:53:08");
     let mut seen = Observations::default();
@@ -671,7 +672,7 @@ fn ports(topology: &Topology) -> Vec<(&str, &str, bool)> {
         .collect()
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_port_keeps_its_endpoints_as_neighbours_where_a_link_set_by_hand_wins() {
     let mut seen = Observations::default();
@@ -683,7 +684,7 @@ fn a_port_keeps_its_endpoints_as_neighbours_where_a_link_set_by_hand_wins() {
     assert_eq!(ports(&topology), [("a", "ge5", true)], "{topology:#?}");
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_port_gains_no_neighbour_where_reports_drop_the_link_in_the_state_derived() {
     let mut seen = Observations::default();
@@ -798,9 +799,9 @@ fn joined(one: (&str, u32), other: (&str, u32), evidence: &[&str]) -> Link {
     }
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
-fn two_switches_whose_facing_ports_learn_complementary_switches_are_a_derived_link() {
+fn two_switches_whose_facing_ports_learn_complementary_switches_are_a_link_in_the_state_derived() {
     let topology = both_ways(&CHAIN, |_| {}, &[a(), b(), c(), d()]);
     assert_eq!(
         topology.links,
@@ -813,7 +814,7 @@ fn two_switches_whose_facing_ports_learn_complementary_switches_are_a_derived_li
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_facing_port_with_a_neighbour_report_gives_no_switch_link() {
     // B reports A at its port 2, then a neighbour no device holds.
@@ -853,7 +854,7 @@ fn a_facing_port_with_a_neighbour_report_gives_no_switch_link() {
     }
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_switch_missing_from_both_facing_ports_gives_no_switch_link() {
     let mut lacking = CHAIN;
@@ -869,7 +870,7 @@ fn a_switch_missing_from_both_facing_ports_gives_no_switch_link() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_port_that_would_link_two_ports_gives_no_switch_link() {
     // A's port 1 faces B's port 2 and C's port 1 alike, as behind a switch no one queries.
@@ -887,7 +888,7 @@ fn a_port_that_would_link_two_ports_gives_no_switch_link() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_link_set_by_hand_at_the_far_port_wins_over_a_switch_link() {
     let topology = both_ways(
@@ -910,7 +911,7 @@ fn a_link_set_by_hand_at_the_far_port_wins_over_a_switch_link() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_report_between_two_switches_at_other_ports_drops_their_switch_link() {
     // A reports B at its port 3, B's port 3: neither is a port of the link A1-B2.
@@ -937,7 +938,7 @@ fn a_report_between_two_switches_at_other_ports_drops_their_switch_link() {
     );
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_switch_link_at_a_silent_switch_is_stale() {
     let topology = both_ways(
@@ -960,7 +961,7 @@ fn a_switch_link_at_a_silent_switch_is_stale() {
     );
 }
 
-// Verifies: API-endpoints-continued-by-their-device ARC-links-derived-from-forwarding-tables G-10
+// Verifies: API-endpoints-continued-by-their-device ARC-forwarding-links-only-beyond-doubt G-10
 #[test]
 fn a_resolution_entry_makes_no_link() {
     let mut seen = Observations::default();
