@@ -274,7 +274,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   stands beside a link that reports give between the same two devices. The link's evidence is its
   entries, its end at the endpoint names no port, the endpoint counts as a neighbour of the port,
   and at a silent device it is stale
-  ([ARC-links-derived-from-forwarding-tables](adr/ARC-links-derived-from-forwarding-tables.md)). It
+  ([ARC-forwarding-links-only-beyond-doubt](adr/ARC-forwarding-links-only-beyond-doubt.md)). It
   derives a link in the state derived between two forwarding devices too, at facing ports that no
   neighbour report makes an uplink, from either side, where each learned the other there, the
   forwarding devices each learned there are disjoint, and together they hold every other forwarding

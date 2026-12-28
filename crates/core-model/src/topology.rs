@@ -72,7 +72,7 @@ pub enum State {
     /// An operator set it by hand (ARC-hand-set-links-are-corrections). No silent device changes
     /// it.
     ByHand,
-    /// It rests on forwarding entries alone (ARC-links-derived-from-forwarding-tables §1). It is
+    /// It rests on forwarding entries alone (ARC-forwarding-links-only-beyond-doubt §1). It is
     /// never confirmed, one-sided, or in conflict; at a silent device it is stale.
     Derived,
 }

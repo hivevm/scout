@@ -162,9 +162,9 @@ recommendation a unless the bullet says otherwise.
     (question 7).
   - The ADR adds clauses beside those of API-devices-merge-by-identifier-strength and supersedes
     nothing (question 15).
-- **The derived link** (ARC-links-derived-from-forwarding-tables, point 2). A link in the new state
-  derived, from learned entries alone, never confirmed, stale at a silent switch (question 4,
-  point 14).
+- **The derived link** (point 2). A link in the new state derived, from learned entries alone,
+  never confirmed, stale at a silent switch (question 4, point 14). ADR:
+  ARC-links-derived-from-forwarding-tables, superseded by ARC-forwarding-links-only-beyond-doubt.
   - A forwarding device is a device whose forwarding lists in force set a MAC address. The empty
     complete list of a device without a bridge table makes none.
   - A port is an uplink where a neighbour report is in force or where the switch learned another
@@ -239,7 +239,7 @@ recommendation a unless the bullet says otherwise.
   or G-10.
 - The derived links and the moves are tested through the topology's `Deriver` from generated
   observations and devices, beside the tests of the links. They cite
-  ARC-links-derived-from-forwarding-tables with G-9 and Q-3, and ARC-moves-kept-by-the-topology
+  ARC-forwarding-links-only-beyond-doubt with G-9 and Q-3, and ARC-moves-kept-by-the-topology
   with G-7.
 - A run end to end over the agents of the simulator, wired by `app` on a SQLite file, lists an
   endpoint, its derived link, and its move through the REST API, as the tests of runs do today.
@@ -282,8 +282,8 @@ recommendation a unless the bullet says otherwise.
   - API-endpoints-by-learned-mac, superseded by API-endpoints-continued-by-their-device: the
     endpoint as a device, its identifier, its lookup and
     recognition, and its resolved addresses;
-  - ARC-links-derived-from-forwarding-tables: the state derived, the uplink, and the two rules of
-    a derived link;
+  - ARC-links-derived-from-forwarding-tables, superseded by ARC-forwarding-links-only-beyond-doubt:
+    the state derived, the uplink, and the two rules of a derived link;
   - ARC-moves-kept-by-the-topology: the location, the move, its retention, its store, and its API.
 - Every ticket depends on at least one of them. The maintainer accepted the four on 2026-12-27
   (point 28). Only the maintainer decides an ADR and its status (DEV-agent-harness-of-three §1).
@@ -295,7 +295,8 @@ recommendation a unless the bullet says otherwise.
   decision of 2026-12-27 on where each flip lands:
   - API-forwarding-and-resolution-entries with ticket 01, and with it
     API-endpoints-by-learned-mac (superseded by API-endpoints-continued-by-their-device);
-  - ARC-links-derived-from-forwarding-tables with ticket 03;
+  - ARC-links-derived-from-forwarding-tables (superseded by ARC-forwarding-links-only-beyond-doubt)
+    with ticket 03;
   - ARC-moves-kept-by-the-topology with ticket 07.
 - A flip changes the header line and the index row alone, in a commit of ADRs only on the spec's
   `feat/` branch. The dispatcher makes it on the maintainer's recorded yes. The ticket's session

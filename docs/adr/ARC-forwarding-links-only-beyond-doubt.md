@@ -1,6 +1,6 @@
 # ARC-forwarding-links-only-beyond-doubt: The topology derives a link from forwarding entries only where no neighbour protocol reports at its ports, from either side, and nothing is in doubt at either end, in the state derived, which never becomes confirmed
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-28
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/mod-topology/`, `State` and the ports of `crates/core-model/src/topology.rs`, the state of a link in `crates/adapter-sqlite/` and `crates/adapter-memory/`, the state in the link list of `crates/adapter-rest/`, the tests of links of forwarding entries in `crates/app/tests/`
