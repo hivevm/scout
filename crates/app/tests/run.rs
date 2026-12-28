@@ -15,6 +15,9 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use adapter_rest::Listen;
+use adapter_snmp::simulator::Bridge;
+use adapter_snmp::simulator::Resolver;
+use adapter_snmp::simulator::VlanBridge;
 use adapter_snmp::simulator::{Agent, Device, Neighbour};
 use app::{App, Config, Parts};
 use collector::{Collector, Pace, Rates, Reader};
@@ -239,6 +242,163 @@ fn a_run_finds_two_neighbours_and_leaves_the_excluded_agent_alone() {
     let links = api.list("links");
     assert_eq!(links.len(), 1, "{links:?}");
     assert_eq!(links[0]["state"], "confirmed", "{links:?}");
+}
+
+// Verifies: G-9 API-endpoints-by-learned-mac
+/// A switch at 127.0.0.1 whose forwarding table holds two learned entries: the run completes, and
+/// the API lists the switch and two endpoints, each known by its `learned-mac`.
+#[test]
+fn a_run_over_a_switch_lists_the_endpoints_it_learned() {
+    let bridge = Bridge {
+        ports: vec![(1, 1), (2, 2)],
+        learned: vec![
+            ([0x00, 0x00, 0x5e, 0x00, 0x53, 0x01], 1),
+            ([0x00, 0x00, 0x5e, 0x00, 0x53, 0x02], 2),
+        ],
+    };
+    let mut objects = switch(1, &[]).objects();
+    objects.extend(bridge.objects());
+    let address = "127.0.0.1:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let lab = Lab {
+        port: agent.address().port(),
+        agents: vec![agent],
+    };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.1/32"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]), ["127.0.0.1"], "{status}");
+    let devices = api.list("devices");
+    assert_eq!(devices.len(), 3, "{devices:?}");
+    let of_kind = |kind: &str| -> Vec<String> {
+        let mut values: Vec<String> = devices
+            .iter()
+            .flat_map(|d| d["identifiers"].as_array().unwrap().iter())
+            .filter(|i| i["kind"] == kind)
+            .map(|i| i["value"].as_str().unwrap().to_owned())
+            .collect();
+        values.sort();
+        values
+    };
+    assert_eq!(
+        of_kind("learned-mac"),
+        ["00:00:5e:00:53:01", "00:00:5e:00:53:02"],
+        "{devices:?}"
+    );
+    assert_eq!(of_kind("engine-id").len(), 1, "{devices:?}");
+}
+
+// Verifies: G-9 API-endpoints-by-learned-mac API-forwarding-and-resolution-entries
+/// A switch at 127.0.0.1 that gives its forwarding table by Q-BRIDGE-MIB alone, two learned entries
+/// in the filtering database of VLAN 1: the run completes, and the API lists the switch and two
+/// endpoints, each known by its `learned-mac`, as of a switch of BRIDGE-MIB.
+#[test]
+fn a_run_over_a_vlan_aware_switch_lists_the_endpoints_it_learned() {
+    let bridge = VlanBridge {
+        ports: vec![(1, 1), (2, 2)],
+        vlans: vec![(1, 1)],
+        learned: vec![
+            ([0x00, 0x00, 0x5e, 0x00, 0x53, 0x01], 1, 1),
+            ([0x00, 0x00, 0x5e, 0x00, 0x53, 0x02], 1, 2),
+        ],
+    };
+    let mut objects = switch(1, &[]).objects();
+    objects.extend(bridge.objects());
+    let address = "127.0.0.1:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let lab = Lab {
+        port: agent.address().port(),
+        agents: vec![agent],
+    };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.1/32"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]), ["127.0.0.1"], "{status}");
+    let devices = api.list("devices");
+    assert_eq!(devices.len(), 3, "{devices:?}");
+    let of_kind = |kind: &str| -> Vec<String> {
+        let mut values: Vec<String> = devices
+            .iter()
+            .flat_map(|d| d["identifiers"].as_array().unwrap().iter())
+            .filter(|i| i["kind"] == kind)
+            .map(|i| i["value"].as_str().unwrap().to_owned())
+            .collect();
+        values.sort();
+        values
+    };
+    assert_eq!(
+        of_kind("learned-mac"),
+        ["00:00:5e:00:53:01", "00:00:5e:00:53:02"],
+        "{devices:?}"
+    );
+    assert_eq!(of_kind("engine-id").len(), 1, "{devices:?}");
+}
+
+// Verifies: G-10 API-endpoints-by-learned-mac API-forwarding-and-resolution-entries
+/// A router at 127.0.0.1 whose resolution table resolves an IPv4 and an IPv6 address outside the
+/// allowed ranges to one MAC address: the run queries the router alone, and the API lists the
+/// router and the endpoint of that MAC address, which lists both addresses as resolved, each with
+/// its MAC address and evidence, and neither among the addresses it holds.
+#[test]
+fn a_run_over_a_router_lists_the_addresses_it_resolves() {
+    let mac = [0x00, 0x00, 0x5e, 0x00, 0x53, 0x30];
+    let resolver = Resolver {
+        physical: vec![
+            (1, "192.0.2.30".parse().unwrap(), mac),
+            (1, "2001:db8::30".parse().unwrap(), mac),
+        ],
+        media: Vec::new(),
+    };
+    let mut objects = switch(1, &[]).objects();
+    objects.extend(resolver.objects());
+    let address = "127.0.0.1:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let lab = Lab {
+        port: agent.address().port(),
+        agents: vec![agent],
+    };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.1/32"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]), ["127.0.0.1"], "{status}");
+    assert_eq!(status["failed"], json!([]), "{status}");
+    let devices = api.list("devices");
+    assert_eq!(devices.len(), 2, "{devices:?}");
+    let endpoint = devices
+        .iter()
+        .find(|d| {
+            d["identifiers"] == json!([{ "kind": "learned-mac", "value": "00:00:5e:00:53:30" }])
+        })
+        .unwrap_or_else(|| panic!("no endpoint: {devices:?}"));
+    assert_eq!(endpoint["addresses"], json!([]), "{endpoint}");
+    let resolved = endpoint["resolved"].as_array().unwrap();
+    let listed: Vec<(&str, &str)> = resolved
+        .iter()
+        .map(|r| (r["address"].as_str().unwrap(), r["mac"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("192.0.2.30", "00:00:5e:00:53:30"),
+            ("2001:db8::30", "00:00:5e:00:53:30"),
+        ],
+        "{endpoint}"
+    );
+    for r in resolved {
+        assert_eq!(r["evidence"].as_array().unwrap().len(), 1, "{endpoint}");
+    }
 }
 
 // Verifies: G-2
@@ -799,4 +959,86 @@ fn a_change_while_no_job_runs_is_answered_as_before_and_frees_the_gate() {
         ]
     );
     assert_eq!(*reader.communities.lock().unwrap(), [FAKE_ROTATED]);
+}
+
+// Verifies: G-9 G-10 API-forwarding-and-resolution-entries API-endpoints-by-learned-mac
+// Verifies: ARC-links-derived-from-forwarding-tables
+/// The network of the simulator binary, four devices in a ring with two endpoints each, served to
+/// a run: the API lists the 8 endpoints, each with one derived link at an access port of its
+/// switch and with its resolved address, and no derived link between two devices of the ring,
+/// which LLDP reports.
+#[test]
+fn a_run_over_the_network_derives_its_endpoints() {
+    // From 127.0.0.2 on, as `Lab::start`: the port is chosen where every lab binds first.
+    let network = simulator::network(4, Ipv4Addr::new(127, 0, 0, 2), 5, 2).unwrap();
+    let mut agents = Vec::new();
+    let mut port = 0;
+    for (address, objects) in network.objects() {
+        let at = SocketAddr::new(IpAddr::V4(address), port);
+        let agent = Agent::start(at, FAKE_COMMUNITY, objects).unwrap();
+        port = agent.address().port();
+        agents.push(agent);
+    }
+    let lab = Lab { agents, port };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.2-127.0.0.5"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]).len(), 4, "{status}");
+    assert_eq!(status["failed"], json!([]), "{status}");
+    let devices = api.list("devices");
+    let learned = |d: &Value| -> Option<String> {
+        match d["identifiers"].as_array().unwrap().as_slice() {
+            [only] if only["kind"] == "learned-mac" => Some(only["value"].as_str()?.to_owned()),
+            _ => None,
+        }
+    };
+    let endpoints: Vec<&Value> = devices.iter().filter(|d| learned(d).is_some()).collect();
+    assert_eq!(endpoints.len(), 8, "{devices:#?}");
+    assert_eq!(devices.len(), 12, "{devices:#?}");
+    for endpoint in &endpoints {
+        let resolved = endpoint["resolved"].as_array().unwrap();
+        assert_eq!(resolved.len(), 1, "{endpoint}");
+        assert_eq!(resolved[0]["mac"].as_str(), learned(endpoint).as_deref());
+        let address = resolved[0]["address"].as_str().unwrap();
+        assert!(address.parse::<Ipv4Addr>().is_ok(), "{endpoint}");
+    }
+    let id_of = |d: &&Value| d["id"].as_str().unwrap().to_owned();
+    let endpoint_ids: Vec<String> = endpoints.iter().map(id_of).collect();
+    let links = api.list("links");
+    let derived: Vec<&Value> = links.iter().filter(|l| l["state"] == "derived").collect();
+    assert_eq!(derived.len(), 8, "{links:#?}");
+    assert_eq!(links.len() - derived.len(), 4, "{links:#?}");
+    let mut linked = Vec::new();
+    let mut access_ports = Vec::new();
+    for link in derived {
+        let ends = link["ends"].as_array().unwrap();
+        let (switch, endpoint): (Vec<&Value>, Vec<&Value>) = ends
+            .iter()
+            .partition(|end| !endpoint_ids.contains(&end["device"].as_str().unwrap().to_owned()));
+        assert_eq!((switch.len(), endpoint.len()), (1, 1), "{link:#}");
+        assert_eq!(endpoint[0]["port"]["name"], "", "{link:#}");
+        let name = switch[0]["port"]["name"].as_str().unwrap();
+        assert!(!["ge1", "ge2"].contains(&name), "a ring port: {link:#}");
+        assert!(switch[0]["port"]["interface"].is_u64(), "{link:#}");
+        linked.push(endpoint[0]["device"].as_str().unwrap().to_owned());
+        access_ports.push((
+            switch[0]["device"].as_str().unwrap().to_owned(),
+            name.to_owned(),
+        ));
+    }
+    linked.sort();
+    let mut expected = endpoint_ids.clone();
+    expected.sort();
+    assert_eq!(linked, expected, "each endpoint has one derived link");
+    access_ports.sort();
+    access_ports.dedup();
+    assert_eq!(
+        access_ports.len(),
+        8,
+        "each endpoint at an access port of its own"
+    );
 }

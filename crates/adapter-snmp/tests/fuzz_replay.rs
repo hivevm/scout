@@ -14,6 +14,8 @@ use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
+use core_model::schema::net::resolution::v1::Resolution;
+use core_model::schema::topology::forwarding::v1::Forwarding;
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::{Kind, Observation};
 use prost::Message;
@@ -56,6 +58,9 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Interfaces => of_kind(observations, kinds::INTERFACE),
         Path::Addresses => of_kind(observations, kinds::NET_ADDRESS),
         Path::Lldp | Path::Cdp => of_kind(observations, kinds::NEIGHBOR),
+        Path::Forwarding => of_kind(observations, kinds::FORWARDING),
+        Path::VlanForwarding => of_kind(observations, kinds::FORWARDING),
+        Path::Resolution | Path::MediaResolution => of_kind(observations, kinds::RESOLUTION),
     };
     payloads.any(|payload| match path {
         Path::System => System::decode(payload).is_ok_and(|s| !s.name.is_empty()),
@@ -63,6 +68,11 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Interfaces => Interface::decode(payload).is_ok_and(|i| i.index != 0),
         Path::Addresses => Address::decode(payload).is_ok_and(|a| !a.address.is_empty()),
         Path::Lldp | Path::Cdp => Neighbor::decode(payload).is_ok_and(|n| !n.name.is_empty()),
+        Path::Forwarding => Forwarding::decode(payload).is_ok_and(|f| !f.mac.is_empty()),
+        Path::VlanForwarding => Forwarding::decode(payload).is_ok_and(|f| f.vlan != 0),
+        Path::Resolution | Path::MediaResolution => {
+            Resolution::decode(payload).is_ok_and(|r| !r.address.is_empty() && !r.mac.is_empty())
+        }
     })
 }
 
@@ -113,4 +123,98 @@ fn every_directory_of_inputs_names_a_target() {
             "tests/fuzz/{name} is no target's directory of inputs: {targets:?}"
         );
     }
+}
+
+/// The seeds of the forwarding table replay, and one of them holds a row whose index gives no MAC
+/// address of six bytes: its entry comes with `mac` empty and keeps its bridge port.
+// Verifies: API-forwarding-and-resolution-entries Q-8
+#[test]
+fn the_seeds_of_the_forwarding_table_replay_and_one_gives_an_entry_without_a_mac_address() {
+    let entries: Vec<Forwarding> = inputs(Path::Forwarding)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("seed-"))
+        .flat_map(|(_, bytes)| observe(Path::Forwarding, &bytes))
+        .filter(|o| o.kind == Some(Kind::of(kinds::FORWARDING.0, kinds::FORWARDING.1)))
+        .map(|o| Forwarding::decode(o.payload.as_slice()).unwrap())
+        .collect();
+    assert!(
+        entries
+            .iter()
+            .any(|f| f.mac.is_empty() && f.bridge_port != 0),
+        "{entries:?}"
+    );
+}
+
+/// The seeds of the forwarding table of Q-BRIDGE-MIB replay: one gives an entry its VLAN by the
+/// map of its filtering database, and one holds a row whose index gives no MAC address of six
+/// bytes, whose entry comes with `mac` empty and keeps its bridge port.
+// Verifies: API-forwarding-and-resolution-entries Q-8
+#[test]
+fn the_seeds_of_the_vlan_aware_table_replay_and_one_gives_an_entry_without_a_mac_address() {
+    let entries: Vec<Forwarding> = inputs(Path::VlanForwarding)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("seed-"))
+        .flat_map(|(_, bytes)| observe(Path::VlanForwarding, &bytes))
+        .filter(|o| o.kind == Some(Kind::of(kinds::FORWARDING.0, kinds::FORWARDING.1)))
+        .map(|o| Forwarding::decode(o.payload.as_slice()).unwrap())
+        .collect();
+    assert!(
+        entries.iter().any(|f| !f.mac.is_empty() && f.vlan != 0),
+        "{entries:?}"
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|f| f.mac.is_empty() && f.bridge_port != 0),
+        "{entries:?}"
+    );
+}
+
+/// The entries the seeds of a resolution table give.
+fn resolution_entries(path: Path) -> Vec<Resolution> {
+    inputs(path)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("seed-"))
+        .flat_map(|(_, bytes)| observe(path, &bytes))
+        .filter(|o| o.kind == Some(Kind::of(kinds::RESOLUTION.0, kinds::RESOLUTION.1)))
+        .map(|o| Resolution::decode(o.payload.as_slice()).unwrap())
+        .collect()
+}
+
+/// The seeds of `ipNetToPhysicalTable` replay: they give an IPv4 and an IPv6 entry, and an entry
+/// of an address that is neither, sent with `address` empty, whose MAC address of five bytes is
+/// sent empty.
+// Verifies: API-forwarding-and-resolution-entries G-10 Q-8
+#[test]
+fn the_seeds_of_the_physical_resolution_table_replay_with_both_families_and_an_empty_entry() {
+    let entries = resolution_entries(Path::Resolution);
+    let addresses: Vec<&str> = entries.iter().map(|r| r.address.as_str()).collect();
+    assert!(addresses.contains(&"192.0.2.30"), "{entries:?}");
+    assert!(addresses.contains(&"2001:db8::30"), "{entries:?}");
+    assert!(
+        entries
+            .iter()
+            .any(|r| r.address.is_empty() && r.mac.is_empty() && r.interface_index != 0),
+        "{entries:?}"
+    );
+}
+
+/// The seeds of `ipNetToMediaTable` replay: they give an IPv4 entry, and one whose MAC address of
+/// five bytes is sent empty.
+// Verifies: API-forwarding-and-resolution-entries G-10 Q-8
+#[test]
+fn the_seeds_of_the_media_resolution_table_replay_and_one_gives_an_entry_without_a_mac_address() {
+    let entries = resolution_entries(Path::MediaResolution);
+    assert!(
+        entries
+            .iter()
+            .any(|r| r.address == "192.0.2.31" && r.mac == "00:00:5e:00:53:30"),
+        "{entries:?}"
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|r| r.address == "192.0.2.32" && r.mac.is_empty()),
+        "{entries:?}"
+    );
 }

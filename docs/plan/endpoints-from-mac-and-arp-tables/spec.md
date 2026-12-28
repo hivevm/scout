@@ -295,6 +295,9 @@ recommendation a unless the bullet says otherwise.
   does not make it.
 - A ticket stops where the maintainer sent one of its ADRs back or superseded it, or where the
   ADR's text changed since the plan landed on `main` other than by its flip to accepted.
+  - A change counts only in the clauses the ticket implements or reads. A correction of other
+    clauses, in a commit of ADRs only on the `feat/` branch while the ADR is proposed, does not
+    stop it; each ticket's stop of this kind reads so.
 - No accepted ADR changes. API-endpoints-by-learned-mac adds to
   API-devices-merge-by-identifier-strength,
   and ARC-moves-kept-by-the-topology adds a route to clause 7 of API-rest-on-axum-with-tokens, each

@@ -6,8 +6,9 @@ use core_model::{AddressRange, Batch, Device, Name, Scope};
 use crate::derive::{DeriveInput, DeriveScope, Derived, Deriver};
 use crate::error::{DefineError, IntakeError, QueryError, StoreError};
 use crate::ports::{
-    DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery, Page, Paged, Receipt,
-    Repository, RunIntake, SCOPE_LIMIT, ScopeDefinition, ScopedLink, Stored,
+    DeviceFilter, Inquiry, LinkFilter, LocationFilter, ObservationIntake, ObservationQuery, Page,
+    Paged, Receipt, Repository, RunIntake, SCOPE_LIMIT, ScopeDefinition, ScopedLink,
+    ScopedLocation, ScopedMove, Stored,
 };
 use crate::run::HOP_LIMIT_BOUND;
 
@@ -162,6 +163,18 @@ impl Inquiry for Core {
             end,
         };
         Ok(self.repository.links(&filter, page)?)
+    }
+
+    fn locations(
+        &self,
+        filter: &LocationFilter,
+        page: Page,
+    ) -> Result<Paged<ScopedLocation>, QueryError> {
+        Ok(self.repository.locations(filter, page)?)
+    }
+
+    fn moves(&self, filter: &LocationFilter, page: Page) -> Result<Paged<ScopedMove>, QueryError> {
+        Ok(self.repository.moves(filter, page)?)
     }
 
     fn scopes(&self) -> Result<Vec<Scope>, QueryError> {

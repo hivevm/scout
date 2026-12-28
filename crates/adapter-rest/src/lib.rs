@@ -26,7 +26,7 @@ pub use server::{Listen, ListenError, Server, Tls};
 /// The ports the API serves.
 #[derive(Clone)]
 pub struct Services {
-    /// Lists devices, links, and scopes.
+    /// Lists devices, links, scopes, latest locations, and moves.
     pub inquiry: Arc<dyn Inquiry + Send + Sync>,
     /// Defines scopes.
     pub scopes: Arc<dyn ScopeDefinition + Send + Sync>,

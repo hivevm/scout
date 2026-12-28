@@ -81,9 +81,12 @@ pub(crate) mod addresses {
     pub const LEGACY_IF_INDEX: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 20, 1, 2];
     pub const LEGACY_NET_MASK: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 20, 1, 3];
 
-    /// `InetAddressType` of RFC 4001: IPv4 and IPv6 without a zone.
+    /// `InetAddressType` of RFC 4001: IPv4 and IPv6, and each with a zone index of four octets
+    /// after the address, which the resolution table gives too.
     pub const IPV4: u32 = 1;
     pub const IPV6: u32 = 2;
+    pub const IPV4Z: u32 = 3;
+    pub const IPV6Z: u32 = 4;
 }
 
 /// LLDP-MIB of IEEE 802.1AB-2005, revision 200505060000Z, `lldpMIB` `1.0.8802.1.1.2`: the
@@ -149,4 +152,66 @@ pub(crate) mod cdp {
     /// `CiscoNetworkProtocol` of CISCO-TC, revision 201506090000Z: IPv4 of 4 octets, IPv6 of 16.
     pub const IP: i32 = 1;
     pub const IPV6: i32 = 20;
+}
+
+/// BRIDGE-MIB, RFC 4188, `dot1dBridge` `1.3.6.1.2.1.17`: the column of `dot1dBasePortEntry`
+/// `1.3.6.1.2.1.17.1.4.1`, indexed by `dot1dBasePort`, and those of `dot1dTpFdbEntry`
+/// `1.3.6.1.2.1.17.4.3.1`, indexed by `dot1dTpFdbAddress`, the six octets of a MAC address.
+pub(crate) mod bridge {
+    pub const BASE_PORT_IF_INDEX: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 1, 4, 1, 2];
+    pub const TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 2];
+    pub const TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 3];
+
+    /// The status of `topology.forwarding/1` for a `dot1dTpFdbStatus`, and for a
+    /// `dot1qTpFdbStatus` of the same values: learned(3), self(4), mgmt(5) as `static`,
+    /// invalid(2), and every other value as `other`.
+    pub fn status(number: i32) -> &'static str {
+        use core_model::kinds::forwarding_status;
+        match number {
+            2 => forwarding_status::INVALID,
+            3 => forwarding_status::LEARNED,
+            4 => forwarding_status::SELF,
+            5 => forwarding_status::STATIC,
+            _ => forwarding_status::OTHER,
+        }
+    }
+}
+
+/// Q-BRIDGE-MIB, RFC 4363, `qBridgeMIB` `{ dot1dBridge 7 }` `1.3.6.1.2.1.17.7`: the columns of
+/// `dot1qTpFdbEntry` `1.3.6.1.2.1.17.7.1.2.2.1`, indexed by `dot1qFdbId` and `dot1qTpFdbAddress`,
+/// the filtering database and the six octets of a MAC address, with the statuses of
+/// [`bridge::status`]; and the column `dot1qVlanFdbId` of `dot1qVlanCurrentEntry`
+/// `1.3.6.1.2.1.17.7.1.4.2.1`, indexed by the `TimeFilter` `dot1qVlanTimeMark` and
+/// `dot1qVlanIndex`, which maps each VLAN to its filtering database.
+pub(crate) mod q_bridge {
+    pub const TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 2];
+    pub const TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 3];
+    pub const VLAN_FDB_ID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 3];
+}
+
+/// IP-MIB, RFC 4293: the columns `ipNetToPhysicalPhysAddress` and `ipNetToPhysicalType` of
+/// `ipNetToPhysicalEntry` `1.3.6.1.2.1.4.35.1`, indexed by `ipNetToPhysicalIfIndex`,
+/// `ipNetToPhysicalNetAddressType`, and `ipNetToPhysicalNetAddress`, an `InetAddress` given by its
+/// length and its octets; and `ipNetToMediaPhysAddress` and `ipNetToMediaType` of the deprecated
+/// `ipNetToMediaEntry` `1.3.6.1.2.1.4.22.1`, indexed by `ipNetToMediaIfIndex` and the four octets
+/// of `ipNetToMediaNetAddress`.
+pub(crate) mod resolution {
+    pub const PHYSICAL_PHYS_ADDRESS: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 35, 1, 4];
+    pub const PHYSICAL_TYPE: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 35, 1, 6];
+    pub const MEDIA_PHYS_ADDRESS: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 22, 1, 2];
+    pub const MEDIA_TYPE: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 22, 1, 4];
+
+    /// The type of `net.resolution/1` for an `ipNetToPhysicalType` or an `ipNetToMediaType`:
+    /// other(1), invalid(2), dynamic(3), static(4), local(5), and every other value as `other`.
+    /// The media table names no local(5); a 5 there is sent as `local` all the same.
+    pub fn kind(number: i32) -> &'static str {
+        use core_model::kinds::resolution_type;
+        match number {
+            2 => resolution_type::INVALID,
+            3 => resolution_type::DYNAMIC,
+            4 => resolution_type::STATIC,
+            5 => resolution_type::LOCAL,
+            _ => resolution_type::OTHER,
+        }
+    }
 }

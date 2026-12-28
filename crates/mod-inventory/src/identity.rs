@@ -5,9 +5,21 @@
 //! forbids it. A sighting with weak identifiers alone is recognized as the device that holds an
 //! address it was asked at now, if their object identifiers agree or one is unknown, or else as
 //! the device founded last of all those known by weak identifiers alone that were asked at one
-//! of its addresses; it never joins two devices.
+//! of its addresses; it never joins two devices. A sighting of an endpoint, known by its
+//! `learned-mac` alone, joins the device that holds that `learned-mac`, where exactly one does
+//! (API-endpoints-by-learned-mac §6).
 //! A sighting with a stronger identifier claims only a device known by weak identifiers alone that
 //! holds its address now. A merge by hand comes last and wins.
+//!
+//! A MAC address a device holds as its own names that device, by the [`MacLookup`] of
+//! `core-model` (API-endpoints-by-learned-mac §5): the sighting of an endpoint of that MAC address
+//! founds no device and joins none, where a sighting seen before it or of its run holds it. A
+//! sighting holds a MAC address it read as its own for as long as a list in force of its subject
+//! still lists it, so a later query of the device does not take it away. The times within one run
+//! are those of its queries, which say nothing of which device came first. A
+//! sighting of a query that no rule above joins, and whose interface lists the `learned-mac` of
+//! exactly one device, joins that device while it is known by weak identifiers alone and no split
+//! by hand keeps the two apart (§8); the device keeps its identifier.
 //!
 //! A merge records as its sides what does not move with an address, so that a split of one
 //! against the other keeps the two devices apart in later runs, also where they move: the strong
@@ -20,6 +32,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use core_model::MacLookup;
 use core_model::kinds::identifier::{self, Strength, strength};
 
 use crate::sighting::{Correction, Id, Side, Sighting};
@@ -77,6 +90,8 @@ pub(crate) struct Assigned {
 
 struct Rules<'a> {
     sightings: &'a [Sighting],
+    /// The sightings that hold each MAC address as their own, by their index.
+    own: MacLookup<usize>,
     splits: Vec<&'a Correction>,
     groups: Vec<Group>,
     holders: BTreeMap<String, usize>,
@@ -144,21 +159,33 @@ fn addresses(ids: &BTreeSet<Id>) -> BTreeSet<Id> {
         .collect()
 }
 
+/// The `learned-mac` identifiers of a set of identifiers.
+fn learned(ids: &BTreeSet<Id>) -> BTreeSet<Id> {
+    ids.iter()
+        .filter(|(kind, _)| kind == identifier::LEARNED_MAC)
+        .cloned()
+        .collect()
+}
+
 /// The two sides a merge records, of what each side holds now, so that a split of one against
 /// the other undoes it, also when the devices move. Each side is what does not move: its strong
-/// and medium identifiers, or the addresses it holds now if it has none. Where both are the same,
-/// the addresses they hold now tell them apart, and the undo lasts while each device stays at its
-/// address. Each side is thus contained in what its device holds, which a split by hand matches.
+/// and medium identifiers, or the addresses it holds now if it has none, or, an endpoint, its
+/// `learned-mac`. Where both are the same, the addresses they hold now tell them apart, and the
+/// undo lasts while each device stays at its address. Each side is thus contained in what its
+/// device holds, which a split by hand matches.
 ///
 /// `None` if a side is empty or both are the same, since no split tells such sides apart: then
 /// the joining side holds nothing the device does not, and it is the device.
 fn sides(held: &BTreeSet<Id>, joined: &BTreeSet<Id>) -> Option<(Vec<Id>, Vec<Id>)> {
     let side = |holds: &BTreeSet<Id>| {
         let fixed = fixed(holds);
-        if fixed.is_empty() {
-            addresses(holds)
-        } else {
+        let addresses = addresses(holds);
+        if !fixed.is_empty() {
             fixed
+        } else if addresses.is_empty() {
+            learned(holds)
+        } else {
+            addresses
         }
     };
     let (mut first, mut second) = (side(held), side(joined));
@@ -384,7 +411,55 @@ impl<'a> Rules<'a> {
             .find_map(|g| asked_at(g).map(|address| (g, address.clone())))
     }
 
+    /// The device that holds the `learned-mac` of a sighting, where exactly one does, and that
+    /// identifier. It recognizes the sighting and merges no two devices.
+    fn learned_holder(&self, sighting: usize) -> Option<(usize, Id)> {
+        let id = self.sightings[sighting]
+            .identifiers
+            .iter()
+            .find(|(kind, _)| kind == identifier::LEARNED_MAC)?;
+        let mut holding = (0..self.groups.len())
+            .filter(|&g| self.groups[g].merged_into.is_none() && self.groups[g].ids.contains(id));
+        let holder = holding.next()?;
+        holding.next().is_none().then(|| (holder, id.clone()))
+    }
+
+    /// Whether the sighting is of an endpoint whose MAC address a device holds as its own: a
+    /// sighting seen before it or of its run holds it (API-endpoints-by-learned-mac §5).
+    fn names_a_device(&self, sighting: usize) -> bool {
+        let s = &self.sightings[sighting];
+        s.subject
+            .iter()
+            .filter(|(kind, _)| kind == identifier::LEARNED_MAC)
+            .flat_map(|(_, mac)| self.own.holders(mac))
+            .any(|&holder| holder < sighting || self.sightings[holder].run == s.run)
+    }
+
+    /// The device known by weak identifiers alone whose `learned-mac` an interface of a sighting
+    /// lists, where exactly one device holds such a `learned-mac` and no split by hand keeps the
+    /// two apart, and that identifier (API-endpoints-by-learned-mac §8).
+    fn endpoint_for(&self, sighting: usize) -> Option<(usize, Id)> {
+        let mut found: BTreeMap<usize, Id> = BTreeMap::new();
+        for mac in &self.sightings[sighting].interface_macs {
+            let id = (identifier::LEARNED_MAC.to_owned(), mac.clone());
+            for (g, group) in self.groups.iter().enumerate() {
+                if group.merged_into.is_none() && group.ids.contains(&id) {
+                    found.entry(g).or_insert_with(|| id.clone());
+                }
+            }
+        }
+        let mut found = found.into_iter();
+        let (endpoint, by) = found.next()?;
+        let may = found.next().is_none()
+            && !self.groups[endpoint].is_identified()
+            && !self.split_forbids(&self.holds(endpoint), &self.holds_of(sighting));
+        may.then_some((endpoint, by))
+    }
+
     fn place(&mut self, sighting: usize) {
+        if self.names_a_device(sighting) {
+            return;
+        }
         let s = &self.sightings[sighting];
         let ids = s.all_ids();
         let mut candidates: Vec<usize> = Vec::new();
@@ -431,6 +506,12 @@ impl<'a> Rules<'a> {
             let by = crate::sighting::address_id(&address);
             self.join(holder, sighting, by);
             holder
+        } else if let Some((holder, by)) = self.learned_holder(sighting) {
+            self.join(holder, sighting, by);
+            holder
+        } else if let Some((endpoint, by)) = self.endpoint_for(sighting) {
+            self.join(endpoint, sighting, by);
+            endpoint
         } else {
             self.new_group(sighting)
         };
@@ -472,8 +553,15 @@ impl<'a> Rules<'a> {
 
 /// Assigns each sighting to a device by the identity rules.
 pub(crate) fn assign(sightings: &[Sighting], corrections: &[Correction]) -> Assigned {
+    let mut own = MacLookup::default();
+    for (index, s) in sightings.iter().enumerate() {
+        for mac in s.own_mac_addresses() {
+            own.hold(index, mac);
+        }
+    }
     let mut rules = Rules {
         sightings,
+        own,
         splits: corrections.iter().filter(|c| c.split).collect(),
         groups: Vec::new(),
         holders: BTreeMap::new(),

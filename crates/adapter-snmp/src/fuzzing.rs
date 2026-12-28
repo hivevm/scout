@@ -29,7 +29,7 @@ use std::cell::Cell;
 use core_model::Observation;
 use proto_snmp::{Oid, Operation, Value, VarBind};
 
-use crate::mib::{addresses, cdp, entity, interfaces, lldp};
+use crate::mib::{addresses, bridge, cdp, entity, interfaces, lldp, q_bridge, resolution};
 use crate::read;
 use crate::session::Agent;
 
@@ -48,17 +48,31 @@ pub enum Path {
     Lldp,
     /// The neighbours of CISCO-CDP-MIB.
     Cdp,
+    /// The forwarding table of BRIDGE-MIB, and the map of its bridge ports.
+    Forwarding,
+    /// The forwarding table of Q-BRIDGE-MIB, its map of each VLAN to its filtering database, and
+    /// the map of the bridge ports.
+    VlanForwarding,
+    /// The resolution table `ipNetToPhysicalTable` of IP-MIB.
+    Resolution,
+    /// The deprecated resolution table `ipNetToMediaTable` of IP-MIB, which the query reads where
+    /// `ipNetToPhysicalTable` holds no IPv4 row; that table answers empty on this path.
+    MediaResolution,
 }
 
 impl Path {
     /// Every path, in the order of a query.
-    pub const ALL: [Path; 6] = [
+    pub const ALL: [Path; 10] = [
         Path::System,
         Path::Components,
         Path::Interfaces,
         Path::Addresses,
         Path::Lldp,
         Path::Cdp,
+        Path::Forwarding,
+        Path::VlanForwarding,
+        Path::Resolution,
+        Path::MediaResolution,
     ];
 
     /// The name of the path's fuzz target, and of its directory of inputs.
@@ -71,6 +85,10 @@ impl Path {
             Path::Addresses => "snmp_addresses",
             Path::Lldp => "snmp_lldp",
             Path::Cdp => "snmp_cdp",
+            Path::Forwarding => "snmp_forwarding",
+            Path::VlanForwarding => "snmp_vlan_forwarding",
+            Path::Resolution => "snmp_resolution",
+            Path::MediaResolution => "snmp_media_resolution",
         }
     }
 
@@ -120,6 +138,19 @@ impl Path {
                 cdp::DEVICE_ID,
                 cdp::DEVICE_PORT,
             ],
+            Path::Forwarding => &[
+                bridge::TP_FDB_PORT,
+                bridge::TP_FDB_STATUS,
+                bridge::BASE_PORT_IF_INDEX,
+            ],
+            Path::VlanForwarding => &[
+                q_bridge::TP_FDB_PORT,
+                q_bridge::TP_FDB_STATUS,
+                q_bridge::VLAN_FDB_ID,
+                bridge::BASE_PORT_IF_INDEX,
+            ],
+            Path::Resolution => &[resolution::PHYSICAL_PHYS_ADDRESS, resolution::PHYSICAL_TYPE],
+            Path::MediaResolution => &[resolution::MEDIA_PHYS_ADDRESS, resolution::MEDIA_TYPE],
         }
     }
 }

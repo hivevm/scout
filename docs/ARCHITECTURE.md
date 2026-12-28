@@ -6,7 +6,7 @@
 > is updated in the same change as the structure it describes
 > ([NUC-documents-are-fixed](adr/NUC-documents-are-fixed.md)).
 >
-> **Last design revision:** 2026-12-26, due after 50 changes. The number is this project's to
+> **Last design revision:** 2026-12-28, due after 50 changes. The number is this project's to
 > set ([NUC-design-is-revised §4](adr/NUC-design-is-revised.md)).
 
 ## Context
@@ -64,6 +64,16 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   a virtual MAC address of VRRP or HSRP, which names no device either, serves the topology and the
   inventory
   ([API-devices-merge-by-identifier-strength](adr/API-devices-merge-by-identifier-strength.md)).
+  It names the kind `topology.forwarding/1`, one entry of a device's forwarding table, and the weak
+  identifier `learned-mac`, a MAC address such an entry names. Its one rule of the MAC addresses
+  that name no device, the empty, the all-zero, a group address, and a virtual router's, serves
+  the inventory ([API-endpoints-by-learned-mac](adr/API-endpoints-by-learned-mac.md)). Its one
+  lookup by a MAC address, `MacLookup`, beside the lookup of a device by its identifiers, names the
+  device that holds a MAC address as its own, as its base MAC address or chassis ID, as the MAC
+  address of an interface, or by a forwarding entry of the status `self` of its lists in force,
+  where exactly one device does, and none where several do. It serves the inventory. A device
+  lists, apart from the addresses it holds, the addresses that resolution entries resolve to its
+  MAC addresses, each with that MAC address and its evidence.
   Its rule of what names no device and its canonical form of an address read an IPv6 address
   without its zone. Its one writing of the identifier of a placeholder, `placeholder_id`, serves
   the topology and the inquiry of the links alike. Its types are generated from the Protobuf
@@ -76,9 +86,14 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   whose constructor alone keeps the rule of a name.
   Outbound: the repository, which takes a batch alone as one unit of work and marks the scopes it
   stored in, and the derivation of one marked scope as another, which removes its mark
-  ([API-derive-per-wave](adr/API-derive-per-wave.md)), and keeps the
-  scopes by name; the token port, which keeps each token of the API by the SHA-256 hash of its
-  secret, with its `Name` and its one role, takes a `Name` to revoke or delete one, and refuses,
+  ([API-derive-per-wave](adr/API-derive-per-wave.md)), keeps the
+  scopes by name, lists the latest locations and the moves by a scope, a device, and a page, and
+  stamps a latest location from the `Clock` its caller supplies when a derivation first stores it
+  as left, keeps the stamp while it stays left, and drops it when it is stored as placed, by the
+  rule `stamp` that every adapter shares
+  ([ARC-moves-kept-by-the-topology](adr/ARC-moves-kept-by-the-topology.md)); the token port,
+  which keeps each token of the API by the SHA-256 hash of its secret, with its `Name` and its one
+  role, takes a `Name` to revoke or delete one, and refuses,
   in the transaction of its write, to revoke or delete the last unrevoked administrator token;
   the credential store, which keeps each credential
   sealed under its unique name with its scope, its kind, and its user name in clear, and the check
@@ -154,7 +169,39 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   list replaces the lists stored before it, an incomplete one only adds, and a device lists those of
   all its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A
   device lists no unspecified or loopback address of its own, but keeps each address it was asked
-  at.
+  at. It reads the learned entries of the forwarding lists in force and the dynamic and static
+  entries of the resolution lists in force too, and makes one sighting per MAC address and run of
+  those whose MAC address names a device, known by its `learned-mac` and asked at no address. Such a
+  sighting joins the device that holds its `learned-mac`, where exactly one does, and else founds an
+  endpoint, named by its scope and its `learned-mac`. The sighting of a later run continues the
+  identifier of the earlier endpoint that holds its `learned-mac`, also once the list it was founded
+  on is no longer in force. A MAC address that a device holds as its own names that device, by the
+  lookup of `core-model`: such a sighting founds and joins nothing, where a sighting seen before it
+  or of the same run holds the MAC address. A sighting holds a MAC address of its interfaces or of
+  its `self` entries from the time it read it, for as long as a list in force of its subject still
+  lists it, so a later query of the device does not take it away. The times within one run do not
+  say which device came first. A sighting of a query that no rule above joins, and whose interface
+  lists the `learned-mac` of exactly one device, joins that endpoint, while it is known by weak
+  identifiers alone and no split by hand keeps the two apart. The endpoint keeps its identifier,
+  within the limits below, and the join names the `learned-mac` and what does not move of the query,
+  its strong and medium identifiers or else its addresses, as its sides
+  ([API-endpoints-by-learned-mac](adr/API-endpoints-by-learned-mac.md)). Each device lists the
+  addresses that the resolution entries in force resolve to its MAC addresses, each with its MAC
+  address and those entries as evidence. Its MAC addresses are those it holds as its own, where no
+  other device does, and its `learned-mac`, where no device holds that MAC address as its own and
+  no other device holds it as its `learned-mac`. It lists them apart from the addresses it holds,
+  so they recognize no device, and lists one outside the allowed ranges too; a run queries none of
+  them. Known limits:
+  - An endpoint is continued only where the forwarding or resolution list it was founded on is
+    still in force when the device first answers. Where a list of the device's run names the MAC
+    address, the device gets an identifier of its own, and the endpoint's identifier ends.
+  - The joined device holds the `learned-mac` and names the merge only while the forwarding or
+    resolution list the endpoint was founded on stays in force. After that it keeps the identifier
+    alone.
+  - An endpoint that a queried device shows to be itself by a serial number, where the endpoint
+    already joined another device or the device lists no interface of that MAC address, stays a
+    second device until a merge by hand. So does a second queried device that lists the MAC
+    address of an endpoint that joined a first.
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
@@ -188,18 +235,59 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   placeholder at its IPv4 address. A device is silent where the failure list in force of each of its
   subjects, keyed by the whole subject the list names, says the target did not answer
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A link is confirmed,
-  one-sided, in conflict, stale, or set by hand, and names its evidence; only a port that resolves
-  to an interface contradicts, and a port name that does not resolve is kept as a port hint. Two
-  reports that name each other's port by names that resolve to no interface confirm a link only
-  where each names the other's port as the other names its own. It also yields the ports reported,
-  the shared ones marked, and a hint at each loop. A link set by hand, a `topology.correction/1`,
-  wins at its ports: a derived link with the same two ends joins its reports to it, and another
-  derived link at either port is not listed
+  one-sided, in conflict, stale, set by hand, or derived, and names its evidence; only a port that
+  resolves to an interface contradicts, and a port name that does not resolve is kept as a port
+  hint. Two reports that name each other's port by names that resolve to no interface confirm a link
+  only where each names the other's port as the other names its own. It also yields the ports
+  reported, the shared ones marked, and a hint at each loop. A link set by hand, a
+  `topology.correction/1`, wins at its ports: a derived link with the same two ends joins its
+  reports to it, and another derived link at either port is not listed
   ([ARC-hand-set-links-are-corrections](adr/ARC-hand-set-links-are-corrections.md)). An end of such
   a link that names the placeholder of an address ends at the device that holds the address as
   written, else at the device of its canonical form, else stays as the placeholder of its canonical
-  form. It is the `Deriver` `topology`, and reads the devices of the inventory from its derive
-  input.
+  form. It derives a link in the state derived from each endpoint that a forwarding device learned
+  at a port that is no uplink, from the `topology.forwarding/1` lists in force of each device, read
+  by the same rule of lists. A device is a forwarding device where its lists in force set a MAC
+  address; a port is an uplink where a neighbour report is in force at it or the device learned
+  another forwarding device there. Only an entry of the status `learned` at an interface of its
+  reporter places a device, which its MAC address names by the lookup of `core-model`, else as the
+  endpoint that holds it as its `learned-mac`. An endpoint learned at two such ports, or also at an
+  interface its reporter does not have, gets no link, a link set by hand wins at its port, and no
+  derived link stands beside a link that reports give between the same two devices. The link's
+  evidence is its entries, its end at the endpoint names no port, the endpoint counts as a neighbour
+  of the port, and at a silent device it is stale
+  ([ARC-links-derived-from-forwarding-tables](adr/ARC-links-derived-from-forwarding-tables.md)).
+  It derives a link in the state derived between two forwarding devices too, at facing ports with
+  no neighbour report in force, where each learned the other there, the forwarding devices each
+  learned there are disjoint, and together they hold every other forwarding device of the scope;
+  a port that this rule would link to more than one port gives no such link. Its evidence is the
+  entries of both ports that name the other device, each device counts as a neighbour of the
+  other's port, and a link set by hand, a link of reports between the two, and silence act on it
+  as on the link of an endpoint. Known limits: two managed switches with an unmanaged one between
+  them look adjacent; a scope that spans a router finds no switch link, since no MAC address
+  crosses it; a port to another switch with no neighbour report there and no MAC address of a
+  forwarding device in its table is an access port, so an endpoint behind it is linked there and
+  the port is shared, and an endpoint of a queried switch also learned there gets no link, no
+  location, and no move; an endpoint that moved away from a silent switch has no link, since that
+  switch keeps its lists in force.
+  It gives each endpoint that a listed derived link places a location: the forwarding device and
+  its port, the VLAN the entries name where they name one, the addresses the endpoint lists as
+  resolved to it, the time it was first seen there, and the entries as its evidence. From its
+  earlier results it keeps each device's latest location, marked placed while a link places the
+  device there and left otherwise, also once the inventory no longer holds the device; while the
+  forwarding device and the port stay, the latest location keeps each address it held and the time
+  first seen. A location that differs from the latest location in its forwarding device or port,
+  in its VLAN where both are known, or in an address the latest location did not hold records a
+  move. The move's time is the earliest `observed_at_ms` of the observations that show what
+  differs, the entries of the new port or VLAN or the resolution entries of the new address, and
+  they are its evidence. A device without a location now records no move, and the topology drops
+  no move ([ARC-moves-kept-by-the-topology](adr/ARC-moves-kept-by-the-topology.md)). Known limits:
+  an endpoint last learned at a switch that stays silent or is no longer asked keeps its stale link
+  and its latest location, placed, without a bound; and an endpoint that the inventory gives a new
+  identifier keeps the latest location of its old identifier, left, and gets one of its new
+  identifier without a move, so a move across that change is lost.
+  It is the `Deriver` `topology`, and reads the devices of the inventory and its own earlier
+  results from its derive input.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
   It waits before each request until it keeps the rate per collector and the rate per target, 2%
   below each, and counts a request to a target from when it returned. A request the reader's
@@ -226,11 +314,32 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
   of the job that the target answers, it reads the system group and the engine ID, then the
   ENTITY-MIB, IF-MIB, and IP-MIB tables, then the neighbour tables of LLDP-MIB and CISCO-CDP-MIB,
-  column by column with GetBulk; it sends no Set. Its system answer names the vendor of an
-  enterprise number in its own short table of the IANA registry, and the model where a vendor's
-  devices give it as their description, so that no vendor name stands in the core. A table read to
-  its end is a complete list, and its component table read with no row is one complete observation
-  of an empty payload, a complete list with no entries. A neighbour table read with no row is one
+  then the forwarding table `dot1qTpFdbTable` of Q-BRIDGE-MIB, or `dot1dTpFdbTable` of BRIDGE-MIB
+  where the first has no row, column by column with GetBulk; it sends no Set. It sends each
+  forwarding entry as one `topology.forwarding/1`, whatever its status, mgmt as `static`, its
+  bridge port mapped to its interface by `dot1dBasePortIfIndex`, which it reads only where the
+  table has a row. An entry of Q-BRIDGE-MIB carries the VLAN of its filtering database where
+  `dot1qVlanFdbId` of `dot1qVlanCurrentTable` maps exactly one VLAN to it, a VLAN counted once
+  across its time marks, and 0 otherwise, every entry 0 where the map was cut off; it reads that
+  map only where `dot1qTpFdbTable` has a row. An entry of BRIDGE-MIB carries VLAN 0
+  ([API-forwarding-and-resolution-entries](adr/API-forwarding-and-resolution-entries.md)). Last it
+  reads the resolution table `ipNetToPhysicalTable` of IP-MIB, IPv4 and IPv6, and also the
+  deprecated `ipNetToMediaTable` where the first holds no IPv4 row, and sends each entry as one
+  `net.resolution/1`, whatever its type, a local(5) as `local` in both tables. An entry's MAC
+  address of another length than six bytes is sent empty, an address that is neither IPv4 nor
+  IPv6, its index malformed included, is sent empty, and a zoned address without its zone; only a
+  row of the physical table whose index holds fewer than three arcs is skipped. A row of the
+  physical table counts as an IPv4 row once its address reads as one. A device that
+  gives no forwarding and no resolution table costs eight requests for them, one per column read,
+  and none for a map. A known
+  limit: a switch that gives its forwarding table per VLAN alone, by a community or a v3 context
+  per VLAN, gives the reader the table of its default VLAN only, so its endpoints in other VLANs
+  stay unknown; the backlog holds that reading.
+  Its system answer names the vendor of an enterprise number in its own short table of the IANA
+  registry, and the model where a vendor's devices give it as their description, so that no
+  vendor name stands in the core. A table read to its end is a complete list, and its component
+  table read with no row is one complete observation of an empty payload, a complete list with no
+  entries. A neighbour table read with no row is one
   complete `topology.neighbor/1` that sets its protocol alone, so that it replaces the list of that
   protocol and names no neighbour. The local LLDP port comes from the local port table, with its
   number beside it. A table cut off, or a neighbour table with a row whose index has not the arcs
@@ -246,11 +355,18 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   flight ends on the client it began with.
   Its tests query an agent of async-snmp in the test process, and a responder of their own that
   pads DES and 3DES with a whole block. Its cargo feature `fuzzing` opens a hidden seam, the
-  decoding of a query fed with answers a script of bytes makes up, one path per part of the query;
+  decoding of a query fed with answers a script of bytes makes up, one path per part of the query,
+  among them `snmp_forwarding` for BRIDGE-MIB's forwarding table and `snmp_vlan_forwarding` for
+  Q-BRIDGE-MIB's with its VLAN map, each with the map of the bridge ports, and `snmp_resolution`
+  and `snmp_media_resolution` for the two resolution tables of IP-MIB;
   `fuzz` enables it, so a build of the workspace compiles it, and a build of `app` alone leaves it
   out. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
-  standard library alone, which the end-to-end tests of `app` query, and its function `respond`,
-  which answers a message as such an agent does.
+  standard library alone, which the end-to-end tests of `app` query, with the objects of a device
+  and of the forwarding table of a bridge by BRIDGE-MIB (`Bridge`, with an entry of the bridge's
+  own MAC address as `self` by `objects_owning`) or by Q-BRIDGE-MIB with its
+  VLAN map (`VlanBridge`), and of the two resolution tables of IP-MIB (`Resolver`), and its
+  function `respond`, which answers a message as
+  such an agent does.
 - **`simulator`** — the binary of the load test of Q-5 and of the recordings of real devices, of
   the role other. One run of the load test over 50,000 simulated devices took 31 minutes on 24
   cores at 15c04cd (2026-12-24), so Q-5 holds on SQLite and no PostgreSQL adapter follows.
@@ -259,6 +375,17 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   through `respond` of `adapter-snmp`, so it needs a limit of open files above the devices; a
   seed fixes the data, so two runs see the same. Each device has the system group, four
   interfaces, and four LLDP neighbours, a ring and a chord, each link reported from both ends.
+  `--endpoints <k>`, 0 where not given, gives each device `k` access ports from `ge5` on, each
+  with one endpoint whose MAC and IPv4 address come from the seed and the device's place; above 0,
+  each device serves a forwarding table of BRIDGE-MIB, its own MAC address as `self`, every other
+  device's learned at the ring port that leads to it, and its endpoints at their access ports, and
+  a resolution table of IP-MIB of its endpoints' addresses. At 0 it serves no table. A run over it
+  derives the endpoints, their derived links, and their resolved addresses, which
+  `a_run_over_the_network_derives_its_endpoints` in `crates/app/tests/run.rs` holds. A known
+  limit: each forwarding table holds every other device, so the tables grow with the square of
+  the devices: 1,000 devices with 2 endpoints each take 400 MB against 19 MB without, so 50,000
+  do not fit in memory. `scripts/load-test.sh` passes `--endpoints` where `LOAD_TEST_ENDPOINTS`
+  is set.
   `simulator census` counts the observations a database stores, by kind, through
   `SqliteRepository::census`.
   `scripts/load-test.sh` runs both against `scout serve`, on a human's instruction. A known
@@ -267,7 +394,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `simulator record` writes the recording of a real device from a database of `scout serve`,
   through `SqliteRepository::every_observation`, anonymized by its module `recording`, which
   makes up every value that could name the device or its network and refuses what still looks
-  like real data. The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
+  like real data. Of a `topology.forwarding/1` and a `net.resolution/1` entry it makes up the
+  MAC address and the IP address, the same as those of the interfaces and the addresses, a MAC
+  address that names no device as one that names none either, and keeps the port, the interface
+  index, the VLAN, the status, and the type. A recording read back derives the endpoints and the
+  derived links of the stored observations, which
+  `a_recording_of_entries_derives_the_same_endpoints` in `crates/app/tests/recording.rs` holds.
+  The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex` and
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v3.hex`.
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
@@ -290,12 +423,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([API-rest-on-axum-with-tokens](adr/API-rest-on-axum-with-tokens.md)). It serves over rustls
   with the provider ring, or without a certificate on a loopback address alone. Every request
   carries a bearer token of one role, read, operate, or administer; it finds the token by the hash
-  of the secret it received. It lists devices, links, and scopes, defines scopes, writes a merge or
-  a split by hand as one `inventory.correction/1` whose subject is the same for a merge and a
-  split of the same two sides, writes a link set by hand as one `topology.correction/1` whose
-  subject is the same for its two ends in either order, starts a run for operate and
-  shows its status for read, and creates, revokes, and deletes tokens. It writes, replaces, and
-  deletes credentials for administer, and lists them for operate
+  of the secret it received. It lists devices, links, and scopes, and the latest locations and
+  the moves by a scope, a device, and a page, each for read, operate, and administer, at
+  `GET /api/v1/locations` and `GET /api/v1/moves`, by clause 9 of
+  [ARC-moves-kept-by-the-topology](adr/ARC-moves-kept-by-the-topology.md). It defines scopes,
+  writes a merge or a split by hand as one `inventory.correction/1` whose subject is the same
+  for a merge and a split of the same two sides, writes a link set by hand as one
+  `topology.correction/1` whose subject is the same for its two ends in either order, starts a
+  run for operate and shows its status for read, and creates, revokes, and deletes tokens. It
+  writes, replaces, and deletes credentials for administer, and lists them for operate
   and administer, each by its name, scope, kind, and user name, never a secret; it answers 422 to
   a credential of a scope not defined, and quotes no part of a malformed body. A secret is
   `scout_` and 256 random bits in base64url; only the response that creates
@@ -305,20 +441,28 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   alone and closes a connection whose request head is not complete in 30 seconds. It calls each
   port through `spawn_blocking` and writes no log.
 - **`adapter-memory`** — the repository, the token port, and the credential store in memory, for
-  tests and the golden path.
+  tests and the golden path. It stamps a latest location by the clock of the system, or by the
+  `Clock` that `MemoryRepository::with_clock` takes.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored
-  change with the time of its transaction and prunes changes older than the retention, never the
-  results. It keeps each link, placeholder, port, and loop hint as a row of its own, each end of a
+  change with the time of its transaction and prunes changes older than the retention. Its prune
+  deletes two results as well, by the same clock: each latest location whose stamp is older than
+  that retention, and each move older than the move retention it takes beside it. These two
+  deletions extend clauses 8, 12, and 15 of API-derive-per-wave; it deletes no other result. It
+  keeps each link, placeholder, port, and loop hint as a row of its own, each end of a
   link a column a filter finds it by. It keeps the scopes and the tokens, each token by the hash of
   its secret, never the secret. A filter of devices or observations names only the fields it
   sets, so it reads by an index of each; schema version 6 adds the index of a device's scope. It
   keeps the credentials sealed, from schema version 7, and the check value of the key, and the
-  marks of the scopes not yet derived, from schema version 8. It migrates a database of an earlier
-  schema version as it opens it.
+  marks of the scopes not yet derived, from schema version 8. From schema version 9 it keeps the
+  latest locations and the moves in tables of their own, each row with its device as a column a
+  filter finds it by, a location's stamp and a move's time as columns too; it stamps a latest
+  location from the clock it stamps changes with. It migrates a database of an earlier schema
+  version as it opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
-  a SQLite file from a `Config` of the database, the key file, and the retention. It reads the key
+  a SQLite file from a `Config` of the database, the key file, the retention, and the move
+  retention. It reads the key
   file first and refuses to start on one the group or others may use, or on a key that does not
   open the database's check value, and says why; it derives each scope marked in the database
   before it serves, and fails to start where that fails. `App::open` is the one way it opens, with
@@ -326,11 +470,17 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   the keyring share, and which the keyring closes while it writes a change; the clock of the
   database; what makes the core's repository of the database, so that a test hands the start
   a derivation that fails; and the prune after each run and the log of a prune that failed, which
-  a test watches or makes fail. `scout serve` passes the collector of SNMP and keeps the rest as
-  `Parts::new` makes it. `App::server` binds the REST API on it. Its binary `scout` has three
-  commands: `serve --config <path>`, which serves the API from a file of `name = value` lines with
-  the collector of SNMP, and refuses to start on another listen address than loopback without a
-  certificate, and says why, before it opens anything;
+  a test watches or makes fail. It passes the prune the retention and the move retention of the
+  `Config`, 90 days each by default, so that the prune deletes the latest locations left longer
+  than the first
+  and the moves older than the second, which extends clauses 8, 12, and 15 of
+  API-derive-per-wave. `scout serve` passes the collector of SNMP and keeps the rest as
+  `Parts::new` makes it. `App::server` binds the REST API
+  on it. Its binary `scout` has three commands: `serve --config <path>`, which serves the API
+  from a file of `name = value` lines with the collector of SNMP, reads the retention from
+  `retention_days` and the move retention from `move_retention_days`, each within 1 and the
+  most days whose seconds fit in 64 bits, and refuses to start on another
+  listen address than loopback without a certificate, and says why, before it opens anything;
   `token create <role> <name> --database <path>`, which prints the secret of a new token once, the
   way to the first administrator token, and `key create <path>`, which makes the key file.
 - **The golden path** — a source submits a batch with a `discovery.reachable/1` observation
@@ -339,7 +489,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   pattern a new slice copies: a test at the inbound port, wired by `app`. A new adapter of the
   repository runs `core_app::repository_contract!` in its tests, as
   `crates/adapter-sqlite/tests/repository.rs` does; a new store of tokens or of credentials runs
-  `core_app::tokens_contract!` or `core_app::credentials_contract!` the same way; a new domain
+  `core_app::tokens_contract!` or `core_app::credentials_contract!` the same way, and
+  `core_app::clock_contract!` with a clock it is given; a new domain
   module is tested through its
   entry point from generated observations, and from the recordings under
   `crates/simulator/recorded/` where a rule names a real device: its deriver, as `mod-inventory`
@@ -377,7 +528,8 @@ failed derivation leaves the results and the mark as they were. A query derives 
 reads the results last committed ([API-derive-per-wave](adr/API-derive-per-wave.md)).
 `Inquiry::devices` reads the derived devices from the
 repository, also by an identifier or an alias; `Inquiry::links` reads the derived links, by a scope
-and an end.
+and an end; `Inquiry::locations` and `Inquiry::moves` read the latest locations and the moves, by
+a scope and a device.
 A request to the REST API passes its bearer token first, before it is routed and before its body
 is read: a layer over the whole router hashes the secret, finds the token through the token port,
 and answers 401 for none or a revoked one. A layer of each role's routes answers 403 where the
@@ -391,11 +543,13 @@ of the server alone, which must be backed up apart from it: a lost key file lose
 credential.
 `App::prune` deletes the changes older than the retention, keeping the lists in force of each
 subject and kind in each scope: its last complete list whole and each incomplete observation
-stored after it, or, of a key without a complete list, each of its observations. The server
-prunes at the end of each run: its driver prunes once in the run's thread, after the run's status
-reads completed, through the repository's one connection. A prune that fails is logged to the
-standard error by the run and the store's error, and fails nothing of the run. The repository
-grows only through runs and corrections by hand, so no timer prunes.
+stored after it, or, of a key without a complete list, each of its observations. After them it
+deletes each latest location left longer than the retention and each move older than the move
+retention, by the same clock, and no other result. The server prunes at the end of each run: its
+driver prunes once in the run's thread, after the run's status reads completed, through the
+repository's one connection. A prune that fails is logged to the standard error by the run and
+the store's error, and fails nothing of the run. The repository grows only through runs and
+corrections by hand, so no timer prunes.
 
 A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start ranges. The
 `Runner` of `core-app` begins it, and `app` drives it in a thread of its own, wave by wave: it asks

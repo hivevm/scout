@@ -113,6 +113,22 @@ impl<R: Repository + ?Sized> Repository for Flaky<R> {
         self.inner.links(filter, page)
     }
 
+    fn locations(
+        &self,
+        filter: &core_app::LocationFilter,
+        page: Page,
+    ) -> Result<Paged<core_app::ScopedLocation>, StoreError> {
+        self.inner.locations(filter, page)
+    }
+
+    fn moves(
+        &self,
+        filter: &core_app::LocationFilter,
+        page: Page,
+    ) -> Result<Paged<core_app::ScopedMove>, StoreError> {
+        self.inner.moves(filter, page)
+    }
+
     fn define_scope(&self, scope: &Scope) -> Result<(), StoreError> {
         self.inner.define_scope(scope)
     }

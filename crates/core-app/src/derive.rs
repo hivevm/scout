@@ -1,4 +1,4 @@
-use core_model::topology::Topology;
+use core_model::topology::{Location, Topology};
 use core_model::{Device, Observation};
 
 /// A domain module: derives results from its input alone, without I/O, a clock, or randomness
@@ -43,6 +43,29 @@ pub struct Derived {
     /// The devices.
     pub devices: Vec<Device>,
     /// The topology: links, placeholders, ports, and loop hints
-    /// (ARC-topology-derives-after-the-inventory §1).
+    /// (ARC-topology-derives-after-the-inventory §1), and the latest locations and the moves of
+    /// the endpoints (ARC-moves-kept-by-the-topology).
     pub topology: Topology,
+}
+
+/// Stamps the latest locations a derivation stores (ARC-moves-kept-by-the-topology §2), for each
+/// adapter of the repository alike:
+///
+/// - a location left keeps the stamp of the latest location of the same device in `before`, the
+///   results it replaces, where that was left with a stamp; else it takes `now_ms`;
+/// - a location placed has no stamp.
+///
+/// It reads no stamp from `locations`.
+pub fn stamp(locations: &mut [Location], before: &[Location], now_ms: i64) {
+    for location in locations {
+        location.left_ms = if location.placed {
+            None
+        } else {
+            before
+                .iter()
+                .filter(|b| b.device == location.device && !b.placed)
+                .find_map(|b| b.left_ms)
+                .or(Some(now_ms))
+        };
+    }
 }

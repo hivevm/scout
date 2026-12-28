@@ -1,11 +1,17 @@
 name: Fuzz
 
-# Runs every cargo-fuzz target of crates/fuzz once a week, ten minutes each, as Q-8 measures the
-# parsers of device data (OPS-rust-toolchain-gated-by-nuc §10, §11). A run long enough to find
-# something is too slow to gate a push, so this workflow is no gate: nuc.toml names it under
-# not_gates (OPS-rust-toolchain-gated-by-nuc §13), and no required check names its job. The
-# targets build and pass clippy on stable on every push, as members of the workspace; the replay
-# test of crates/adapter-snmp runs their committed inputs there
+# Runs every cargo-fuzz target of crates/fuzz once a week, as Q-8 measures the parsers of device
+# data (OPS-rust-toolchain-gated-by-nuc §10, §11). A fixed budget of fuzzing time is divided by
+# the count of targets that `cargo fuzz list` gives, so each target gets its share and the job
+# ends before its timeout. The budget is ten minutes for each of thirteen targets. Fewer targets
+# get ten minutes each, no more. A target beyond them shortens each share below the ten minutes of
+# OPS-rust-toolchain-gated-by-nuc §11. The run then still fuzzes every target and fails at its
+# end, so that GitHub mails it: the budget and the timeout need a raise.
+#
+# A run long enough to find something is too slow to gate a push, so this workflow is no gate:
+# nuc.toml names it under not_gates (OPS-rust-toolchain-gated-by-nuc §13), and no required check
+# names its job. The targets build and pass clippy on stable on every push, as members of the
+# workspace; the replay test of crates/adapter-snmp runs their committed inputs there
 # (OPS-rust-toolchain-gated-by-nuc §14).
 #
 # The targets build on a dated nightly, since cargo-fuzz passes the unstable flags of its sanitizer
@@ -36,11 +42,13 @@ permissions:
 jobs:
   fuzz:
     runs-on: ubuntu-latest
-    # Six targets of ten minutes each, and the build before them.
-    timeout-minutes: 100
+    # The budget of FUZZ_BUDGET_SECONDS (130 minutes), and 20 minutes for the toolchain, the build
+    # of the targets, and the caches.
+    timeout-minutes: 150
     env:
       NIGHTLY: nightly-2026-12-22
       CARGO_FUZZ: 0.13.2
+      FUZZ_BUDGET_SECONDS: 7800
     steps:
       - uses: actions/checkout@v7
         with:
@@ -69,27 +77,39 @@ jobs:
         run: rustup toolchain install "$NIGHTLY" --profile minimal
       - name: Install cargo-fuzz
         run: command -v cargo-fuzz || cargo +"$NIGHTLY" install --locked cargo-fuzz --version "$CARGO_FUZZ"
-      - name: Run every target for ten minutes
+      - name: Run every target for its share of the budget
         run: |
           set -uo pipefail
           failed=()
           targets="$(cargo +"$NIGHTLY" fuzz list --fuzz-dir crates/fuzz)" || exit 1
           [[ -n "$targets" ]] || { echo "::error::cargo fuzz lists no target"; exit 1; }
-          for target in $targets; do
+          mapfile -t listed <<<"$targets"
+          share=$((FUZZ_BUDGET_SECONDS / ${#listed[@]}))
+          if ((share > 600)); then share=600; fi
+          echo "${#listed[@]} targets, $share seconds each"
+          for target in "${listed[@]}"; do
             mkdir -p "crates/fuzz/corpus/$target"
             seeds="crates/adapter-snmp/tests/fuzz/$target"
             [[ -d "$seeds" ]] || seeds=""
             echo "::group::$target"
             cargo +"$NIGHTLY" fuzz run --fuzz-dir crates/fuzz "$target" \
               "crates/fuzz/corpus/$target" ${seeds:+"$seeds"} \
-              -- -max_total_time=600 -timeout=10 -rss_limit_mb=2048 \
+              -- -max_total_time="$share" -timeout=10 -rss_limit_mb=2048 \
               || failed+=("$target")
             echo "::endgroup::"
           done
+          status=0
           if ((${#failed[@]})); then
             echo "::error::The fuzzer found an input that fails: ${failed[*]}"
-            exit 1
+            status=1
           fi
+          if ((share < 600)); then
+            echo "::error::${#listed[@]} targets got $share seconds each, not the ten minutes" \
+              "of OPS-rust-toolchain-gated-by-nuc §11: raise FUZZ_BUDGET_SECONDS and" \
+              "timeout-minutes"
+            status=1
+          fi
+          exit "$status"
       - name: Keep the inputs that failed
         if: failure()
         uses: actions/upload-artifact@v7

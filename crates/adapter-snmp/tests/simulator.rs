@@ -1,15 +1,16 @@
 //! The agents of the simulator, which other crates reach an SNMP agent through
 //! (API-snmp-through-proto-snmp §1), queried by the adapter itself at the scan dispatch port.
 
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
-use adapter_snmp::simulator::{Agent, Device, Neighbour};
+use adapter_snmp::simulator::{Agent, Device, Neighbour, Resolver};
 use adapter_snmp::{Settings, Snmp};
 use collector::{Collector, Rates};
 use core_app::ScanDispatch;
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::system::v1::System;
+use core_model::schema::net::resolution::v1::Resolution;
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::{Batch, Credential, Job, Kind, Observation, Secret, kinds};
 use prost::Message;
@@ -132,4 +133,30 @@ fn of_kind_leaves_an_observation_of_another_version_out() {
         observations: vec![observation(kinds::SYSTEM.1)],
     };
     assert_eq!(of_kind::<System>(&batch, kinds::SYSTEM), [system]);
+}
+
+// Verifies: API-forwarding-and-resolution-entries G-10
+#[test]
+fn the_agents_serve_both_resolution_tables() {
+    // `2001:db8::37` of RFC 3849 alone in the physical table, so that the media table is read
+    // too; the MAC address is of RFC 7042.
+    let mac = [0x00, 0x00, 0x5e, 0x00, 0x53, 0x37];
+    let ipv6 = IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 0x37));
+    let resolver = Resolver {
+        physical: vec![(2, ipv6, mac)],
+        media: vec![(2, Ipv4Addr::new(192, 0, 2, 37), mac)],
+    };
+    let mut objects = device().objects();
+    objects.extend(resolver.objects());
+    let address: SocketAddr = "127.0.0.2:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let batch = query(&agent, FAKE_COMMUNITY);
+    let entry = |address: &str| Resolution {
+        address: address.into(),
+        mac: "00:00:5e:00:53:37".into(),
+        interface_index: 2,
+        r#type: "dynamic".into(),
+    };
+    let entries: Vec<Resolution> = of_kind(&batch, kinds::RESOLUTION);
+    assert_eq!(entries, [entry("2001:db8::37"), entry("192.0.2.37")]);
 }

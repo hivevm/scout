@@ -22,3 +22,5 @@ tell a paragraph for the whole decision from one for a single clause.
 
 **Where:** NUC-decisions-cite-tests §3 and §4; the coverage rule of `nuc check`, in
 hivevm/nuc-tools; the *Enforcement* of the project ADRs that carry the paragraph.
+
+Drafted: 2026-12-28

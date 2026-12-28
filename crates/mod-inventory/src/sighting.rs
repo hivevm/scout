@@ -10,7 +10,9 @@ use core_model::schema::inventory::correction::v1::{Correction as Payload, corre
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::net::address::v1::Address;
-use core_model::{Identifier, Observation};
+use core_model::schema::net::resolution::v1::Resolution;
+use core_model::schema::topology::forwarding::v1::Forwarding;
+use core_model::{Identifier, Observation, lists};
 use prost::Message;
 
 /// An identifier as a kind and a value, ordered.
@@ -46,6 +48,12 @@ pub(crate) struct Sighting {
     /// The identifiers and aliases of the earlier devices it continues, by which a correction by
     /// hand names devices.
     pub devices: BTreeSet<String>,
+    /// The MAC addresses of the interfaces it read that a list in force of its subject still
+    /// lists (API-endpoints-by-learned-mac §5, §8).
+    pub interface_macs: BTreeSet<String>,
+    /// The MAC addresses of the forwarding entries of the status `self` it read that a list in
+    /// force of its subject still lists (API-endpoints-by-learned-mac §5).
+    pub self_macs: BTreeSet<String>,
 }
 
 impl Sighting {
@@ -57,6 +65,18 @@ impl Sighting {
             .strip_prefix('.')
             .filter(|rest| !rest.starts_with('.'))
             .unwrap_or(object_id)
+    }
+
+    /// The MAC addresses it holds as its own: those of its identifiers of an own kind, of its
+    /// interfaces, and of its forwarding entries of the status `self`
+    /// (API-endpoints-by-learned-mac §5).
+    pub fn own_mac_addresses(&self) -> impl Iterator<Item = &String> {
+        self.identifiers
+            .iter()
+            .filter(|(kind, _)| identifier::is_own_mac(kind))
+            .map(|(_, mac)| mac)
+            .chain(&self.interface_macs)
+            .chain(&self.self_macs)
     }
 
     /// Its identifiers and the addresses asked together.
@@ -99,10 +119,21 @@ impl Side {
     }
 }
 
-/// The sightings in the order they were seen, and the corrections in force.
+/// An entry of the type `dynamic` or `static` of a resolution list in force: the address, the MAC
+/// address it resolves to, and its observation (API-endpoints-by-learned-mac §3, §9).
+#[derive(Debug)]
+pub(crate) struct Resolved {
+    pub address: String,
+    pub mac: String,
+    pub observation: String,
+}
+
+/// The sightings in the order they were seen, the corrections in force, and the resolution entries
+/// in force that resolve an address to a MAC address that may name a device.
 pub(crate) struct Read {
     pub sightings: Vec<Sighting>,
     pub corrections: Vec<Correction>,
+    pub resolved: Vec<Resolved>,
 }
 
 pub(crate) fn address_id(address: &str) -> Id {
@@ -246,7 +277,11 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
             sighting.system = Some(system);
         }
     }
+    let forwarding = in_force_of(observations, kinds::FORWARDING);
+    own_macs(observations, &forwarding, &mut sightings);
+    let resolution = read_resolution(&in_force_of(observations, kinds::RESOLUTION));
     let mut sightings: Vec<Sighting> = sightings.into_values().collect();
+    sightings.extend(endpoints(&forwarding, &resolution));
     sightings
         .sort_by(|a, b| (a.first_ms, &a.run, &a.subject).cmp(&(b.first_ms, &b.run, &b.subject)));
     carry_systems_forward(&mut sightings);
@@ -256,7 +291,147 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
     Read {
         sightings,
         corrections: corrections.into_values().map(|(_, _, c)| c).collect(),
+        resolved: resolved(resolution),
     }
+}
+
+/// The entries of [`read_resolution`] that name an address, each as what it resolves.
+fn resolved(resolution: Vec<(&Observation, Resolution)>) -> Vec<Resolved> {
+    resolution
+        .into_iter()
+        .filter(|(_, entry)| !entry.address.is_empty())
+        .map(|(o, entry)| Resolved {
+            address: entry.address,
+            mac: entry.mac,
+            observation: o.id.clone(),
+        })
+        .collect()
+}
+
+/// The observations of the kind of the lists in force, each list keyed by its subject.
+fn in_force_of<'a>(observations: &'a [Observation], kind: (&str, u32)) -> Vec<&'a Observation> {
+    lists::in_force(of_kind(observations, kind), |o| (subject_of(o), *o))
+}
+
+/// Fills in the MAC addresses each sighting holds as its own by its interfaces and its forwarding
+/// entries of the status `self` (API-endpoints-by-learned-mac §5). A sighting holds such a MAC
+/// address it read for as long as a list in force of its subject still lists it, so a later
+/// query of the device does not take the MAC address from the sighting that read it first.
+fn own_macs(
+    observations: &[Observation],
+    forwarding: &[&Observation],
+    sightings: &mut BTreeMap<(Vec<Id>, String), Sighting>,
+) {
+    let interface_mac = |o: &Observation| Some(Interface::decode(o.payload.as_slice()).ok()?.mac);
+    let self_mac = |o: &Observation| {
+        let entry = Forwarding::decode(o.payload.as_slice()).ok()?;
+        (entry.status == kinds::forwarding_status::SELF).then_some(entry.mac)
+    };
+    let interfaces = held(
+        &of_kind(observations, kinds::INTERFACE),
+        &in_force_of(observations, kinds::INTERFACE),
+        interface_mac,
+    );
+    for (key, mac) in interfaces {
+        if let Some(sighting) = sightings.get_mut(&key) {
+            sighting.interface_macs.insert(mac);
+        }
+    }
+    let selfs = held(
+        &of_kind(observations, kinds::FORWARDING),
+        forwarding,
+        self_mac,
+    );
+    for (key, mac) in selfs {
+        if let Some(sighting) = sightings.get_mut(&key) {
+            sighting.self_macs.insert(mac);
+        }
+    }
+}
+
+/// The observations of the kind, in the order stored.
+fn of_kind<'a>(observations: &'a [Observation], kind: (&str, u32)) -> Vec<&'a Observation> {
+    observations.iter().filter(|o| o.is(kind)).collect()
+}
+
+/// The MAC address each observation read names, keyed by its subject and run, where an
+/// observation in force of that subject names it too.
+fn held(
+    read: &[&Observation],
+    in_force: &[&Observation],
+    mac_of: impl Fn(&Observation) -> Option<String>,
+) -> Vec<((Vec<Id>, String), String)> {
+    let listed: BTreeSet<(Vec<Id>, String)> = in_force
+        .iter()
+        .filter_map(|&o| Some((subject_of(o), mac_of(o)?)))
+        .collect();
+    read.iter()
+        .filter_map(|&o| {
+            let held = (subject_of(o), mac_of(o)?);
+            listed
+                .contains(&held)
+                .then(|| ((held.0, o.run().to_owned()), held.1))
+        })
+        .collect()
+}
+
+/// The learned forwarding entries that decode and whose MAC address may name a device, each with
+/// its observation (API-endpoints-by-learned-mac §2, §3).
+fn learned<'a>(forwarding: &[&'a Observation]) -> Vec<(&'a Observation, String)> {
+    forwarding
+        .iter()
+        .filter_map(|&o| Some((o, Forwarding::decode(o.payload.as_slice()).ok()?)))
+        .filter(|(_, entry)| entry.status == kinds::forwarding_status::LEARNED)
+        .filter(|(_, entry)| !identifier::mac_names_no_device(&entry.mac))
+        .map(|(o, entry)| (o, entry.mac))
+        .collect()
+}
+
+/// The resolution entries of the type `dynamic` or `static` that decode and whose MAC address may
+/// name a device, each with its observation (API-endpoints-by-learned-mac §2, §3).
+fn read_resolution<'a>(resolution: &[&'a Observation]) -> Vec<(&'a Observation, Resolution)> {
+    let counts = |kind: &str| {
+        kind == kinds::resolution_type::DYNAMIC || kind == kinds::resolution_type::STATIC
+    };
+    resolution
+        .iter()
+        .filter_map(|&o| Some((o, Resolution::decode(o.payload.as_slice()).ok()?)))
+        .filter(|(_, entry)| counts(&entry.r#type))
+        .filter(|(_, entry)| !identifier::mac_names_no_device(&entry.mac))
+        .collect()
+}
+
+/// The sightings of the endpoints: one per MAC address and run that the learned forwarding entries
+/// and the dynamic or static resolution entries in force name, where the MAC address names a
+/// device (API-endpoints-by-learned-mac §2 to §4).
+///
+/// - The lists in force are those given, selected by [`lists::in_force`], keyed by the reporting
+///   device's subject.
+/// - Its subject is the `learned-mac` of the MAC address, and it is asked at no address.
+/// - Its evidence is the entries of its run that name the MAC address, and it was seen first at the
+///   earliest of their times. Its last time stays unset: it serves only the history of the
+///   addresses a sighting was asked at.
+fn endpoints(
+    forwarding: &[&Observation],
+    resolution: &[(&Observation, Resolution)],
+) -> Vec<Sighting> {
+    let resolved = resolution.iter().map(|(o, entry)| (*o, entry.mac.clone()));
+    let mut sightings: BTreeMap<(String, String), Sighting> = BTreeMap::new();
+    for (observation, mac) in learned(forwarding).into_iter().chain(resolved) {
+        let run = observation.run().to_owned();
+        let at = observation.observed_at_ms;
+        let sighting = sightings
+            .entry((mac.clone(), run.clone()))
+            .or_insert_with(|| Sighting {
+                subject: vec![(identifier::LEARNED_MAC.to_owned(), mac)],
+                run,
+                first_ms: at,
+                ..Sighting::default()
+            });
+        sighting.first_ms = sighting.first_ms.min(at);
+        sighting.observations.push(observation.id.clone());
+    }
+    sightings.into_values().collect()
 }
 
 /// A sighting without a system answer keeps the last one of its subject: the repository does not

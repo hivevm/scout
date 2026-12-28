@@ -56,6 +56,10 @@ pub struct Device {
     /// unspecified and loopback addresses, their IPv4-mapped forms included, but not an address it
     /// was asked at (API-devices-merge-by-identifier-strength §21).
     pub addresses: Vec<String>,
+    /// The addresses that the resolution entries in force resolve to its MAC addresses, apart from
+    /// the addresses it holds, by address and then MAC address. Such an address recognizes no
+    /// device, and one outside the allowed ranges is listed too (API-endpoints-by-learned-mac §9).
+    pub resolved: Vec<Resolved>,
     /// Every address it was asked at.
     pub address_history: Vec<AddressSeen>,
     /// The observations it rests on.
@@ -75,6 +79,17 @@ pub struct Alias {
     /// When the device merged was first seen, in milliseconds since the Unix epoch.
     pub first_seen_ms: i64,
     /// The observations of the side it came with, as the merged device holds them now.
+    pub evidence: Vec<String>,
+}
+
+/// An address that resolution entries resolve to a MAC address of a device.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Resolved {
+    /// The address.
+    pub address: String,
+    /// The MAC address of the device it resolves to.
+    pub mac: String,
+    /// The resolution entries in force that resolve it so.
     pub evidence: Vec<String>,
 }
 
@@ -210,5 +225,145 @@ impl<'a> Lookup<'a> {
     #[must_use]
     pub fn device(&self, ids: &[Identifier]) -> Option<&'a Device> {
         self.index_of(ids).map(|i| &self.devices[i])
+    }
+}
+
+/// The lookup by a MAC address (API-endpoints-by-learned-mac §5): the device that holds a MAC
+/// address as its own, where exactly one does. Its caller names each device by a key of its own,
+/// such as its index.
+///
+/// - A device holds a MAC address as its own as its base MAC address or its chassis ID, as the MAC
+///   address of one of its interfaces, or by a forwarding entry of the status `self` in its own
+///   lists in force. [`MacLookup::hold_device`] reads the first two from a [`Device`]; the caller
+///   gives the entries, which a device does not keep, by [`MacLookup::hold`].
+/// - A MAC address that names no device, by
+///   [`mac_names_no_device`](identifier::mac_names_no_device), is held by none.
+/// - A MAC address several devices hold names none of them.
+///
+/// It is a lookup, not a merge of two devices: a forwarding or a resolution entry of such a MAC
+/// address names that device, and founds no endpoint.
+#[derive(Clone, Debug)]
+pub struct MacLookup<K> {
+    holders: HashMap<String, Vec<K>>,
+}
+
+impl<K> Default for MacLookup<K> {
+    fn default() -> Self {
+        Self {
+            holders: HashMap::new(),
+        }
+    }
+}
+
+impl<K: Clone + PartialEq> MacLookup<K> {
+    /// Records that the device of the key holds the MAC address as its own.
+    pub fn hold(&mut self, key: K, mac: &str) {
+        if identifier::mac_names_no_device(mac) {
+            return;
+        }
+        let holders = self.holders.entry(mac.to_owned()).or_default();
+        if !holders.contains(&key) {
+            holders.push(key);
+        }
+    }
+
+    /// Records the MAC addresses the device holds as its own by its identifiers and its
+    /// interfaces, under the key.
+    pub fn hold_device(&mut self, key: &K, device: &Device) {
+        let identifiers = device
+            .identifiers
+            .iter()
+            .filter(|id| identifier::is_own_mac(&id.kind))
+            .map(|id| id.value.as_str());
+        let interfaces = device.interfaces.iter().map(|i| i.mac.as_str());
+        for mac in identifiers.chain(interfaces) {
+            self.hold(key.clone(), mac);
+        }
+    }
+
+    /// The keys of the devices that hold the MAC address as their own, each once, in the order
+    /// recorded.
+    #[must_use]
+    pub fn holders(&self, mac: &str) -> &[K] {
+        self.holders.get(mac).map_or(&[], Vec::as_slice)
+    }
+
+    /// The key of the one device that holds the MAC address as its own; none where no device or
+    /// several do.
+    #[must_use]
+    pub fn holder(&self, mac: &str) -> Option<&K> {
+        match self.holders(mac) {
+            [one] => Some(one),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn device(identifiers: &[(&str, &str)], interface_macs: &[&str]) -> Device {
+        Device {
+            identifiers: identifiers
+                .iter()
+                .map(|(kind, value)| Identifier::of(kind, value))
+                .collect(),
+            interfaces: interface_macs
+                .iter()
+                .map(|mac| Interface {
+                    mac: (*mac).into(),
+                    ..Interface::default()
+                })
+                .collect(),
+            ..Device::default()
+        }
+    }
+
+    // Verifies: API-endpoints-by-learned-mac G-5
+    #[test]
+    fn a_mac_address_names_the_one_device_that_holds_it_as_its_own() {
+        let devices = [
+            device(&[("mac", "00:00:5e:00:53:01")], &["00:00:5e:00:53:01"]),
+            device(&[("chassis-id", "00:00:5e:00:53:02")], &[]),
+            device(&[("address", "192.0.2.10")], &["00:00:5e:00:53:03"]),
+            device(&[("learned-mac", "00:00:5e:00:53:05")], &[]),
+            device(&[("address", "192.0.2.11")], &["00:00:5e:00:53:06"]),
+            device(&[("name", "00:00:5e:00:53:07")], &["00:00:5e:00:53:06"]),
+        ];
+        let mut lookup = MacLookup::default();
+        for (key, device) in devices.iter().enumerate() {
+            lookup.hold_device(&key, device);
+        }
+        lookup.hold(4, "00:00:5e:00:53:04");
+        // A base MAC address that is also an interface's is held once.
+        assert_eq!(lookup.holders("00:00:5e:00:53:01"), [0]);
+        assert_eq!(lookup.holder("00:00:5e:00:53:01"), Some(&0));
+        assert_eq!(lookup.holder("00:00:5e:00:53:02"), Some(&1));
+        assert_eq!(lookup.holder("00:00:5e:00:53:03"), Some(&2));
+        assert_eq!(lookup.holder("00:00:5e:00:53:04"), Some(&4));
+        // A learned MAC address, and a name that looks like one, are not held as its own.
+        assert_eq!(lookup.holder("00:00:5e:00:53:05"), None);
+        assert_eq!(lookup.holder("00:00:5e:00:53:07"), None);
+        // Several devices hold it: it names none.
+        assert_eq!(lookup.holders("00:00:5e:00:53:06"), [4, 5]);
+        assert_eq!(lookup.holder("00:00:5e:00:53:06"), None);
+    }
+
+    // Verifies: API-endpoints-by-learned-mac G-5
+    #[test]
+    fn a_mac_address_that_names_no_device_is_held_by_none() {
+        let mut lookup = MacLookup::default();
+        let none = [
+            "",
+            "00:00:00:00:00:00",
+            "ff:ff:ff:ff:ff:ff",
+            "00:00:5e:00:01:01",
+        ];
+        for mac in none {
+            lookup.hold_device(&0, &device(&[("mac", mac)], &[mac]));
+            lookup.hold(1, mac);
+            assert!(lookup.holders(mac).is_empty(), "{mac:?}");
+        }
     }
 }

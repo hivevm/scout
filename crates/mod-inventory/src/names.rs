@@ -5,7 +5,10 @@
 //! evidence it came with: an alias on the evidence of the side merged in with it, the identifier
 //! on the rest of the device's evidence. A sighting continues the names whose evidence holds one
 //! of its observations; the evidence outlives pruning, which keeps the latest state of each
-//! subject.
+//! subject. A sighting of an endpoint also continues the identifier of the earlier device that
+//! holds its `learned-mac`, where exactly one does (API-endpoints-by-learned-mac §6): the list
+//! of a later run replaces the entries the endpoint was founded on, so its evidence is no longer
+//! in force.
 //!
 //! - Each name goes to the group whose sighting seen first continues it. A name that no sighting
 //!   continues any more stays with its device: with the group of its identifier, or else of its
@@ -24,6 +27,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use core_model::kinds::identifier;
 use core_model::{Alias, Device, DeviceId};
 
 use crate::sighting::{Id, Sighting};
@@ -59,6 +63,9 @@ struct Name<'a> {
 pub(crate) struct Earlier<'a> {
     names: Vec<Name<'a>>,
     resting_on: BTreeMap<&'a str, usize>,
+    /// The identifier of the one earlier device that holds a `learned-mac`, by its value; `None`
+    /// where several do.
+    learned: BTreeMap<&'a str, Option<usize>>,
 }
 
 impl<'a> Earlier<'a> {
@@ -68,8 +75,18 @@ impl<'a> Earlier<'a> {
         let mut by_time: Vec<usize> = (0..devices.len()).collect();
         by_time.sort_by_key(|&i| (devices[i].first_seen_ms, i));
         let mut names = Vec::new();
+        let mut learned: BTreeMap<&str, Option<usize>> = BTreeMap::new();
         for i in by_time {
             let device = &devices[i];
+            for id in &device.identifiers {
+                if id.kind == identifier::LEARNED_MAC {
+                    let own = names.len();
+                    learned
+                        .entry(id.value.as_str())
+                        .and_modify(|held| *held = None)
+                        .or_insert(Some(own));
+                }
+            }
             let of_aliases: BTreeSet<&str> = device
                 .aliases
                 .iter()
@@ -99,7 +116,11 @@ impl<'a> Earlier<'a> {
                 resting_on.entry(observation).or_insert(n);
             }
         }
-        Self { names, resting_on }
+        Self {
+            names,
+            resting_on,
+            learned,
+        }
     }
 
     /// The identifiers and aliases a sighting continues, by which a correction by hand names
@@ -111,12 +132,20 @@ impl<'a> Earlier<'a> {
             .collect()
     }
 
-    /// The names a sighting continues: those whose evidence holds one of its observations.
+    /// The names a sighting continues: those whose evidence holds one of its observations, and,
+    /// of an endpoint's sighting, the identifier of the one earlier device that holds its
+    /// `learned-mac`.
     fn continued_by(&self, sighting: &Sighting) -> BTreeSet<usize> {
+        let learned = sighting
+            .subject
+            .iter()
+            .filter(|(kind, _)| kind == identifier::LEARNED_MAC)
+            .filter_map(|(_, value)| self.learned.get(value.as_str()).copied().flatten());
         sighting
             .observations
             .iter()
             .filter_map(|observation| self.resting_on.get(observation.as_str()).copied())
+            .chain(learned)
             .collect()
     }
 }

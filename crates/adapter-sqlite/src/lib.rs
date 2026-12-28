@@ -5,7 +5,8 @@
 //! of its scopes commit in one transaction (§4), and the derivation of a marked scope and the
 //! removal of its mark in another (§5). Each stored observation carries the time of its
 //! transaction from the clock the caller supplies (§7), by which [`prune`] removes old changes
-//! (§8).
+//! (§8), and by the same clock the latest locations left and the moves past their retention
+//! (ARC-moves-kept-by-the-topology §2, §6).
 //!
 //! [`prune`]: SqliteRepository::prune
 
@@ -16,16 +17,18 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
+pub use core_app::Clock;
 use core_app::{
     Changes, CredentialStore, Derivation, DeriveScope, Derived, DeviceFilter, InForce, LinkFilter,
-    ObservationQuery, Page, Paged, Repository, ScopedLink, SealedCredential, Store, StoreError,
-    Stored, Token, TokenChange, TokenHash, Tokens, to_store,
+    LocationFilter, ObservationQuery, Page, Paged, Repository, ScopedLink, ScopedLocation,
+    ScopedMove, SealedCredential, Store, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
+    to_store,
 };
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{
     AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Merge, Name, Observation,
-    Scope,
+    Resolved, Scope,
 };
 use prost::Message;
 use rusqlite::types::Value;
@@ -39,9 +42,28 @@ mod topology;
 /// How long a change is kept unless the caller says otherwise: 90 days.
 pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
+/// How long a prune keeps what it may delete (ARC-moves-kept-by-the-topology §2, §6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Retention {
+    /// The retention of the observations, by which a latest location left goes too.
+    pub observations: Duration,
+    /// The move retention.
+    pub moves: Duration,
+}
+
+/// One retention for the observations and the moves alike.
+impl From<Duration> for Retention {
+    fn from(retention: Duration) -> Self {
+        Self {
+            observations: retention,
+            moves: retention,
+        }
+    }
+}
+
 /// The version of the schema, kept in `PRAGMA user_version` (§9): one more than the steps of
 /// [`MIGRATIONS`].
-const SCHEMA_VERSION: u32 = 8;
+const SCHEMA_VERSION: u32 = 9;
 
 /// The tables of schema version 1.
 ///
@@ -104,7 +126,12 @@ CREATE INDEX devices_by_id ON devices (id);
 /// - Version 8 adds `marks`, each scope stored in since its last derivation by its name
 ///   (API-derive-per-wave §4, §5). Version 7 derived each batch as it stored it, so no scope of it
 ///   waits for a derivation, and the step adds no row. It leaves every other table as it is.
-const MIGRATIONS: [&str; 7] = [
+/// - Version 9 adds `locations` and `moves` (ARC-moves-kept-by-the-topology §8): each latest
+///   location and each move one row of a derive scope by its position, encoded as one body, with
+///   its device as a column, by which a filter finds it. A location row holds its stamp as a
+///   column, a move row its time, by which a prune finds them. Version 8 kept neither, so the
+///   step adds no row and leaves every other table as it is.
+const MIGRATIONS: [&str; 8] = [
     "
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
@@ -194,13 +221,33 @@ CREATE TABLE marks (
     scope TEXT PRIMARY KEY
 );
 ",
+    "
+CREATE TABLE locations (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    device TEXT NOT NULL,
+    left_ms INTEGER,
+    body BLOB NOT NULL,
+    PRIMARY KEY (module, derive_scope, position)
+);
+CREATE INDEX locations_by_scope ON locations (derive_scope, module, position);
+CREATE INDEX locations_by_device ON locations (device);
+CREATE INDEX locations_by_stamp ON locations (left_ms);
+CREATE TABLE moves (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    device TEXT NOT NULL,
+    at_ms INTEGER NOT NULL,
+    body BLOB NOT NULL,
+    PRIMARY KEY (module, derive_scope, position)
+);
+CREATE INDEX moves_by_scope ON moves (derive_scope, module, position);
+CREATE INDEX moves_by_device ON moves (device);
+CREATE INDEX moves_by_time ON moves (at_ms);
+",
 ];
-
-/// Where the adapter takes the time from.
-pub trait Clock: Send + Sync {
-    /// The time now.
-    fn now(&self) -> SystemTime;
-}
 
 /// The clock of the system.
 pub struct SystemClock;
@@ -255,23 +302,27 @@ impl SqliteRepository {
         })
     }
 
-    /// Deletes each stored observation older than `retention` that is not in force: it keeps the
-    /// lists in force of each subject and kind in each scope, however old
+    /// Deletes each stored observation older than the retention of the observations that is not
+    /// in force: it keeps the lists in force of each subject and kind in each scope, however old
     /// (API-lists-in-force-by-order §11). They are the last complete list of a key, whole, and each
     /// incomplete observation stored after its first entry; of a key without a complete list, each
     /// of its observations.
-    /// It returns how many it deleted.
+    /// After them it deletes each latest location whose stamp is older than that retention, and
+    /// none without a stamp, and each move whose time lies more than the move retention before
+    /// now (ARC-moves-kept-by-the-topology §2, §6). It deletes no other result. All three
+    /// deletions read the time from the clock the observations are stamped by, and commit
+    /// together. It returns how many rows it deleted.
     ///
     /// # Errors
     ///
     /// Fails when SQLite does.
-    pub fn prune(&self, retention: Duration) -> Result<usize, StoreError> {
-        let oldest_kept = self
-            .clock
-            .now()
-            .checked_sub(retention)
-            .map_or(i64::MIN, millis);
-        self.lock()?
+    pub fn prune(&self, retention: impl Into<Retention>) -> Result<usize, StoreError> {
+        let retention = retention.into();
+        let now = self.clock.now();
+        let oldest_kept = |kept: Duration| now.checked_sub(kept).map_or(i64::MIN, millis);
+        let mut connection = self.lock()?;
+        let tx = connection.transaction().map_err(failed)?;
+        let observations = tx
             .execute(
                 // Per key, the `list` of its last complete list, which `in_force` reads too.
                 "WITH last AS (SELECT key, MAX(list) AS list FROM observations GROUP BY key)
@@ -280,9 +331,23 @@ impl SqliteRepository {
                      AND (observations.list IS last.list
                           OR (observations.list IS NULL
                               AND observations.seq > COALESCE(last.list, 0))))",
-                params![oldest_kept],
+                params![oldest_kept(retention.observations)],
             )
-            .map_err(failed)
+            .map_err(failed)?;
+        let locations = tx
+            .execute(
+                "DELETE FROM locations WHERE left_ms < ?1",
+                params![oldest_kept(retention.observations)],
+            )
+            .map_err(failed)?;
+        let moves = tx
+            .execute(
+                "DELETE FROM moves WHERE at_ms < ?1",
+                params![oldest_kept(retention.moves)],
+            )
+            .map_err(failed)?;
+        tx.commit().map_err(failed)?;
+        Ok(observations + locations + moves)
     }
 
     /// How many observations are stored, by their kind, as `name/version`. The load test reports
@@ -484,11 +549,12 @@ fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, St
 }
 
 /// Replaces the results of one derive scope: its devices, the aliases of its devices, and its
-/// topology.
+/// topology, whose latest locations it stamps at `now_ms` (ARC-moves-kept-by-the-topology §2).
 fn replace(
     tx: &Transaction<'_>,
     target: &DeriveScope,
     derived: &Derived,
+    now_ms: i64,
 ) -> Result<(), StoreError> {
     for table in ["devices", "device_aliases"] {
         tx.prepare_cached(&format!(
@@ -533,7 +599,7 @@ fn replace(
                 .map_err(failed)?;
         }
     }
-    topology::replace(tx, target, &derived.topology)
+    topology::replace(tx, target, &derived.topology, now_ms)
 }
 
 /// The results of one derive scope as they were last committed, its devices and its topology in
@@ -662,6 +728,9 @@ struct StoredDevice {
     conflicts: Vec<StoredConflict>,
     #[prost(int64, tag = "14")]
     first_seen_ms: i64,
+    /// Empty in a body of a version before it.
+    #[prost(message, repeated, tag = "15")]
+    resolved: Vec<StoredResolved>,
 }
 
 /// An [`Alias`] besides its identifier, the `body` of its row in `device_aliases`.
@@ -696,6 +765,17 @@ struct StoredAddressSeen {
     first_seen_ms: i64,
     #[prost(int64, tag = "3")]
     last_seen_ms: i64,
+}
+
+/// A [`Resolved`] in a [`StoredDevice`].
+#[derive(Clone, PartialEq, Message)]
+struct StoredResolved {
+    #[prost(string, tag = "1")]
+    address: String,
+    #[prost(string, tag = "2")]
+    mac: String,
+    #[prost(string, repeated, tag = "3")]
+    evidence: Vec<String>,
 }
 
 /// A [`Merge`] in a [`StoredDevice`].
@@ -740,6 +820,7 @@ impl From<Device> for StoredDevice {
             components,
             interfaces,
             addresses,
+            resolved,
             address_history,
             evidence,
             merges,
@@ -760,6 +841,22 @@ impl From<Device> for StoredDevice {
             merges: merges.into_iter().map(Into::into).collect(),
             conflicts: conflicts.into_iter().map(Into::into).collect(),
             first_seen_ms,
+            resolved: resolved.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<Resolved> for StoredResolved {
+    fn from(resolved: Resolved) -> Self {
+        let Resolved {
+            address,
+            mac,
+            evidence,
+        } = resolved;
+        Self {
+            address,
+            mac,
+            evidence,
         }
     }
 }
@@ -830,6 +927,15 @@ impl StoredDevice {
             components: self.components,
             interfaces: self.interfaces,
             addresses: self.addresses,
+            resolved: self
+                .resolved
+                .into_iter()
+                .map(|resolved| Resolved {
+                    address: resolved.address,
+                    mac: resolved.mac,
+                    evidence: resolved.evidence,
+                })
+                .collect(),
             address_history: self
                 .address_history
                 .into_iter()
@@ -941,8 +1047,9 @@ impl Repository for SqliteRepository {
         if unmarked == 0 {
             return Ok(false);
         }
+        let now_ms = millis(self.clock.now());
         for (target, derived) in derive(scope, &Unit(&tx))? {
-            replace(&tx, &target, &derived)?;
+            replace(&tx, &target, &derived, now_ms)?;
         }
         tx.commit().map_err(failed)?;
         Ok(true)
@@ -983,6 +1090,18 @@ impl Repository for SqliteRepository {
 
     fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, StoreError> {
         topology::links(&*self.lock()?, filter, page)
+    }
+
+    fn locations(
+        &self,
+        filter: &LocationFilter,
+        page: Page,
+    ) -> Result<Paged<ScopedLocation>, StoreError> {
+        topology::locations(&*self.lock()?, filter, page)
+    }
+
+    fn moves(&self, filter: &LocationFilter, page: Page) -> Result<Paged<ScopedMove>, StoreError> {
+        topology::moves(&*self.lock()?, filter, page)
     }
 
     fn define_scope(&self, scope: &Scope) -> Result<(), StoreError> {

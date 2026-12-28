@@ -18,7 +18,9 @@ use core_model::schema::inventory::system::v1::System;
 use core_model::schema::topology::correction::v1::{
     Correction as LinkCorrection, End as HandEnd, Port as HandPort, correction::Action,
 };
+use core_model::schema::topology::forwarding::v1::Forwarding;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
+use core_model::topology::PortRef;
 use core_model::topology::{EndDevice, Link, State, Topology};
 use core_model::{Batch, DeviceId, Identifier, Kind, Name, Observation, Scope, Source};
 use prost::Message;
@@ -134,6 +136,20 @@ impl Run {
             ..Neighbor::default()
         };
         self.add(kinds::NEIGHBOR, complete, neighbor.encode_to_vec());
+        self
+    }
+
+    /// Its forwarding table, read to its end, holds the MAC address learned at the interface
+    /// `ge<interface>`.
+    fn learns(mut self, mac: &str, interface: u32) -> Self {
+        let entry = Forwarding {
+            mac: mac.into(),
+            interface_index: interface,
+            bridge_port: interface,
+            vlan: 0,
+            status: kinds::forwarding_status::LEARNED.into(),
+        };
+        self.add(kinds::FORWARDING, true, entry.encode_to_vec());
         self
     }
 
@@ -712,4 +728,56 @@ fn in_memory_a_link_set_by_hand_outlasts_a_later_run() {
 #[test]
 fn on_sqlite_a_link_set_by_hand_outlasts_a_later_run() {
     a_link_set_by_hand_outlasts_a_later_run(&on_sqlite());
+}
+
+/// A learned an endpoint's MAC address at `ge2`: one derived link from A's `ge2` to the endpoint,
+/// with the entry as its evidence. It stays listed and derived after a batch of another device
+/// derives the scope anew, and after A's next run reads the same table, whose unchanged entry the
+/// intake does not store again.
+fn a_derived_link_stays_derived_after_a_later_batch(wired: &Wired) {
+    let mac = "00:00:5e:00:53:01";
+    let derived = |wired: &Wired, entry: &str| {
+        let links = wired.all_links();
+        assert_eq!(links.len(), 1, "{links:#?}");
+        let link = &links[0];
+        assert_eq!(link.state, State::Derived, "{link:#?}");
+        assert_eq!(link.ends[0].device, wired.known(A));
+        assert_eq!(link.ends[0].port.name, "ge2");
+        let endpoint = wired
+            .repository
+            .devices(&DeviceFilter::default(), Page::default())
+            .unwrap()
+            .items
+            .into_iter()
+            .find(|d| {
+                d.identifiers
+                    .contains(&Identifier::of(identifier::LEARNED_MAC, mac))
+            })
+            .expect("the endpoint");
+        assert_eq!(link.ends[1].device, EndDevice::Known(endpoint.id));
+        assert_eq!(link.ends[1].port, PortRef::default());
+        assert_eq!(link.evidence, [entry]);
+    };
+    let a = Run::of("r1", A).learns(mac, 2);
+    let entry = a.last();
+    wired.submit(&[&a.answers()]);
+    derived(wired, &entry);
+
+    wired.submit(&[&Run::of("r1", B).answers()]);
+    derived(wired, &entry);
+
+    wired.submit(&[&Run::of("r2", A).learns(mac, 2).answers()]);
+    derived(wired, &entry);
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn in_memory_a_derived_link_stays_derived_after_a_later_batch() {
+    a_derived_link_stays_derived_after_a_later_batch(&in_memory());
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn on_sqlite_a_derived_link_stays_derived_after_a_later_batch() {
+    a_derived_link_stays_derived_after_a_later_batch(&on_sqlite());
 }

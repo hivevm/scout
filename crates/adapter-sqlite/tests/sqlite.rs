@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository};
+use core_app::LocationFilter;
 use core_app::contract::FakeSealer;
 use core_app::{
     Changes, Credentials, Derivation, DeriveScope, Derived, DeviceFilter, Keyring, LinkFilter,
@@ -255,9 +256,11 @@ fn a_recorded_device_body_of_schema_version_1_still_decodes() {
         .devices(&DeviceFilter::default(), Page::default())
         .unwrap();
     // Schema version 1 knew no aliases and no time first seen.
+    // A body of a version before the resolved addresses decodes them as empty.
     let device = Device {
         aliases: Vec::new(),
         first_seen_ms: 0,
+        resolved: Vec::new(),
         ..core_app::contract::device("d1", "lab")
     };
     assert_eq!(devices.items, [device]);
@@ -369,6 +372,7 @@ fn a_database_of_schema_version_1_opens_with_its_results() {
     let device = Device {
         aliases: Vec::new(),
         first_seen_ms: 0,
+        resolved: Vec::new(),
         ..core_app::contract::device("d1", "lab")
     };
 
@@ -554,8 +558,87 @@ fn a_database_of_schema_version_3_opens_with_its_devices_and_stores_a_topology()
 }
 
 /// Drops the table of the marks, which schema versions before 8 lacked.
+/// It drops the tables of the latest locations and the moves first, which versions before 9 lacked.
 fn drop_marks(connection: &rusqlite::Connection) {
+    drop_moves(connection);
     connection.execute_batch("DROP TABLE marks;").unwrap();
+}
+
+/// Drops the tables of the latest locations and the moves, which schema versions before 9 lacked.
+fn drop_moves(connection: &rusqlite::Connection) {
+    connection
+        .execute_batch("DROP TABLE locations; DROP TABLE moves;")
+        .unwrap();
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7
+/// A database of schema version 8 with devices and links opens, migrates to version 9, and keeps
+/// them; it then stores and lists latest locations and moves.
+#[test]
+fn a_database_of_version_8_migrates_and_keeps_its_results() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    let inventory_results = Derived {
+        devices: vec![core_app::contract::device("d1", "lab")],
+        ..Derived::default()
+    };
+    let topology = DeriveScope {
+        module: "topology".into(),
+        scope: "lab".into(),
+    };
+    let links = Derived {
+        topology: core_app::contract::topology(""),
+        ..Derived::default()
+    };
+    let derive_into = |repository: &SqliteRepository, id: &str, results: Vec<_>| {
+        let derive = move |_: &str, _: &dyn Stored| Ok(results.clone());
+        let batch = Batch {
+            observations: vec![reachable(id, id, "192.0.2.10")],
+        };
+        append_and_derive(repository, &batch, &derive).unwrap();
+    };
+    {
+        let repository = open(&path, TestClock::new());
+        derive_into(
+            &repository,
+            "o1",
+            vec![
+                (inventory(), inventory_results.clone()),
+                (topology.clone(), links.clone()),
+            ],
+        );
+    }
+    // What version 8 held: the same rows without the tables of the locations and the moves.
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    drop_moves(&connection);
+    connection
+        .execute_batch("PRAGMA user_version = 8;")
+        .unwrap();
+    drop(connection);
+
+    let repository = open(&path, TestClock::new());
+
+    let version: u32 = rusqlite::Connection::open(&path)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 9);
+    assert_eq!(earlier(&repository), inventory_results);
+    assert_eq!(derived_of(&repository, &topology), links);
+    let listed = repository
+        .links(&LinkFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.total, links.topology.links.len());
+    let moved = Derived {
+        topology: core_app::contract::moves(""),
+        ..Derived::default()
+    };
+    derive_into(&repository, "o2", vec![(topology.clone(), moved.clone())]);
+    assert_eq!(derived_of(&repository, &topology), moved);
+    let listed = repository
+        .moves(&LocationFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.total, moved.topology.moves.len());
 }
 
 /// Drops the tables of the credentials, which schema versions before 7 lacked, and the table of

@@ -3,8 +3,8 @@
 
 use std::net::IpAddr;
 
-use core_app::{Fault, RunStatus, ScopedLink, Token};
-use core_model::topology::{End, EndDevice, PortRef, State};
+use core_app::{Fault, RunStatus, ScopedLink, ScopedLocation, ScopedMove, Token};
+use core_model::topology::{End, EndDevice, Place, PortRef, State};
 use core_model::{AddressRange, Device, Identifier, Name, Scope};
 use serde_json::{Map, Value, json};
 
@@ -30,6 +30,7 @@ pub(crate) fn device(device: &Device) -> Value {
         components,
         interfaces,
         addresses,
+        resolved,
         address_history,
         evidence,
         merges,
@@ -68,6 +69,11 @@ pub(crate) fn device(device: &Device) -> Value {
             "description": i.description,
         })).collect::<Vec<_>>(),
         "addresses": addresses,
+        "resolved": resolved.iter().map(|r| json!({
+            "address": r.address,
+            "mac": r.mac,
+            "evidence": r.evidence,
+        })).collect::<Vec<_>>(),
         "address_history": address_history.iter().map(|a| json!({
             "address": a.address,
             "first_seen_ms": a.first_seen_ms,
@@ -108,6 +114,7 @@ fn state(state: State) -> &'static str {
         State::Conflict => "conflict",
         State::Stale => "stale",
         State::ByHand => "by-hand",
+        State::Derived => "derived",
     }
 }
 
@@ -123,6 +130,45 @@ pub(crate) fn link(scoped: &ScopedLink) -> Value {
             "device": h.device.0,
             "name": h.name,
         })).collect::<Vec<_>>(),
+    })
+}
+
+/// Where a device is: the forwarding device, its port, the VLAN or `null`, and the addresses.
+fn place(place: &Place) -> Value {
+    json!({
+        "switch": place.switch.0,
+        "port": port(&place.port),
+        "vlan": place.vlan,
+        "addresses": place.addresses,
+    })
+}
+
+/// A latest location with its scope, whether it is placed, and when it was left, or `null`
+/// (ARC-moves-kept-by-the-topology §9).
+pub(crate) fn location(scoped: &ScopedLocation) -> Value {
+    let location = &scoped.location;
+    json!({
+        "scope": scoped.scope,
+        "device": location.device.0,
+        "place": place(&location.place),
+        "first_seen_ms": location.first_seen_ms,
+        "evidence": location.evidence,
+        "placed": location.placed,
+        "left_ms": location.left_ms,
+    })
+}
+
+/// A move with its scope, its device, both locations, its time, and its evidence
+/// (ARC-moves-kept-by-the-topology §9).
+pub(crate) fn moved(scoped: &ScopedMove) -> Value {
+    let moved = &scoped.moved;
+    json!({
+        "scope": scoped.scope,
+        "device": moved.device.0,
+        "before": place(&moved.before),
+        "after": place(&moved.after),
+        "at_ms": moved.at_ms,
+        "evidence": moved.evidence,
     })
 }
 

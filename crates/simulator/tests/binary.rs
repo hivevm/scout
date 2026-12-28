@@ -187,3 +187,108 @@ fn record_refuses_a_missing_database_and_wrong_arguments() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("usage: simulator"), "{stderr}");
 }
+
+/// Starts `simulator serve` with two devices from 127.4.1.1 on and the extra arguments, and waits
+/// for its line.
+fn serve_with(extra: &[&str]) -> (Served, u16) {
+    let port = UdpSocket::bind("127.4.1.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_simulator"))
+        .args(["serve", "--devices", "2", "--first", "127.4.1.1"])
+        .args(["--port", &port.to_string(), "--community", FAKE_COMMUNITY])
+        .args(["--seed", "1"])
+        .args(extra)
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    assert!(line.starts_with("serving 2 devices"), "{extra:?}: {line}");
+    (Served(child), port)
+}
+
+/// A GetNextRequest of SNMPv2c for `dot1dTpFdbStatus` of BRIDGE-MIB, `1.3.6.1.2.1.17.4.3.1.3`,
+/// written out by hand as [`get_sys_name`] is.
+fn get_next_fdb_status() -> Vec<u8> {
+    let mut message = vec![0x30, 0x37, 0x02, 0x01, 0x01, 0x04, 0x15];
+    message.extend(FAKE_COMMUNITY.as_bytes());
+    message.extend([
+        0xa1, 0x1b, 0x02, 0x01, 0x07, 0x02, 0x01, 0x00, 0x02, 0x01, 0x00,
+    ]);
+    message.extend([0x30, 0x10, 0x30, 0x0e, 0x06, 0x0a]);
+    message.extend([0x2b, 0x06, 0x01, 0x02, 0x01, 0x11, 0x04, 0x03, 0x01, 0x03]);
+    message.extend([0x05, 0x00]);
+    message
+}
+
+// Verifies: G-9 API-forwarding-and-resolution-entries
+/// `--endpoints 2` makes each device serve a forwarding table, which a GetNext from its status
+/// column finds; without the flag the column holds nothing.
+#[test]
+fn serve_with_endpoints_serves_a_forwarding_table() {
+    let column = [0x2b, 0x06, 0x01, 0x02, 0x01, 0x11, 0x04, 0x03, 0x01, 0x03];
+    for (extra, served) in [(&["--endpoints", "2"][..], true), (&[][..], false)] {
+        let (_served, port) = serve_with(extra);
+        let (answer, _) = ask("127.4.1.2", port, &get_next_fdb_status()).unwrap();
+        assert!(holds(&answer, &[0xa2]), "{answer:x?}");
+        assert_eq!(holds(&answer, &column), served, "{extra:?}: {answer:x?}");
+    }
+}
+
+/// `--endpoints` above 255 is refused with what it must be.
+#[test]
+fn serve_refuses_more_than_255_endpoints() {
+    let out = Command::new(env!("CARGO_BIN_EXE_simulator"))
+        .args([
+            "serve",
+            "--devices",
+            "2",
+            "--first",
+            "127.4.2.1",
+            "--port",
+            "16999",
+        ])
+        .args([
+            "--community",
+            FAKE_COMMUNITY,
+            "--seed",
+            "1",
+            "--endpoints",
+            "256",
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("--endpoints must lie from 0 to 255"),
+        "{stderr}"
+    );
+}
+
+/// Twelve arguments to `serve` without `--endpoints` among them are refused with the usage.
+#[test]
+fn serve_refuses_a_twelfth_argument_other_than_the_endpoints() {
+    let out = Command::new(env!("CARGO_BIN_EXE_simulator"))
+        .args([
+            "serve",
+            "--devices",
+            "2",
+            "--first",
+            "127.4.2.1",
+            "--port",
+            "16999",
+        ])
+        .args(["--community", FAKE_COMMUNITY, "--seed", "1", "--hosts", "2"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--endpoints is missing"), "{stderr}");
+    assert!(stderr.contains("usage: simulator serve"), "{stderr}");
+}

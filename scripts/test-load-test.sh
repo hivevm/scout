@@ -14,6 +14,7 @@
 #     size of the database, and the growth from run 1 to run 2, by kind;
 #   - that it stops the processes it started, and removes its work directory unless --work names
 #     one;
+#   - that it passes --endpoints to the simulator where LOAD_TEST_ENDPOINTS is set, and only there;
 #   - that a step the API refuses, a run that does not complete within the deadline, and a limit
 #     of open files too low for the devices fail it, and an argument it does not read exits 2.
 #
@@ -28,6 +29,8 @@ set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=../.agents/lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/selftest.sh"
 SCRIPT="$ROOT/scripts/load-test.sh"
+# The cases without the variable run without it, whatever the caller's environment sets.
+unset LOAD_TEST_ENDPOINTS
 # The v2c community the load test adds, an obvious fake.
 fake="FAKE_public"
 
@@ -83,7 +86,9 @@ EOF
   cat > "$d/target/release/simulator" <<'EOF'
 #!/usr/bin/env bash
 case "$1" in
-  serve) echo "serving $3 devices"; echo "$$" >> "$STUB_PIDS"; exec sleep 300 ;;
+  serve)
+    echo "simulator $*" >> "$STUB_LOG"
+    echo "serving $3 devices"; echo "$$" >> "$STUB_PIDS"; exec sleep 300 ;;
   census)
     n=$(($(cat "$STUB_CENSUS" 2>/dev/null || echo 0) + 1))
     echo "$n" > "$STUB_CENSUS"
@@ -146,8 +151,27 @@ check "the report extrapolates run 1 to 50000 devices, linear and quadratic" \
   test -n "$(grep -E '^Run 1 extrapolated to 50000 devices, linear: [0-9]+\.[0-9] s$' <<< "$out")" -a \
   -n "$(grep -E '^Run 1 extrapolated to 50000 devices, quadratic: [0-9]+\.[0-9] s$' <<< "$out")"
 check "the processes it started are stopped" stopped "$d"
+check "without LOAD_TEST_ENDPOINTS the simulator is started without --endpoints" \
+  test -n "$(grep -F 'simulator serve --devices 3 ' <<< "$calls")" -a \
+  -z "$(grep -F -- '--endpoints' <<< "$calls")"
 check "the temporary work directory is removed" \
   test -z "$(find "$work" -mindepth 1 -maxdepth 1 -name 'tmp.*' -print -quit)"
+
+d="$(root endpoints)"
+LOAD_TEST_ENDPOINTS=2 run "$d" --devices 3
+check "a run with LOAD_TEST_ENDPOINTS passes" test "$rc" -eq 0
+check "LOAD_TEST_ENDPOINTS is passed to the simulator as --endpoints" \
+  test -n "$(grep -E -- '^simulator serve .* --seed 1 --endpoints 2$' <<< "$calls")"
+check "the report names the endpoints per device" \
+  holds "Load test: 3 devices, seed 1, 2 endpoints each"
+LOAD_TEST_ENDPOINTS=0 run "$d" --devices 3
+check "LOAD_TEST_ENDPOINTS of 0 is passed as --endpoints 0" \
+  test -n "$(grep -E -- '^simulator serve .* --endpoints 0$' <<< "$calls")"
+for value in 256 two "" 18446744073709551616; do
+  LOAD_TEST_ENDPOINTS="$value" run "$d" --devices 3
+  check "LOAD_TEST_ENDPOINTS '$value' exits 2 before anything starts" \
+    test "$rc" -eq 2 -a -z "$calls"
+done
 
 d="$(root octets)"
 run "$d" --devices 300 --work "$work/kept"
@@ -176,6 +200,8 @@ check "the failure names the limit it needs" holds "need a limit of open files o
 
 LOAD_TEST_RUN_DEADLINE_S=soon run "$d" --devices 3
 check "a deadline that is no whole number exits 2" test "$rc" -eq 2
+LOAD_TEST_RUN_DEADLINE_S=18446744073709551616 run "$d" --devices 3
+check "a deadline that would wrap exits 2" test "$rc" -eq 2
 
 for args in "--verbose" "--devices abc" "--devices 0" "--snmp-port 70000" "extra" "--devices"; do
   # shellcheck disable=SC2086 # each case is its words

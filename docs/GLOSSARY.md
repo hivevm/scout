@@ -25,9 +25,12 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   _Avoid:_ node.
 - **Domain module** — a replaceable part of the core that derives results from observations, such
   as the topology.
-- **Endpoint** — a device seen at a switch port, without access of its own.
+- **Endpoint** — a device seen at a switch port, without access of its own. The inventory knows
+  it by its learned MAC address, also where no switch port names it.
 - **Enrolment** — admitting a collector to the server with a certificate of its own.
 - **Evidence** — the observations a derived result rests on.
+- **Forwarding entry** — one row of a device's forwarding table: a MAC address, the port it was
+  learned at, its VLAN, and its status.
 - **Hop limit** — how many neighbour steps a run follows from its starting addresses.
 - **Host** — a device that runs an operating system with software, such as a server or a
   workstation.
@@ -35,11 +38,19 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   engine ID), medium (LLDP chassis ID, base MAC), or weak (IP address in a scope, name).
   _Avoid:_ fingerprint.
 - **Job** — the order to one collector to query one target in a run.
+- **Learned MAC address** — a MAC address a forwarding or a resolution entry names. It is a weak
+  identifier of the device it names, not that device's own MAC address.
 - **Link** — a connection between two ends, each a device and a port, with its evidence and
-  its state: confirmed, one-sided, conflict, stale, or set by hand.
+  its state: confirmed, one-sided, conflict, stale, set by hand, or derived. A derived link rests
+  on forwarding entries alone; its end at an endpoint names no port.
   _Avoid:_ edge, cable.
+- **Location** — where a derived link places an endpoint: a port of a forwarding device, its VLAN
+  where known, the addresses resolved to it, and when it was first seen there. Its latest location
+  stays after it left, marked left.
 - **Loop hint** — the record that a device reports itself as its neighbour, with the two ports of
   that link. It points at a loop and proves none.
+- **Move** — the record that an endpoint's location differs from its latest location in its port,
+  its VLAN, or a new address, with its time and its evidence.
 - **Network device** — a device that forwards or filters traffic, such as a switch, a router, a
   firewall, or a wireless controller, as opposed to a host or an endpoint.
 - **Observation** — one fact a source reports about a subject at a time: its source, time, scope,
@@ -55,6 +66,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   stands at that interface; the hint keeps the name that did not resolve.
 - **Reachability** — the answer whether a source may reach a destination on a service: allowed,
   denied, or unknown, with the path.
+- **Resolution entry** — one row of a device's resolution table, ARP in IPv4 and Neighbor
+  Discovery in IPv6: an IP address, the MAC address it resolves to, the interface, and its type.
 - **Rule** — one entry that allows or denies communication: a firewall rule, NAT, an ACL, a host
   firewall rule, a virtual network rule, or a Kubernetes NetworkPolicy.
 - **Run** — one pass of discovery over a scope.
@@ -76,3 +89,6 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Subject** — the identifiers by which an observation names the device it is about.
 - **Target** — an address a job queries. Only an address in the allowed ranges of a scope becomes
   a target, and only while no address of its device lies in an exclusion.
+- **Uplink** — a port of a device whose forwarding table holds entries, at which a neighbour report
+  of the device is in force, or at which the device learned the MAC address of another such
+  device. A port that is no uplink is an access port.

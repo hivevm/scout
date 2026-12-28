@@ -24,6 +24,12 @@ use core_model::{Batch, Device, Identifier, Kind, Observation, Source};
 use prost::Message;
 use tempfile::TempDir;
 
+use core_app::LocationFilter;
+use core_model::kinds::{self, forwarding_status, identifier};
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::topology::forwarding::v1::Forwarding;
+use core_model::topology::{Location, Move};
+
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// A clock the test moves forward by hand.
@@ -423,4 +429,184 @@ fn a_prune_that_fails_leaves_the_run_completed_and_is_logged_once() {
     assert!(logged[0].contains(&id), "{logged:?}");
     assert!(logged[0].contains("database is locked"), "{logged:?}");
     assert_eq!(completed(&app, &id), before);
+}
+
+/// The switch whose forwarding table places the endpoint E, by its MAC address of RFC 7042.
+const SWITCH: &str = "192.0.2.1";
+const MAC_E: &str = "00:00:5e:00:53:01";
+
+/// The time of the clock in milliseconds since the Unix epoch.
+fn now_ms(clock: &TestClock) -> i64 {
+    i64::try_from(clock.0.load(Ordering::SeqCst)).unwrap()
+}
+
+/// What the switch answered in `run`, observed now by the clock: its system, its interfaces `ge1`
+/// to `ge6`, and its forwarding table read to its end, which holds E at `ge<port>`, or no row
+/// without a port.
+fn forwarding(clock: &TestClock, run: &str, port: Option<u32>) -> Batch {
+    let mut observations = Vec::new();
+    let mut add = |kind: (&str, u32), complete: bool, payload: Vec<u8>| {
+        observations.push(Observation {
+            id: format!("{run}/{}", observations.len()),
+            source: Some(Source {
+                collector: "c1".into(),
+                adapter: "test".into(),
+                run: run.into(),
+            }),
+            observed_at_ms: now_ms(clock),
+            scope: "lab".into(),
+            subject: vec![Identifier::of(identifier::ADDRESS, SWITCH)],
+            kind: Some(Kind::of(kind.0, kind.1)),
+            complete,
+            payload,
+        });
+    };
+    add(kinds::SYSTEM, false, System::default().encode_to_vec());
+    for index in 1..=6 {
+        let interface = Interface {
+            index,
+            name: format!("ge{index}"),
+            ..Interface::default()
+        };
+        add(kinds::INTERFACE, true, interface.encode_to_vec());
+    }
+    let entry = port.map_or_else(Forwarding::default, |port| Forwarding {
+        mac: MAC_E.into(),
+        interface_index: port,
+        bridge_port: port,
+        vlan: 0,
+        status: forwarding_status::LEARNED.into(),
+    });
+    add(kinds::FORWARDING, true, entry.encode_to_vec());
+    Batch { observations }
+}
+
+/// The latest locations and the moves the database holds, read beside the application.
+fn results(config: &Config) -> (Vec<Location>, Vec<Move>) {
+    let repository = SqliteRepository::open(&config.database, Arc::new(SystemClock)).unwrap();
+    let filter = LocationFilter::default();
+    let locations = repository
+        .locations(&filter, Page::default())
+        .unwrap()
+        .items;
+    let moves = repository.moves(&filter, Page::default()).unwrap().items;
+    (
+        locations
+            .into_iter()
+            .map(|scoped| scoped.location)
+            .collect(),
+        moves.into_iter().map(|scoped| scoped.moved).collect(),
+    )
+}
+
+/// An application on the clock, with the database's own prune, which sends what each prune
+/// returned.
+fn open_on(config: &Config, clock: &Arc<TestClock>) -> (App, Receiver<Result<usize, StoreError>>) {
+    let (parts, pruned) = watched(clock);
+    let app = App::open(config, parts).unwrap();
+    define_lab(&app);
+    (app, pruned)
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7
+/// Under the move retention of 90 days that `app` passes, beside a retention of the observations
+/// of 30 days, by the clock the test supplies: a prune a day after a move at t keeps it; a prune
+/// at t plus 91 days deletes it, and keeps the move of t plus 1 day, 90 days old then.
+#[test]
+fn a_prune_deletes_a_move_older_than_the_move_retention() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
+    let mut config = config(&dir);
+    config.retention = 30 * DAY;
+    let (app, _) = open_on(&config, &clock);
+    let t = now_ms(&clock);
+    for (run, port) in [("r1", 4), ("r2", 5)] {
+        app.core()
+            .submit(forwarding(&clock, run, Some(port)))
+            .unwrap();
+    }
+    clock.advance(DAY);
+    app.core()
+        .submit(forwarding(&clock, "r3", Some(6)))
+        .unwrap();
+    let (_, moves) = results(&config);
+    let times: Vec<i64> = moves.iter().map(|moved| moved.at_ms).collect();
+    assert_eq!(times, [t, t + 86_400_000], "{moves:#?}");
+    app.prune().unwrap();
+    assert_eq!(
+        results(&config).1,
+        moves,
+        "a move within its retention is gone"
+    );
+    clock.advance(90 * DAY);
+    // The changes of r1 and r2 go: their forwarding tables, 2 observations, as a list unchanged
+    // since r1 was not stored again. The move of t goes too.
+    assert_eq!(
+        app.prune().unwrap(),
+        2 + 1,
+        "the prune counts the move it deleted"
+    );
+    assert_eq!(
+        results(&config).1,
+        moves[1..],
+        "the move of t did not go, or the later one went"
+    );
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7
+/// E placed by a list stored 200 days ago, and then no list places it: the prune after the next
+/// run keeps its latest location, stamped by the list that left it; a prune 90 days later, at the
+/// retention of 90 days, keeps it; a prune 91 days later, past the retention, deletes it.
+#[test]
+fn a_prune_deletes_a_latest_location_left_longer_than_the_retention() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
+    let config = config(&dir);
+    let (app, pruned) = open_on(&config, &clock);
+    app.core()
+        .submit(forwarding(&clock, "r1", Some(5)))
+        .unwrap();
+    clock.advance(200 * DAY);
+    app.core().submit(forwarding(&clock, "r2", None)).unwrap();
+    let left = results(&config).0;
+    assert_eq!(left.len(), 1, "{left:#?}");
+    assert!(!left[0].placed, "{left:#?}");
+    let id = start_run(&app);
+    after_the_run(&pruned).unwrap();
+    assert!(completed(&app, &id).completed);
+    assert_eq!(
+        results(&config).0,
+        left,
+        "the prune after the run deleted it"
+    );
+    clock.advance(90 * DAY);
+    app.prune().unwrap();
+    assert_eq!(
+        results(&config).0,
+        left,
+        "left for exactly 90 days, it went"
+    );
+    clock.advance(DAY);
+    app.prune().unwrap();
+    assert_eq!(results(&config).0, [], "left for 91 days, it stayed");
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7
+/// E placed by a list stored 200 days ago, which still places it: a prune past the retention keeps
+/// its latest location, which has no stamp.
+#[test]
+fn a_prune_keeps_the_latest_location_of_a_device_still_placed() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
+    let config = config(&dir);
+    let (app, _) = open_on(&config, &clock);
+    app.core()
+        .submit(forwarding(&clock, "r1", Some(5)))
+        .unwrap();
+    let placed = results(&config).0;
+    assert_eq!(placed.len(), 1, "{placed:#?}");
+    assert!(placed[0].placed, "{placed:#?}");
+    clock.advance(200 * DAY);
+    app.prune().unwrap();
+    assert_eq!(results(&config).0, placed);
 }

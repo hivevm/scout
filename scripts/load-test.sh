@@ -29,7 +29,9 @@
 # taken from the release directory of CARGO_TARGET_DIR, else of target/ under the root.
 # It refuses to start where the limit of open files, ulimit -n, is below the devices and 64, since
 # the simulator opens a socket per device. A run that does not complete within five hours, or
-# LOAD_TEST_RUN_DEADLINE_S, fails it.
+# LOAD_TEST_RUN_DEADLINE_S, fails it. LOAD_TEST_ENDPOINTS, from 0 to 255, is passed to the simulator
+# as --endpoints, which gives each device that many endpoints and the tables that learn and resolve
+# them; where it is not set, the simulator is started without the flag, and serves no table.
 # Exit code 0 when both runs completed, 1 when a step failed, 2 on an argument it does not read.
 
 set -uo pipefail
@@ -77,8 +79,22 @@ limit="$(ulimit -n)"
 fake_v2c="FAKE_public"
 # A run that takes longer than five hours fails Q-5 anyway; the load test gives up on it then.
 deadline_s="${LOAD_TEST_RUN_DEADLINE_S:-18000}"
-[[ "$deadline_s" =~ ^[0-9]+$ ]] || { echo "load-test.sh: LOAD_TEST_RUN_DEADLINE_S '$deadline_s' is no whole number" >&2; exit 2; }
-RUN_DEADLINE_MS=$((deadline_s * 1000))
+# At most nine digits, so that no number wraps in bash's arithmetic.
+if ! [[ "$deadline_s" =~ ^0*[0-9]{1,9}$ ]]; then
+  echo "load-test.sh: LOAD_TEST_RUN_DEADLINE_S '$deadline_s' is no whole number below 10^9" >&2
+  exit 2
+fi
+RUN_DEADLINE_MS=$((10#$deadline_s * 1000))
+endpoints=() each=""
+if [[ -n "${LOAD_TEST_ENDPOINTS+set}" ]]; then
+  k="$LOAD_TEST_ENDPOINTS"
+  if ! [[ "$k" =~ ^0*[0-9]{1,3}$ ]] || ((10#$k > 255)); then
+    echo "load-test.sh: LOAD_TEST_ENDPOINTS '$k' must lie from 0 to 255" >&2
+    exit 2
+  fi
+  endpoints=(--endpoints "$((10#$k))")
+  each=", $((10#$k)) endpoints each"
+fi
 FIRST="127.1.0.1"
 
 # last_address <first> <count> — the address <count>-1 places after <first>.
@@ -132,9 +148,9 @@ wait_line() {
 }
 
 last="$(last_address "$FIRST" "$devices")"
-echo "==> starting $devices simulated devices, $FIRST-$last, port $snmp_port, seed $seed"
+echo "==> starting $devices simulated devices, $FIRST-$last, port $snmp_port, seed $seed$each"
 "$bin/simulator" serve --devices "$devices" --first "$FIRST" --port "$snmp_port" \
-  --community "$fake_v2c" --seed "$seed" >"$work/simulator.log" 2>&1 &
+  --community "$fake_v2c" --seed "$seed" "${endpoints[@]}" >"$work/simulator.log" 2>&1 &
 pids+=($!)
 serving="$(wait_line "$work/simulator.log" "${pids[-1]}" '^serving ' 600)" ||
   fail "the simulator did not start: $(cat "$work/simulator.log")"
@@ -229,7 +245,7 @@ seconds() { printf '%d.%d' $(($1 / 1000)) $(($1 % 1000 / 100)); }
 # shellcheck disable=SC2154 # run1_* and run2_* are set by run through printf -v
 {
   echo
-  echo "Load test: $devices devices, seed $seed"
+  echo "Load test: $devices devices, seed $seed$each"
   printf '%-22s %16s %16s\n' "" "run 1" "run 2"
   printf '%-22s %16s %16s\n' "duration (s)" "$(seconds "$run1_ms")" "$(seconds "$run2_ms")"
   printf '%-22s %16s %16s\n' "devices per second" "$(rate "$devices" "$run1_ms")" "$(rate "$devices" "$run2_ms")"

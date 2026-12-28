@@ -1,14 +1,16 @@
 //! A repository that keeps everything in memory and loses it on exit.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use core_app::{
-    Changes, CredentialStore, Derivation, DeriveScope, Derived, DeviceFilter, InForce, LinkFilter,
-    ObservationQuery, Page, Paged, Repository, Role, ScopedLink, SealedCredential, Store,
-    StoreError, Stored, Token, TokenChange, TokenHash, Tokens, to_store,
+    Changes, Clock, CredentialStore, Derivation, DeriveScope, Derived, DeviceFilter, InForce,
+    LinkFilter, LocationFilter, ObservationQuery, Page, Paged, Repository, Role, ScopedLink,
+    ScopedLocation, ScopedMove, SealedCredential, Store, StoreError, Stored, Token, TokenChange,
+    TokenHash, Tokens, stamp, to_store,
 };
-use core_model::{Batch, Device, Name, Observation, Scope};
+use core_model::{Batch, Device, DeviceId, Name, Observation, Scope};
 
 /// What makes two observations about the same thing: scope, subject, and kind.
 type Key = (String, Vec<(String, String)>, String, u32);
@@ -28,16 +30,41 @@ struct State {
 }
 
 /// The repository in memory.
-#[derive(Default)]
 pub struct MemoryRepository {
     state: Mutex<State>,
+    clock: Arc<dyn Clock>,
+}
+
+/// The clock of the system.
+struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> SystemTime {
+        SystemTime::now()
+    }
+}
+
+impl Default for MemoryRepository {
+    fn default() -> Self {
+        Self::with_clock(Arc::new(SystemClock))
+    }
 }
 
 impl MemoryRepository {
-    /// An empty repository.
+    /// An empty repository that takes the time from the clock of the system.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An empty repository that takes the time it stamps a latest location with from `clock`
+    /// (ARC-moves-kept-by-the-topology §2).
+    #[must_use]
+    pub fn with_clock(clock: Arc<dyn Clock>) -> Self {
+        Self {
+            state: Mutex::default(),
+            clock,
+        }
     }
 
     /// The state, also after a derivation panicked under the lock: `derive` replaces results
@@ -119,7 +146,17 @@ impl Repository for MemoryRepository {
         // state only once it succeeded, so one that fails or unwinds leaves results and mark as
         // they were (API-derive-per-wave §5, §6).
         let results = derive(scope, &*state)?;
-        for (target, derived) in results {
+        let now_ms = millis(self.clock.now());
+        for (target, mut derived) in results {
+            let before = state
+                .derived
+                .get(&target)
+                .map(|d| &d.topology.locations[..]);
+            stamp(
+                &mut derived.topology.locations,
+                before.unwrap_or(&[]),
+                now_ms,
+            );
             state.derived.insert(target, derived);
         }
         state.marked.remove(scope);
@@ -197,6 +234,34 @@ impl Repository for MemoryRepository {
         Ok(Paged { items, total })
     }
 
+    fn locations(
+        &self,
+        filter: &LocationFilter,
+        page: Page,
+    ) -> Result<Paged<ScopedLocation>, StoreError> {
+        let state = self.lock();
+        Ok(listed(
+            &state,
+            filter,
+            page,
+            |derived| &derived.topology.locations,
+            |l| &l.device,
+            |scope, location| ScopedLocation { scope, location },
+        ))
+    }
+
+    fn moves(&self, filter: &LocationFilter, page: Page) -> Result<Paged<ScopedMove>, StoreError> {
+        let state = self.lock();
+        Ok(listed(
+            &state,
+            filter,
+            page,
+            |derived| &derived.topology.moves,
+            |m| &m.device,
+            |scope, moved| ScopedMove { scope, moved },
+        ))
+    }
+
     fn define_scope(&self, scope: &Scope) -> Result<(), StoreError> {
         self.lock().scopes.insert(scope.name.clone(), scope.clone());
         Ok(())
@@ -205,6 +270,43 @@ impl Repository for MemoryRepository {
     fn scopes(&self) -> Result<Vec<Scope>, StoreError> {
         Ok(self.lock().scopes.values().cloned().collect())
     }
+}
+
+/// Milliseconds since the Unix epoch, 0 before it.
+fn millis(time: SystemTime) -> i64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+/// The items of the derived results that `items` gives, of the scope and the device of the
+/// filter, ordered by their scope, then by their module, then in the order derived, one page.
+fn listed<T: Clone, S>(
+    state: &State,
+    filter: &LocationFilter,
+    page: Page,
+    items: impl Fn(&Derived) -> &Vec<T>,
+    device: impl Fn(&T) -> &DeviceId,
+    scoped: impl Fn(String, T) -> S,
+) -> Paged<S> {
+    let mut scopes: Vec<_> = state
+        .derived
+        .iter()
+        .filter(|(target, _)| filter.scope.as_ref().is_none_or(|s| &target.scope == s))
+        .collect();
+    scopes.sort_by(|(a, _), (b, _)| (&a.scope, &a.module).cmp(&(&b.scope, &b.module)));
+    let found: Vec<(&String, &T)> = scopes
+        .into_iter()
+        .flat_map(|(target, derived)| items(derived).iter().map(move |i| (&target.scope, i)))
+        .filter(|(_, i)| filter.device.as_ref().is_none_or(|d| device(i) == d))
+        .collect();
+    let total = found.len();
+    let items = found
+        .into_iter()
+        .skip(page.offset)
+        .take(page.limit)
+        .map(|(scope, item)| scoped(scope.clone(), item.clone()))
+        .collect();
+    Paged { items, total }
 }
 
 impl Tokens for MemoryRepository {

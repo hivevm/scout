@@ -1,6 +1,6 @@
 # ARC-moves-kept-by-the-topology: The topology keeps each endpoint's latest location and its moves as results of its own, and the repository's prune drops a move older than a retention of its own
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-27
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/mod-topology/`, the locations and moves of `crates/core-model/src/topology.rs`, their tables and their prune in `crates/adapter-sqlite/` and their store in `crates/adapter-memory/`, the inquiry and the Repository port of `crates/core-app/` and its contract tests, the routes of locations and moves in `crates/adapter-rest/`, the setting `move_retention_days`, the wiring of the topology, and the prune in `crates/app/`
@@ -244,9 +244,10 @@ The prune tests of `crates/app/tests/sqlite.rs`, with a supplied clock, cite thi
 - `a_prune_keeps_the_latest_location_of_a_device_still_placed` (clause 2), however old its list.
 
 The contract tests of `core_app::repository_contract!` cite this ADR, against both adapters. They
-store and list locations and moves (clause 8). They stamp a latest location when it is first
-stored as left. They keep that stamp while it stays left and drop it when it is stored as placed
-(clause 2). A test of `adapter-sqlite` cites it. A database of
+store and list locations and moves (clause 8). The contract test of `core_app::clock_contract!`
+cites this ADR, against both adapters, with a clock the case sets. It stamps a latest location
+when it is first stored as left. It keeps that stamp while it stays left, and drops it when it is
+stored as placed (clause 2). A test of `adapter-sqlite` cites it. A database of
 the schema version before opens, migrates, and keeps its results (clause 8). A test in
 `crates/app/tests/serve.rs` cites it. It reads `move_retention_days`, refuses a value out of
 bounds, and passes it to the prune (clause 7). HTTP tests in `crates/app/tests/rest.rs` cite it.
