@@ -427,8 +427,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `Clock` that `MemoryRepository::with_clock` takes.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored
-  change with the time of its transaction and prunes changes older than the retention, never the
-  results. It keeps each link, placeholder, port, and loop hint as a row of its own, each end of a
+  change with the time of its transaction and prunes changes older than the retention. Its prune
+  deletes two results as well, by the same clock: each latest location whose stamp is older than
+  that retention, and each move older than the move retention it takes beside it. These two
+  deletions extend clauses 8, 12, and 15 of API-derive-per-wave; it deletes no other result. It
+  keeps each link, placeholder, port, and loop hint as a row of its own, each end of a
   link a column a filter finds it by. It keeps the scopes and the tokens, each token by the hash of
   its secret, never the secret. A filter of devices or observations names only the fields it
   sets, so it reads by an index of each; schema version 6 adds the index of a device's scope. It
@@ -448,11 +451,14 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   the keyring share, and which the keyring closes while it writes a change; the clock of the
   database; what makes the core's repository of the database, so that a test hands the start
   a derivation that fails; and the prune after each run and the log of a prune that failed, which
-  a test watches or makes fail. `scout serve` passes the collector of SNMP and keeps the rest as
-  `Parts::new` makes it. `App::server` binds the REST API on it. Its binary `scout` has three
-  commands: `serve --config <path>`, which serves the API from a file of `name = value` lines with
-  the collector of SNMP, and refuses to start on another listen address than loopback without a
-  certificate, and says why, before it opens anything;
+  a test watches or makes fail. It passes the prune the retention of the `Config` and a move
+  retention of 90 days, so that the prune deletes the latest locations left longer than the first
+  and the moves older than the second, which extends clauses 8, 12, and 15 of
+  API-derive-per-wave. `scout serve` passes the collector of SNMP and keeps the rest as
+  `Parts::new` makes it. `App::server` binds the REST API
+  on it. Its binary `scout` has three commands: `serve --config <path>`, which serves the API
+  from a file of `name = value` lines with the collector of SNMP, and refuses to start on another
+  listen address than loopback without a certificate, and says why, before it opens anything;
   `token create <role> <name> --database <path>`, which prints the secret of a new token once, the
   way to the first administrator token, and `key create <path>`, which makes the key file.
 - **The golden path** — a source submits a batch with a `discovery.reachable/1` observation
@@ -514,11 +520,13 @@ of the server alone, which must be backed up apart from it: a lost key file lose
 credential.
 `App::prune` deletes the changes older than the retention, keeping the lists in force of each
 subject and kind in each scope: its last complete list whole and each incomplete observation
-stored after it, or, of a key without a complete list, each of its observations. The server
-prunes at the end of each run: its driver prunes once in the run's thread, after the run's status
-reads completed, through the repository's one connection. A prune that fails is logged to the
-standard error by the run and the store's error, and fails nothing of the run. The repository
-grows only through runs and corrections by hand, so no timer prunes.
+stored after it, or, of a key without a complete list, each of its observations. After them it
+deletes each latest location left longer than the retention and each move older than the move
+retention, by the same clock, and no other result. The server prunes at the end of each run: its
+driver prunes once in the run's thread, after the run's status reads completed, through the
+repository's one connection. A prune that fails is logged to the standard error by the run and
+the store's error, and fails nothing of the run. The repository grows only through runs and
+corrections by hand, so no timer prunes.
 
 A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start ranges. The
 `Runner` of `core-app` begins it, and `app` drives it in a thread of its own, wave by wave: it asks

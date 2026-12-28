@@ -5,7 +5,8 @@
 //! of its scopes commit in one transaction (§4), and the derivation of a marked scope and the
 //! removal of its mark in another (§5). Each stored observation carries the time of its
 //! transaction from the clock the caller supplies (§7), by which [`prune`] removes old changes
-//! (§8).
+//! (§8), and by the same clock the latest locations left and the moves past their retention
+//! (ARC-moves-kept-by-the-topology §2, §6).
 //!
 //! [`prune`]: SqliteRepository::prune
 
@@ -40,6 +41,25 @@ mod topology;
 
 /// How long a change is kept unless the caller says otherwise: 90 days.
 pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+
+/// How long a prune keeps what it may delete (ARC-moves-kept-by-the-topology §2, §6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Retention {
+    /// The retention of the observations, by which a latest location left goes too.
+    pub observations: Duration,
+    /// The move retention.
+    pub moves: Duration,
+}
+
+/// One retention for the observations and the moves alike.
+impl From<Duration> for Retention {
+    fn from(retention: Duration) -> Self {
+        Self {
+            observations: retention,
+            moves: retention,
+        }
+    }
+}
 
 /// The version of the schema, kept in `PRAGMA user_version` (§9): one more than the steps of
 /// [`MIGRATIONS`].
@@ -282,23 +302,27 @@ impl SqliteRepository {
         })
     }
 
-    /// Deletes each stored observation older than `retention` that is not in force: it keeps the
-    /// lists in force of each subject and kind in each scope, however old
+    /// Deletes each stored observation older than the retention of the observations that is not
+    /// in force: it keeps the lists in force of each subject and kind in each scope, however old
     /// (API-lists-in-force-by-order §11). They are the last complete list of a key, whole, and each
     /// incomplete observation stored after its first entry; of a key without a complete list, each
     /// of its observations.
-    /// It returns how many it deleted.
+    /// After them it deletes each latest location whose stamp is older than that retention, and
+    /// none without a stamp, and each move whose time lies more than the move retention before
+    /// now (ARC-moves-kept-by-the-topology §2, §6). It deletes no other result. All three
+    /// deletions read the time from the clock the observations are stamped by, and commit
+    /// together. It returns how many rows it deleted.
     ///
     /// # Errors
     ///
     /// Fails when SQLite does.
-    pub fn prune(&self, retention: Duration) -> Result<usize, StoreError> {
-        let oldest_kept = self
-            .clock
-            .now()
-            .checked_sub(retention)
-            .map_or(i64::MIN, millis);
-        self.lock()?
+    pub fn prune(&self, retention: impl Into<Retention>) -> Result<usize, StoreError> {
+        let retention = retention.into();
+        let now = self.clock.now();
+        let oldest_kept = |kept: Duration| now.checked_sub(kept).map_or(i64::MIN, millis);
+        let mut connection = self.lock()?;
+        let tx = connection.transaction().map_err(failed)?;
+        let observations = tx
             .execute(
                 // Per key, the `list` of its last complete list, which `in_force` reads too.
                 "WITH last AS (SELECT key, MAX(list) AS list FROM observations GROUP BY key)
@@ -307,9 +331,23 @@ impl SqliteRepository {
                      AND (observations.list IS last.list
                           OR (observations.list IS NULL
                               AND observations.seq > COALESCE(last.list, 0))))",
-                params![oldest_kept],
+                params![oldest_kept(retention.observations)],
             )
-            .map_err(failed)
+            .map_err(failed)?;
+        let locations = tx
+            .execute(
+                "DELETE FROM locations WHERE left_ms < ?1",
+                params![oldest_kept(retention.observations)],
+            )
+            .map_err(failed)?;
+        let moves = tx
+            .execute(
+                "DELETE FROM moves WHERE at_ms < ?1",
+                params![oldest_kept(retention.moves)],
+            )
+            .map_err(failed)?;
+        tx.commit().map_err(failed)?;
+        Ok(observations + locations + moves)
     }
 
     /// How many observations are stored, by their kind, as `name/version`. The load test reports

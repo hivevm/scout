@@ -13,7 +13,7 @@ use std::time::Duration;
 use adapter_memory::MemoryRepository;
 use adapter_rest::{Listen, ListenError, Secret, Server, Services, TokenError};
 use adapter_secrets_file::{FileSealer, KeyError};
-use adapter_sqlite::{Clock, DEFAULT_RETENTION, SqliteRepository, SystemClock};
+use adapter_sqlite::{Clock, DEFAULT_RETENTION, Retention, SqliteRepository, SystemClock};
 use core_app::{
     Core, Deriver, Gate, Keyring, KeyringError, Repository, Role, Runner, Runs, ScanDispatch,
     StoreError,
@@ -53,9 +53,13 @@ fn as_is(repository: Arc<SqliteRepository>) -> Arc<dyn Repository> {
     repository
 }
 
-/// How the database prunes the changes older than a retention: through the repository's one
-/// connection, for [`Parts::prune`] (API-derive-per-wave §3, §8).
-pub type Prune = dyn Fn(&SqliteRepository, Duration) -> Result<usize, StoreError> + Send + Sync;
+/// How the database prunes the changes older than a retention, and the latest locations left and
+/// the moves past theirs: through the repository's one connection, for [`Parts::prune`]
+/// (API-derive-per-wave §3, §8; ARC-moves-kept-by-the-topology §2, §6).
+pub type Prune = dyn Fn(&SqliteRepository, Retention) -> Result<usize, StoreError> + Send + Sync;
+
+/// The move retention `app` passes to the prune: 90 days (ARC-moves-kept-by-the-topology §6).
+const MOVE_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 /// Where the server writes what no request answers, for [`Parts::log`].
 pub type Log = dyn Fn(&str) + Send + Sync;
@@ -86,7 +90,7 @@ impl Parts {
             collector,
             clock: Arc::new(SystemClock),
             repository: as_is,
-            prune: Arc::new(SqliteRepository::prune),
+            prune: Arc::new(|repository: &SqliteRepository, retention| repository.prune(retention)),
             log: Arc::new(|message| eprintln!("scout: {message}")),
         }
     }
@@ -100,7 +104,8 @@ pub struct Config {
     /// The key file the credentials are sealed under, which only the service may read
     /// (SEC-credentials-sealed-in-sqlite §3, §4). `scout key create` makes one.
     pub key: PathBuf,
-    /// How long a change is kept before pruning removes it.
+    /// How long a change is kept before pruning removes it, and a latest location after its
+    /// device left it.
     pub retention: Duration,
 }
 
@@ -148,7 +153,7 @@ pub struct App {
     repository: Arc<SqliteRepository>,
     keyring: Arc<Keyring>,
     runs: Arc<dyn Runs>,
-    retention: Duration,
+    retention: Retention,
 }
 
 impl App {
@@ -162,8 +167,9 @@ impl App {
     /// keyring closes it while it writes a replacement or a deletion of a credential, and discards
     /// before it opens it again (§13). The runs are the core's runner, planned by `mod-discovery`,
     /// driven in threads of their own; once each time a run completes, its driver prunes the
-    /// changes older than the configured retention by the prune of the parts, and logs a prune
-    /// that failed by the log of the parts.
+    /// changes older than the configured retention, the latest locations left longer than it, and
+    /// the moves older than the move retention by the prune of the parts, and logs a prune that
+    /// failed by the log of the parts.
     ///
     /// # Errors
     ///
@@ -182,7 +188,10 @@ impl App {
             Arc::new(core_on((parts.repository)(repository.clone())).map_err(OpenError::Derive)?);
         let keyring = Arc::new(keyring);
         let pruned = repository.clone();
-        let retention = config.retention;
+        let retention = Retention {
+            observations: config.retention,
+            moves: MOVE_RETENTION,
+        };
         let prune = Box::new(move || (parts.prune)(&pruned, retention));
         let runner = Runner::new(
             repository.clone(),
@@ -196,7 +205,7 @@ impl App {
             repository,
             keyring,
             runs: Arc::new(run::Driver::new(runner, prune, parts.log)),
-            retention: config.retention,
+            retention,
         })
     }
 
@@ -212,7 +221,8 @@ impl App {
         &self.keyring
     }
 
-    /// Removes the changes older than the configured retention, and returns how many.
+    /// Removes the changes older than the configured retention, the latest locations left longer
+    /// than it, and the moves older than the move retention, and returns how many.
     ///
     /// # Errors
     ///

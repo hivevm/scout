@@ -1,7 +1,7 @@
 //! The driver of the runs: it begins a run through the core's runner and works its jobs in
 //! threads of its own, wave by wave, until the planner yields no job more
-//! (ARC-synchronous-core §4, §5). Once each time a run completes, it prunes the changes older
-//! than the retention, in the run's thread after its status reads completed.
+//! (ARC-synchronous-core §4, §5). Once each time a run completes, it prunes the database by
+//! the prune of the parts, in the run's thread after its status reads completed.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,7 +14,7 @@ use core_model::{AddressRange, Job};
 /// How many jobs of a run are in flight at once. The collector keeps its rates on top.
 const WORKERS: usize = 32;
 
-/// What prunes the database after a run, and returns how many changes it removed.
+/// What prunes the database after a run, and returns how many rows it removed.
 pub(crate) type Pruner = Box<dyn Fn() -> Result<usize, StoreError> + Send + Sync>;
 
 /// The runs of the server, each driven in a thread of its own.
