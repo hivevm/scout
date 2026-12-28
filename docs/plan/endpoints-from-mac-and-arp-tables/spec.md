@@ -35,11 +35,12 @@ only the devices that answer SNMP and the links their neighbour protocols report
   port it was learned at, and from one switch to another over facing ports that leave no doubt.
   Each such link is marked derived, never confirmed, and names its forwarding entries. In doubt,
   there is no link.
-- Each endpoint has a latest location: its switch port, its VLAN, and its addresses. When that
-  location changes, the system records the move with its time. Moves are kept for a configurable
-  time, default 90 days. The latest location stays for the retention of the observations after
-  its device left it. The MAC addresses, resolved addresses, locations, and moves of endpoints
-  can be personal data, as the specification's data protection constraint says.
+- Each endpoint has a latest location: its switch port, its VLAN, and its addresses. When the
+  endpoint appears at another port, in another VLAN where the VLAN before and the VLAN now are
+  known, or at a new address, the system records the move with its time. Moves are kept for a
+  configurable time, default 90 days. The latest location stays for the retention of the
+  observations after its device left it. The MAC addresses, resolved addresses, locations, and moves
+  of endpoints can be personal data, as the specification's data protection constraint says.
 
 ## Existing behaviour
 
@@ -77,9 +78,10 @@ new results from the first run that reads the new tables. There is no legacy dat
 
 ## Goals served
 
-- G-9: the links the MAC tables give where no neighbour protocol reports.
+- G-9: the links the MAC tables give where no neighbour protocol reports and they leave no doubt.
 - G-10: each MAC address linked to its IP addresses, from the ARP and IPv6 neighbour tables.
-- G-7: the move of an endpoint to another switch port, VLAN, or address, with its time.
+- G-7: the move of an endpoint to another switch port, to another VLAN where the VLAN before and
+  the VLAN now are known, or to another address, with its time.
 - G-5: a learned MAC address is weak and merges no two devices. Every endpoint names its evidence.
 - G-17: a table cut off removes nothing, and a derived link at a silent switch is stale.
 - Q-3: a derived link is never confirmed, names its entries, and is not derived in doubt.
@@ -111,8 +113,9 @@ new results from the first run that reads the new tables. There is no legacy dat
    ports at once, so that the topology never overstates.
 9. As an operator, I want a port behind which several endpoints sit marked shared, so that I see
    an unmanaged switch or a hypervisor there.
-10. As a security team, I want each move of an endpoint to another port, VLAN, or address recorded
-    with its time, so that I see a device that was moved or that pretends to be another.
+10. As a security team, I want each move of an endpoint to another port, to another VLAN where
+    the VLAN before and the VLAN now are known, or to another address recorded with its time, so
+    that I see a device that was moved or that pretends to be another.
 11. As an operator, I want to set how long moves are kept, default 90 days, while the latest
     location of each endpoint stays for the retention of the observations after the device left
     it, so that the history stays bounded.
