@@ -11,15 +11,19 @@
 //! devices), the same value by the same made-up one throughout, in the order the values first
 //! appear, but that the descriptions of the uplinks are numbered first, over the neighbours seen:
 //!
-//! - a MAC by `02:00:00:00:00:01` on, locally administered, but a MAC that names no device (by
-//!   `kinds::identifier::mac_names_no_device`: a group, the all-zero, or a router group's virtual
-//!   MAC) by `03:00:00:00:00:01` on, whose group bit is set, so that it names none either; and an
-//!   engine ID of the MAC format by the same enterprise and that MAC; so the MAC of a forwarding
-//!   or a resolution entry is made up as that of the interface or the endpoint it names, and an
-//!   empty one stays;
-//! - an IPv4 address by `192.0.2.1` on and an IPv6 address by `2001:db8::1` on, the documentation
-//!   ranges of RFC 5737 and RFC 3849, a resolution entry's too; the unspecified addresses and
-//!   an empty one stay;
+//! - a MAC by `02:00:00:00:00:01` on, locally administered; but a router group's virtual MAC (by
+//!   `kinds::identifier::is_virtual_router_mac`) by `00:00:5e:00:01:01` on, a VRRP one of RFC 5798
+//!   §7.3, and another MAC that names no device (by `kinds::identifier::mac_names_no_device`: a
+//!   group or the all-zero) by `03:00:00:00:00:01` on, whose group bit is set; so each names no
+//!   device either, and the virtual one stays virtual; and an engine ID of the MAC format by the
+//!   same enterprise and that MAC; so the MAC of a forwarding or a resolution entry is made up as
+//!   that of the interface or the endpoint it names, and an empty one stays;
+//! - an IP address within the class its readers ask (`kinds::identifier::names_no_device` and
+//!   `left_out_of_own`), a resolution entry's too: a link-local one by `169.254.0.1` on, in the
+//!   first `/24` that RFC 3927 keeps from hosts, or by `fe80::1` on; an IPv4 loopback one by
+//!   `127.0.0.1` on; any other IPv4 one by `192.0.2.1` on and IPv6 one by `2001:db8::1` on, the
+//!   documentation ranges of RFC 5737 and RFC 3849; the unspecified addresses, `::1`, and an empty
+//!   one stay;
 //! - the name of the scope by `lab`, the system name by `switch-1` on, a neighbour's name by
 //!   `neighbour-1` on, and a serial number by `SERIAL-1` on;
 //! - the name of an interface that has a MAC by `eth` and the number it ends in, so that the index
@@ -39,8 +43,8 @@
 //! - an interface without a MAC not named by letters followed by digits;
 //! - a failure with a reason, or of a step it does not know;
 //! - a segment of an observation's ID that reads as a MAC;
-//! - more values than the made-up ranges hold: 254 IPv4 addresses, 65,535 IPv6 addresses, or
-//!   65,535 MACs of each of the two forms.
+//! - more values than the made-up ranges hold: 254 IPv4 addresses of each class, 65,535 IPv6
+//!   addresses of each class, 255 virtual MACs, or 65,535 MACs of each of the two other forms.
 //!
 //! [`suspicious`] checks every text it keeps against a stated shape, and reports that and what of
 //! a recording still looks like real data, so that `record` writes no text unread.
@@ -84,10 +88,14 @@ fn error(message: impl Into<String>) -> RecordingError {
 #[derive(Default)]
 struct Made {
     macs: BTreeMap<[u8; 6], [u8; 6]>,
-    /// The MACs that name no device, made up apart from the others.
+    /// The MACs that name no device but the virtual ones, made up apart from the others.
     groups: BTreeMap<[u8; 6], [u8; 6]>,
-    v4: BTreeMap<Ipv4Addr, Ipv4Addr>,
-    v6: BTreeMap<Ipv6Addr, Ipv6Addr>,
+    /// The virtual MACs of router groups, made up apart from the others.
+    virtuals: BTreeMap<[u8; 6], [u8; 6]>,
+    /// The IPv4 addresses by the network of their class, made up apart from each other.
+    v4: BTreeMap<[u8; 3], BTreeMap<Ipv4Addr, Ipv4Addr>>,
+    /// The IPv6 addresses by the first segment of their class, made up apart from each other.
+    v6: BTreeMap<u16, BTreeMap<Ipv6Addr, Ipv6Addr>>,
     systems: BTreeMap<String, String>,
     neighbours: BTreeMap<String, String>,
     serials: BTreeMap<String, String>,
@@ -259,10 +267,20 @@ fn is_id_segment(segment: &str) -> bool {
 }
 
 impl Made {
-    /// The made-up MAC of a real one, of the same class: `03:00:00` and a number where the real
-    /// one names no device, `02:00:00` and a number elsewhere.
+    /// The made-up MAC of a real one, of the same class: `00:00:5e:00:01` and a number where the
+    /// real one is a virtual MAC of a router group, `03:00:00` and a number where it names no
+    /// device otherwise, `02:00:00` and a number elsewhere.
     fn mac(&mut self, real: [u8; 6]) -> Result<[u8; 6], RecordingError> {
-        let (map, first) = if core_model::kinds::identifier::mac_names_no_device(&mac_text(real)) {
+        use core_model::kinds::identifier;
+        let text = mac_text(real);
+        if identifier::is_virtual_router_mac(&text) {
+            return made_up(&mut self.virtuals, &real, |n| {
+                u8::try_from(n)
+                    .map(|n| [0, 0, 0x5e, 0, 1, n])
+                    .map_err(|_| error("more virtual MACs than the 255 that VRRP for IPv4 has"))
+            });
+        }
+        let (map, first) = if identifier::mac_names_no_device(&text) {
             (&mut self.groups, 0x03)
         } else {
             (&mut self.macs, 0x02)
@@ -289,24 +307,48 @@ impl Made {
         }
     }
 
+    /// The made-up address of a real one, of the same class: a link-local one in `169.254.0.0/24`
+    /// or `fe80::/112`, a loopback one in `127.0.0.0/24`, and any other in `192.0.2.0/24` or
+    /// `2001:db8::/32`, numbered from 1 within its class; the unspecified addresses and `::1`
+    /// stay.
     fn address(&mut self, real: IpAddr) -> Result<IpAddr, RecordingError> {
-        if real.is_unspecified() {
+        if real.is_unspecified() || real.is_loopback() && real.is_ipv6() {
             return Ok(real);
         }
         match real {
-            IpAddr::V4(v4) => made_up(&mut self.v4, &v4, |n| {
-                u8::try_from(n)
-                    .ok()
-                    .filter(|&n| n < 255)
-                    .map(|n| Ipv4Addr::new(192, 0, 2, n))
-                    .ok_or_else(|| error("more IPv4 addresses than 192.0.2.0/24 holds"))
-            })
-            .map(IpAddr::V4),
-            IpAddr::V6(v6) => made_up(&mut self.v6, &v6, |n| {
-                let n = u16::try_from(n).map_err(|_| error("more IPv6 addresses than made up"))?;
-                Ok(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, n))
-            })
-            .map(IpAddr::V6),
+            IpAddr::V4(v4) => {
+                let net = if v4.is_link_local() {
+                    [169, 254, 0]
+                } else if v4.is_loopback() {
+                    [127, 0, 0]
+                } else {
+                    [192, 0, 2]
+                };
+                let [a, b, c] = net;
+                made_up(self.v4.entry(net).or_default(), &v4, |n| {
+                    u8::try_from(n)
+                        .ok()
+                        .filter(|&n| n < 255)
+                        .map(|n| Ipv4Addr::new(a, b, c, n))
+                        .ok_or_else(|| {
+                            error(format!("more IPv4 addresses than {a}.{b}.{c}.0/24 holds"))
+                        })
+                })
+                .map(IpAddr::V4)
+            }
+            IpAddr::V6(v6) => {
+                let (first, second) = if v6.is_unicast_link_local() {
+                    (0xfe80, 0)
+                } else {
+                    (0x2001, 0xdb8)
+                };
+                made_up(self.v6.entry(first).or_default(), &v6, |n| {
+                    let n =
+                        u16::try_from(n).map_err(|_| error("more IPv6 addresses than made up"))?;
+                    Ok(Ipv6Addr::new(first, second, 0, 0, 0, 0, 0, n))
+                })
+                .map(IpAddr::V6)
+            }
         }
     }
 
@@ -808,12 +850,14 @@ fn is_made(name: &str, prefix: &str) -> bool {
 /// real value; it checks these shapes:
 ///
 /// - a MAC, six pairs of hex digits or three groups of four, apart by `:`, `-`, `.`, or a space,
-///   starts with `02:00:00` or `03:00:00`;
+///   starts with `02:00:00`, `03:00:00`, or `00:00:5e:00:01`, so that a real VRRP MAC passes as
+///   well, as it names no device;
 /// - a run of exactly twelve hex digits, or of more with a letter among them, a MAC or an engine
-///   ID written together, ends in twelve digits that start with `020000` or `030000`;
+///   ID written together, ends in twelve digits that start with `020000`, `030000`, or
+///   `00005e0001`;
 /// - the kind is one it makes up, by its name and its version, and its payload decodes;
-/// - an IPv4 address is `0.0.0.0` or in `192.0.2.0/24`, and an IPv6 address `::` or in
-///   `2001:db8::/32`;
+/// - an IPv4 address is `0.0.0.0` or in `192.0.2.0/24`, `169.254.0.0/24`, or `127.0.0.0/24`, and
+///   an IPv6 address `::`, `::1`, or in `2001:db8::/32` or `fe80::/112`;
 /// - the scope is `lab`, a system name `switch-<n>`, a neighbour's name `neighbour-<n>`, a serial
 ///   number `SERIAL-<n>`, an interface with a MAC is named `eth<n>`, and an interface's or a local
 ///   port's description is `Uplink`, `Uplink <n>`, or `Port <n>`, each where set;
@@ -859,7 +903,7 @@ pub fn suspicious(observations: &[Observation]) -> Vec<String> {
 /// Whether hex digits are those of a made-up MAC, written together.
 fn is_made_mac(digits: &str) -> bool {
     let digits = digits.to_ascii_lowercase();
-    digits.starts_with("020000") || digits.starts_with("030000")
+    digits.starts_with("020000") || digits.starts_with("030000") || digits.starts_with("00005e0001")
 }
 
 /// Why a token of hex digits, `:`, `.`, `-`, and spaces looks like a real address, if it does.
@@ -886,13 +930,17 @@ fn real_looking(token: &str) -> Option<String> {
     for word in token.split(' ') {
         let word = word.trim_matches(|c: char| ":.-".contains(c));
         if let Ok(v4) = word.parse::<Ipv4Addr>() {
-            let made = v4.is_unspecified() || v4.octets()[..3] == [192, 0, 2];
+            let [a, b, c, _] = v4.octets();
+            let made = v4.is_unspecified()
+                || [[192, 0, 2], [169, 254, 0], [127, 0, 0]].contains(&[a, b, c]);
             return (!made).then(|| format!("the IPv4 address {word}"));
         }
         if word.matches(':').count() >= 2
             && let Ok(v6) = word.parse::<Ipv6Addr>()
         {
-            let made = v6.is_unspecified() || v6.segments()[..2] == [0x2001, 0xdb8];
+            let made = v6.is_unspecified()
+                || v6.segments()[..2] == [0x2001, 0xdb8]
+                || v6.segments()[..7] == [0xfe80, 0, 0, 0, 0, 0, 0];
             return (!made).then(|| format!("the IPv6 address {word}"));
         }
     }
