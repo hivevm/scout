@@ -111,7 +111,8 @@ wireless, telephony, and virtualization) become goals when their feature spec is
 16. **G-16** — The system shall offer every datum but a credential (Q-1) and every action through
     an API.
 17. **G-17** — When a list was read incompletely or a device did not answer, the system shall
-    remove nothing. It shall mark as stale each link at a device that did not answer.
+    remove nothing of a subject until that subject has not answered for the retention of the
+    observations. It shall mark as stale each link at a device that did not answer.
 
 ## Quality Goals
 
@@ -143,7 +144,9 @@ from the threats below.
   a rate of one per second.
 - **Q-3** — Trustworthy results: a security team acts on what the system says, so the system must
   never overstate. Every derived link, merge, and reachability answer names its evidence. Missing
-  data yields "unknown", never "allowed". A failed query is no proof that a device is gone.
+  data yields "unknown", never "allowed". A failed query is no proof that a device is gone, but the
+  system keeps nothing of a subject that has not answered for longer than the retention of the
+  observations.
   Measured by tests that every derived record of the test corpus carries evidence and that a
   reachability question with a missing hop answers "unknown".
 - **Q-4** — Evolvability: new sources, protocols, and vendors join as adapters. The core and the
@@ -220,7 +223,10 @@ rediscovered as a rejected alternative in an ADR.
 - **Data protection:** traffic metadata can be personal data. Its handling is settled before a
   passive source is connected. The MAC addresses, resolved addresses, locations, and moves of
   endpoints can be personal data too. Moves are kept no longer than their retention, the current
-  location only while the device is seen.
+  location only while the device is seen. Nothing a subject's observations show, and nothing
+  derived from them, is kept longer than twice the retention of the observations after the
+  subject last answered, but a move, which is kept its own retention, and a correction by hand
+  (G-13).
 - **Team and time:** one maintainer, who works with coding agents. No deadline.
 
 ## Threats & Forbidden Actions

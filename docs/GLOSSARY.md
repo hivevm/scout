@@ -38,6 +38,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   engine ID), medium (LLDP chassis ID, base MAC), or weak (IP address in a scope, name).
   _Avoid:_ fingerprint.
 - **Job** — the order to one collector to query one target in a run.
+- **Last answer** — the time of the last batch that holds an observation of a subject that shows
+  an answer. _Avoid:_ last seen, for a subject.
 - **Learned MAC address** — a MAC address a forwarding or a resolution entry names. It is a weak
   identifier of the device it names, not that device's own MAC address.
 - **Link** — a connection between two ends, each a device and a port, with its evidence and
