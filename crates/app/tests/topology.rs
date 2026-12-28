@@ -734,7 +734,7 @@ fn on_sqlite_a_link_set_by_hand_outlasts_a_later_run() {
 /// with the entry as its evidence. It stays listed and derived after a batch of another device
 /// derives the scope anew, and after A's next run reads the same table, whose unchanged entry the
 /// intake does not store again.
-fn a_derived_link_stays_derived_after_a_later_batch(wired: &Wired) {
+fn a_link_of_forwarding_entries_stays_in_the_state_derived_after_a_later_batch(wired: &Wired) {
     let mac = "00:00:5e:00:53:01";
     let derived = |wired: &Wired, entry: &str| {
         let links = wired.all_links();
@@ -772,12 +772,12 @@ fn a_derived_link_stays_derived_after_a_later_batch(wired: &Wired) {
 
 // Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
 #[test]
-fn in_memory_a_derived_link_stays_derived_after_a_later_batch() {
-    a_derived_link_stays_derived_after_a_later_batch(&in_memory());
+fn in_memory_a_link_of_forwarding_entries_stays_in_the_state_derived_after_a_later_batch() {
+    a_link_of_forwarding_entries_stays_in_the_state_derived_after_a_later_batch(&in_memory());
 }
 
 // Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
 #[test]
-fn on_sqlite_a_derived_link_stays_derived_after_a_later_batch() {
-    a_derived_link_stays_derived_after_a_later_batch(&on_sqlite());
+fn on_sqlite_a_link_of_forwarding_entries_stays_in_the_state_derived_after_a_later_batch() {
+    a_link_of_forwarding_entries_stays_in_the_state_derived_after_a_later_batch(&on_sqlite());
 }

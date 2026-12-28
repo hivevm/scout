@@ -964,9 +964,9 @@ fn a_change_while_no_job_runs_is_answered_as_before_and_frees_the_gate() {
 // Verifies: G-9 G-10 API-forwarding-and-resolution-entries API-endpoints-continued-by-their-device
 // Verifies: ARC-links-derived-from-forwarding-tables
 /// The network of the simulator binary, four devices in a ring with two endpoints each, served to
-/// a run: the API lists the 8 endpoints, each with one derived link at an access port of its
-/// switch and with its resolved address, and no derived link between two devices of the ring,
-/// which LLDP reports.
+/// a run: the API lists the 8 endpoints, each with one link in the state derived at an access
+/// port of its switch and with its resolved address, and no link in the state derived between two
+/// devices of the ring, which LLDP reports.
 #[test]
 fn a_run_over_the_network_derives_its_endpoints() {
     // From 127.0.0.2 on, as `Lab::start`: the port is chosen where every lab binds first.
