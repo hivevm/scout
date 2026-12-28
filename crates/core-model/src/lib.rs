@@ -20,7 +20,9 @@ mod name;
 mod scope;
 
 pub use credential::{Auth, Cipher, Credential, Digest, Privacy, Secret, Security};
-pub use device::{AddressSeen, Alias, Conflict, Device, DeviceId, Lookup, MacLookup, Merge};
+pub use device::{
+    AddressSeen, Alias, Conflict, Device, DeviceId, Lookup, MacLookup, Merge, Resolved,
+};
 pub use name::{InvalidName, Name};
 pub use schema::envelope::v1::{Batch, Identifier, Kind, Observation, Source};
 pub use schema::job::v1::Job;

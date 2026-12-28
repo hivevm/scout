@@ -255,9 +255,11 @@ fn a_recorded_device_body_of_schema_version_1_still_decodes() {
         .devices(&DeviceFilter::default(), Page::default())
         .unwrap();
     // Schema version 1 knew no aliases and no time first seen.
+    // A body of a version before the resolved addresses decodes them as empty.
     let device = Device {
         aliases: Vec::new(),
         first_seen_ms: 0,
+        resolved: Vec::new(),
         ..core_app::contract::device("d1", "lab")
     };
     assert_eq!(devices.items, [device]);
@@ -369,6 +371,7 @@ fn a_database_of_schema_version_1_opens_with_its_results() {
     let device = Device {
         aliases: Vec::new(),
         first_seen_ms: 0,
+        resolved: Vec::new(),
         ..core_app::contract::device("d1", "lab")
     };
 

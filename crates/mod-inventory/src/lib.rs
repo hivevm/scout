@@ -31,7 +31,7 @@ impl Deriver for Inventory {
             devices: output::devices(
                 &input.scope,
                 &input.observations,
-                &read.sightings,
+                &read,
                 &assigned,
                 &earlier,
             ),

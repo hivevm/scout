@@ -30,6 +30,7 @@ pub(crate) fn device(device: &Device) -> Value {
         components,
         interfaces,
         addresses,
+        resolved,
         address_history,
         evidence,
         merges,
@@ -68,6 +69,11 @@ pub(crate) fn device(device: &Device) -> Value {
             "description": i.description,
         })).collect::<Vec<_>>(),
         "addresses": addresses,
+        "resolved": resolved.iter().map(|r| json!({
+            "address": r.address,
+            "mac": r.mac,
+            "evidence": r.evidence,
+        })).collect::<Vec<_>>(),
         "address_history": address_history.iter().map(|a| json!({
             "address": a.address,
             "first_seen_ms": a.first_seen_ms,

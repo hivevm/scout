@@ -19,7 +19,7 @@ use core_model::topology::{
 };
 use core_model::{
     AddressRange, AddressSeen, Alias, Batch, Conflict, Credential, Device, DeviceId, Identifier,
-    Kind, Merge, Name, Observation, Scope, Secret, Source,
+    Kind, Merge, Name, Observation, Resolved, Scope, Secret, Source,
 };
 use prost::Message;
 use zeroize::Zeroizing;
@@ -168,6 +168,15 @@ fn all(repository: &dyn Repository) -> Vec<String> {
         .collect()
 }
 
+/// An address resolved to the MAC address of the first interface of [`device`], on the evidence.
+fn resolved(address: &str, evidence: &[&str]) -> Resolved {
+    Resolved {
+        address: address.into(),
+        mac: "00:00:5e:00:53:01".into(),
+        evidence: evidence.iter().map(|&e| e.to_owned()).collect(),
+    }
+}
+
 /// A device of the given identifier and scope with every field set, each list with more than one
 /// item where order could be lost, and a merge with and one without the identifier that decided
 /// it. An adapter's own tests may store it too.
@@ -229,6 +238,10 @@ pub fn device(id: &str, scope: &str) -> Device {
             },
         ],
         addresses: vec!["192.0.2.10".into(), "198.51.100.1".into()],
+        resolved: vec![
+            resolved("192.0.2.40", &["o4", "o5"]),
+            resolved("2001:db8::40", &[]),
+        ],
         address_history: vec![
             AddressSeen {
                 address: "192.0.2.11".into(),

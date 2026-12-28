@@ -6,11 +6,14 @@ use core_model::kinds::identifier::{self, Strength, strength};
 use core_model::object_id::enterprise;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
-use core_model::{AddressSeen, Conflict, Device, DeviceId, Identifier, Merge, Observation, lists};
+use core_model::{
+    AddressSeen, Conflict, Device, DeviceId, Identifier, MacLookup, Merge, Observation, Resolved,
+    lists,
+};
 
 use crate::identity::{self, Assigned, Group};
 use crate::names::{self, Earlier, Unnamed};
-use crate::sighting::{Entry, Id, Sighting, is_chassis, list_kind, subject_of};
+use crate::sighting::{self, Entry, Id, Sighting, is_chassis, list_kind, subject_of};
 
 /// The bit of the services of a system that routes packets.
 const ROUTES: u32 = 4;
@@ -81,17 +84,82 @@ fn evidence(group: &Group) -> BTreeSet<String> {
     evidence
 }
 
-/// Builds the devices of one scope from its sightings and the observations they were read from,
-/// each named as it was in the devices derived before ([`names`](crate::names)), in the order
-/// founded.
+/// The addresses the resolution entries resolve to the MAC addresses of each device, by its group
+/// (API-endpoints-by-learned-mac §9).
+///
+/// - A device's MAC addresses are those it holds as its own, where no other device holds them, and
+///   its `learned-mac` where no device holds that MAC address as its own and no other device holds
+///   it as its `learned-mac`.
+/// - It lists each address with its MAC address and the entries that resolve it so.
+fn resolved(
+    groups: &[(usize, &Group)],
+    sightings: &[Sighting],
+    entries: &[sighting::Resolved],
+) -> BTreeMap<usize, Vec<Resolved>> {
+    let mut own = MacLookup::default();
+    let mut learned: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    for &(g, group) in groups {
+        for s in group.sightings.iter().map(|&s| &sightings[s]) {
+            for mac in s.own_mac_addresses() {
+                own.hold(g, mac);
+            }
+        }
+        for (_, mac) in group
+            .ids
+            .iter()
+            .filter(|(k, _)| k == identifier::LEARNED_MAC)
+        {
+            learned.entry(mac).or_default().push(g);
+        }
+    }
+    let owner = |mac: &str| match own.holders(mac) {
+        [] => match learned.get(mac).map(Vec::as_slice) {
+            Some([g]) => Some(*g),
+            _ => None,
+        },
+        [g] => Some(*g),
+        _ => None,
+    };
+    let mut listed: BTreeMap<usize, BTreeMap<(&str, &str), BTreeSet<&str>>> = BTreeMap::new();
+    for entry in entries {
+        if let Some(g) = owner(&entry.mac) {
+            listed
+                .entry(g)
+                .or_default()
+                .entry((&entry.address, &entry.mac))
+                .or_default()
+                .insert(&entry.observation);
+        }
+    }
+    listed
+        .into_iter()
+        .map(|(g, by)| {
+            let resolved = by
+                .into_iter()
+                .map(|((address, mac), evidence)| Resolved {
+                    address: address.to_owned(),
+                    mac: mac.to_owned(),
+                    evidence: evidence.into_iter().map(str::to_owned).collect(),
+                })
+                .collect();
+            (g, resolved)
+        })
+        .collect()
+}
+
+/// Builds the devices of one scope from its sightings, the observations they were read from, and
+/// the resolution entries in force, each named as it was in the devices derived before
+/// ([`names`](crate::names)), in the order founded.
 pub(crate) fn devices(
     scope: &str,
     observations: &[Observation],
-    sightings: &[Sighting],
+    read: &sighting::Read,
     assigned: &Assigned,
     earlier: &Earlier<'_>,
 ) -> Vec<Device> {
+    let sightings = read.sightings.as_slice();
     let groups: Vec<(usize, &Group)> = assigned.devices().collect();
+    let mut by_group = resolved(&groups, sightings, &read.resolved);
     let unnamed: Vec<Unnamed> = groups
         .iter()
         .map(|(_, group)| Unnamed {
@@ -111,6 +179,7 @@ pub(crate) fn devices(
         .map(|(&(g, group), n)| Device {
             aliases: n.aliases,
             first_seen_ms: n.first_seen_ms,
+            resolved: by_group.remove(&g).unwrap_or_default(),
             ..device(scope, observations, g, group, sightings, assigned, &ids)
         })
         .collect()
@@ -203,6 +272,7 @@ fn device(
         interfaces: lists.interfaces.into_values().map(|(_, i)| i).collect(),
         components,
         addresses,
+        resolved: Vec::new(),
         address_history: history.into_values().collect(),
         evidence: evidence(group).into_iter().collect(),
         merges: group.merges.iter().map(merge).collect(),

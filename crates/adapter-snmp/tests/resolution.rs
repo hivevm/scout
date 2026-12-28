@@ -306,6 +306,8 @@ fn a_row_of_a_malformed_index_is_sent_with_its_address_empty_and_one_of_two_arcs
         &mac(0x38),
         DYNAMIC,
     );
+    // A length arc of 5 before four octets: the arcs are not as many as the length says.
+    with_physical_index(&mut objects, &[2, 1, 5, 192, 0, 2, 31], &mac(0x3a), DYNAMIC);
     // An index of two arcs holds no address and no length: the reader skips its row.
     with_physical_index(&mut objects, &[3, 1], &mac(0x39), DYNAMIC);
     let batch = dispatch(&Agent::start(objects));
@@ -315,6 +317,7 @@ fn a_row_of_a_malformed_index_is_sent_with_its_address_empty_and_one_of_two_arcs
         // In the order of the index: the arc 4 of the second stands before the 192 of the first.
         [
             (dynamic("", "00:00:5e:00:53:38", 2), true),
+            (dynamic("", "00:00:5e:00:53:3a", 2), true),
             (dynamic("", "00:00:5e:00:53:37", 2), true),
         ]
     );

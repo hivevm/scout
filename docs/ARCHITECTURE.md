@@ -71,7 +71,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   lookup by a MAC address, `MacLookup`, beside the lookup of a device by its identifiers, names the
   device that holds a MAC address as its own, as its base MAC address or chassis ID, as the MAC
   address of an interface, or by a forwarding entry of the status `self` of its lists in force,
-  where exactly one device does, and none where several do. It serves the inventory.
+  where exactly one device does, and none where several do. It serves the inventory. A device
+  lists, apart from the addresses it holds, the addresses that resolution entries resolve to its
+  MAC addresses, each with that MAC address and its evidence.
   Its rule of what names no device and its canonical form of an address read an IPv6 address
   without its zone. Its one writing of the identifier of a placeholder, `placeholder_id`, serves
   the topology and the inquiry of the links alike. Its types are generated from the Protobuf
@@ -162,28 +164,35 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   list replaces the lists stored before it, an incomplete one only adds, and a device lists those of
   all its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A
   device lists no unspecified or loopback address of its own, but keeps each address it was asked
-  at. It reads the learned entries of the forwarding lists in force too, and makes one sighting
-  per MAC address and run of those whose MAC address names a device, known by its `learned-mac`
-  and asked at no address. Such a sighting joins the device that holds its `learned-mac`, where
-  exactly one does, and else founds an endpoint, named by its scope and its `learned-mac`. The
-  sighting of a later run continues the identifier of the earlier endpoint that holds its
-  `learned-mac`, also once the list it was founded on is no longer in force. A MAC address that a
-  device holds as its own names that device, by the lookup of `core-model`: such a sighting founds
-  and joins nothing, where a sighting seen before it or of the same run holds the MAC address. A
-  sighting holds a MAC address of its interfaces or of its `self` entries from the time it read
-  it, for as long as a list in force of its subject still lists it, so a later query of the device
-  does not take it away. The times within one run do not say which device came first. A sighting
-  of a query that no rule above joins, and whose interface lists the `learned-mac` of exactly one
-  device, joins that endpoint, while it is known by weak identifiers alone and no split by hand
-  keeps the two apart. The endpoint keeps its identifier, within the limits below, and the join
-  names the `learned-mac` and what does not move of the query, its strong and medium identifiers
-  or else its addresses, as its sides
-  ([API-endpoints-by-learned-mac](adr/API-endpoints-by-learned-mac.md)). Known limits:
-  - An endpoint is continued only where the forwarding list it was founded on is still in force
-    when the device first answers. Where a list of the device's run names the MAC address, the
-    device gets an identifier of its own, and the endpoint's identifier ends.
-  - The joined device holds the `learned-mac` and names the merge only while the forwarding list
-    the endpoint was founded on stays in force. After that it keeps the identifier alone.
+  at. It reads the learned entries of the forwarding lists in force and the dynamic and static
+  entries of the resolution lists in force too, and makes one sighting per MAC address and run of
+  those whose MAC address names a device, known by its `learned-mac` and asked at no address. Such a
+  sighting joins the device that holds its `learned-mac`, where exactly one does, and else founds an
+  endpoint, named by its scope and its `learned-mac`. The sighting of a later run continues the
+  identifier of the earlier endpoint that holds its `learned-mac`, also once the list it was founded
+  on is no longer in force. A MAC address that a device holds as its own names that device, by the
+  lookup of `core-model`: such a sighting founds and joins nothing, where a sighting seen before it
+  or of the same run holds the MAC address. A sighting holds a MAC address of its interfaces or of
+  its `self` entries from the time it read it, for as long as a list in force of its subject still
+  lists it, so a later query of the device does not take it away. The times within one run do not
+  say which device came first. A sighting of a query that no rule above joins, and whose interface
+  lists the `learned-mac` of exactly one device, joins that endpoint, while it is known by weak
+  identifiers alone and no split by hand keeps the two apart. The endpoint keeps its identifier,
+  within the limits below, and the join names the `learned-mac` and what does not move of the query,
+  its strong and medium identifiers or else its addresses, as its sides
+  ([API-endpoints-by-learned-mac](adr/API-endpoints-by-learned-mac.md)). Each device lists the
+  addresses that the resolution entries in force resolve to its MAC addresses, each with its MAC
+  address and those entries as evidence. Its MAC addresses are those it holds as its own, where no
+  other device does, and its `learned-mac`, where no device holds that MAC address as its own and
+  no other device holds it as its `learned-mac`. It lists them apart from the addresses it holds,
+  so they recognize no device, and lists one outside the allowed ranges too; a run queries none of
+  them. Known limits:
+  - An endpoint is continued only where the forwarding or resolution list it was founded on is
+    still in force when the device first answers. Where a list of the device's run names the MAC
+    address, the device gets an identifier of its own, and the endpoint's identifier ends.
+  - The joined device holds the `learned-mac` and names the merge only while the forwarding or
+    resolution list the endpoint was founded on stays in force. After that it keeps the identifier
+    alone.
   - An endpoint that a queried device shows to be itself by a serial number, where the endpoint
     already joined another device or the device lists no interface of that MAC address, stays a
     second device until a merge by hand. So does a second queried device that lists the MAC
@@ -296,8 +305,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   deprecated `ipNetToMediaTable` where the first holds no IPv4 row, and sends each entry as one
   `net.resolution/1`, whatever its type, a local(5) as `local` in both tables. An entry's MAC
   address of another length than six bytes is sent empty, an address that is neither IPv4 nor
-  IPv6, its index malformed included, is sent empty, and a zoned address without its zone. A row
-  of the physical table counts as an IPv4 row once its address reads as one. A device that
+  IPv6, its index malformed included, is sent empty, and a zoned address without its zone; only a
+  row of the physical table whose index holds fewer than three arcs is skipped. A row of the
+  physical table counts as an IPv4 row once its address reads as one. A device that
   gives no forwarding and no resolution table costs eight requests for them, one per column read,
   and none for a map. A known
   limit: a switch that gives its forwarding table per VLAN alone, by a community or a v3 context

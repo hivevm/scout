@@ -56,6 +56,10 @@ pub struct Device {
     /// unspecified and loopback addresses, their IPv4-mapped forms included, but not an address it
     /// was asked at (API-devices-merge-by-identifier-strength §21).
     pub addresses: Vec<String>,
+    /// The addresses that the resolution entries in force resolve to its MAC addresses, apart from
+    /// the addresses it holds, by address and then MAC address. Such an address recognizes no
+    /// device, and one outside the allowed ranges is listed too (API-endpoints-by-learned-mac §9).
+    pub resolved: Vec<Resolved>,
     /// Every address it was asked at.
     pub address_history: Vec<AddressSeen>,
     /// The observations it rests on.
@@ -75,6 +79,17 @@ pub struct Alias {
     /// When the device merged was first seen, in milliseconds since the Unix epoch.
     pub first_seen_ms: i64,
     /// The observations of the side it came with, as the merged device holds them now.
+    pub evidence: Vec<String>,
+}
+
+/// An address that resolution entries resolve to a MAC address of a device.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Resolved {
+    /// The address.
+    pub address: String,
+    /// The MAC address of the device it resolves to.
+    pub mac: String,
+    /// The resolution entries in force that resolve it so.
     pub evidence: Vec<String>,
 }
 

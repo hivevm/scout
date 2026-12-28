@@ -25,7 +25,7 @@ use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{
     AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Merge, Name, Observation,
-    Scope,
+    Resolved, Scope,
 };
 use prost::Message;
 use rusqlite::types::Value;
@@ -662,6 +662,9 @@ struct StoredDevice {
     conflicts: Vec<StoredConflict>,
     #[prost(int64, tag = "14")]
     first_seen_ms: i64,
+    /// Empty in a body of a version before it.
+    #[prost(message, repeated, tag = "15")]
+    resolved: Vec<StoredResolved>,
 }
 
 /// An [`Alias`] besides its identifier, the `body` of its row in `device_aliases`.
@@ -696,6 +699,17 @@ struct StoredAddressSeen {
     first_seen_ms: i64,
     #[prost(int64, tag = "3")]
     last_seen_ms: i64,
+}
+
+/// A [`Resolved`] in a [`StoredDevice`].
+#[derive(Clone, PartialEq, Message)]
+struct StoredResolved {
+    #[prost(string, tag = "1")]
+    address: String,
+    #[prost(string, tag = "2")]
+    mac: String,
+    #[prost(string, repeated, tag = "3")]
+    evidence: Vec<String>,
 }
 
 /// A [`Merge`] in a [`StoredDevice`].
@@ -740,6 +754,7 @@ impl From<Device> for StoredDevice {
             components,
             interfaces,
             addresses,
+            resolved,
             address_history,
             evidence,
             merges,
@@ -760,6 +775,22 @@ impl From<Device> for StoredDevice {
             merges: merges.into_iter().map(Into::into).collect(),
             conflicts: conflicts.into_iter().map(Into::into).collect(),
             first_seen_ms,
+            resolved: resolved.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+impl From<Resolved> for StoredResolved {
+    fn from(resolved: Resolved) -> Self {
+        let Resolved {
+            address,
+            mac,
+            evidence,
+        } = resolved;
+        Self {
+            address,
+            mac,
+            evidence,
         }
     }
 }
@@ -830,6 +861,15 @@ impl StoredDevice {
             components: self.components,
             interfaces: self.interfaces,
             addresses: self.addresses,
+            resolved: self
+                .resolved
+                .into_iter()
+                .map(|resolved| Resolved {
+                    address: resolved.address,
+                    mac: resolved.mac,
+                    evidence: resolved.evidence,
+                })
+                .collect(),
             address_history: self
                 .address_history
                 .into_iter()

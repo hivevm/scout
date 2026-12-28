@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use adapter_rest::Listen;
 use adapter_snmp::simulator::Bridge;
+use adapter_snmp::simulator::Resolver;
 use adapter_snmp::simulator::VlanBridge;
 use adapter_snmp::simulator::{Agent, Device, Neighbour};
 use app::{App, Config, Parts};
@@ -339,6 +340,65 @@ fn a_run_over_a_vlan_aware_switch_lists_the_endpoints_it_learned() {
         "{devices:?}"
     );
     assert_eq!(of_kind("engine-id").len(), 1, "{devices:?}");
+}
+
+// Verifies: G-10 API-endpoints-by-learned-mac API-forwarding-and-resolution-entries
+/// A router at 127.0.0.1 whose resolution table resolves an IPv4 and an IPv6 address outside the
+/// allowed ranges to one MAC address: the run queries the router alone, and the API lists the
+/// router and the endpoint of that MAC address, which lists both addresses as resolved, each with
+/// its MAC address and evidence, and neither among the addresses it holds.
+#[test]
+fn a_run_over_a_router_lists_the_addresses_it_resolves() {
+    let mac = [0x00, 0x00, 0x5e, 0x00, 0x53, 0x30];
+    let resolver = Resolver {
+        physical: vec![
+            (1, "192.0.2.30".parse().unwrap(), mac),
+            (1, "2001:db8::30".parse().unwrap(), mac),
+        ],
+        media: Vec::new(),
+    };
+    let mut objects = switch(1, &[]).objects();
+    objects.extend(resolver.objects());
+    let address = "127.0.0.1:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let lab = Lab {
+        port: agent.address().port(),
+        agents: vec![agent],
+    };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.1/32"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]), ["127.0.0.1"], "{status}");
+    assert_eq!(status["failed"], json!([]), "{status}");
+    let devices = api.list("devices");
+    assert_eq!(devices.len(), 2, "{devices:?}");
+    let endpoint = devices
+        .iter()
+        .find(|d| {
+            d["identifiers"] == json!([{ "kind": "learned-mac", "value": "00:00:5e:00:53:30" }])
+        })
+        .unwrap_or_else(|| panic!("no endpoint: {devices:?}"));
+    assert_eq!(endpoint["addresses"], json!([]), "{endpoint}");
+    let resolved = endpoint["resolved"].as_array().unwrap();
+    let listed: Vec<(&str, &str)> = resolved
+        .iter()
+        .map(|r| (r["address"].as_str().unwrap(), r["mac"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("192.0.2.30", "00:00:5e:00:53:30"),
+            ("2001:db8::30", "00:00:5e:00:53:30"),
+        ],
+        "{endpoint}"
+    );
+    for r in resolved {
+        assert_eq!(r["evidence"].as_array().unwrap().len(), 1, "{endpoint}");
+    }
 }
 
 // Verifies: G-2

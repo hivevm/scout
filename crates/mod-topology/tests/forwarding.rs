@@ -7,6 +7,7 @@ use core_app::{DeriveInput, Deriver};
 use core_model::kinds::{self, forwarding_status, identifier, port_id};
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::net::resolution::v1::Resolution;
 use core_model::schema::topology::correction::v1::{
     Correction as LinkCorrection, End as HandEnd, Port as HandPort,
     correction::Action as LinkAction,
@@ -14,7 +15,7 @@ use core_model::schema::topology::correction::v1::{
 use core_model::schema::topology::forwarding::v1::Forwarding;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port as Reported};
 use core_model::topology::{End, EndDevice, Link, PortRef, State, Topology};
-use core_model::{Device, DeviceId, Identifier, Kind, Observation, Source};
+use core_model::{Device, DeviceId, Identifier, Kind, Observation, Resolved, Source};
 use mod_topology::Links;
 use prost::Message;
 
@@ -954,4 +955,30 @@ fn a_switch_link_at_a_silent_switch_is_stale() {
         ],
         "{topology:#?}"
     );
+}
+
+// Verifies: API-endpoints-by-learned-mac ARC-links-derived-from-forwarding-tables G-10
+#[test]
+fn a_resolution_entry_makes_no_link() {
+    let mut seen = Observations::default();
+    // The device at A resolves an address to each endpoint's MAC address at its interface 5, and
+    // its forwarding table, read to its end, holds no row.
+    for (address, mac) in [("192.0.2.30", MAC_E), ("192.0.2.31", MAC_F)] {
+        let entry = Resolution {
+            address: address.into(),
+            mac: mac.into(),
+            interface_index: 5,
+            r#type: kinds::resolution_type::DYNAMIC.into(),
+        };
+        seen.add("r1", A, kinds::RESOLUTION, true, entry.encode_to_vec());
+    }
+    seen.learned_nothing("r1", A);
+    let mut e = e();
+    e.resolved = vec![Resolved {
+        address: "192.0.2.30".into(),
+        mac: MAC_E.into(),
+        evidence: vec!["o0".into()],
+    }];
+    let topology = seen.derive(&[a(), e, f()]);
+    assert_eq!(topology.links, [], "{topology:#?}");
 }

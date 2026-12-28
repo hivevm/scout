@@ -555,12 +555,7 @@ impl<'a> Rules<'a> {
 pub(crate) fn assign(sightings: &[Sighting], corrections: &[Correction]) -> Assigned {
     let mut own = MacLookup::default();
     for (index, s) in sightings.iter().enumerate() {
-        let identifiers = s
-            .identifiers
-            .iter()
-            .filter(|(kind, _)| identifier::is_own_mac(kind))
-            .map(|(_, mac)| mac);
-        for mac in identifiers.chain(&s.interface_macs).chain(&s.self_macs) {
+        for mac in s.own_mac_addresses() {
             own.hold(index, mac);
         }
     }
