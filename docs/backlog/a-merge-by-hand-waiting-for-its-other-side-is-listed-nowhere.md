@@ -44,5 +44,3 @@ Candidates, for an ADR to weigh:
 **Where:** `merge_by_hand` and `assign` in `crates/mod-inventory/src/identity.rs`; the routes of
 `crates/adapter-rest/src/routes.rs`; clauses 18 and 19 of
 [API-devices-merge-by-identifier-strength](../adr/API-devices-merge-by-identifier-strength.md).
-
-Drafted: 2026-12-27

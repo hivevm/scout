@@ -38,5 +38,3 @@ would hold it for every adapter that prunes.
 
 **Where:** `prune` in `crates/adapter-sqlite/src/lib.rs`; the pruning tests of
 `crates/adapter-sqlite/tests/sqlite.rs` and of `crates/core-app/src/contract.rs`.
-
-Drafted: 2026-12-27

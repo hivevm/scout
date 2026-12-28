@@ -38,5 +38,3 @@ or a normalization restates it.
 `docs/ARCHITECTURE.md` (`mod-topology`, the repository, the inquiry);
 `crates/mod-topology/src/lib.rs`; `crates/core-app/src/ports.rs`; clauses 4 and 5 of
 ARC-hand-set-links-are-corrections.
-
-Drafted: 2026-12-28

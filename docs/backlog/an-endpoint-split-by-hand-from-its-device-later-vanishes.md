@@ -39,5 +39,3 @@ and 8 of
 clauses 17 and
 19 of
 [API-devices-merge-by-identifier-strength](../adr/API-devices-merge-by-identifier-strength.md).
-
-Drafted: 2026-12-27
