@@ -15,8 +15,10 @@ the sentence back after a project fixed it. Only c6d31bd was read; that every ta
 
 The project fixes its own copy by ticket 01 of triage-2026-12-27c. The template's close can drop
 or rewrite the sentence with the tables, or the guide can name the checks so that a close leaves
-it true. No draft of this finding exists yet.
+it true.
 
 **Where:** the close of the template setup, `.agents/skills/setup-project/setup.sh --close` of
 hivevm/nuc, and the template's `CONTRIBUTING.md:31`. Found by the review of triage-2026-12-27c,
 round 1, question 1, decided by the maintainer's dispatcher by the review's recommendation.
+
+Drafted: 2026-12-28

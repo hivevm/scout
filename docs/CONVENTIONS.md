@@ -11,9 +11,10 @@ none. Few entries that hold beat many that are skimmed; which go is
 
 - **A rule changes everywhere it is stated** — a change to a rule, a step, a name, or a behaviour
   corrects in the same change every sentence that states it, in the docs and in the doc comments of
-  the crates, found by its old wording and by the citations of its anchor. A link check sees the
-  anchor, never a sentence that restates it, and a statement a fix left false was the reviews' most
-  frequent finding.
+  the crates, found by its old wording, by the citations of its anchor, and by the names of the
+  functions and the counts it changed. A link check sees the anchor, never a sentence that restates
+  it, and a statement a fix left false was the reviews' most frequent finding; it still was in eight
+  of the twelve tickets of `endpoints-from-mac-and-arp-tables`, often a doc comment or a count.
 - **A test decides by what it sees, never by the clock** — a self-test or a test of the crates
   asserts an output, a file, a value, or a process, and a pace or a timeout in the crates is tested
   on a clock the test passes in. A case timed in seconds breaks on a loaded runner, as a case of
@@ -34,7 +35,17 @@ none. Few entries that hold beat many that are skimmed; which go is
   decides a rule that names a device, a run, or a list over all of the device's reports together,
   and its test splits the facts across reports, fed in both orders where the rule does not rank by
   the order stored. A rule held per report came back across rounds of review in four tickets of
-  `snmp-discovery`.
+  `snmp-discovery`. The same holds over time: a rule about what a device keeps, such as a MAC
+  address it holds or its identifier, is tested again on the device's next run and next query.
+  The tests of ticket 02 of `endpoints-from-mac-and-arp-tables` held it for one run only, which
+  two rounds of review found.
+- **A test tells apart what its rule tells apart** — the values a test passes for two parameters
+  differ, and its fixture holds each class of input the rule treats apart, so that swapping or
+  dropping one fails the test. A survivor of the mutants sensor called equivalent names the input
+  that cannot tell it apart. Two retentions both of 90 days hid a swap (ticket 13 of
+  `endpoints-from-mac-and-arp-tables`), a fixture of unicast MAC addresses alone hid a lost class
+  (ticket 10), and two survivors called equivalent or unreachable were neither (tickets 07 and
+  09).
 - **A name with a rule is a type that keeps it** — a value that a rule constrains, such as the name
   of a scope or of a token, is a type whose constructor checks the rule, and a port takes that
   type. A rule that each caller had to remember was missed twice in ticket 06 of `snmp-discovery`:

@@ -17,10 +17,11 @@ endpoints-from-mac-and-arp-tables showed it against the branch, in documentation
 So an entry that does not resolve turns "no link" into a link, against Q-3 (in doubt, no link). On
 2026-12-28 the dispatcher decided under point 38 (3) of its decisions, by the review's
 recommendation, that such an entry shall count as doubt for clause 7 as for clause 5. The change
-belongs to the proposed ADR and to work of its own, not to ticket 05, which changes no ADR. A
+belongs to an ADR that supersedes ARC-links-derived-from-forwarding-tables, and to work of its
+own, not to ticket 05, which changes no ADR. A
 forwarding device named by such an entry then gets no link of clause 7.
 
-The same change to the ADR also carries two things ticket 05 left beside it:
+The superseding ADR also carries two things ticket 05 left beside it:
 
 - Clause 6 names only the devices clause 5 links. The code makes each switch of a clause-7 link a
   neighbour of the other's port too. Point 38 (4) keeps that, and clause 6 gains the sentence.
