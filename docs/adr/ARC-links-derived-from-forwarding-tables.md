@@ -85,7 +85,9 @@ ports and nothing is in doubt.
    - A learned at p a MAC address that names E;
    - E is no forwarding device;
    - p is no uplink of A;
-   - no forwarding device learned a MAC address of E at another port that is no uplink.
+   - no forwarding device learned a MAC address of E at another port that is no uplink;
+   - no forwarding device learned a MAC address of E at an `interface_index` that resolves to no
+     interface of its own.
 
    The end at E must name no port.
 6. Each device that clause 5 links at one port must count as a neighbour of that port.
@@ -195,13 +197,17 @@ cite this ADR with `Verifies: ARC-links-derived-from-forwarding-tables`:
 - `two_endpoints_at_one_access_port_are_two_links_and_the_port_is_shared` (clause 6);
 - `an_endpoint_at_two_access_ports_gives_no_link` (clause 5);
 - `an_entry_whose_mac_names_no_device_gives_no_link` (clause 2);
+- `an_entry_at_no_interface_of_its_reporter_gives_no_link` (clause 2);
+- `an_entry_at_no_interface_counts_as_a_second_place_and_gives_no_link` (clause 5);
+- `a_switch_known_by_a_self_entry_alone_makes_its_port_an_uplink` (clauses 2, 4);
 - `a_static_or_self_entry_places_nothing` (clause 2);
 - `two_switches_whose_facing_ports_learn_complementary_switches_are_a_derived_link` (clause 7);
 - `a_switch_missing_from_both_facing_ports_gives_no_switch_link` (clause 7);
 - `a_port_that_would_link_two_ports_gives_no_switch_link` (clause 8);
 - `a_derived_link_at_a_silent_switch_is_stale` (clause 1);
 - `a_link_set_by_hand_wins_over_a_derived_link_at_its_port` (clause 10);
-- `two_devices_linked_by_reports_get_no_derived_link` (clause 11).
+- `two_devices_linked_by_reports_get_no_derived_link` (clause 11);
+- `a_report_between_other_devices_leaves_the_derived_link` (clause 11).
 
 The tests in `crates/app/tests/topology.rs`, against both adapters, cite this ADR. A derived link
 stays listed and derived after a later batch derives the scope anew (clause 1). An HTTP test in
