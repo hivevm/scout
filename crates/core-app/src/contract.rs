@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
+use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::topology::{
@@ -72,6 +73,7 @@ macro_rules! repository_contract {
             locations_and_moves_are_stored_and_listed,
             a_list_of_two_protocols_is_stored_whole,
             an_end_without_a_scope_matches_in_every_scope,
+            a_device_without_a_scope_matches_in_every_scope,
             scopes_are_kept_by_name,
         );
     };
@@ -79,6 +81,7 @@ macro_rules! repository_contract {
         $crate::repository_contract!($fresh);
         $crate::repository_contract!(@pruning $fresh, $prune;
             pruning_keeps_the_lists_in_force,
+            pruning_keeps_a_merge_by_hand_that_waits_for_its_other_side,
         );
     };
     (@cases $fresh:expr; $($case:ident),* $(,)?) => {
@@ -1070,6 +1073,60 @@ pub fn pruning_keeps_the_lists_in_force(
     assert_eq!(all(repository), before, "{pruned} pruned");
 }
 
+/// The merge by hand `c1` of the address `192.0.2.10` with `192.0.2.99`, stored as the REST
+/// adapter stores a correction: one observation of `inventory.correction/1`, a complete list of
+/// one, whose subject holds the identifiers of both sides, the side that sorts first first.
+fn merge_by_hand() -> Observation {
+    let id = "c1";
+    let held = Identifier::of("address", "192.0.2.10");
+    let other = Identifier::of("address", "192.0.2.99");
+    let payload = Correction {
+        action: Action::Merge.into(),
+        first: vec![held.clone()],
+        second: vec![other.clone()],
+        ..Correction::default()
+    };
+    let (name, version) = core_model::kinds::CORRECTION;
+    Observation {
+        source: Some(Source {
+            adapter: "rest".into(),
+            run: id.into(),
+            ..Source::default()
+        }),
+        subject: vec![held, other],
+        complete: true,
+        ..observation(id, Kind::of(name, version), payload.encode_to_vec())
+    }
+}
+
+// Verifies: API-derive-per-wave API-lists-in-force-by-order
+/// A merge by hand whose other side nothing holds yet outlasts pruning past the retention: it is
+/// the latest state of its subject and kind (API-derive-per-wave §8), so the derivation reads it
+/// once a sighting of the other side is stored.
+pub fn pruning_keeps_a_merge_by_hand_that_waits_for_its_other_side(
+    repository: &dyn Repository,
+    prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
+) {
+    let held = reachable("o1", "192.0.2.10");
+    let merge = merge_by_hand();
+    repository
+        .append(&batch(vec![held, merge.clone()]))
+        .unwrap();
+    let pruned = prune(Duration::ZERO).unwrap();
+    let mut other = reachable("o2", "192.0.2.99");
+    other.subject = vec![Identifier::of("address", "192.0.2.99")];
+    repository.append(&batch(vec![other])).unwrap();
+    let derive = |_: &str, stored: &dyn Stored| {
+        let read = stored.observations(&ObservationQuery::default())?;
+        let ids: Vec<_> = read.iter().map(|o| o.id.as_str()).collect();
+        assert_eq!(ids, ["o1", "c1", "o2"], "{pruned} pruned");
+        assert_eq!(read[1].kind, merge.kind);
+        assert_eq!(read[1].payload, merge.payload);
+        Ok(Vec::new())
+    };
+    assert!(repository.derive("lab", &derive).unwrap());
+}
+
 fn topology_of(scope: &str) -> DeriveScope {
     DeriveScope {
         module: "topology".into(),
@@ -1680,6 +1737,76 @@ pub fn an_end_without_a_scope_matches_in_every_scope(repository: &dyn Repository
         .flat_map(|scope| [0, 2, 3].map(|i| (scope.to_owned(), same.links[i].clone())))
         .collect();
     assert_eq!(scoped, expected);
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7
+/// A filter by a device without a scope matches its latest locations and moves in every scope, and
+/// none of another device; with a scope, it matches those of that scope alone. The device `e` is
+/// in `lab` beside `f`, and in `branch` alone, at other times.
+pub fn a_device_without_a_scope_matches_in_every_scope(repository: &dyn Repository) {
+    let lab = moves("");
+    let of_e = |topology: &Topology| Topology {
+        locations: vec![topology.locations[0].clone()],
+        moves: vec![topology.moves[0].clone(), topology.moves[2].clone()],
+        ..Topology::default()
+    };
+    let mut branch = of_e(&lab);
+    branch.locations[0].first_seen_ms = 5_000;
+    branch.moves[1].at_ms = 6_000;
+    let derived = |topology| Derived {
+        topology,
+        ..Derived::default()
+    };
+    derive_into(
+        repository,
+        "o1",
+        vec![
+            (topology_of("lab"), derived(lab.clone())),
+            (topology_of("branch"), derived(branch.clone())),
+        ],
+    );
+    let both = |scope: Option<&str>| {
+        let filter = LocationFilter {
+            scope: scope.map(Into::into),
+            device: Some(DeviceId("e".into())),
+        };
+        (
+            locations_of(repository, &filter, Page::default()),
+            moves_of(repository, &filter, Page::default()),
+        )
+    };
+    let lab_of_e = of_e(&lab);
+    assert_eq!(
+        both(None),
+        (
+            (
+                [
+                    in_scope("branch", &branch.locations),
+                    in_scope("lab", &lab_of_e.locations)
+                ]
+                .concat(),
+                2
+            ),
+            (
+                [
+                    in_scope("branch", &branch.moves),
+                    in_scope("lab", &lab_of_e.moves)
+                ]
+                .concat(),
+                4
+            )
+        )
+    );
+    for (scope, topology) in [("lab", &lab_of_e), ("branch", &branch)] {
+        assert_eq!(
+            both(Some(scope)),
+            (
+                (in_scope(scope, &topology.locations), 1),
+                (in_scope(scope, &topology.moves), 2)
+            ),
+            "{scope}"
+        );
+    }
 }
 
 fn range(first: &str, last: &str) -> AddressRange {
