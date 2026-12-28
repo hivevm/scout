@@ -46,10 +46,11 @@ clause of either; the maintainer accepted both ADRs on 2026-12-28. Where the mai
 G-7's change, the VLAN rule of ARC-moves-kept-by-the-topology and its test change instead, in a
 ticket of their own.
 
-On 2026-12-28 the maintainer accepted both wordings and judged that no clause of
-API-endpoints-by-learned-mac or API-forwarding-and-resolution-entries moves. A second commit
-corrects the sentences of `docs/plan/endpoints-from-mac-and-arp-tables/spec.md` that restate
-G-7. The *Context* of ARC-moves-kept-by-the-topology quotes G-7, and the *Context* of
+On 2026-12-28 the maintainer accepted both wordings and judged that no clause of the four ADRs
+moves. A second commit corrects the sentences of
+`docs/plan/endpoints-from-mac-and-arp-tables/spec.md` and the entry *Move* of
+`docs/GLOSSARY.md` that restate G-7.
+The *Context* of ARC-moves-kept-by-the-topology quotes G-7, and the *Context* of
 ARC-links-derived-from-forwarding-tables quotes G-9, as each stood when its ADR was decided.
 Both stay as they read, since the ADRs are accepted
 ([NUC-decisions-are-proposed-then-accepted §6](../../adr/NUC-decisions-are-proposed-then-accepted.md)).
@@ -70,7 +71,8 @@ Both stay as they read, since the ADRs are accepted
   `docs/plan/endpoints-from-mac-and-arp-tables/spec.md`.
 - [NUC-documents-are-fixed §2](../../adr/NUC-documents-are-fixed.md), on a change of the
   specification.
-- The two ADRs above, accepted on 2026-12-28, their *Decision*, and Q-3 of the specification.
+- ARC-links-derived-from-forwarding-tables and ARC-moves-kept-by-the-topology, accepted on
+  2026-12-28, their *Decision*, and Q-3 of the specification.
 - The accepted ADRs API-endpoints-by-learned-mac and API-forwarding-and-resolution-entries:
   their *Context*, which names G-7 and G-9, and their *Decision*.
 - The sentences that quote or restate G-7 or G-9, among them the *Context* of

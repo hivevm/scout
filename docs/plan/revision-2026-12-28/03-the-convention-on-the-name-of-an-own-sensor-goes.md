@@ -20,8 +20,7 @@ same of a convention that a check can decide.
 On 2026-12-28 the maintainer said yes: the entry goes.
 
 The session deletes the entry. The two sensors keep their names and their `Verifies:` lines; no
-script changes. Where the maintainer keeps the entry instead, the session deletes this ticket and
-records the reason in the hand-off of its branch.
+script changes.
 
 ## Acceptance criteria
 
