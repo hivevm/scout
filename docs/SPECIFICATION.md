@@ -86,14 +86,15 @@ wireless, telephony, and virtualization) become goals when their feature spec is
 6. **G-6** — When a host is inventoried, by an agent or remotely over SSH or WinRM, the system
    shall record its hardware, software, and operating system, on Linux, Windows, macOS, BSD, AIX,
    and Solaris.
-7. **G-7** — When an endpoint appears at another switch port, VLAN, or address, the system shall
-   record the move with its time.
+7. **G-7** — When an endpoint appears at another switch port, in another VLAN than that of its
+   latest location where both are known, or at another address, the system shall record the move
+   with its time.
 8. **G-8** — When devices report neighbours by LLDP, CDP, FDP, or EDP, the system shall form one
    link per pair of ends it can tell apart, with every report as evidence. A link is confirmed
    if both ends report it, in conflict if an end reports something else at that port, stale if
    an end did not answer, and one-sided otherwise.
 9. **G-9** — When the MAC tables of the switches are read, the system shall derive the links that
-   no neighbour protocol reports.
+   no neighbour protocol reports, where the tables leave no doubt about them.
 10. **G-10** — When ARP or IPv6 neighbour tables are read, the system shall link each MAC address
     to its IP addresses.
 11. **G-11** — When a device is queried, the system shall record its VLANs, trunks, aggregates,
