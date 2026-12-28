@@ -25,6 +25,8 @@
 #     scripts/load-test.sh [--root <dir>] [--devices <n>] [--seed <n>] [--snmp-port <port>]
 #         [--work <dir>]
 # The root defaults to this repository; the devices to 1000, the seed to 1, the port to 16161.
+# The devices lie from 1 to 65000, the port from 1 to 65535, and the seed from 0 to 2^64 - 1, the
+# simulator's; a value beyond its range, or no whole number, exits 2 before anything starts.
 # Without --work it works in a temporary directory and removes it at the end. The binaries are
 # taken from the release directory of CARGO_TARGET_DIR, else of target/ under the root.
 # It refuses to start where the limit of open files, ulimit -n, is below the devices and 64, since
@@ -62,11 +64,30 @@ while (($#)); do
   esac
 done
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "$@"
-for value in "$devices" "$seed" "$snmp_port"; do
-  [[ "$value" =~ ^[0-9]+$ ]] || { echo "load-test.sh: '$value' is no whole number — usage: $usage" >&2; exit 2; }
+# Each value is read in base 10 without its leading zeros, and passed on so. Its digits are bounded
+# before any arithmetic, so that no number wraps in bash's; the seed, a number of 64 bits for the
+# simulator, is compared as text, since bash's arithmetic holds only 63.
+for name in devices seed snmp_port; do
+  [[ "${!name}" =~ ^0*([0-9]+)$ ]] || {
+    echo "load-test.sh: '${!name}' is no whole number — usage: $usage" >&2
+    exit 2
+  }
+  printf -v "$name" '%s' "${BASH_REMATCH[1]}"
 done
-((devices >= 1 && devices <= 65000)) || { echo "load-test.sh: --devices must lie from 1 to 65000" >&2; exit 2; }
-((snmp_port >= 1 && snmp_port <= 65535)) || { echo "load-test.sh: --snmp-port must be a port" >&2; exit 2; }
+if ((${#devices} > 5)) || ((devices < 1 || devices > 65000)); then
+  echo "load-test.sh: --devices must lie from 1 to 65000" >&2
+  exit 2
+fi
+if ((${#snmp_port} > 5)) || ((snmp_port < 1 || snmp_port > 65535)); then
+  echo "load-test.sh: --snmp-port must be a port" >&2
+  exit 2
+fi
+seed_max=18446744073709551615
+# shellcheck disable=SC2071 # text, not arithmetic: of equal length, the digits compare as numbers
+if ((${#seed} > ${#seed_max})) || [[ ${#seed} -eq ${#seed_max} && "$seed" > "$seed_max" ]]; then
+  echo "load-test.sh: --seed must lie from 0 to $seed_max" >&2
+  exit 2
+fi
 # The simulator opens a socket per device, beside a few files of its own; scout counts its files
 # against a limit of its own.
 limit="$(ulimit -n)"
