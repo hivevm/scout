@@ -55,6 +55,8 @@ mod oid {
     pub const DOT1D_TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 3];
     /// `learned(3)` of `dot1dTpFdbStatus` and of `dot1qTpFdbStatus`.
     pub const FDB_LEARNED: i64 = 3;
+    /// `self(4)` of `dot1dTpFdbStatus`.
+    pub const FDB_SELF: i64 = 4;
 
     /// Q-BRIDGE-MIB, RFC 4363, `qBridgeMIB` `{ dot1dBridge 7 }`: `dot1qTpFdbPort` and
     /// `dot1qTpFdbStatus` of `dot1qTpFdbEntry` `1.3.6.1.2.1.17.7.1.2.2.1`, and `dot1qVlanFdbId` of
@@ -572,6 +574,20 @@ impl Bridge {
                 Value::Integer(oid::FDB_LEARNED),
             );
         }
+        objects
+    }
+
+    /// The objects of [`Bridge::objects`], and an entry of the status `self(4)` at bridge port 0
+    /// for `own`, the MAC address of the bridge itself.
+    #[must_use]
+    pub fn objects_owning(&self, own: [u8; 6]) -> Objects {
+        let mut objects = self.objects();
+        let index = own.map(u32::from);
+        objects.insert([oid::DOT1D_TP_FDB_PORT, &index].concat(), Value::Integer(0));
+        objects.insert(
+            [oid::DOT1D_TP_FDB_STATUS, &index].concat(),
+            Value::Integer(oid::FDB_SELF),
+        );
         objects
     }
 }

@@ -960,3 +960,85 @@ fn a_change_while_no_job_runs_is_answered_as_before_and_frees_the_gate() {
     );
     assert_eq!(*reader.communities.lock().unwrap(), [FAKE_ROTATED]);
 }
+
+// Verifies: G-9 G-10 API-forwarding-and-resolution-entries API-endpoints-by-learned-mac
+// Verifies: ARC-links-derived-from-forwarding-tables
+/// The network of the simulator binary, four devices in a ring with two endpoints each, served to
+/// a run: the API lists the 8 endpoints, each with one derived link at an access port of its
+/// switch and with its resolved address, and no derived link between two devices of the ring,
+/// which LLDP reports.
+#[test]
+fn a_run_over_the_network_derives_its_endpoints() {
+    // From 127.0.0.2 on, as `Lab::start`: the port is chosen where every lab binds first.
+    let network = simulator::network(4, Ipv4Addr::new(127, 0, 0, 2), 5, 2).unwrap();
+    let mut agents = Vec::new();
+    let mut port = 0;
+    for (address, objects) in network.objects() {
+        let at = SocketAddr::new(IpAddr::V4(address), port);
+        let agent = Agent::start(at, FAKE_COMMUNITY, objects).unwrap();
+        port = agent.address().port();
+        agents.push(agent);
+    }
+    let lab = Lab { agents, port };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.2-127.0.0.5"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]).len(), 4, "{status}");
+    assert_eq!(status["failed"], json!([]), "{status}");
+    let devices = api.list("devices");
+    let learned = |d: &Value| -> Option<String> {
+        match d["identifiers"].as_array().unwrap().as_slice() {
+            [only] if only["kind"] == "learned-mac" => Some(only["value"].as_str()?.to_owned()),
+            _ => None,
+        }
+    };
+    let endpoints: Vec<&Value> = devices.iter().filter(|d| learned(d).is_some()).collect();
+    assert_eq!(endpoints.len(), 8, "{devices:#?}");
+    assert_eq!(devices.len(), 12, "{devices:#?}");
+    for endpoint in &endpoints {
+        let resolved = endpoint["resolved"].as_array().unwrap();
+        assert_eq!(resolved.len(), 1, "{endpoint}");
+        assert_eq!(resolved[0]["mac"].as_str(), learned(endpoint).as_deref());
+        let address = resolved[0]["address"].as_str().unwrap();
+        assert!(address.parse::<Ipv4Addr>().is_ok(), "{endpoint}");
+    }
+    let id_of = |d: &&Value| d["id"].as_str().unwrap().to_owned();
+    let endpoint_ids: Vec<String> = endpoints.iter().map(id_of).collect();
+    let links = api.list("links");
+    let derived: Vec<&Value> = links.iter().filter(|l| l["state"] == "derived").collect();
+    assert_eq!(derived.len(), 8, "{links:#?}");
+    assert_eq!(links.len() - derived.len(), 4, "{links:#?}");
+    let mut linked = Vec::new();
+    let mut access_ports = Vec::new();
+    for link in derived {
+        let ends = link["ends"].as_array().unwrap();
+        let (switch, endpoint): (Vec<&Value>, Vec<&Value>) = ends
+            .iter()
+            .partition(|end| !endpoint_ids.contains(&end["device"].as_str().unwrap().to_owned()));
+        assert_eq!((switch.len(), endpoint.len()), (1, 1), "{link:#}");
+        assert_eq!(endpoint[0]["port"]["name"], "", "{link:#}");
+        let name = switch[0]["port"]["name"].as_str().unwrap();
+        assert!(!["ge1", "ge2"].contains(&name), "a ring port: {link:#}");
+        assert!(switch[0]["port"]["interface"].is_u64(), "{link:#}");
+        linked.push(endpoint[0]["device"].as_str().unwrap().to_owned());
+        access_ports.push((
+            switch[0]["device"].as_str().unwrap().to_owned(),
+            name.to_owned(),
+        ));
+    }
+    linked.sort();
+    let mut expected = endpoint_ids.clone();
+    expected.sort();
+    assert_eq!(linked, expected, "each endpoint has one derived link");
+    access_ports.sort();
+    access_ports.dedup();
+    assert_eq!(
+        access_ports.len(),
+        8,
+        "each endpoint at an access port of its own"
+    );
+}

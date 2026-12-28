@@ -362,7 +362,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `fuzz` enables it, so a build of the workspace compiles it, and a build of `app` alone leaves it
   out. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
   standard library alone, which the end-to-end tests of `app` query, with the objects of a device
-  and of the forwarding table of a bridge by BRIDGE-MIB (`Bridge`) or by Q-BRIDGE-MIB with its
+  and of the forwarding table of a bridge by BRIDGE-MIB (`Bridge`, with an entry of the bridge's
+  own MAC address as `self` by `objects_owning`) or by Q-BRIDGE-MIB with its
   VLAN map (`VlanBridge`), and of the two resolution tables of IP-MIB (`Resolver`), and its
   function `respond`, which answers a message as
   such an agent does.
@@ -374,6 +375,17 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   through `respond` of `adapter-snmp`, so it needs a limit of open files above the devices; a
   seed fixes the data, so two runs see the same. Each device has the system group, four
   interfaces, and four LLDP neighbours, a ring and a chord, each link reported from both ends.
+  `--endpoints <k>`, 0 where not given, gives each device `k` access ports from `ge5` on, each
+  with one endpoint whose MAC and IPv4 address come from the seed and the device's place; above 0,
+  each device serves a forwarding table of BRIDGE-MIB, its own MAC address as `self`, every other
+  device's learned at the ring port that leads to it, and its endpoints at their access ports, and
+  a resolution table of IP-MIB of its endpoints' addresses. At 0 it serves no table. A run over it
+  derives the endpoints, their derived links, and their resolved addresses, which
+  `a_run_over_the_network_derives_its_endpoints` in `crates/app/tests/run.rs` holds. A known
+  limit: each forwarding table holds every other device, so the tables grow with the square of
+  the devices: 1,000 devices with 2 endpoints each take 400 MB against 19 MB without, so 50,000
+  do not fit in memory. `scripts/load-test.sh` passes `--endpoints` where `LOAD_TEST_ENDPOINTS`
+  is set.
   `simulator census` counts the observations a database stores, by kind, through
   `SqliteRepository::census`.
   `scripts/load-test.sh` runs both against `scout serve`, on a human's instruction. A known

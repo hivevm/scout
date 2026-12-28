@@ -2,11 +2,14 @@
 //!
 //! ```text
 //! simulator serve --devices <n> --first <address> --port <port> --community <c> --seed <s>
+//!                  [--endpoints <k>]
 //! simulator census --database <path>
 //! simulator record --database <path> --origin <text>
 //! ```
 //!
 //! `serve` answers SNMPv2c for the generated network of `simulator::network` until it is killed.
+//! `--endpoints`, from 0 to 255 and 0 where it is not given, gives each device that many endpoints
+//! and, above 0, a forwarding and a resolution table.
 //! Each device has a UDP socket of its own, bound to its loopback address and the one UDP port they
 //! all use, and tokio waits on all of them by epoll. A socket per device answers from the address
 //! it was asked at without a control message; 50,000 of them need a soft limit of open files above
@@ -31,7 +34,7 @@ use adapter_sqlite::{SqliteRepository, SystemClock};
 use simulator::recording;
 
 const USAGE: &str = "usage: simulator serve --devices <n> --first <address> --port <port> \
-                     --community <community> --seed <seed>\n       \
+                     --community <community> --seed <seed> [--endpoints <k>]\n       \
                      simulator census --database <path>\n       \
                      simulator record --database <path> --origin <text>";
 
@@ -64,13 +67,16 @@ fn run(args: &[String]) -> Result<(), String> {
                     .map(|pair| pair[1].as_str())
                     .ok_or_else(|| format!("{name} is missing\n{USAGE}"))
             };
-            if rest.len() != 10 {
-                return Err(USAGE.into());
-            }
             let parse = |name: &str| -> Result<u64, String> {
                 get(name)?
                     .parse()
                     .map_err(|_| format!("{name} must be a whole number"))
+            };
+            let endpoints = match rest.len() {
+                10 => 0,
+                12 => u8::try_from(parse("--endpoints")?)
+                    .map_err(|_| "--endpoints must lie from 0 to 255".to_owned())?,
+                _ => return Err(USAGE.into()),
             };
             let count = usize::try_from(parse("--devices")?).map_err(|e| e.to_string())?;
             let first: Ipv4Addr = get("--first")?
@@ -81,8 +87,8 @@ fn run(args: &[String]) -> Result<(), String> {
                 .filter(|&p| p != 0)
                 .ok_or("--port must be a port")?;
             let community = get("--community")?.as_bytes().to_vec();
-            let network =
-                simulator::network(count, first, parse("--seed")?).map_err(|e| e.to_string())?;
+            let network = simulator::network(count, first, parse("--seed")?, endpoints)
+                .map_err(|e| e.to_string())?;
             serve(network, port, community)
         }
         _ => Err(USAGE.into()),
@@ -114,12 +120,12 @@ fn serve(network: simulator::Network, port: u16, community: Vec<u8>) -> Result<(
         return Err("--devices must not be zero".into());
     };
     let mut bound = Vec::with_capacity(count);
-    for (address, device) in network.devices {
+    for (address, objects) in network.objects() {
         let at = SocketAddr::from((address, port));
         let socket =
             std::net::UdpSocket::bind(at).map_err(|e| format!("{at} does not bind: {e}"))?;
         socket.set_nonblocking(true).map_err(|e| e.to_string())?;
-        bound.push((socket, device.objects()));
+        bound.push((socket, objects));
     }
     let community: Arc<[u8]> = community.into();
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
