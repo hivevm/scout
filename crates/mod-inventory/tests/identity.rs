@@ -278,6 +278,46 @@ fn a_later_answer_without_components_stays_with_the_device_at_its_address() {
     assert_eq!(devices[0].addresses, [A]);
 }
 
+// Verifies: API-devices-merge-by-identifier-strength G-5
+#[test]
+fn a_device_whose_own_subject_later_brings_a_serial_number_records_no_merge() {
+    // The second sighting holds the serial number the first did not, so its sides differ: only
+    // its subject, which founded the device, tells it is no other device joining.
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A)]).system(ZYXEL),
+            Probe::new("r2", 2_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ],
+        vec![],
+    );
+    assert_eq!(which(&devices), ["lab/serial=890:S at [192.0.2.10]"]);
+    assert!(devices[0].merges.is_empty(), "{devices:#?}");
+}
+
+// Verifies: API-devices-merge-by-identifier-strength G-5
+#[test]
+fn an_address_asked_before_the_epoch_was_last_seen_then() {
+    // Times before the epoch are negative, below the default of a time, so that a sighting must
+    // start at the time of its first observation, not at the default raised to it.
+    let devices = derive(
+        vec![
+            Probe::new("r1", -2_000, &[("address", A)])
+                .system(ZYXEL)
+                .chassis("S"),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    let seen = &devices[0].address_history;
+    assert_eq!(history(&devices[0]), [A]);
+    assert_eq!(
+        (seen[0].first_seen_ms, seen[0].last_seen_ms),
+        (-2_000, -2_000)
+    );
+}
+
 // Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
 #[test]
 fn i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both() {
