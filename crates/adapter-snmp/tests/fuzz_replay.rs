@@ -58,6 +58,7 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Addresses => of_kind(observations, kinds::NET_ADDRESS),
         Path::Lldp | Path::Cdp => of_kind(observations, kinds::NEIGHBOR),
         Path::Forwarding => of_kind(observations, kinds::FORWARDING),
+        Path::VlanForwarding => of_kind(observations, kinds::FORWARDING),
     };
     payloads.any(|payload| match path {
         Path::System => System::decode(payload).is_ok_and(|s| !s.name.is_empty()),
@@ -66,6 +67,7 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Addresses => Address::decode(payload).is_ok_and(|a| !a.address.is_empty()),
         Path::Lldp | Path::Cdp => Neighbor::decode(payload).is_ok_and(|n| !n.name.is_empty()),
         Path::Forwarding => Forwarding::decode(payload).is_ok_and(|f| !f.mac.is_empty()),
+        Path::VlanForwarding => Forwarding::decode(payload).is_ok_and(|f| f.vlan != 0),
     })
 }
 
@@ -130,6 +132,31 @@ fn the_seeds_of_the_forwarding_table_replay_and_one_gives_an_entry_without_a_mac
         .filter(|o| o.kind == Some(Kind::of(kinds::FORWARDING.0, kinds::FORWARDING.1)))
         .map(|o| Forwarding::decode(o.payload.as_slice()).unwrap())
         .collect();
+    assert!(
+        entries
+            .iter()
+            .any(|f| f.mac.is_empty() && f.bridge_port != 0),
+        "{entries:?}"
+    );
+}
+
+/// The seeds of the forwarding table of Q-BRIDGE-MIB replay: one gives an entry its VLAN by the
+/// map of its filtering database, and one holds a row whose index gives no MAC address of six
+/// bytes, whose entry comes with `mac` empty and keeps its bridge port.
+// Verifies: API-forwarding-and-resolution-entries Q-8
+#[test]
+fn the_seeds_of_the_vlan_aware_table_replay_and_one_gives_an_entry_without_a_mac_address() {
+    let entries: Vec<Forwarding> = inputs(Path::VlanForwarding)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("seed-"))
+        .flat_map(|(_, bytes)| observe(Path::VlanForwarding, &bytes))
+        .filter(|o| o.kind == Some(Kind::of(kinds::FORWARDING.0, kinds::FORWARDING.1)))
+        .map(|o| Forwarding::decode(o.payload.as_slice()).unwrap())
+        .collect();
+    assert!(
+        entries.iter().any(|f| !f.mac.is_empty() && f.vlan != 0),
+        "{entries:?}"
+    );
     assert!(
         entries
             .iter()

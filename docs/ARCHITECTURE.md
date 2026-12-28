@@ -270,10 +270,18 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
   of the job that the target answers, it reads the system group and the engine ID, then the
   ENTITY-MIB, IF-MIB, and IP-MIB tables, then the neighbour tables of LLDP-MIB and CISCO-CDP-MIB,
-  then the forwarding table `dot1dTpFdbTable` of BRIDGE-MIB, column by column with GetBulk; it
-  sends no Set. It sends each forwarding entry as one `topology.forwarding/1`, its bridge port
-  mapped to its interface by `dot1dBasePortIfIndex`, which it reads only where the table has a row
-  ([API-forwarding-and-resolution-entries](adr/API-forwarding-and-resolution-entries.md)).
+  then the forwarding table `dot1qTpFdbTable` of Q-BRIDGE-MIB, or `dot1dTpFdbTable` of BRIDGE-MIB
+  where the first has no row, column by column with GetBulk; it sends no Set. It sends each
+  forwarding entry as one `topology.forwarding/1`, whatever its status, mgmt as `static`, its
+  bridge port mapped to its interface by `dot1dBasePortIfIndex`, which it reads only where the
+  table has a row. An entry of Q-BRIDGE-MIB carries the VLAN of its filtering database where
+  `dot1qVlanFdbId` of `dot1qVlanCurrentTable` maps exactly one VLAN to it, a VLAN counted once
+  across its time marks, and 0 otherwise, every entry 0 where the map was cut off; it reads that
+  map only where `dot1qTpFdbTable` has a row. An entry of BRIDGE-MIB carries VLAN 0
+  ([API-forwarding-and-resolution-entries](adr/API-forwarding-and-resolution-entries.md)). A known
+  limit: a switch that gives its forwarding table per VLAN alone, by a community or a v3 context
+  per VLAN, gives the reader the table of its default VLAN only, so its endpoints in other VLANs
+  stay unknown; the backlog holds that reading.
   Its system answer names the vendor of an enterprise number in its own short table of the IANA
   registry, and the model where a vendor's devices give it as their description, so that no
   vendor name stands in the core. A table read to its end is a complete list, and its component
@@ -294,11 +302,14 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   flight ends on the client it began with.
   Its tests query an agent of async-snmp in the test process, and a responder of their own that
   pads DES and 3DES with a whole block. Its cargo feature `fuzzing` opens a hidden seam, the
-  decoding of a query fed with answers a script of bytes makes up, one path per part of the query;
+  decoding of a query fed with answers a script of bytes makes up, one path per part of the query,
+  among them `snmp_forwarding` for BRIDGE-MIB's forwarding table and `snmp_vlan_forwarding` for
+  Q-BRIDGE-MIB's with its VLAN map, each with the map of the bridge ports;
   `fuzz` enables it, so a build of the workspace compiles it, and a build of `app` alone leaves it
   out. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
   standard library alone, which the end-to-end tests of `app` query, with the objects of a device
-  and of the forwarding table of a bridge, and its function `respond`, which answers a message as
+  and of the forwarding table of a bridge by BRIDGE-MIB (`Bridge`) or by Q-BRIDGE-MIB with its
+  VLAN map (`VlanBridge`), and its function `respond`, which answers a message as
   such an agent does.
 - **`simulator`** — the binary of the load test of Q-5 and of the recordings of real devices, of
   the role other. One run of the load test over 50,000 simulated devices took 31 minutes on 24

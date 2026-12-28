@@ -70,3 +70,10 @@ path = "fuzz_targets/snmp_forwarding.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "snmp_vlan_forwarding"
+path = "fuzz_targets/snmp_vlan_forwarding.rs"
+test = false
+doc = false
+bench = false

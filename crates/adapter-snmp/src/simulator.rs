@@ -53,8 +53,15 @@ mod oid {
     pub const DOT1D_BASE_PORT_IF_INDEX: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 1, 4, 1, 2];
     pub const DOT1D_TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 2];
     pub const DOT1D_TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 3];
-    /// `learned(3)` of `dot1dTpFdbStatus`.
+    /// `learned(3)` of `dot1dTpFdbStatus` and of `dot1qTpFdbStatus`.
     pub const FDB_LEARNED: i64 = 3;
+
+    /// Q-BRIDGE-MIB, RFC 4363, `qBridgeMIB` `{ dot1dBridge 7 }`: `dot1qTpFdbPort` and
+    /// `dot1qTpFdbStatus` of `dot1qTpFdbEntry` `1.3.6.1.2.1.17.7.1.2.2.1`, and `dot1qVlanFdbId` of
+    /// `dot1qVlanCurrentEntry` `1.3.6.1.2.1.17.7.1.4.2.1`.
+    pub const DOT1Q_TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 2];
+    pub const DOT1Q_TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 3];
+    pub const DOT1Q_VLAN_FDB_ID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 3];
 
     /// `networkAddress(5)` of `LldpChassisIdSubtype`.
     pub const CHASSIS_NETWORK_ADDRESS: i64 = 5;
@@ -548,6 +555,52 @@ impl Bridge {
             );
             objects.insert(
                 [oid::DOT1D_TP_FDB_STATUS, &index].concat(),
+                Value::Integer(oid::FDB_LEARNED),
+            );
+        }
+        objects
+    }
+}
+
+/// The forwarding table of a VLAN-aware bridge the agents of a test simulate, served by
+/// Q-BRIDGE-MIB beside the objects of its [`Device`], with the map of its bridge ports of
+/// BRIDGE-MIB.
+#[derive(Clone, Debug, Default)]
+pub struct VlanBridge {
+    /// Each bridge port, with the interface index it maps to.
+    pub ports: Vec<(u32, u32)>,
+    /// Each VLAN, by its VLAN ID, with the filtering database it uses.
+    pub vlans: Vec<(u32, u32)>,
+    /// Each MAC address the bridge learned, with the filtering database it learned it in and the
+    /// bridge port it learned it at.
+    pub learned: Vec<([u8; 6], u32, u32)>,
+}
+
+impl VlanBridge {
+    /// The objects of the bridge: `dot1dBasePortTable`, indexed by the bridge port;
+    /// `dot1qVlanCurrentTable`, indexed by the time mark 0 and the VLAN ID; and `dot1qTpFdbTable`,
+    /// indexed by the filtering database and the six octets of the MAC address.
+    #[must_use]
+    pub fn objects(&self) -> Objects {
+        let mut objects = Bridge {
+            ports: self.ports.clone(),
+            learned: Vec::new(),
+        }
+        .objects();
+        for (vlan, database) in &self.vlans {
+            objects.insert(
+                [oid::DOT1Q_VLAN_FDB_ID, &[0, *vlan]].concat(),
+                Value::Gauge32(*database),
+            );
+        }
+        for (mac, database, port) in &self.learned {
+            let index = [&[*database], mac.map(u32::from).as_slice()].concat();
+            objects.insert(
+                [oid::DOT1Q_TP_FDB_PORT, &index].concat(),
+                Value::Integer(i64::from(*port)),
+            );
+            objects.insert(
+                [oid::DOT1Q_TP_FDB_STATUS, &index].concat(),
                 Value::Integer(oid::FDB_LEARNED),
             );
         }

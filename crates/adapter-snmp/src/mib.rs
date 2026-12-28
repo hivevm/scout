@@ -159,8 +159,9 @@ pub(crate) mod bridge {
     pub const TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 2];
     pub const TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 4, 3, 1, 3];
 
-    /// The status of `topology.forwarding/1` for a `dot1dTpFdbStatus`: learned(3), self(4),
-    /// mgmt(5) as `static`, invalid(2), and every other value as `other`.
+    /// The status of `topology.forwarding/1` for a `dot1dTpFdbStatus`, and for a
+    /// `dot1qTpFdbStatus` of the same values: learned(3), self(4), mgmt(5) as `static`,
+    /// invalid(2), and every other value as `other`.
     pub fn status(number: i32) -> &'static str {
         use core_model::kinds::forwarding_status;
         match number {
@@ -171,4 +172,16 @@ pub(crate) mod bridge {
             _ => forwarding_status::OTHER,
         }
     }
+}
+
+/// Q-BRIDGE-MIB, RFC 4363, `qBridgeMIB` `{ dot1dBridge 7 }` `1.3.6.1.2.1.17.7`: the columns of
+/// `dot1qTpFdbEntry` `1.3.6.1.2.1.17.7.1.2.2.1`, indexed by `dot1qFdbId` and `dot1qTpFdbAddress`,
+/// the filtering database and the six octets of a MAC address, with the statuses of
+/// [`bridge::status`]; and the column `dot1qVlanFdbId` of `dot1qVlanCurrentEntry`
+/// `1.3.6.1.2.1.17.7.1.4.2.1`, indexed by the `TimeFilter` `dot1qVlanTimeMark` and
+/// `dot1qVlanIndex`, which maps each VLAN to its filtering database.
+pub(crate) mod q_bridge {
+    pub const TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 2];
+    pub const TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 3];
+    pub const VLAN_FDB_ID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 3];
 }
