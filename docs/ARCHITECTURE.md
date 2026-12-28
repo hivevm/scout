@@ -289,7 +289,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   table is an access port, so an endpoint behind it is linked there and the port is shared, and an
   endpoint of a queried switch also learned there gets no link, no location, and no move; an
   endpoint that moved away from a silent switch has no link, since that switch keeps its lists in
-  force.
+  force until its subjects end.
   It gives each endpoint that a listed link of forwarding entries places a location: the forwarding
   device and its port, the VLAN the entries name where they name one, the addresses the endpoint
   lists as resolved to it, the time it was first seen there, and the entries as its evidence. From
@@ -301,9 +301,14 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   move. The move's time is the earliest `observed_at_ms` of the observations that show what
   differs, the entries of the new port or VLAN or the resolution entries of the new address, and
   they are its evidence. A device without a location now records no move, and the topology drops
-  no move ([ARC-moves-kept-by-the-topology](adr/ARC-moves-kept-by-the-topology.md)). Known limits:
-  an endpoint last learned at a switch that stays silent or is no longer asked keeps its stale link
-  and its latest location, placed, without a bound; and an endpoint that the inventory gives a new
+  no move ([ARC-moves-kept-by-the-topology](adr/ARC-moves-kept-by-the-topology.md)). An endpoint
+  last learned at a switch that stays silent or is no longer asked keeps its stale link and its
+  latest location, placed, until the switch's subjects end, one retention after its last answer.
+  The derivation after that prune finds no list of the switch: the switch and the endpoint leave
+  the devices, the link goes, and the latest location turns left, stamped by that derivation, so
+  it goes one retention later
+  ([API-subject-data-ends-after-absence §39](adr/API-subject-data-ends-after-absence.md)). Known
+  limit: an endpoint that the inventory gives a new
   identifier, in the cases the continuation of `mod-inventory` leaves out, keeps the latest
   location of its old identifier, left, and gets one of its new identifier without a move, so a
   move across that change is lost.
@@ -466,7 +471,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   port through `spawn_blocking` and writes no log.
 - **`adapter-memory`** — the repository, the token port, and the credential store in memory, for
   tests and the golden path. It stamps a latest location by the clock of the system, or by the
-  `Clock` that `MemoryRepository::with_clock` takes.
+  `Clock` that `MemoryRepository::with_clock` takes. It has no prune, so it keeps no last answer
+  and ends no subject.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored
   change with the time of its transaction and prunes changes older than the retention. Its prune
@@ -481,8 +487,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   marks of the scopes not yet derived, from schema version 8. From schema version 9 it keeps the
   latest locations and the moves in tables of their own, each row with its device as a column a
   filter finds it by, a location's stamp and a move's time as columns too; it stamps a latest
-  location from the clock it stamps changes with. It migrates a database of an earlier schema
-  version as it opens it.
+  location from the clock it stamps changes with. From schema version 10 it keeps each subject's
+  last answer, by the subject and the scope, set by each batch that shows the subject answered,
+  also one that stores nothing, and each change's subject and whether it is a correction by hand
+  as columns. Its prune first ends each subject whose last answer is older than the retention:
+  it deletes the subject's changes, but its corrections by hand, and its last answer, and marks
+  the scope ([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)).
+  It migrates a database of an earlier schema version as it opens it; the step to version 10
+  decodes each stored envelope for its subject and stamps each subject with a change other than a
+  correction by hand with the time of the step.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
   a SQLite file from a `Config` of the database, the key file, the retention, and the move
@@ -493,10 +506,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   the `Parts` beside the `Config`: the collector, which it wires behind a `Gate` that the runs and
   the keyring share, and which the keyring closes while it writes a change; the clock of the
   database; what makes the core's repository of the database, so that a test hands the start
-  a derivation that fails; and the prune after each run and the log of a prune that failed, which
-  a test watches or makes fail. It passes the prune the retention and the move retention of the
-  `Config`, 90 days each by default, so that the prune deletes the latest locations left longer
-  than the first
+  a derivation that fails; and the prune after each run and the log of a prune that failed, or of
+  the derivation after it that failed, which a test watches or makes fail. It passes the prune
+  the retention and the move retention of the `Config`, 90 days each by default, so that the prune
+  ends the subjects whose last answer is older than the first, deletes the latest locations left
+  longer than the first
   and the moves older than the second, which extends clauses 8, 12, and 15 of
   API-derive-per-wave. `scout serve` passes the collector of SNMP and keeps the rest as
   `Parts::new` makes it. `App::server` binds the REST API
@@ -565,15 +579,25 @@ later derivation reads them back; they cannot be derived anew from the observati
 The credentials stand sealed in the same database, and the key that opens them in the key file
 of the server alone, which must be backed up apart from it: a lost key file loses every
 credential.
-`App::prune` deletes the changes older than the retention, keeping the lists in force of each
+`App::prune` first ends each subject whose last answer is older than the retention. A subject's
+last answer is the stamp of the last batch that showed it answer: an observation of another kind
+than `collect.failure/1` and not a correction by hand, or a failure beside such an observation
+whose subject holds every identifier of the failure's; a subject without one counts from its
+oldest change, and one of corrections by hand alone has no end. The end deletes the subject's
+changes, but its corrections by hand, and its last answer, and marks the scope. The prune then
+deletes the changes older than the retention, keeping the lists in force of each
 subject and kind in each scope: its last complete list whole and each incomplete observation
 stored after it, or, of a key without a complete list, each of its observations. After them it
 deletes each latest location left longer than the retention and each move older than the move
-retention, by the same clock, and no other result. The server prunes at the end of each run: its
+retention, by the same clock, and no other result. Once the prune committed, `app` derives each
+marked scope, so the devices and links of a subject that ended go at once; a derivation that
+fails there leaves its scope marked and is logged as a prune that failed is
+([API-subject-data-ends-after-absence §34, §35](adr/API-subject-data-ends-after-absence.md)).
+The server prunes at the end of each run: its
 driver prunes once in the run's thread, after the run's status reads completed, through the
-repository's one connection. A prune that fails is logged to the standard error by the run and
-the store's error, and fails nothing of the run. The repository grows only through runs and
-corrections by hand, so no timer prunes.
+repository's one connection, and then derives. A prune that fails is logged to the standard error
+by the run and the store's error, derives nothing, and fails nothing of the run. The repository
+grows only through runs and corrections by hand, so no timer prunes.
 
 A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start ranges. The
 `Runner` of `core-app` begins it, and `app` drives it in a thread of its own, wave by wave: it asks

@@ -1,4 +1,6 @@
-//! A repository that keeps everything in memory and loses it on exit.
+//! A repository that keeps everything in memory and loses it on exit. It has no prune, so it
+//! keeps no last answer and ends no subject: nothing it holds outlives its process
+//! (API-subject-data-ends-after-absence §34, *Latitude*).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

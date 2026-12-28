@@ -1,17 +1,19 @@
 //! The repository in one SQLite database file, through rusqlite with SQLite bundled and called
-//! synchronously (API-derive-per-wave).
+//! synchronously (API-subject-data-ends-after-absence).
 //!
 //! One connection, behind a lock, carries every read and every write (§3). A batch and the marks
 //! of its scopes commit in one transaction (§4), and the derivation of a marked scope and the
 //! removal of its mark in another (§5). Each stored observation carries the time of its
-//! transaction from the clock the caller supplies (§7), by which [`prune`] removes old changes
-//! (§8), and by the same clock the latest locations left and the moves past their retention
+//! transaction from the clock the caller supplies (§7), and each subject the time of the last
+//! batch that showed it answer (§33). By them [`prune`] ends each subject whose last answer is
+//! older than the retention, and marks its scope (§34), then removes old changes (§8), and by the
+//! same clock the latest locations left and the moves past their retention
 //! (ARC-moves-kept-by-the-topology §2, §6).
 //!
 //! [`prune`]: SqliteRepository::prune
 
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -24,11 +26,12 @@ use core_app::{
     ScopedMove, SealedCredential, Store, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
     to_store,
 };
+use core_model::kinds::{CORRECTION, FAILURE, LINK_CORRECTION};
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{
-    AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Merge, Name, Observation,
-    Resolved, Scope,
+    AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge, Name,
+    Observation, Resolved, Scope,
 };
 use prost::Message;
 use rusqlite::types::Value;
@@ -63,7 +66,7 @@ impl From<Duration> for Retention {
 
 /// The version of the schema, kept in `PRAGMA user_version` (§9): one more than the steps of
 /// [`MIGRATIONS`].
-const SCHEMA_VERSION: u32 = 9;
+const SCHEMA_VERSION: u32 = 10;
 
 /// The tables of schema version 1.
 ///
@@ -131,7 +134,14 @@ CREATE INDEX devices_by_id ON devices (id);
 ///   its device as a column, by which a filter finds it. A location row holds its stamp as a
 ///   column, a move row its time, by which a prune finds them. Version 8 kept neither, so the
 ///   step adds no row and leaves every other table as it is.
-const MIGRATIONS: [&str; 8] = [
+/// - Version 10 adds to `observations` the `subject` of each, encoded as [`subject_key`] encodes
+///   it, and `by_hand`, whether it is a correction by hand, by which a prune ends a subject; and
+///   `answers`, the last answer of each subject by that encoding
+///   (API-subject-data-ends-after-absence §33, §36). Only the decoded envelope holds the subject,
+///   so [`answers_step`] fills both columns after this SQL, and stamps each subject with a stored
+///   observation other than a correction by hand with the time of the step. It leaves every other
+///   table as it is.
+const MIGRATIONS: [&str; 9] = [
     "
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
@@ -247,6 +257,15 @@ CREATE INDEX moves_by_scope ON moves (derive_scope, module, position);
 CREATE INDEX moves_by_device ON moves (device);
 CREATE INDEX moves_by_time ON moves (at_ms);
 ",
+    "
+ALTER TABLE observations ADD COLUMN subject BLOB NOT NULL DEFAULT x'';
+ALTER TABLE observations ADD COLUMN by_hand INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX observations_by_subject ON observations (subject, by_hand);
+CREATE TABLE answers (
+    subject BLOB PRIMARY KEY,
+    answered_ms INTEGER NOT NULL
+);
+",
 ];
 
 /// The clock of the system.
@@ -292,6 +311,9 @@ impl SqliteRepository {
             for step in &MIGRATIONS[first_step..] {
                 tx.execute_batch(step).map_err(failed)?;
             }
+            if version < 10 {
+                answers_step(&tx, millis(clock.now()))?;
+            }
             tx.pragma_update(None, "user_version", SCHEMA_VERSION)
                 .map_err(failed)?;
             tx.commit().map_err(failed)?;
@@ -302,16 +324,20 @@ impl SqliteRepository {
         })
     }
 
-    /// Deletes each stored observation older than the retention of the observations that is not
-    /// in force: it keeps the lists in force of each subject and kind in each scope, however old
-    /// (API-lists-in-force-by-order §11). They are the last complete list of a key, whole, and each
-    /// incomplete observation stored after its first entry; of a key without a complete list, each
-    /// of its observations.
+    /// Ends each subject whose last answer is older than the retention of the observations, and,
+    /// of a subject without a last answer, whose oldest observation other than a correction by
+    /// hand is: it deletes every observation of the subject but a correction by hand, and its last
+    /// answer, and marks each scope it deleted an observation in. A subject of corrections by hand
+    /// alone has no end (API-subject-data-ends-after-absence §33, §34).
+    /// It then deletes each stored observation older than that retention that is not in force: it
+    /// keeps the lists in force of each subject and kind in each scope, however old (§8, §32).
+    /// They are the last complete list of a key, whole, and each incomplete observation stored
+    /// after its first entry; of a key without a complete list, each of its observations.
     /// After them it deletes each latest location whose stamp is older than that retention, and
     /// none without a stamp, and each move whose time lies more than the move retention before
-    /// now (ARC-moves-kept-by-the-topology §2, §6). It deletes no other result. All three
-    /// deletions read the time from the clock the observations are stamped by, and commit
-    /// together. It returns how many rows it deleted.
+    /// now (ARC-moves-kept-by-the-topology §2, §6). It deletes no other result. Every deletion
+    /// reads the time from the clock the observations are stamped by, and all commit together
+    /// with the marks. It returns how many observations, latest locations, and moves it deleted.
     ///
     /// # Errors
     ///
@@ -322,6 +348,7 @@ impl SqliteRepository {
         let oldest_kept = |kept: Duration| now.checked_sub(kept).map_or(i64::MIN, millis);
         let mut connection = self.lock()?;
         let tx = connection.transaction().map_err(failed)?;
+        let ended = end(&tx, oldest_kept(retention.observations))?;
         let observations = tx
             .execute(
                 // Per key, the `list` of its last complete list, which `in_force` reads too.
@@ -347,7 +374,7 @@ impl SqliteRepository {
             )
             .map_err(failed)?;
         tx.commit().map_err(failed)?;
-        Ok(observations + locations + moves)
+        Ok(ended + observations + locations + moves)
     }
 
     /// How many observations are stored, by their kind, as `name/version`. The load test reports
@@ -416,15 +443,150 @@ fn millis(time: SystemTime) -> i64 {
 /// the subject in a fixed order, and the kind. Protobuf writes its fields in the order of their
 /// numbers, so equal envelopes encode to equal bytes.
 fn key(observation: &Observation) -> Vec<u8> {
+    encoded(observation, observation.kind.clone())
+}
+
+/// What makes two observations about the same subject in the same scope, encoded as [`key`]
+/// without the kind: a subject ends by it (API-subject-data-ends-after-absence §33, §34).
+fn subject_key(observation: &Observation) -> Vec<u8> {
+    encoded(observation, None)
+}
+
+/// An envelope of only the scope, the subject in a fixed order, and the kind given, encoded.
+fn encoded(observation: &Observation, kind: Option<Kind>) -> Vec<u8> {
     let mut subject = observation.subject.clone();
     subject.sort_by(|a, b| (&a.kind, &a.value).cmp(&(&b.kind, &b.value)));
     Observation {
         scope: observation.scope.clone(),
         subject,
-        kind: observation.kind.clone(),
+        kind,
         ..Observation::default()
     }
     .encode_to_vec()
+}
+
+/// Whether the observation is a correction by hand: a merge or a split of devices set by hand, or
+/// a link set by hand (ARC-hand-set-links-are-corrections). It shows no answer and does not end
+/// (API-subject-data-ends-after-absence §33, §34).
+fn by_hand(observation: &Observation) -> bool {
+    observation.is(CORRECTION) || observation.is(LINK_CORRECTION)
+}
+
+/// The subjects of the batch that answered, by [`subject_key`]
+/// (API-subject-data-ends-after-absence §33): the subject of each observation that shows an
+/// answer, of another kind than `collect.failure/1` and not a correction by hand, and the subject
+/// of each failure beside such an observation of the same scope whose subject holds every
+/// identifier of the failure's. It reads the kind and the subject alone, no payload
+/// (ARC-protobuf-schemas §5).
+fn answered(batch: &Batch) -> BTreeSet<Vec<u8>> {
+    let shows = |o: &Observation| !o.is(FAILURE) && !by_hand(o);
+    let answers: Vec<&Observation> = batch.observations.iter().filter(|o| shows(o)).collect();
+    let beside_an_answer = |failure: &Observation| {
+        answers.iter().any(|answer| {
+            answer.scope == failure.scope
+                && failure.subject.iter().all(|i| answer.subject.contains(i))
+        })
+    };
+    batch
+        .observations
+        .iter()
+        .filter(|o| shows(o) || (o.is(FAILURE) && beside_an_answer(o)))
+        .map(subject_key)
+        .collect()
+}
+
+/// Sets the last answer of each subject of the batch that answered to `now_ms`, the stamp of the
+/// batch's transaction, also where the batch stores none of its observations
+/// (API-subject-data-ends-after-absence §33).
+fn answer(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<(), StoreError> {
+    let mut upsert = tx
+        .prepare_cached(
+            "INSERT INTO answers (subject, answered_ms) VALUES (?1, ?2)
+             ON CONFLICT (subject) DO UPDATE SET answered_ms = excluded.answered_ms",
+        )
+        .map_err(failed)?;
+    for subject in answered(batch) {
+        upsert.execute(params![subject, now_ms]).map_err(failed)?;
+    }
+    Ok(())
+}
+
+/// Ends each subject whose last answer is older than `oldest_kept`, and each subject without a
+/// last answer whose oldest observation other than a correction by hand is: it deletes the
+/// subject's observations but its corrections by hand, and its last answer, and marks each scope
+/// it deleted an observation in. It returns how many observations it deleted
+/// (API-subject-data-ends-after-absence §33, §34).
+fn end(tx: &Transaction<'_>, oldest_kept: i64) -> Result<usize, StoreError> {
+    let ended: Vec<Vec<u8>> = {
+        let mut statement = tx
+            .prepare_cached(
+                "SELECT subject FROM answers WHERE answered_ms < ?1
+                 UNION
+                 SELECT subject FROM observations
+                 WHERE by_hand = 0 AND subject NOT IN (SELECT subject FROM answers)
+                 GROUP BY subject HAVING MIN(stored_at_ms) < ?1",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map(params![oldest_kept], |row| row.get(0))
+            .map_err(failed)?;
+        rows.collect::<Result<_, _>>().map_err(failed)?
+    };
+    let mut mark = tx
+        .prepare_cached(
+            "INSERT OR IGNORE INTO marks (scope)
+             SELECT DISTINCT scope FROM observations WHERE subject = ?1 AND by_hand = 0",
+        )
+        .map_err(failed)?;
+    let mut delete = tx
+        .prepare_cached("DELETE FROM observations WHERE subject = ?1 AND by_hand = 0")
+        .map_err(failed)?;
+    let mut forget = tx
+        .prepare_cached("DELETE FROM answers WHERE subject = ?1")
+        .map_err(failed)?;
+    let mut deleted = 0;
+    for subject in &ended {
+        mark.execute(params![subject]).map_err(failed)?;
+        deleted += delete.execute(params![subject]).map_err(failed)?;
+        forget.execute(params![subject]).map_err(failed)?;
+    }
+    Ok(deleted)
+}
+
+/// The step to schema version 10 after its SQL (API-subject-data-ends-after-absence §36): it sets
+/// the subject and `by_hand` of each stored observation from its decoded envelope, and stamps each
+/// subject with a stored observation other than a correction by hand with `now_ms`, the time of
+/// the step by the clock the observations are stamped by. The step so errs towards ending nothing
+/// for one retention after it.
+fn answers_step(tx: &Transaction<'_>, now_ms: i64) -> Result<(), StoreError> {
+    let rows: Vec<(i64, Vec<u8>)> = {
+        let mut statement = tx
+            .prepare("SELECT seq, envelope FROM observations")
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(failed)?;
+        rows.collect::<Result<_, _>>().map_err(failed)?
+    };
+    let mut set = tx
+        .prepare("UPDATE observations SET subject = ?1, by_hand = ?2 WHERE seq = ?3")
+        .map_err(failed)?;
+    for (seq, envelope) in rows {
+        let observation = Observation::decode(envelope.as_slice()).map_err(failed)?;
+        set.execute(params![
+            subject_key(&observation),
+            by_hand(&observation),
+            seq
+        ])
+        .map_err(failed)?;
+    }
+    tx.execute(
+        "INSERT INTO answers (subject, answered_ms)
+         SELECT DISTINCT subject, ?1 FROM observations WHERE by_hand = 0",
+        params![now_ms],
+    )
+    .map_err(failed)?;
+    Ok(())
 }
 
 /// The statement of [`observations`] and its parameters: the observations of the scope, if set, in
@@ -501,8 +663,9 @@ fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, St
     let decided = to_store(batch, key, |key| in_force(tx, key))?;
     let mut insert = tx
         .prepare_cached(
-            "INSERT INTO observations (scope, key, payload, complete, stored_at_ms, envelope, list)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO observations
+                 (scope, key, payload, complete, stored_at_ms, envelope, list, subject, by_hand)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         )
         .map_err(failed)?;
     let mut first_of_list = tx
@@ -532,7 +695,9 @@ fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, St
                 observation.complete,
                 now_ms,
                 envelope,
-                list
+                list,
+                subject_key(observation),
+                by_hand(observation)
             ])
             .map_err(failed)?;
         if store == Store::Complete && list.is_none() {
@@ -1023,7 +1188,9 @@ impl Repository for SqliteRepository {
         let mut connection = self.lock()?;
         // Dropped without a commit, the transaction rolls back (§4).
         let tx = connection.transaction().map_err(failed)?;
-        let changes = store(&tx, batch, millis(self.clock.now()))?;
+        let now_ms = millis(self.clock.now());
+        let changes = store(&tx, batch, now_ms)?;
+        answer(&tx, batch, now_ms)?;
         {
             let mut mark = tx
                 .prepare_cached("INSERT OR IGNORE INTO marks (scope) VALUES (?1)")

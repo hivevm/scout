@@ -71,6 +71,17 @@ fn store(repository: &SqliteRepository, observation: Observation) -> Changes {
     repository.append(&batch).unwrap()
 }
 
+/// `subject` answers again with an entry it holds in force, naming `address`, which stores
+/// nothing: its last answer is now, so a prune within the retention after it does not end it
+/// (API-subject-data-ends-after-absence §33, §34).
+fn answers_again(repository: &SqliteRepository, subject: &str, address: &str) {
+    let again = Observation {
+        complete: false,
+        ..reachable("again", subject, address)
+    };
+    assert_eq!(store(repository, again), Changes::default());
+}
+
 /// Stores the batch, then derives `lab` by `derive` where the batch marked it.
 fn append_and_derive(
     repository: &SqliteRepository,
@@ -190,6 +201,7 @@ fn pruning_at_the_default_retention_keeps_the_latest_state_of_each_subject() {
     store(&repository, reachable("o3", "192.0.2.20", "192.0.2.20"));
     clock.advance(60 * DAY);
     store(&repository, reachable("o4", "192.0.2.10", "192.0.2.12"));
+    answers_again(&repository, "192.0.2.20", "192.0.2.20");
     clock.advance(31 * DAY);
 
     assert_eq!(repository.prune(DEFAULT_RETENTION).unwrap(), 2);
@@ -208,6 +220,7 @@ fn pruning_at_a_retention_of_30_days_removes_older_changes() {
     store(&repository, reachable("o1", "192.0.2.10", "192.0.2.10"));
     store(&repository, reachable("o2", "192.0.2.10", "192.0.2.11"));
     clock.advance(5 * DAY);
+    answers_again(&repository, "192.0.2.10", "192.0.2.11");
     store(&repository, reachable("o3", "192.0.2.20", "192.0.2.20"));
     store(&repository, reachable("o4", "192.0.2.20", "192.0.2.21"));
     clock.advance(26 * DAY);
@@ -332,6 +345,7 @@ fn pruning_leaves_the_results() {
     append_and_derive(&repository, &batch, &derive).unwrap();
     store(&repository, reachable("o2", "192.0.2.10", "192.0.2.11"));
     clock.advance(91 * DAY);
+    answers_again(&repository, "192.0.2.10", "192.0.2.11");
 
     assert_eq!(repository.prune(DEFAULT_RETENTION).unwrap(), 1);
     assert_eq!(
@@ -454,6 +468,7 @@ fn pruning_keeps_the_whole_last_complete_list() {
         ],
     );
     clock.advance(91 * DAY);
+    answers_again(&repository, "192.0.2.10", "192.0.2.1");
 
     assert_eq!(repository.prune(DEFAULT_RETENTION).unwrap(), 1);
 
@@ -488,6 +503,7 @@ fn pruning_keeps_the_last_complete_list_when_an_incomplete_entry_follows_it() {
     };
     store(&repository, added);
     clock.advance(91 * DAY);
+    answers_again(&repository, "192.0.2.10", "192.0.2.4");
 
     assert_eq!(repository.prune(DEFAULT_RETENTION).unwrap(), 1);
 
@@ -588,8 +604,23 @@ fn drop_marks(connection: &rusqlite::Connection) {
     connection.execute_batch("DROP TABLE marks;").unwrap();
 }
 
+/// Drops the last answers, which schema versions before 10 lacked: the table `answers`, and the
+/// columns `subject` and `by_hand` of `observations` with their index.
+fn drop_answers(connection: &rusqlite::Connection) {
+    connection
+        .execute_batch(
+            "DROP TABLE answers;
+             DROP INDEX observations_by_subject;
+             ALTER TABLE observations DROP COLUMN subject;
+             ALTER TABLE observations DROP COLUMN by_hand;",
+        )
+        .unwrap();
+}
+
 /// Drops the tables of the latest locations and the moves, which schema versions before 9 lacked.
+/// It drops the last answers first, which versions before 10 lacked.
 fn drop_moves(connection: &rusqlite::Connection) {
+    drop_answers(connection);
     connection
         .execute_batch("DROP TABLE locations; DROP TABLE moves;")
         .unwrap();
@@ -646,7 +677,7 @@ fn a_database_of_version_8_migrates_and_keeps_its_results() {
         .unwrap()
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 9);
+    assert_eq!(version, 10);
     assert_eq!(earlier(&repository), inventory_results);
     assert_eq!(derived_of(&repository, &topology), links);
     let listed = repository
@@ -663,6 +694,86 @@ fn a_database_of_version_8_migrates_and_keeps_its_results() {
         .moves(&LocationFilter::default(), Page::default())
         .unwrap();
     assert_eq!(listed.total, moved.topology.moves.len());
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// A database of schema version 9 with stored observations, results, and a mark opens on the
+/// clock supplied, migrates to version 10, and keeps its results and its mark. Each subject with a
+/// stored observation other than a correction by hand takes the time of the step as its last
+/// answer, under its own key, though its observations are 200 days older. One of the two subjects
+/// answers again within the retention: a prune at exactly the retention after the step ends none,
+/// one a millisecond later ends the other alone, and one past the retention after the new answer
+/// ends the subject that answered. The merge and the link set by hand, corrections by hand, stay.
+#[test]
+fn a_database_of_version_9_stamps_each_subject_with_the_time_of_the_step() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    let clock = TestClock::new();
+    let results = Derived {
+        devices: vec![core_app::contract::device("d1", "lab")],
+        ..Derived::default()
+    };
+    let (name, version) = core_model::kinds::CORRECTION;
+    let correction = Observation {
+        subject: vec![
+            Identifier::of("address", "192.0.2.10"),
+            Identifier::of("address", "192.0.2.99"),
+        ],
+        kind: Some(Kind::of(name, version)),
+        ..reachable("c1", "192.0.2.10", "192.0.2.10")
+    };
+    let (name, version) = core_model::kinds::LINK_CORRECTION;
+    let link = Observation {
+        subject: vec![
+            Identifier::of("device", "device-a"),
+            Identifier::of("interface", "1"),
+            Identifier::of("device", "device-b"),
+            Identifier::of("interface", "2"),
+        ],
+        kind: Some(Kind::of(name, version)),
+        ..reachable("l1", "192.0.2.10", "192.0.2.10")
+    };
+    {
+        let repository = open(&path, clock.clone());
+        let derive = |_: &str, _: &dyn Stored| Ok(vec![(inventory(), results.clone())]);
+        let batch = Batch {
+            observations: vec![reachable("o1", "192.0.2.10", "192.0.2.10")],
+        };
+        append_and_derive(&repository, &batch, &derive).unwrap();
+        store(&repository, reachable("o2", "192.0.2.20", "192.0.2.20"));
+        store(&repository, correction);
+        store(&repository, link);
+    }
+    // What version 9 held: the same rows without the last answers.
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    drop_answers(&connection);
+    connection
+        .execute_batch("PRAGMA user_version = 9;")
+        .unwrap();
+    drop(connection);
+
+    clock.advance(200 * DAY);
+    let repository = open(&path, clock.clone());
+
+    let version: u32 = rusqlite::Connection::open(&path)
+        .unwrap()
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 10);
+    assert_eq!(earlier(&repository), results);
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
+    clock.advance(10 * DAY);
+    answers_again(&repository, "192.0.2.20", "192.0.2.20");
+    clock.advance(20 * DAY);
+    assert_eq!(repository.prune(30 * DAY).unwrap(), 0);
+    assert_eq!(ids(&repository), ["o1", "o2", "c1", "l1"]);
+    clock.advance(Duration::from_millis(1));
+    assert_eq!(repository.prune(30 * DAY).unwrap(), 1);
+    assert_eq!(ids(&repository), ["o2", "c1", "l1"]);
+    clock.advance(10 * DAY);
+    assert_eq!(repository.prune(30 * DAY).unwrap(), 1);
+    assert_eq!(ids(&repository), ["c1", "l1"]);
+    assert_eq!(earlier(&repository), results, "the prune deletes no result");
 }
 
 /// Drops the tables of the credentials, which schema versions before 7 lacked, and the table of

@@ -23,8 +23,7 @@ impl Deref for Fresh {
     }
 }
 
-/// A clock one second later at each reading, so that each batch is older than the next reading,
-/// and pruning at a retention of zero sees every batch stored before it.
+/// A clock one second later at each reading, so that each batch is older than the next reading.
 #[derive(Default)]
 struct Ticking(AtomicU64);
 
@@ -35,9 +34,13 @@ impl Clock for Ticking {
 }
 
 fn fresh() -> Fresh {
+    clocked(Arc::new(Ticking::default()))
+}
+
+/// An empty repository on the clock given: the clock a case of pruning sets.
+fn clocked(clock: Arc<dyn Clock>) -> Fresh {
     let dir = TempDir::new().unwrap();
-    let repository =
-        SqliteRepository::open(&dir.path().join("scout.db"), Arc::new(Ticking::default())).unwrap();
+    let repository = SqliteRepository::open(&dir.path().join("scout.db"), clock).unwrap();
     Fresh {
         repository,
         _dir: dir,
@@ -47,6 +50,7 @@ fn fresh() -> Fresh {
 // Verifies: API-derive-per-wave API-lists-in-force-by-order
 core_app::repository_contract!(
     fresh(),
+    clocked: clocked,
     prune: |repository: &SqliteRepository, retention| repository.prune(retention)
 );
 

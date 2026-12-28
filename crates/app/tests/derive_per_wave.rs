@@ -4,11 +4,12 @@
 mod common;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, SystemTime};
 
 use adapter_memory::MemoryRepository;
 use adapter_secrets_file::FileSealer;
-use adapter_sqlite::{SqliteRepository, SystemClock};
+use adapter_sqlite::{Clock, SqliteRepository, SystemClock};
 use app::{App, OpenError, Parts};
 use core_app::{
     Changes, Core, Derivation, DeriveInput, DeriveScope, Derived, Deriver, DeviceFilter, Fault,
@@ -592,4 +593,87 @@ fn the_application_does_not_open_where_a_marked_scope_does_not_derive() {
         .unwrap();
     assert_eq!(listed.total, 1);
     assert!(database.marked().unwrap().is_empty());
+}
+
+/// A clock that reads a day after the Unix epoch: what it stamps is long past the retention by the
+/// clock of the system.
+struct LongAgo;
+
+impl Clock for LongAgo {
+    fn now(&self) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(24 * 60 * 60)
+    }
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// A derivation after a prune of `app` that fails leaves the scope the prune marked marked, and is
+/// logged once, as a prune that failed is: after a run, by the run and the error of the store;
+/// after `App::prune`, by the error of the store. It fails neither prune. The run is of the scope
+/// `office`, whose wave marks `office` alone: the mark of `lab` is the one the prune set when it
+/// ended o1.
+#[test]
+fn a_derivation_after_a_prune_that_fails_leaves_its_scope_marked_and_is_logged_once() {
+    let dir = TempDir::new().unwrap();
+    let key = dir.path().join("scout.key");
+    app::create_key(&key).unwrap();
+    let config = app::Config::new(dir.path().join("scout.db"), key);
+    drop(App::open(&config, common::idle()).unwrap());
+    let database = Arc::new(SqliteRepository::open(&config.database, Arc::new(LongAgo)).unwrap());
+    database
+        .append(&Batch {
+            observations: vec![reachable("o1", "192.0.2.1")],
+        })
+        .unwrap();
+    // Derived when the application opens, so that only the prune marks `lab` again.
+    drop(App::open(&config, common::idle()).unwrap());
+    assert!(database.marked().unwrap().is_empty());
+
+    let failing = |repository: Arc<SqliteRepository>| -> Arc<dyn Repository> {
+        let flaky = Flaky::on(repository);
+        flaky.fail.store(true, Ordering::SeqCst);
+        Arc::new(flaky)
+    };
+    let (sender, logs) = mpsc::channel();
+    let sender = Mutex::new(sender);
+    let parts = Parts {
+        repository: failing,
+        log: Arc::new(move |message: &str| {
+            sender.lock().unwrap().send(message.to_owned()).unwrap();
+        }),
+        ..common::idle()
+    };
+    let app = App::open(&config, parts).unwrap();
+    let address = "192.0.2.200".parse().unwrap();
+    let office = Scope {
+        ranges: vec![AddressRange::new(address, address).unwrap()],
+        ..Scope::named(Name::new("office").unwrap())
+    };
+    database.define_scope(&office).unwrap();
+    let id = app.services().runs.start("office", None).unwrap().id;
+    let logged = logs
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the failed derivation after the run was not logged");
+    assert!(logged.contains(&id), "{logged}");
+    assert!(logged.contains("the store is full"), "{logged}");
+    let in_lab = ObservationQuery {
+        scope: Some("lab".into()),
+    };
+    assert!(
+        database.observations(&in_lab).unwrap().is_empty(),
+        "o1 ended"
+    );
+    assert_eq!(database.marked().unwrap(), ["lab", "office"]);
+    let listed = app
+        .core()
+        .devices(&DeviceFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.total, 1, "the results are as they were");
+
+    assert!(app.prune().is_ok());
+    let logged = logs
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the failed derivation after App::prune was not logged");
+    assert!(logged.contains("the store is full"), "{logged}");
+    assert_eq!(database.marked().unwrap(), ["lab", "office"]);
+    assert!(logs.try_recv().is_err(), "logged more than once");
 }
