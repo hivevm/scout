@@ -1,6 +1,6 @@
 # ARC-links-derived-from-forwarding-tables: The topology derives a link from forwarding entries only where no neighbour protocol reports at its ports and nothing is in doubt, in the state derived, which never becomes confirmed
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-27
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/mod-topology/`, `State` and the ports of `crates/core-model/src/topology.rs`, the state of a link in `crates/adapter-sqlite/` and `crates/adapter-memory/`, the state in the link list of `crates/adapter-rest/`, the tests of derived links in `crates/app/tests/`
