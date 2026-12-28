@@ -61,6 +61,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   stands at that interface; the hint keeps the name that did not resolve.
 - **Reachability** — the answer whether a source may reach a destination on a service: allowed,
   denied, or unknown, with the path.
+- **Resolution entry** — one row of a device's resolution table, ARP in IPv4 and Neighbor
+  Discovery in IPv6: an IP address, the MAC address it resolves to, the interface, and its type.
 - **Rule** — one entry that allows or denies communication: a firewall rule, NAT, an ACL, a host
   firewall rule, a virtual network rule, or a Kubernetes NetworkPolicy.
 - **Run** — one pass of discovery over a scope.

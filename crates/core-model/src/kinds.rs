@@ -62,6 +62,25 @@ pub mod forwarding_status {
     pub const OTHER: &str = "other";
 }
 
+/// One entry of a device's resolution table: the IP address, the MAC address it resolves to, the
+/// interface index, and its type, one of [`resolution_type`]. A table read to its end is a complete
+/// list (API-forwarding-and-resolution-entries).
+pub const RESOLUTION: (&str, u32) = ("net.resolution", 1);
+
+/// The types of a `net.resolution/1` entry.
+pub mod resolution_type {
+    /// The device resolved the address itself.
+    pub const DYNAMIC: &str = "dynamic";
+    /// The entry was set by management.
+    pub const STATIC: &str = "static";
+    /// The address is one of the device's own.
+    pub const LOCAL: &str = "local";
+    /// The entry is no longer valid, but not yet flushed.
+    pub const INVALID: &str = "invalid";
+    /// Any other type.
+    pub const OTHER: &str = "other";
+}
+
 /// A link set by hand between two ends, each a device or a placeholder and a port
 /// (ARC-hand-set-links-are-corrections). Its subject holds both ends.
 pub const LINK_CORRECTION: (&str, u32) = ("topology.correction", 1);

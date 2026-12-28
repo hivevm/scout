@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::ops::Bound;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -62,6 +62,20 @@ mod oid {
     pub const DOT1Q_TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 2];
     pub const DOT1Q_TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 3];
     pub const DOT1Q_VLAN_FDB_ID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 3];
+
+    /// IP-MIB, RFC 4293, `ip` `{ mib-2 4 }`: `ipNetToPhysicalPhysAddress` and
+    /// `ipNetToPhysicalType` of `ipNetToPhysicalEntry` `1.3.6.1.2.1.4.35.1`, and
+    /// `ipNetToMediaPhysAddress` and `ipNetToMediaType` of `ipNetToMediaEntry`
+    /// `1.3.6.1.2.1.4.22.1`.
+    pub const IP_NET_TO_PHYSICAL_PHYS_ADDRESS: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 35, 1, 4];
+    pub const IP_NET_TO_PHYSICAL_TYPE: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 35, 1, 6];
+    pub const IP_NET_TO_MEDIA_PHYS_ADDRESS: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 22, 1, 2];
+    pub const IP_NET_TO_MEDIA_TYPE: &[u32] = &[1, 3, 6, 1, 2, 1, 4, 22, 1, 4];
+    /// `dynamic(3)` of `ipNetToPhysicalType` and of `ipNetToMediaType`.
+    pub const NET_TO_DYNAMIC: i64 = 3;
+    /// `ipv4(1)` and `ipv6(2)` of `InetAddressType`, RFC 4001.
+    pub const INET_IPV4: u32 = 1;
+    pub const INET_IPV6: u32 = 2;
 
     /// `networkAddress(5)` of `LldpChassisIdSubtype`.
     pub const CHASSIS_NETWORK_ADDRESS: i64 = 5;
@@ -602,6 +616,57 @@ impl VlanBridge {
             objects.insert(
                 [oid::DOT1Q_TP_FDB_STATUS, &index].concat(),
                 Value::Integer(oid::FDB_LEARNED),
+            );
+        }
+        objects
+    }
+}
+
+/// The resolution table of a device the agents of a test simulate, served by IP-MIB beside the
+/// objects of its [`Device`]. Each entry is dynamic.
+#[derive(Clone, Debug, Default)]
+pub struct Resolver {
+    /// Each entry of `ipNetToPhysicalTable`: the interface index, the IP address, and the MAC
+    /// address it resolves to.
+    pub physical: Vec<(u32, IpAddr, [u8; 6])>,
+    /// Each entry of the deprecated `ipNetToMediaTable`: the interface index, the IPv4 address, and
+    /// the MAC address it resolves to.
+    pub media: Vec<(u32, Ipv4Addr, [u8; 6])>,
+}
+
+impl Resolver {
+    /// The objects of the tables: `ipNetToPhysicalTable`, indexed by the interface, the address
+    /// type, and the address by its length and octets; and `ipNetToMediaTable`, indexed by the
+    /// interface and the four octets of the address.
+    #[must_use]
+    pub fn objects(&self) -> Objects {
+        let mut objects = Objects::new();
+        for (interface, address, mac) in &self.physical {
+            let (kind, octets) = match address {
+                IpAddr::V4(ip) => (oid::INET_IPV4, ip.octets().to_vec()),
+                IpAddr::V6(ip) => (oid::INET_IPV6, ip.octets().to_vec()),
+            };
+            let length = u32::try_from(octets.len()).unwrap_or(0);
+            let mut index = vec![*interface, kind, length];
+            index.extend(octets.iter().map(|b| u32::from(*b)));
+            objects.insert(
+                [oid::IP_NET_TO_PHYSICAL_PHYS_ADDRESS, &index].concat(),
+                Value::Octets(mac.to_vec()),
+            );
+            objects.insert(
+                [oid::IP_NET_TO_PHYSICAL_TYPE, &index].concat(),
+                Value::Integer(oid::NET_TO_DYNAMIC),
+            );
+        }
+        for (interface, address, mac) in &self.media {
+            let index = [&[*interface], address.octets().map(u32::from).as_slice()].concat();
+            objects.insert(
+                [oid::IP_NET_TO_MEDIA_PHYS_ADDRESS, &index].concat(),
+                Value::Octets(mac.to_vec()),
+            );
+            objects.insert(
+                [oid::IP_NET_TO_MEDIA_TYPE, &index].concat(),
+                Value::Integer(oid::NET_TO_DYNAMIC),
             );
         }
         objects

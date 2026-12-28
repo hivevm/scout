@@ -65,6 +65,13 @@ pub mod net {
             include!(concat!(env!("OUT_DIR"), "/scout.net.address.v1.rs"));
         }
     }
+    /// `net.resolution`: one entry of a device's resolution table.
+    pub mod resolution {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(env!("OUT_DIR"), "/scout.net.resolution.v1.rs"));
+        }
+    }
 }
 
 /// The payloads of the observation kinds of the topology.

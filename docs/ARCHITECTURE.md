@@ -291,7 +291,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `dot1qVlanFdbId` of `dot1qVlanCurrentTable` maps exactly one VLAN to it, a VLAN counted once
   across its time marks, and 0 otherwise, every entry 0 where the map was cut off; it reads that
   map only where `dot1qTpFdbTable` has a row. An entry of BRIDGE-MIB carries VLAN 0
-  ([API-forwarding-and-resolution-entries](adr/API-forwarding-and-resolution-entries.md)). A known
+  ([API-forwarding-and-resolution-entries](adr/API-forwarding-and-resolution-entries.md)). Last it
+  reads the resolution table `ipNetToPhysicalTable` of IP-MIB, IPv4 and IPv6, and also the
+  deprecated `ipNetToMediaTable` where the first holds no IPv4 row, and sends each entry as one
+  `net.resolution/1`, whatever its type, a local(5) as `local` in both tables. An entry's MAC
+  address of another length than six bytes is sent empty, an address that is neither IPv4 nor
+  IPv6, its index malformed included, is sent empty, and a zoned address without its zone. A row
+  of the physical table counts as an IPv4 row once its address reads as one. A device that
+  gives no forwarding and no resolution table costs eight requests for them, one per column read,
+  and none for a map. A known
   limit: a switch that gives its forwarding table per VLAN alone, by a community or a v3 context
   per VLAN, gives the reader the table of its default VLAN only, so its endpoints in other VLANs
   stay unknown; the backlog holds that reading.
@@ -317,12 +325,14 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   pads DES and 3DES with a whole block. Its cargo feature `fuzzing` opens a hidden seam, the
   decoding of a query fed with answers a script of bytes makes up, one path per part of the query,
   among them `snmp_forwarding` for BRIDGE-MIB's forwarding table and `snmp_vlan_forwarding` for
-  Q-BRIDGE-MIB's with its VLAN map, each with the map of the bridge ports;
+  Q-BRIDGE-MIB's with its VLAN map, each with the map of the bridge ports, and `snmp_resolution`
+  and `snmp_media_resolution` for the two resolution tables of IP-MIB;
   `fuzz` enables it, so a build of the workspace compiles it, and a build of `app` alone leaves it
   out. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
   standard library alone, which the end-to-end tests of `app` query, with the objects of a device
   and of the forwarding table of a bridge by BRIDGE-MIB (`Bridge`) or by Q-BRIDGE-MIB with its
-  VLAN map (`VlanBridge`), and its function `respond`, which answers a message as
+  VLAN map (`VlanBridge`), and of the two resolution tables of IP-MIB (`Resolver`), and its
+  function `respond`, which answers a message as
   such an agent does.
 - **`simulator`** — the binary of the load test of Q-5 and of the recordings of real devices, of
   the role other. One run of the load test over 50,000 simulated devices took 31 minutes on 24
@@ -340,7 +350,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   `simulator record` writes the recording of a real device from a database of `scout serve`,
   through `SqliteRepository::every_observation`, anonymized by its module `recording`, which
   makes up every value that could name the device or its network and refuses what still looks
-  like real data. A known limit: it knows no `topology.forwarding/1` yet, and every run stores one,
+  like real data. A known limit: it knows no `topology.forwarding/1` and no `net.resolution/1`
+  yet, and every run stores one of each,
   so it fails on the database of every run since that kind came. The recordings of the Zyxel
   GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex` and

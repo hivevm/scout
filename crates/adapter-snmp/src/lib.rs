@@ -1,6 +1,6 @@
 //! The SNMP adapter: the reader of the collector that queries a device by SNMP v2c or v3 and
 //! observes its system, components, interfaces, addresses, the neighbours it reports by LLDP
-//! and CDP, and the entries of its forwarding table.
+//! and CDP, and the entries of its forwarding and resolution tables.
 //!
 //! It queries through `proto-snmp` of IMEdge (API-snmp-through-proto-snmp), and only reads: Get
 //! and GetBulk, never Set. Its public items name no type of `proto-snmp` or async-snmp.
@@ -12,6 +12,7 @@ pub mod fuzzing;
 mod mib;
 mod neighbours;
 mod read;
+mod resolution;
 mod session;
 #[cfg(feature = "simulator")]
 pub mod simulator;

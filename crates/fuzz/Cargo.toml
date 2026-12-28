@@ -77,3 +77,17 @@ path = "fuzz_targets/snmp_vlan_forwarding.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "snmp_resolution"
+path = "fuzz_targets/snmp_resolution.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "snmp_media_resolution"
+path = "fuzz_targets/snmp_media_resolution.rs"
+test = false
+doc = false
+bench = false

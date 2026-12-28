@@ -1,0 +1,20 @@
+// net.resolution/1: one entry of a device's resolution table, which IP address resolves to which
+// MAC address at which interface (ARC-protobuf-schemas, API-forwarding-and-resolution-entries).
+// The subject names the reporting device, as every observation of its query does.
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.net.resolution.v1;
+
+message Resolution {
+  // The IP address of the entry in its textual form, without a zone; empty where the device gave
+  // an address that is neither an IPv4 nor an IPv6 address.
+  string address = 1;
+  // The MAC address it resolves to, six lowercase hexadecimal pairs separated by colons; empty
+  // where the device gave no MAC address of six bytes.
+  string mac = 2;
+  // The interface index of the entry.
+  uint32 interface_index = 3;
+  // One of `dynamic`, `static`, `local`, `invalid`, and `other`.
+  string type = 4;
+}
