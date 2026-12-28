@@ -1,9 +1,9 @@
 //! The model the core shares: the envelope of an observation, the kinds the core knows, the
-//! devices derived from observations and the lookup of one among them by its identifiers, the
-//! names that keep their rule, the scopes discovery is bound to, the jobs of a run, the
-//! credentials the scan dispatch takes beside a job, the topology derived from the neighbours
-//! devices report, the lists in force of the observations, and the enterprise number of an object
-//! identifier.
+//! devices derived from observations and the lookups of one among them by its identifiers and by
+//! a MAC address it holds as its own, the names that keep their rule, the scopes discovery is
+//! bound to, the jobs of a run, the credentials the scan dispatch takes beside a job, the topology
+//! derived from the neighbours devices report, the lists in force of the observations, and the
+//! enterprise number of an object identifier.
 //!
 //! The envelope and the payloads are generated from `schema/` (ARC-protobuf-schemas). A payload
 //! stays the bytes its source sent; only a domain module decodes it, to derive.
@@ -20,7 +20,7 @@ mod name;
 mod scope;
 
 pub use credential::{Auth, Cipher, Credential, Digest, Privacy, Secret, Security};
-pub use device::{AddressSeen, Alias, Conflict, Device, DeviceId, Lookup, Merge};
+pub use device::{AddressSeen, Alias, Conflict, Device, DeviceId, Lookup, MacLookup, Merge};
 pub use name::{InvalidName, Name};
 pub use schema::envelope::v1::{Batch, Identifier, Kind, Observation, Source};
 pub use schema::job::v1::Job;

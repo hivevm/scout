@@ -47,6 +47,12 @@ pub(crate) struct Sighting {
     /// The identifiers and aliases of the earlier devices it continues, by which a correction by
     /// hand names devices.
     pub devices: BTreeSet<String>,
+    /// The MAC addresses of the interfaces it read that a list in force of its subject still
+    /// lists (API-endpoints-by-learned-mac §5, §8).
+    pub interface_macs: BTreeSet<String>,
+    /// The MAC addresses of the forwarding entries of the status `self` it read that a list in
+    /// force of its subject still lists (API-endpoints-by-learned-mac §5).
+    pub self_macs: BTreeSet<String>,
 }
 
 impl Sighting {
@@ -247,8 +253,10 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
             sighting.system = Some(system);
         }
     }
+    let forwarding = in_force_of(observations, kinds::FORWARDING);
+    own_macs(observations, &forwarding, &mut sightings);
     let mut sightings: Vec<Sighting> = sightings.into_values().collect();
-    sightings.extend(endpoints(observations));
+    sightings.extend(endpoints(&forwarding));
     sightings
         .sort_by(|a, b| (a.first_ms, &a.run, &a.subject).cmp(&(b.first_ms, &b.run, &b.subject)));
     carry_systems_forward(&mut sightings);
@@ -261,25 +269,93 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
     }
 }
 
+/// The observations of the kind of the lists in force, each list keyed by its subject.
+fn in_force_of<'a>(observations: &'a [Observation], kind: (&str, u32)) -> Vec<&'a Observation> {
+    lists::in_force(of_kind(observations, kind), |o| (subject_of(o), *o))
+}
+
+/// Fills in the MAC addresses each sighting holds as its own by its interfaces and its forwarding
+/// entries of the status `self` (API-endpoints-by-learned-mac §5). A sighting holds such a MAC
+/// address it read for as long as a list in force of its subject still lists it, so a later
+/// query of the device does not take the MAC address from the sighting that read it first.
+fn own_macs(
+    observations: &[Observation],
+    forwarding: &[&Observation],
+    sightings: &mut BTreeMap<(Vec<Id>, String), Sighting>,
+) {
+    let interface_mac = |o: &Observation| Some(Interface::decode(o.payload.as_slice()).ok()?.mac);
+    let self_mac = |o: &Observation| {
+        let entry = Forwarding::decode(o.payload.as_slice()).ok()?;
+        (entry.status == kinds::forwarding_status::SELF).then_some(entry.mac)
+    };
+    let interfaces = held(
+        &of_kind(observations, kinds::INTERFACE),
+        &in_force_of(observations, kinds::INTERFACE),
+        interface_mac,
+    );
+    for (key, mac) in interfaces {
+        if let Some(sighting) = sightings.get_mut(&key) {
+            sighting.interface_macs.insert(mac);
+        }
+    }
+    let selfs = held(
+        &of_kind(observations, kinds::FORWARDING),
+        forwarding,
+        self_mac,
+    );
+    for (key, mac) in selfs {
+        if let Some(sighting) = sightings.get_mut(&key) {
+            sighting.self_macs.insert(mac);
+        }
+    }
+}
+
+/// The observations of the kind, in the order stored.
+fn of_kind<'a>(observations: &'a [Observation], kind: (&str, u32)) -> Vec<&'a Observation> {
+    observations.iter().filter(|o| o.is(kind)).collect()
+}
+
+/// The MAC address each observation read names, keyed by its subject and run, where an
+/// observation in force of that subject names it too.
+fn held(
+    read: &[&Observation],
+    in_force: &[&Observation],
+    mac_of: impl Fn(&Observation) -> Option<String>,
+) -> Vec<((Vec<Id>, String), String)> {
+    let listed: BTreeSet<(Vec<Id>, String)> = in_force
+        .iter()
+        .filter_map(|&o| Some((subject_of(o), mac_of(o)?)))
+        .collect();
+    read.iter()
+        .filter_map(|&o| {
+            let held = (subject_of(o), mac_of(o)?);
+            listed
+                .contains(&held)
+                .then(|| ((held.0, o.run().to_owned()), held.1))
+        })
+        .collect()
+}
+
+/// The forwarding entries that decode, each with its observation.
+fn decoded<'a>(forwarding: &[&'a Observation]) -> Vec<(&'a Observation, Forwarding)> {
+    forwarding
+        .iter()
+        .filter_map(|&o| Some((o, Forwarding::decode(o.payload.as_slice()).ok()?)))
+        .collect()
+}
+
 /// The sightings of the endpoints: one per MAC address and run that the learned forwarding entries
 /// in force name, where the MAC address names a device (API-endpoints-by-learned-mac §2 to §4).
 ///
-/// - The lists in force are selected by [`lists::in_force`], keyed by the reporting device's
-///   subject.
+/// - The lists in force are those given, selected by [`lists::in_force`], keyed by the reporting
+///   device's subject.
 /// - Its subject is the `learned-mac` of the MAC address, and it is asked at no address.
 /// - Its evidence is the entries of its run that name the MAC address, and it was seen first at the
 ///   earliest of their times. Its last time stays unset: it serves only the history of the
 ///   addresses a sighting was asked at.
-fn endpoints(observations: &[Observation]) -> Vec<Sighting> {
-    let forwarding: Vec<&Observation> = observations
-        .iter()
-        .filter(|o| o.is(kinds::FORWARDING))
-        .collect();
+fn endpoints(forwarding: &[&Observation]) -> Vec<Sighting> {
     let mut sightings: BTreeMap<(String, String), Sighting> = BTreeMap::new();
-    for observation in lists::in_force(forwarding, |o| (subject_of(o), *o)) {
-        let Ok(entry) = Forwarding::decode(observation.payload.as_slice()) else {
-            continue;
-        };
+    for (observation, entry) in decoded(forwarding) {
         if entry.status != kinds::forwarding_status::LEARNED
             || identifier::mac_names_no_device(&entry.mac)
         {

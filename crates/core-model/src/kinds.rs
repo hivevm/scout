@@ -100,6 +100,13 @@ pub mod identifier {
     /// of a device.
     pub const LEARNED_MAC: &str = "learned-mac";
 
+    /// Whether an identifier of the kind is a MAC address its device holds as its own: a base MAC
+    /// address or a chassis ID (API-endpoints-by-learned-mac §5).
+    #[must_use]
+    pub fn is_own_mac(kind: &str) -> bool {
+        kind == MAC || kind == CHASSIS_ID
+    }
+
     /// How much an identifier says about which device it names.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub enum Strength {

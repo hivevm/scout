@@ -5,6 +5,10 @@
 
 use core_app::{DeriveInput, Derived, Deriver};
 use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::component::v1::Component;
+use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::system::v1::System;
 use core_model::schema::topology::forwarding::v1::Forwarding;
 use core_model::{Device, Identifier, Kind, Observation, Source};
 use mod_inventory::Inventory;
@@ -199,4 +203,430 @@ fn the_endpoints_of_the_same_entries_get_the_same_identifiers() {
     let twice = derive_after(&[], observations);
     assert_eq!(endpoints(&once), endpoints(&twice));
     assert_eq!(endpoints(&once).len(), 2, "{once:#?}");
+}
+
+const ZYXEL: &str = "1.3.6.1.4.1.890.1.15";
+
+/// The observations of one query of a device: one subject, one run, one time.
+struct Asked {
+    run: String,
+    at_ms: i64,
+    subject: Vec<Identifier>,
+    observations: Vec<Observation>,
+}
+
+impl Asked {
+    /// The query of the device at the address, under that address and the other identifiers
+    /// given: it answered.
+    fn at(address: &str, (run, at_ms): (&str, i64), others: &[(&str, &str)]) -> Self {
+        let mut subject = vec![Identifier::of("address", address)];
+        subject.extend(
+            others
+                .iter()
+                .map(|(kind, value)| Identifier::of(kind, value)),
+        );
+        let asked = Self {
+            run: run.into(),
+            at_ms,
+            subject,
+            observations: Vec::new(),
+        };
+        let reachable = Reachable {
+            address: address.into(),
+        };
+        asked.with(("discovery.reachable", 1), reachable.encode_to_vec())
+    }
+
+    fn with(mut self, kind: (&str, u32), payload: Vec<u8>) -> Self {
+        self.observations.push(Observation {
+            id: format!(
+                "{}/{}/{}",
+                self.run,
+                self.subject[0].value,
+                self.observations.len()
+            ),
+            source: Some(Source {
+                collector: "c1".into(),
+                adapter: "test".into(),
+                run: self.run.clone(),
+            }),
+            observed_at_ms: self.at_ms,
+            scope: "lab".into(),
+            subject: self.subject.clone(),
+            kind: Some(Kind::of(kind.0, kind.1)),
+            complete: true,
+            payload,
+        });
+        self
+    }
+
+    /// Its interface of the index, with the MAC address.
+    fn interface(self, index: u32, mac: &str) -> Self {
+        let interface = Interface {
+            index,
+            name: format!("port{index}"),
+            mac: mac.into(),
+            ..Interface::default()
+        };
+        self.with(("inventory.interface", 1), interface.encode_to_vec())
+    }
+
+    /// An entry of its own forwarding table of the status given.
+    fn forwarding(self, mac: &str, status: &str) -> Self {
+        let entry = Forwarding {
+            mac: mac.into(),
+            interface_index: 0,
+            bridge_port: 0,
+            vlan: 0,
+            status: status.into(),
+        };
+        self.with(("topology.forwarding", 1), entry.encode_to_vec())
+    }
+
+    /// Its system answer of a Zyxel, and its chassis of the serial number.
+    fn serial(self, serial: &str) -> Self {
+        let system = System {
+            object_id: ZYXEL.into(),
+            ..System::default()
+        };
+        let chassis = Component {
+            name: format!("Unit {serial}"),
+            class: "chassis".into(),
+            serial_number: serial.into(),
+            ..Component::default()
+        };
+        self.with(("inventory.system", 1), system.encode_to_vec())
+            .with(("inventory.component", 1), chassis.encode_to_vec())
+    }
+}
+
+/// A split by hand of what holds the first identifiers from what holds the second.
+fn split(id: &str, at_ms: i64, first: &[Identifier], second: &[Identifier]) -> Observation {
+    let mut payload = Correction {
+        first: first.to_vec(),
+        second: second.to_vec(),
+        ..Correction::default()
+    };
+    payload.set_action(Action::Split);
+    Observation {
+        id: id.into(),
+        source: Some(Source {
+            collector: String::new(),
+            adapter: "by-hand".into(),
+            run: String::new(),
+        }),
+        observed_at_ms: at_ms,
+        scope: "lab".into(),
+        subject: first.iter().chain(second).cloned().collect(),
+        kind: Some(Kind::of("inventory.correction", 1)),
+        complete: true,
+        payload: payload.encode_to_vec(),
+    }
+}
+
+/// Derives each batch in turn from every observation so far and the devices of the batch before,
+/// and returns the devices after each batch.
+fn derive_batches(batches: Vec<Vec<Observation>>) -> Vec<Vec<Device>> {
+    let mut stored = Vec::new();
+    let mut devices = Vec::new();
+    let mut after = Vec::new();
+    for batch in batches {
+        stored.extend(batch);
+        devices = derive_after(&devices, stored.clone());
+        after.push(devices.clone());
+    }
+    after
+}
+
+/// The device that holds the identifier.
+fn holding<'a>(devices: &'a [Device], kind: &str, value: &str) -> &'a Device {
+    devices
+        .iter()
+        .find(|d| d.identifiers.contains(&Identifier::of(kind, value)))
+        .unwrap_or_else(|| panic!("no device holds {kind}={value}: {devices:#?}"))
+}
+
+// Verifies: API-endpoints-by-learned-mac G-5
+#[test]
+fn a_mac_address_a_device_holds_as_its_own_founds_no_endpoint() {
+    let mac = "00:00:5e:00:53:10";
+    let holders = [
+        (
+            "an interface",
+            Asked::at(SWITCH, ("r1", 1_500), &[]).interface(2, mac),
+        ),
+        (
+            "a base MAC address",
+            Asked::at(SWITCH, ("r1", 1_500), &[("mac", mac)]),
+        ),
+        (
+            "a chassis ID",
+            Asked::at(SWITCH, ("r1", 1_500), &[("chassis-id", mac)]),
+        ),
+        (
+            "a self entry",
+            Asked::at(SWITCH, ("r1", 1_500), &[]).forwarding(mac, "self"),
+        ),
+    ];
+    for (way, holder) in holders {
+        // The other switch learned it earlier in the same run.
+        let learned = query_of(OTHER_SWITCH, "r1", 1_000, &[mac]);
+        let devices = derive_after(
+            &[],
+            learned.into_iter().chain(holder.observations).collect(),
+        );
+        assert_eq!(endpoints(&devices), [], "{way}: {devices:#?}");
+        assert_eq!(devices.len(), 2, "{way}: {devices:#?}");
+    }
+    // A device queried in an earlier run holds it when the other switch learns it later.
+    let holder = Asked::at(SWITCH, ("r1", 1_000), &[]).interface(2, mac);
+    let learned = query_of(OTHER_SWITCH, "r2", 2_000, &[mac]);
+    let devices = derive_after(
+        &[],
+        holder.observations.into_iter().chain(learned).collect(),
+    );
+    assert_eq!(endpoints(&devices), [], "{devices:#?}");
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+}
+
+// Verifies: API-endpoints-by-learned-mac G-5
+#[test]
+fn a_mac_address_two_devices_hold_as_their_own_names_neither() {
+    let mac = "00:00:5e:00:53:11";
+    let first = Asked::at("192.0.2.30", ("r1", 1_000), &[]).interface(1, mac);
+    let second = Asked::at("192.0.2.31", ("r1", 1_000), &[]).interface(1, mac);
+    let learned = query_of(OTHER_SWITCH, "r1", 1_000, &[mac]);
+    let observations: Vec<Observation> = first
+        .observations
+        .into_iter()
+        .chain(second.observations)
+        .chain(learned)
+        .collect();
+    let devices = derive_after(&[], observations);
+    assert_eq!(endpoints(&devices), [], "{devices:#?}");
+    assert_eq!(devices.len(), 3, "{devices:#?}");
+}
+
+/// The endpoint of `00:00:5e:00:53:12`, then the query at `192.0.2.20` of a device of the serial
+/// number `S1` that lists that MAC address at its interface 2.
+fn an_endpoint_then_its_query() -> Vec<Vec<Observation>> {
+    let mac = "00:00:5e:00:53:12";
+    let queried = Asked::at("192.0.2.20", ("r2", 2_000), &[])
+        .serial("S1")
+        .interface(2, mac);
+    vec![query("r1", 1_000, &[mac]), queried.observations]
+}
+
+// Verifies: API-endpoints-by-learned-mac G-5
+#[test]
+fn an_endpoint_that_answers_with_its_mac_address_keeps_its_identifier() {
+    let after = derive_batches(an_endpoint_then_its_query());
+    let endpoint = holding(&after[0], "learned-mac", "00:00:5e:00:53:12");
+    assert_eq!(endpoint.id.0, "lab/learned-mac=00:00:5e:00:53:12");
+    let devices = &after[1];
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    let device = holding(devices, "serial", "890:S1");
+    assert_eq!(
+        device.id.0, "lab/learned-mac=00:00:5e:00:53:12",
+        "{device:#?}"
+    );
+    assert!(
+        device
+            .identifiers
+            .contains(&Identifier::of("learned-mac", "00:00:5e:00:53:12")),
+        "{device:#?}"
+    );
+    assert_eq!(device.first_seen_ms, 1_000, "{device:#?}");
+    // The join names the two sides a split by hand undoes it by.
+    let merge = device.merges.first().expect("a merge");
+    assert_eq!(
+        merge.by,
+        Some(Identifier::of("learned-mac", "00:00:5e:00:53:12"))
+    );
+    assert_eq!(merge.held, learned_mac("00:00:5e:00:53:12"));
+    assert_eq!(merge.joined, [Identifier::of("serial", "890:S1")]);
+}
+
+// Verifies: API-endpoints-by-learned-mac G-5 G-13
+#[test]
+fn an_endpoint_split_by_hand_from_a_device_stays_apart() {
+    let mut batches = an_endpoint_then_its_query();
+    batches[1].push(split(
+        "x1",
+        2_500,
+        &learned_mac("00:00:5e:00:53:12"),
+        &[Identifier::of("serial", "890:S1")],
+    ));
+    let after = derive_batches(batches);
+    let devices = &after[1];
+    assert_eq!(devices.len(), 3, "{devices:#?}");
+    let endpoint = holding(devices, "learned-mac", "00:00:5e:00:53:12");
+    assert_eq!(endpoint.id.0, "lab/learned-mac=00:00:5e:00:53:12");
+    assert!(endpoint.serial_numbers.is_empty(), "{endpoint:#?}");
+    let device = holding(devices, "serial", "890:S1");
+    assert_eq!(device.id.0, "lab/serial=890:S1", "{device:#?}");
+}
+
+// Verifies: API-endpoints-by-learned-mac G-5
+#[test]
+fn a_second_device_that_lists_a_continued_endpoints_mac_address_stays_apart() {
+    let mut batches = an_endpoint_then_its_query();
+    let second = Asked::at("192.0.2.21", ("r3", 3_000), &[])
+        .serial("S2")
+        .interface(2, "00:00:5e:00:53:12");
+    batches.push(second.observations);
+    let after = derive_batches(batches);
+    let devices = &after[2];
+    assert_eq!(devices.len(), 3, "{devices:#?}");
+    let continued = holding(devices, "serial", "890:S1");
+    assert_eq!(continued.id.0, "lab/learned-mac=00:00:5e:00:53:12");
+    let second = holding(devices, "serial", "890:S2");
+    assert_eq!(second.id.0, "lab/serial=890:S2", "{second:#?}");
+    assert!(
+        !second.identifiers.iter().any(|i| i.kind == "learned-mac"),
+        "{second:#?}"
+    );
+}
+
+// Verifies: API-endpoints-by-learned-mac G-5
+#[test]
+fn a_continued_endpoint_queried_again_stays_one_device() {
+    let mut batches = an_endpoint_then_its_query();
+    let again = Asked::at("192.0.2.20", ("r3", 3_000), &[])
+        .serial("S1")
+        .interface(2, "00:00:5e:00:53:12");
+    batches.push(again.observations);
+    let after = derive_batches(batches);
+    let devices = &after[2];
+    assert_eq!(devices.len(), 2, "{devices:#?}");
+    let device = holding(devices, "serial", "890:S1");
+    assert_eq!(
+        device.id.0, "lab/learned-mac=00:00:5e:00:53:12",
+        "{device:#?}"
+    );
+    assert!(
+        device
+            .identifiers
+            .contains(&Identifier::of("learned-mac", "00:00:5e:00:53:12")),
+        "{device:#?}"
+    );
+    let merge = device.merges.first().expect("a merge");
+    assert_eq!(merge.held, learned_mac("00:00:5e:00:53:12"));
+    assert_eq!(merge.joined, [Identifier::of("serial", "890:S1")]);
+}
+
+/// The query of the switch in the run, at the time, holding the MAC address by its interface 2
+/// or, if `by_self`, by a `self` entry of its forwarding table.
+fn holder_of(mac: &str, (run, at_ms): (&str, i64), by_self: bool) -> Vec<Observation> {
+    let asked = Asked::at(SWITCH, (run, at_ms), &[]);
+    let asked = if by_self {
+        asked.forwarding(mac, "self")
+    } else {
+        asked.interface(2, mac)
+    };
+    asked.observations
+}
+
+// Verifies: API-endpoints-by-learned-mac G-5
+#[test]
+fn a_mac_address_a_device_holds_stays_its_own_when_the_device_alone_is_queried_again() {
+    let mac = "00:00:5e:00:53:13";
+    for by_self in [false, true] {
+        // The other switch learned it earlier in the run of the holder, and only the holder is
+        // queried again in a later run: the other switch's list stays in force.
+        let learned_first = vec![
+            query_of(OTHER_SWITCH, "r1", 1_000, &[mac]),
+            holder_of(mac, ("r1", 1_500), by_self),
+            holder_of(mac, ("r2", 2_000), by_self),
+        ];
+        // The holder was queried before the other switch learned it, and again after.
+        let held_first = vec![
+            holder_of(mac, ("r1", 1_000), by_self),
+            query_of(OTHER_SWITCH, "r2", 2_000, &[mac]),
+            holder_of(mac, ("r3", 3_000), by_self),
+        ];
+        for (order, batches) in [("learned first", learned_first), ("held first", held_first)] {
+            // Once both are stored, no endpoint appears.
+            for (n, devices) in derive_batches(batches).iter().enumerate().skip(1) {
+                assert_eq!(
+                    endpoints(devices),
+                    [],
+                    "{order}, self {by_self}, batch {n}: {devices:#?}"
+                );
+            }
+        }
+    }
+}
+
+// Verifies: API-endpoints-by-learned-mac G-5
+#[test]
+fn a_mac_address_a_device_no_longer_lists_founds_an_endpoint() {
+    let (mac, other) = ("00:00:5e:00:53:16", "00:00:5e:00:53:17");
+    for by_self in [false, true] {
+        // The device lists the MAC address in r1 and another one in its place in r2. Another
+        // switch learns the first in r3: no list in force lists it as the device's own.
+        let after = derive_batches(vec![
+            holder_of(mac, ("r1", 1_000), by_self),
+            holder_of(other, ("r2", 2_000), by_self),
+            query_of(OTHER_SWITCH, "r3", 3_000, &[mac]),
+        ]);
+        let devices = &after[2];
+        let endpoint = holding(devices, "learned-mac", mac);
+        assert_eq!(
+            endpoint.id.0,
+            format!("lab/learned-mac={mac}"),
+            "self {by_self}: {devices:#?}"
+        );
+    }
+}
+
+// Verifies: API-endpoints-by-learned-mac G-5
+#[test]
+fn a_mac_address_another_device_lists_is_not_held_by_a_device_that_no_longer_lists_it() {
+    let (mac, other) = ("00:00:5e:00:53:18", "00:00:5e:00:53:19");
+    // The device at the switch's address lists the MAC address in r1 and no longer in r2, when
+    // another switch learns it. A second device lists it in r3. The second device's list does not
+    // make the first device's sighting of r1 hold it again, so the endpoint of r2 stays founded,
+    // and the second device joins it.
+    let second = Asked::at("192.0.2.21", ("r3", 3_000), &[])
+        .serial("S2")
+        .interface(2, mac);
+    let after = derive_batches(vec![
+        holder_of(mac, ("r1", 1_000), false),
+        holder_of(other, ("r2", 2_000), false)
+            .into_iter()
+            .chain(query_of(OTHER_SWITCH, "r2", 2_000, &[mac]))
+            .collect(),
+        second.observations,
+    ]);
+    let devices = &after[2];
+    let device = holding(devices, "serial", "890:S2");
+    assert_eq!(
+        device.id.0,
+        format!("lab/learned-mac={mac}"),
+        "{devices:#?}"
+    );
+}
+
+// Verifies: API-endpoints-by-learned-mac G-5
+#[test]
+fn a_query_whose_interfaces_name_two_endpoints_joins_neither() {
+    let (first, second) = ("00:00:5e:00:53:14", "00:00:5e:00:53:15");
+    let queried = Asked::at("192.0.2.20", ("r2", 2_000), &[])
+        .serial("S1")
+        .interface(1, first)
+        .interface(2, second);
+    let after = derive_batches(vec![
+        query("r1", 1_000, &[first, second]),
+        queried.observations,
+    ]);
+    let devices = &after[1];
+    // The switch, the two endpoints, and the queried device.
+    assert_eq!(devices.len(), 4, "{devices:#?}");
+    for mac in [first, second] {
+        let endpoint = holding(devices, "learned-mac", mac);
+        assert_eq!(endpoint.identifiers, learned_mac(mac), "{endpoint:#?}");
+    }
+    let device = holding(devices, "serial", "890:S1");
+    assert_eq!(device.id.0, "lab/serial=890:S1", "{device:#?}");
 }
