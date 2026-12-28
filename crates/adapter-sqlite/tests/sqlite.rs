@@ -135,6 +135,30 @@ fn a_reopened_database_holds_what_was_stored() {
 }
 
 // Verifies: API-derive-per-wave
+/// The file holds a payload once: in its own column, and not in the envelope beside it. No query
+/// of the port tells this apart, since the reading sets the payload from its column.
+#[test]
+fn a_stored_envelope_holds_no_payload() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("scout.db");
+    let observation = reachable("o1", "192.0.2.10", "192.0.2.10");
+    store(&open(&path, TestClock::new()), observation.clone());
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    let (envelope, payload): (Vec<u8>, Vec<u8>) = connection
+        .query_row("SELECT envelope, payload FROM observations", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(payload, observation.payload);
+    let envelope = Observation::decode(envelope.as_slice()).unwrap();
+    let without = Observation {
+        payload: Vec::new(),
+        ..observation
+    };
+    assert_eq!(envelope, without);
+}
+
+// Verifies: API-derive-per-wave
 #[test]
 fn a_database_of_an_unknown_schema_version_is_refused() {
     let dir = TempDir::new().unwrap();

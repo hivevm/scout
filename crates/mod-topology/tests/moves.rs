@@ -505,8 +505,8 @@ fn an_endpoint_at_two_access_ports_records_no_move() {
 }
 
 // Verifies: ARC-moves-kept-by-the-topology ARC-hand-set-links-are-corrections G-7
-/// A link set by hand at A port 5 hides E's derived link there: no link places E, so it gets no
-/// location, and its latest location elsewhere is marked left, with no move.
+/// A link set by hand at A port 5 hides E's link in the state derived there: no link places E, so
+/// it gets no location, and its latest location elsewhere is marked left, with no move.
 #[test]
 fn an_endpoint_whose_link_a_link_set_by_hand_hides_has_no_location() {
     let mut network = Network::default();
@@ -530,8 +530,8 @@ fn an_endpoint_whose_link_a_link_set_by_hand_hides_has_no_location() {
 
 // Verifies: ARC-moves-kept-by-the-topology G-7
 /// A learned E at port 5, and E reports A by LLDP at A's port `ge5`: the reported link between
-/// them stands instead of E's derived link, and a reported link places no endpoint, so E gets no
-/// location; its latest location at port 4 is marked left, with no move.
+/// them stands instead of E's link in the state derived, and a reported link places no endpoint,
+/// so E gets no location; its latest location at port 4 is marked left, with no move.
 #[test]
 fn an_endpoint_linked_by_a_report_at_its_port_has_no_location() {
     let mut network = Network::default();
@@ -556,7 +556,7 @@ fn an_endpoint_linked_by_a_report_at_its_port_has_no_location() {
 
 // Verifies: ARC-moves-kept-by-the-topology G-7
 /// A learned E at port 5, and E reports A by LLDP at A's port `ge3`: the reported link at another
-/// port of the same switch hides E's derived link, so E gets no location.
+/// port of the same switch hides E's link in the state derived, so E gets no location.
 #[test]
 fn an_endpoint_linked_by_a_report_at_another_port_has_no_location() {
     let mut network = Network::default();
@@ -568,8 +568,8 @@ fn an_endpoint_linked_by_a_report_at_another_port_has_no_location() {
 }
 
 // Verifies: ARC-moves-kept-by-the-topology ARC-hand-set-links-are-corrections G-7
-/// A link set by hand between A port 5 and E, where A learned E: only a derived link places an
-/// endpoint, so E gets no location, with or without a port at E's end.
+/// A link set by hand between A port 5 and E, where A learned E: only a link in the state derived
+/// places an endpoint, so E gets no location, with or without a port at E's end.
 #[test]
 fn an_endpoint_linked_by_hand_at_its_port_has_no_location() {
     for far in [0, 1] {

@@ -1,9 +1,9 @@
 //! The latest location of each endpoint and its moves (ARC-moves-kept-by-the-topology §1 to §5).
 //!
-//! - The derived link of an endpoint, listed in the topology, places the endpoint at its port: a
-//!   location of now, with the VLAN its entries name where they name one, and the addresses its
-//!   device lists as resolved to it (§1). No other link places it: neither one that reports
-//!   give, nor one set by hand.
+//! - The link in the state derived of an endpoint, listed in the topology, places the endpoint at
+//!   its port: a location of now, with the VLAN its entries name where they name one, and the
+//!   addresses its device lists as resolved to it (§1). No other link places it: neither one that
+//!   reports give, nor one set by hand.
 //! - Each device keeps its latest location from the earlier results, also where nothing places it
 //!   now, marked left then; a location of now replaces it, marked placed (§2).
 //! - While the forwarding device and the port stay, the latest location keeps every address it
@@ -155,7 +155,7 @@ fn after<'a>(before: &Location, now: &Now<'a>) -> (Location, Vec<Seen<'a>>) {
     (location, shown)
 }
 
-/// Where the derived link of an endpoint places it.
+/// Where the link in the state derived of an endpoint places it.
 fn here<'a>(
     placed: &Placed<'_>,
     observations: &'a [Observation],
@@ -204,10 +204,10 @@ fn here<'a>(
     }
 }
 
-/// Whether the topology lists the derived link of `now`, the one link whose evidence is the
-/// forwarding entries that place it. A link that reports give between the switch and the device
-/// stands instead of it, and a link set by hand at its port hides it; then no link places the
-/// device (§1).
+/// Whether the topology lists the link in the state derived of `now`, the one link whose evidence
+/// is the forwarding entries that place it. A link that reports give between the switch and the
+/// device stands instead of it, and a link set by hand at its port hides it; then no link places
+/// the device (§1).
 fn listed(links: &[Link], now: &Now<'_>) -> bool {
     let entries = ids(now.entries());
     links.iter().any(|link| link.evidence == entries)

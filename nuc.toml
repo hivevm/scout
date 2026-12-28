@@ -1,7 +1,9 @@
 # The nuc the git hooks hand their work to (NUC-hooks-run-nuc §3): the minimum release, at least
 # the one the shims under .githooks/ come from, and the rules it runs: every hook/ rule of it, none
-# of which a project removes, and each rule of the list nuc carries for the template release.
-minimum = "0.15.0"
+# of which a project removes, each rule of the list nuc carries for the template release, and
+# two rules nuc leaves off until named, which hold every tracked shell script: no sed -i, and
+# no pipe into grep -q under pipefail.
+minimum = "0.16.1"
 rules = [
   "boundary/core",
   "budget/list",
@@ -48,7 +50,9 @@ rules = [
   "hook/push-to-main",
   "hooks/pin",
   "hooks/toml",
+  "shell/grep-q-pipefail",
   "shell/mode",
+  "shell/sed-in-place",
   "traceability/citations",
   "traceability/coverage",
   "traceability/criteria",

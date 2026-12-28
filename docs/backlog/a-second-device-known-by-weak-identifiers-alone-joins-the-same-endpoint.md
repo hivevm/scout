@@ -37,5 +37,3 @@ Candidates, for the revision to weigh:
 **Where:** `endpoint_for` in `crates/mod-inventory/src/identity.rs`; clause 8 of
 [API-endpoints-continued-by-their-device](../adr/API-endpoints-continued-by-their-device.md);
 G-5.
-
-Drafted: 2026-12-28

@@ -939,7 +939,8 @@ fn a_recording_makes_up_the_addresses_of_forwarding_and_resolution_entries() {
         assert_eq!(made.payload, real.payload, "{made:?}");
     }
     // A MAC address that names no device is made up as one that names none either, numbered apart
-    // from the others, the same value by the same made-up one.
+    // from the others, the same value by the same made-up one; a router group's virtual one as a
+    // VRRP one, numbered apart from the rest.
     let mut groups = entries();
     for mac in [MULTICAST_MAC, VRRP_MAC, MULTICAST_MAC, "00:00:00:00:00:00"] {
         let entry = Forwarding {
@@ -963,9 +964,9 @@ fn a_recording_makes_up_the_addresses_of_forwarding_and_resolution_entries() {
             "02:00:00:00:00:01",
             "02:00:00:00:00:02",
             "03:00:00:00:00:01",
-            "03:00:00:00:00:02",
+            "00:00:5e:00:01:01",
             "03:00:00:00:00:01",
-            "03:00:00:00:00:03",
+            "03:00:00:00:00:02",
         ]
     );
 }
@@ -1037,22 +1038,165 @@ fn a_recording_that_still_holds_a_real_mac_address_is_refused() {
         group.payload = entry.encode_to_vec();
         group
     };
-    // A made-up MAC address that names no device is admitted, a real one is not.
+    // A made-up MAC address that names no device is admitted, a real one is not; but a real VRRP
+    // one is of the form of a made-up one, and is admitted as well.
     assert_eq!(
-        suspicious(&[group("03:00:00:00:00:01")]),
+        suspicious(&[group("03:00:00:00:00:01"), group(VRRP_MAC)]),
         Vec::<String>::new()
     );
-    let (multicast, vrrp) = (group(MULTICAST_MAC), group(VRRP_MAC));
-    let found = suspicious(&[forwarding, resolution, status, kind, multicast, vrrp]).join("\n");
+    let multicast = group(MULTICAST_MAC);
+    let found = suspicious(&[forwarding, resolution, status, kind, multicast]).join("\n");
     for shape in [
         "the MAC 00:00:5e:00:53:01",
         "the MAC 00:00:5e:00:53:02",
         "the MAC 01:00:5e:90:10:01",
-        "the MAC 00:00:5e:00:01:07",
         "the IPv4 address 198.51.100.30",
         "the forwarding status \"learned at desk 4\"",
         "the resolution type \"Static\"",
     ] {
         assert!(found.contains(shape), "{shape} is not found in:\n{found}");
     }
+}
+
+/// What a database stores of a switch that names a router group's virtual MAC, link-local, and
+/// loopback addresses: its interface and its subject hold the virtual MAC; its own addresses a
+/// loopback and a link-local one of each family; and a neighbour seen by its virtual MAC and its
+/// link-local addresses. The virtual MACs are of the made-up form, and the addresses of the
+/// made-up ranges, as the anonymizer reads them as real.
+fn of_classes() -> Vec<Observation> {
+    use core_model::kinds;
+    let own = |address: &str| {
+        Address {
+            address: address.into(),
+            interface_index: 1,
+            prefix_length: 8,
+        }
+        .encode_to_vec()
+    };
+    let mut observations: Vec<_> = [
+        (
+            kinds::INTERFACE,
+            Interface {
+                index: 1,
+                name: "eth1".into(),
+                mac: VRRP_MAC.into(),
+                ..Interface::default()
+            }
+            .encode_to_vec(),
+        ),
+        (kinds::NET_ADDRESS, own("127.0.0.7")),
+        (kinds::NET_ADDRESS, own("::1")),
+        (kinds::NET_ADDRESS, own("169.254.0.8")),
+        (kinds::NET_ADDRESS, own("fe80::8")),
+        (kinds::NET_ADDRESS, own("127.0.0.7")),
+        (
+            kinds::NEIGHBOR,
+            Neighbor {
+                management_addresses: vec!["169.254.0.7".into(), "fe80::7".into()],
+                chassis_id: "00:00:5e:00:01:08".into(),
+                ..Neighbor::default()
+            }
+            .encode_to_vec(),
+        ),
+    ]
+    .into_iter()
+    .map(|(kind, payload)| with(kind, payload))
+    .collect();
+    for observation in &mut observations {
+        observation
+            .subject
+            .push(Identifier::of(core_model::kinds::identifier::MAC, VRRP_MAC));
+    }
+    observations
+}
+
+// Verifies: Q-6
+/// A router group's virtual MAC is made up as a VRRP one, a link-local address as a link-local
+/// one, and a loopback address as a loopback one, each numbered from 1 within its class, the same
+/// value by the same made-up one; `::1` stays; and the check finds none of them.
+#[test]
+fn a_recording_makes_up_each_value_within_its_class() {
+    use core_model::kinds;
+    let made = anonymize(&of_classes()).unwrap();
+    assert_eq!(suspicious(&made), Vec::<String>::new());
+    let [interface] = of_kind::<Interface>(&made, kinds::INTERFACE)
+        .try_into()
+        .unwrap();
+    assert_eq!(interface.mac, "00:00:5e:00:01:01");
+    assert!(
+        made.iter()
+            .all(|o| o.subject.iter().any(|i| i.value == "00:00:5e:00:01:01"))
+    );
+    let own: Vec<_> = of_kind::<Address>(&made, kinds::NET_ADDRESS)
+        .into_iter()
+        .map(|a| a.address)
+        .collect();
+    assert_eq!(
+        own,
+        ["127.0.0.1", "::1", "169.254.0.1", "fe80::1", "127.0.0.1"]
+    );
+    let [neighbour] = of_kind::<Neighbor>(&made, kinds::NEIGHBOR)
+        .try_into()
+        .unwrap();
+    assert_eq!(neighbour.management_addresses, ["169.254.0.2", "fe80::2"]);
+    assert_eq!(neighbour.chassis_id, "00:00:5e:00:01:02");
+}
+
+// Verifies: Q-6
+/// A link-local or a loopback address outside the range the anonymizer makes up is found: one of
+/// RFC 3927's own range, an IPv6 one outside `fe80::/112`, one of an interface ID made from a MAC
+/// by RFC 4291, found as that MAC, and a loopback one outside `127.0.0.0/24`.
+#[test]
+fn the_check_finds_a_link_local_or_a_loopback_address_not_made_up() {
+    use core_model::kinds;
+    let mut made = anonymize(&of_classes()).unwrap();
+    let neighbour = made.pop().unwrap();
+    let mut entry = Neighbor::decode(neighbour.payload.as_slice()).unwrap();
+    entry.management_addresses = vec![
+        "169.254.1.1".into(),
+        "fe80::5:7".into(),
+        "fe80::200:5eff:fe00:5310".into(),
+        "127.1.0.1".into(),
+    ];
+    let real = with(kinds::NEIGHBOR, entry.encode_to_vec());
+    let found = suspicious(&[real]).join("\n");
+    for shape in [
+        "the IPv4 address 169.254.1.1",
+        "the IPv6 address fe80::5:7",
+        "the MAC fe80::200:5eff:fe00:5310",
+        "the IPv4 address 127.1.0.1",
+    ] {
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+}
+
+// Verifies: Q-6
+/// The made-up virtual MACs are `00:00:5e:00:01:01` to `00:00:5e:00:01:ff`, the 255 virtual MACs
+/// that VRRP for IPv4 has; one more is refused, not wrapped.
+#[test]
+fn anonymizing_refuses_more_virtual_macs_than_it_makes_up() {
+    use core_model::kinds;
+    use core_model::schema::topology::forwarding::v1::Forwarding;
+    let entries = |count: u16| -> Vec<Observation> {
+        (0..count)
+            .map(|n| {
+                let entry = Forwarding {
+                    mac: format!("00:00:5e:00:01:{n:02x}"),
+                    ..Forwarding::default()
+                };
+                with(kinds::FORWARDING, entry.encode_to_vec())
+            })
+            .collect()
+    };
+    let made = anonymize(&entries(255)).unwrap();
+    let last = of_kind::<Forwarding>(&made, kinds::FORWARDING)
+        .pop()
+        .unwrap();
+    assert_eq!(last.mac, "00:00:5e:00:01:ff");
+    assert_eq!(
+        anonymize(&entries(256)),
+        Err(RecordingError(
+            "more virtual MACs than the 255 that VRRP for IPv4 has".into()
+        ))
+    );
 }

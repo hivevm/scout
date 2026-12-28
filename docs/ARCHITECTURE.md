@@ -269,9 +269,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   reporter places a device, which its MAC address names by the lookup of `core-model`, else as the
   endpoint that holds it as its `learned-mac`. An endpoint learned at two such ports, or also at an
   interface its reporter does not have, gets no link, a link set by hand wins at its port, and no
-  derived link stands beside a link that reports give between the same two devices. The link's
-  evidence is its entries, its end at the endpoint names no port, the endpoint counts as a neighbour
-  of the port, and at a silent device it is stale
+  link in the state derived stands beside a link that reports give between the same two devices.
+  The link's evidence is its entries, its end at the endpoint names no port, the endpoint counts
+  as a neighbour of the port, and at a silent device it is stale
   ([ARC-links-derived-from-forwarding-tables](adr/ARC-links-derived-from-forwarding-tables.md)).
   It derives a link in the state derived between two forwarding devices too, at facing ports with
   no neighbour report in force, where each learned the other there, the forwarding devices each
@@ -286,10 +286,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   the port is shared, and an endpoint of a queried switch also learned there gets no link, no
   location, and no move; an endpoint that moved away from a silent switch has no link, since that
   switch keeps its lists in force.
-  It gives each endpoint that a listed derived link places a location: the forwarding device and
-  its port, the VLAN the entries name where they name one, the addresses the endpoint lists as
-  resolved to it, the time it was first seen there, and the entries as its evidence. From its
-  earlier results it keeps each device's latest location, marked placed while a link places the
+  It gives each endpoint that a listed link in the state derived places a location: the forwarding
+  device and its port, the VLAN the entries name where they name one, the addresses the endpoint
+  lists as resolved to it, the time it was first seen there, and the entries as its evidence. From
+  its earlier results it keeps each device's latest location, marked placed while a link places the
   device there and left otherwise, also once the inventory no longer holds the device; while the
   forwarding device and the port stay, the latest location keeps each address it held and the time
   first seen. A location that differs from the latest location in its forwarding device or port,
@@ -414,9 +414,12 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   like real data. Of a `topology.forwarding/1` and a `net.resolution/1` entry it makes up the
   MAC address and the IP address, the same as those of the interfaces and the addresses, a MAC
   address that names no device as one that names none either, and keeps the port, the interface
-  index, the VLAN, the status, and the type. A recording read back derives the endpoints and the
-  derived links of the stored observations, which
-  `a_recording_of_entries_derives_the_same_endpoints` in `crates/app/tests/recording.rs` holds.
+  index, the VLAN, the status, and the type. It makes up each value within the class its readers
+  ask: a router group's virtual MAC address as a VRRP one, another MAC address that names no
+  device as a group one, a link-local address as a link-local one, and a loopback address as a
+  loopback one. A recording read back derives the devices, the identifiers, and the links of
+  every state of the stored observations, which the tests of `crates/app/tests/recording.rs`
+  hold.
   The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex` and
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v3.hex`.

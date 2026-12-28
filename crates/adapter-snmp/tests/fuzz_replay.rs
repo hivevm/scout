@@ -199,6 +199,20 @@ fn the_seeds_of_the_physical_resolution_table_replay_with_both_families_and_an_e
     );
 }
 
+/// The seeds of `ipNetToPhysicalTable` replay a row of the type `ipv6z(4)`, whose index takes 23
+/// arcs after its column: its entry holds the IPv6 address without its zone, and its MAC address.
+// Verifies: API-forwarding-and-resolution-entries G-10 Q-8
+#[test]
+fn the_seeds_of_the_physical_resolution_table_replay_a_zoned_ipv6_address_without_its_zone() {
+    let entries = resolution_entries(Path::Resolution);
+    assert!(
+        entries
+            .iter()
+            .any(|r| r.address == "2001:db8::31" && r.mac == "00:00:5e:00:53:31"),
+        "{entries:?}"
+    );
+}
+
 /// The seeds of `ipNetToMediaTable` replay: they give an IPv4 entry, and one whose MAC address of
 /// five bytes is sent empty.
 // Verifies: API-forwarding-and-resolution-entries G-10 Q-8

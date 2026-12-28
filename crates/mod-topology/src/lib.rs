@@ -53,12 +53,13 @@
 //! with no neighbour report, where each learned the other there and the switches each learned
 //! there are disjoint and together every other switch of the scope, unless either port would so
 //! join a third (§7, §8). Its evidence is the entries of both ports that name the other switch,
-//! and each switch counts as a neighbour of the other's port. No derived link stands beside a link
-//! that reports give between the same two devices, and one at a silent device is stale.
+//! and each switch counts as a neighbour of the other's port. No link in the state derived stands
+//! beside a link that reports give between the same two devices, and one at a silent device is
+//! stale.
 //!
-//! Each endpoint that a listed derived link places gets a location there. Each device keeps its
-//! latest location from the earlier results, marked placed or left, and a location that differs
-//! from it records a move, as its module `moves` says (ARC-moves-kept-by-the-topology).
+//! Each endpoint that a listed link in the state derived places gets a location there. Each device
+//! keeps its latest location from the earlier results, marked placed or left, and a location that
+//! differs from it records a move, as its module `moves` says (ARC-moves-kept-by-the-topology).
 //!
 //! It is the `Deriver` named `topology` of `core-app`. It derives from the observations of a scope
 //! and the devices the inventory derived for it in the same unit of work, which the core hands it

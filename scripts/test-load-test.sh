@@ -16,7 +16,9 @@
 #     one;
 #   - that it passes --endpoints to the simulator where LOAD_TEST_ENDPOINTS is set, and only there;
 #   - that a step the API refuses, a run that does not complete within the deadline, and a limit
-#     of open files too low for the devices fail it, and an argument it does not read exits 2.
+#     of open files too low for the devices fail it, and an argument it does not read exits 2;
+#   - that it reads --devices, --seed, and --snmp-port in base 10, and refuses with exit 2 a value
+#     beyond its range before anything starts, a value that would wrap included.
 #
 # Verifies: NUC-checks-run-by-nuc
 #
@@ -208,5 +210,30 @@ for args in "--verbose" "--devices abc" "--devices 0" "--snmp-port 70000" "extra
   run "$d" $args
   check "the argument '$args' exits 2" test "$rc" -eq 2
 done
+
+# A value beyond 64 bits would wrap in bash's arithmetic, and a seed beyond them the simulator
+# refuses only once it started.
+for args in "--devices 18446744073709551617" "--snmp-port 18446744073709551617" \
+  "--seed 18446744073709551616" "--seed 100000000000000000000"; do
+  # shellcheck disable=SC2086 # each case is its words
+  run "$d" $args
+  check "the argument '$args' exits 2 before anything starts" test "$rc" -eq 2 -a -z "$calls"
+done
+
+# A leading zero reads no value as octal.
+d="$(root decimal)"
+run "$d" --devices 010
+check "--devices 010 passes with ten devices" test "$rc" -eq 0 -a \
+  -n "$(grep -F '"ranges":["127.1.0.1-127.1.0.10"]' <<< "$calls")"
+run "$d" --devices 09
+check "--devices 09 passes with nine devices" test "$rc" -eq 0 -a \
+  -n "$(grep -F '"ranges":["127.1.0.1-127.1.0.9"]' <<< "$calls")"
+check "--devices 09 reads no value in another base" \
+  test -z "$(grep -F 'value too great for base' <<< "$out")"
+run "$d" --devices 0000003 --snmp-port 0000016999 --seed 0018446744073709551615
+check "leading zeros aside, the values pass and reach the simulator in base 10" \
+  test "$rc" -eq 0 -a \
+  -n "$(grep -F -- 'serve --devices 3 --first 127.1.0.1 --port 16999 ' <<< "$calls")" -a \
+  -n "$(grep -F -- '--seed 18446744073709551615' <<< "$calls")"
 
 summary "Load test self-test"

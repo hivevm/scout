@@ -1,7 +1,7 @@
 //! The links the topology derives from forwarding entries, through its derivation, fed with
 //! generated observations and devices (ARC-links-derived-from-forwarding-tables): an endpoint at a
-//! port that is no uplink is a derived link, with the entries as its evidence, and nothing in
-//! doubt gives one. The MAC addresses are those of RFC 7042 for documentation.
+//! port that is no uplink is a link in the state derived, with the entries as its evidence, and
+//! nothing in doubt gives one. The MAC addresses are those of RFC 7042 for documentation.
 
 use core_app::{DeriveInput, Deriver};
 use core_model::kinds::{self, forwarding_status, identifier, port_id};
@@ -302,7 +302,7 @@ fn at_endpoint(device: &str) -> End {
     }
 }
 
-/// The derived link of a switch's interface to an endpoint, with its evidence.
+/// The link in the state derived of a switch's interface to an endpoint, with its evidence.
 fn derived(switch: &str, interface: u32, endpoint: &str, evidence: &[&str]) -> Link {
     Link {
         ends: [at(switch, interface), at_endpoint(endpoint)],
@@ -312,8 +312,11 @@ fn derived(switch: &str, interface: u32, endpoint: &str, evidence: &[&str]) -> L
     }
 }
 
-/// The derived links, each as its two end devices, the switch's interface, and its state.
-fn derived_links(topology: &Topology) -> Vec<(EndDevice, Option<u32>, EndDevice, State)> {
+/// The links in the state derived, each as its two end devices, the switch's interface, and its
+/// state.
+fn links_in_the_state_derived(
+    topology: &Topology,
+) -> Vec<(EndDevice, Option<u32>, EndDevice, State)> {
     topology
         .links
         .iter()
@@ -365,7 +368,7 @@ fn a_port_with_a_neighbour_report_gives_no_derived_link() {
         .learned("r1", A, MAC_F, 6);
     let topology = seen.derive(&[a(), e(), f()]);
     assert_eq!(
-        derived_links(&topology),
+        links_in_the_state_derived(&topology),
         [(known("a"), Some(6), known("f"), State::Derived)],
         "{topology:#?}"
     );
@@ -676,20 +679,20 @@ fn a_port_keeps_its_endpoints_as_neighbours_where_a_link_set_by_hand_wins() {
         .learned("r1", A, MAC_F, 5)
         .by_hand(("a", 5), ("c", 1));
     let topology = seen.derive(&[a(), c(), e(), f()]);
-    assert_eq!(derived_links(&topology), [], "{topology:#?}");
+    assert_eq!(links_in_the_state_derived(&topology), [], "{topology:#?}");
     assert_eq!(ports(&topology), [("a", "ge5", true)], "{topology:#?}");
 }
 
 // Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
 #[test]
-fn a_port_gains_no_neighbour_where_reports_drop_the_derived_link() {
+fn a_port_gains_no_neighbour_where_reports_drop_the_link_in_the_state_derived() {
     let mut seen = Observations::default();
     seen.reports("r1", A, 1, B)
         .learned("r1", A, MAC_B, 5)
         .learned("r1", A, MAC_F, 5);
     let topology = seen.derive(&[a(), b(), f()]);
     assert_eq!(
-        derived_links(&topology),
+        links_in_the_state_derived(&topology),
         [(known("a"), Some(5), known("f"), State::Derived)],
         "{topology:#?}"
     );
@@ -785,7 +788,7 @@ fn both_ways(table: &Table<'_>, then: impl Fn(&mut Observations), devices: &[Dev
     topology
 }
 
-/// The derived link of two switches' interfaces `ge<n>`, with its evidence.
+/// The link in the state derived of two switches' interfaces `ge<n>`, with its evidence.
 fn joined(one: (&str, u32), other: (&str, u32), evidence: &[&str]) -> Link {
     Link {
         ends: [at(one.0, one.1), at(other.0, other.1)],

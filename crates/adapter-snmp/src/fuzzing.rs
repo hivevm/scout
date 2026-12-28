@@ -14,8 +14,9 @@
 //! - The first byte of an answer: `0xff` fails the request, any other gives its number of
 //!   bindings, modulo 32.
 //! - A binding: its identifier, then its value.
-//! - An identifier, by its first byte modulo 3: 0, the asked one with up to 15 arcs more; 1, the
-//!   asked one with its last arc raised; 2, up to 31 arcs of its own.
+//! - An identifier, by its first byte modulo 3: 0, the asked one with up to 31 arcs more, enough
+//!   for the 23 arcs of an index of an `ipv6z` row of `ipNetToPhysicalTable`; 1, the asked one
+//!   with its last arc raised; 2, up to 31 arcs of its own.
 //! - An arc: a byte below `0x80` is the arc; any other byte is followed by the arc in 4 bytes, big
 //!   endian.
 //! - A value, by its first byte modulo 14: an integer, an octet string, null, an object
@@ -218,7 +219,7 @@ impl Scripted<'_> {
         let mut arcs = asked.to_vec();
         match self.byte().unwrap_or(0) % 3 {
             0 => {
-                let more = self.byte().unwrap_or(0) % 16;
+                let more = self.byte().unwrap_or(0) % 32;
                 arcs.extend((0..more).map(|_| self.arc()));
             }
             1 => {

@@ -20,5 +20,3 @@ no entry does.
 
 **Where:** `listed` in `crates/mod-topology/src/moves.rs`; clause 1 of
 ARC-moves-kept-by-the-topology.
-
-Drafted: 2026-12-28

@@ -30,19 +30,30 @@ unset SCOUT_PRIVATE_VALUES
 # Every commit of a fixture, of each step, gets one fixed date with its UTC offset, one fixed
 # author and committer, and each fixture one object format. So its hashes depend on the table, the
 # date, the identity, and the object format, and a run gives the hashes of the last, whatever the
-# clock, TZ, GIT_DEFAULT_HASH, or the identity the caller exports. A short hash stands in the
-# output; one that holds a part of a value of its case would fail the leak check on the runs of
-# that second only. BASE is the hash of the base commit of every fixture under that date and
-# that identity.
+# clock, TZ, GIT_DEFAULT_HASH, the identity the caller exports, or the caller's global and system
+# git config, which git leaves out of every command below. A short hash stands in the output; one
+# that holds a part of a value of its case would fail the leak check on the runs of that second
+# only. BASE is the hash of the base commit of every fixture under that date and that identity.
 FIXED_DATE=2001-02-03T04:05:06+01:00
 FIXED_NAME=test FIXED_EMAIL=test@example.invalid
 BASE=2e833e6af411f669e135dead68d243f42817b8fb
 export GIT_AUTHOR_DATE="$FIXED_DATE" GIT_COMMITTER_DATE="$FIXED_DATE"
+# The pin: no global or system config, such as a commit.gpgSign, reaches a fixture. The
+# GIT_CONFIG_COUNT of the library still sets its value for every command.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
 # An identity the environment names wins over any git config. The fixtures are built
 # under one of other values, as a caller may export, so that a commit made without the pin shows.
 export GIT_AUTHOR_NAME=caller GIT_AUTHOR_EMAIL=caller@example.invalid
 export GIT_COMMITTER_NAME=caller GIT_COMMITTER_EMAIL=caller@example.invalid
+
+# A caller's global or system git config may sign each commit, with no key at hand. The fixtures
+# are built under a HOME whose .gitconfig does so, and whose signing program does not exist, and
+# that file is the system config as well, so that a commit made without either half of the pin
+# fails.
+export HOME="$work/home-caller" GIT_CONFIG_SYSTEM="$work/home-caller/.gitconfig"
+mkdir -p "$HOME"
+printf '[commit]\n\tgpgSign = true\n[gpg]\n\tprogram = %s\n' "$work/no-gpg" > "$HOME/.gitconfig"
 
 # commit_in <dir> <args...> — git commit in the fixture, quiet, as the fixed author and committer.
 commit_in() {
@@ -222,6 +233,8 @@ check "every commit of every fixture holds the fixed author and committer" \
 # default format, nor the identity a caller exports changes the hashes.
 built="$(export TZ=XYZ-13:45 GIT_DEFAULT_HASH=sha256; git -C "$(repo constant)" rev-parse main)"
 check "the base commit of a fixture has the constant hash" test "$built" == "$BASE"
+check "the library's core.autocrlf reaches a fixture under the pin" \
+  test "$(git -C "$work/constant" config core.autocrlf)" == false
 # The leak check reads the hashes in the output: it finds the part of the MAC in the range of the
 # red run. The hash check names such a hash as the cause, and none in a range clear of it.
 mac=0e:5f:a2:c4:9b:71
