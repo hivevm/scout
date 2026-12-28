@@ -683,6 +683,67 @@ fn an_lldp_neighbour_table_cut_off_leaves_the_local_port_and_address_tables_unas
     assert_eq!(asked, Vec::<Vec<u32>>::new());
 }
 
+// Verifies: G-17
+/// A pin: the neighbours read before a cut keep their local port by its number alone and no
+/// management address, though the agent serves both, since the reading leaves the local port and
+/// address tables unasked after a cut.
+#[test]
+fn the_neighbours_read_before_a_cut_keep_their_local_port_number_alone_and_no_address() {
+    let mut objects = device();
+    with_local_ports(&mut objects);
+    with_lldp_neighbours(&mut objects);
+    // The agent answers every column of the neighbours but the last, and that one up to its first
+    // row: the system name of the neighbour at port 2.
+    let last_answered = oid(&LLDP_REM, &[9, 0, 2, 3]);
+    let stalled = move |asked: &[u32]| asked == last_answered.as_slice();
+    let agent = Agent::stalling(objects, stalled);
+    let state = tempfile::tempdir().unwrap();
+    let batch = agent
+        .collector_with(&state, Rates::default(), |s| {
+            s.repetitions = 1;
+            s.timeout = Duration::from_millis(300);
+            s.retries = 0;
+        })
+        .dispatch(&job(), &[support::community()]);
+    assert_eq!(
+        neighbours(&batch, "lldp"),
+        [
+            (
+                Neighbor {
+                    management_addresses: vec![],
+                    protocol: "lldp".into(),
+                    local_port: port("", "", "", 2),
+                    chassis_id: "AP-0042".into(),
+                    port: port("00:00:5e:00:53:bb", "mac", "eth0", 0),
+                    name: "ap-1".into(),
+                },
+                false
+            ),
+            (
+                Neighbor {
+                    management_addresses: vec![],
+                    protocol: "lldp".into(),
+                    local_port: port("", "", "", 49),
+                    chassis_id: "00:00:5e:00:53:aa".into(),
+                    port: port("ge0/1", "interface-name", "", 0),
+                    name: String::new(),
+                },
+                false
+            ),
+        ]
+    );
+    let [failure] = failures(&batch).try_into().unwrap();
+    assert_eq!(failure.step, "lldp");
+    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    let asked: Vec<Vec<u32>> = agent
+        .seen()
+        .into_iter()
+        .map(|s| s.oid)
+        .filter(|o| o.starts_with(&LLDP_LOC_PORT) || o.starts_with(&LLDP_REM_MAN_ADDR))
+        .collect();
+    assert_eq!(asked, Vec::<Vec<u32>>::new());
+}
+
 // Verifies: G-8
 #[test]
 fn a_chassis_or_port_id_of_octets_that_are_no_text_is_hexadecimal() {
