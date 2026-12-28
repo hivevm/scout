@@ -1,11 +1,12 @@
-//! The links that forwarding entries derive (ARC-links-derived-from-forwarding-tables §2 to §9).
+//! The links of forwarding entries (ARC-forwarding-links-only-beyond-doubt §2 to §9).
 //!
 //! - An endpoint: a forwarding device that learned it at a port that is no uplink, where no other
 //!   forwarding device or port learned it at a port that is no uplink, and none learned it at an
 //!   interface it does not have (§5).
-//! - Two switches: facing ports with no neighbour report, each of which learned the other switch,
-//!   where the switches each learned there are disjoint and together every other forwarding device
-//!   of the scope, and neither port would link to a third port (§7, §8).
+//! - Two switches: facing ports at which no neighbour protocol reports, from either side, each of
+//!   which learned the other switch, where the switches each learned there are disjoint and
+//!   together every other forwarding device of the scope, neither port would link to a third port,
+//!   and neither switch learned another at an interface it does not have (§7, §8).
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -39,7 +40,8 @@ struct Entry<'a> {
 
 /// The links of endpoints and of two switches, in the order of their first entry stored.
 /// `reported` holds each port, as a device index and an interface index, at which a neighbour
-/// report of the device is in force.
+/// report of the device is in force, or that a report in force of another device names as the
+/// port of its neighbour.
 ///
 /// - The entries in force are the lists in force of `topology.forwarding/1` of each device, by
 ///   the order stored (§2).
@@ -49,8 +51,8 @@ struct Entry<'a> {
 ///   the one device that holds it as its `learned-mac` (§2).
 /// - Only an entry of the status `learned` places a device, and only at an interface of its
 ///   reporter (§2).
-/// - A port is an uplink where a neighbour report is in force, or where its device learned another
-///   forwarding device (§4).
+/// - A port is an uplink where it is `reported`, or where its device learned another forwarding
+///   device (§4).
 /// - A device that is no forwarding device, learned at one port that is no uplink, at no other
 ///   such port of any forwarding device, and at no interface its reporter does not have, is linked
 ///   at that port (§5).
@@ -115,6 +117,15 @@ pub(crate) fn placed<'a>(
             forwarding.contains(&device) && resolves(e.reporter, interface)
         })
         .collect();
+    // A forwarding device that learned another at an interface it does not have: its sets are in
+    // doubt, so it is linked to no switch (§7).
+    let doubted: HashSet<usize> = learned
+        .iter()
+        .filter(|&&(e, interface, device)| {
+            forwarding.contains(&device) && !resolves(e.reporter, interface)
+        })
+        .map(|(e, _, _)| e.reporter)
+        .collect();
     let mut uplinks: HashSet<(usize, u32)> = reported.clone();
     uplinks.extend(
         switches
@@ -150,7 +161,7 @@ pub(crate) fn placed<'a>(
             })
         })
         .collect();
-    placed.extend(joined(&switches, &forwarding, reported, devices));
+    placed.extend(joined(&switches, &forwarding, reported, &doubted, devices));
     placed.sort_by_key(|p| p.evidence[0].0);
     placed
 }
@@ -166,11 +177,13 @@ fn interface_of<'a>(devices: &Lookup<'a>, device: usize, index: u32) -> Option<&
 /// The links of two forwarding devices, A at its port p and B at its port q, from the entries
 /// `switches` that place a forwarding device at an interface of their reporter (§7 to §9):
 ///
-/// - no neighbour report of A at p is in force, and none of B at q;
+/// - neither p nor q is `reported`;
 /// - A learned B at p, and B learned A at q;
 /// - no forwarding device that A learned at p is one that B learned at q;
 /// - every forwarding device but A and B is one that A learned at p or B learned at q;
-/// - neither p nor q would be linked so to another port.
+/// - neither p nor q would be linked so to another port;
+/// - neither A nor B is `doubted`: it learned another forwarding device at an interface it does
+///   not have.
 ///
 /// The evidence is the entries of p that name B and those of q that name A. The end listed first
 /// is the one whose entry was stored first.
@@ -178,6 +191,7 @@ fn joined<'a>(
     switches: &[(&Entry<'_>, u32, usize)],
     forwarding: &HashSet<usize>,
     reported: &HashSet<(usize, u32)>,
+    doubted: &HashSet<usize>,
     devices: &Lookup<'a>,
 ) -> Vec<Placed<'a>> {
     let mut learned_at: BTreeMap<(usize, u32), BTreeSet<usize>> = BTreeMap::new();
@@ -199,7 +213,7 @@ fn joined<'a>(
     };
     let ports: Vec<_> = learned_at
         .iter()
-        .filter(|(port, _)| !reported.contains(port))
+        .filter(|(port, _)| !reported.contains(port) && !doubted.contains(&port.0))
         .collect();
     // Each pair once. A port is never paired with itself: no entry that names its reporter places.
     let mut pairs: Vec<((usize, u32), (usize, u32))> = Vec::new();

@@ -1826,7 +1826,7 @@ fn the_status_of_a_run_that_does_not_exist_is_not_found_with_404() {
     assert!(message.contains("run-0-0"), "{message}");
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn a_link_of_forwarding_entries_is_listed_in_the_state_derived() {
     let api = Api::start();

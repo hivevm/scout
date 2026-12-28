@@ -11,7 +11,7 @@ sent the linear table here.
 
 A fix has each device learn only the devices of its LLDP neighbours, at the ports that face them
 (ring and chord), so the tables grow linearly. Every ring port stays an uplink by clause 4 of
-ARC-links-derived-from-forwarding-tables either way, since LLDP reports there. The fix must land
+ARC-forwarding-links-only-beyond-doubt either way, since LLDP reports there. The fix must land
 before the load test runs with `LOAD_TEST_ENDPOINTS` above some thousand devices.
 
 **Where:** `tables` in `crates/simulator/src/lib.rs`, and the known limit of the `simulator`

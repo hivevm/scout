@@ -264,29 +264,33 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   form. It derives a link in the state derived from each endpoint that a forwarding device learned
   at a port that is no uplink, from the `topology.forwarding/1` lists in force of each device, read
   by the same rule of lists. A device is a forwarding device where its lists in force set a MAC
-  address; a port is an uplink where a neighbour report is in force at it or the device learned
-  another forwarding device there. Only an entry of the status `learned` at an interface of its
-  reporter places a device, which its MAC address names by the lookup of `core-model`, else as the
-  endpoint that holds it as its `learned-mac`. An endpoint learned at two such ports, or also at an
-  interface its reporter does not have, gets no link, a link set by hand wins at its port, and no
-  link in the state derived stands beside a link that reports give between the same two devices.
-  The link's evidence is its entries, its end at the endpoint names no port, the endpoint counts
-  as a neighbour of the port, and at a silent device it is stale
-  ([ARC-links-derived-from-forwarding-tables](adr/ARC-links-derived-from-forwarding-tables.md)).
-  It derives a link in the state derived between two forwarding devices too, at facing ports with
-  no neighbour report in force, where each learned the other there, the forwarding devices each
-  learned there are disjoint, and together they hold every other forwarding device of the scope;
-  a port that this rule would link to more than one port gives no such link. Its evidence is the
-  entries of both ports that name the other device, each device counts as a neighbour of the
-  other's port, and a link set by hand, a link of reports between the two, and silence act on it
-  as on the link of an endpoint. Known limits: two managed switches with an unmanaged one between
-  them look adjacent; a scope that spans a router finds no switch link, since no MAC address
-  crosses it; a port to another switch with no neighbour report there and no MAC address of a
-  forwarding device in its table is an access port, so an endpoint behind it is linked there and
-  the port is shared, and an endpoint of a queried switch also learned there gets no link, no
-  location, and no move; an endpoint that moved away from a silent switch has no link, since that
-  switch keeps its lists in force.
-  It gives each endpoint that a listed link in the state derived places a location: the forwarding
+  address; a port is an uplink where a neighbour report of the device is in force at it, where a
+  report in force of another device names it as the port of its neighbour and it resolves to an
+  interface of the device, or where the device learned another forwarding device there. Only an
+  entry of the status `learned` at an interface of its reporter places a device, which its MAC
+  address names by the lookup of `core-model`, else as the endpoint that holds it as its
+  `learned-mac`. An endpoint learned at two such ports, or also at an interface its reporter does
+  not have, gets no link, a link set by hand wins at its port, and no link in the state derived
+  stands beside a link that reports give between the same two devices. The link's evidence is its
+  entries, its end at the endpoint names no port, the endpoint counts as a neighbour of the port,
+  and at a silent device it is stale
+  ([ARC-forwarding-links-only-beyond-doubt](adr/ARC-forwarding-links-only-beyond-doubt.md)). It
+  derives a link in the state derived between two forwarding devices too, at facing ports that no
+  neighbour report makes an uplink, from either side, where each learned the other there, the
+  forwarding devices each learned there are disjoint, and together they hold every other forwarding
+  device of the scope; a port that this rule would link to more than one port gives no such link,
+  and a device that learned another forwarding device at an interface it does not have gets none,
+  since that entry leaves its sets in doubt. Its evidence is the entries of both ports that name the
+  other device, each device counts as a neighbour of the other's port, and a link set by hand, a
+  link of reports between the two, and silence act on it as on the link of an endpoint. Known
+  limits: two managed switches with an unmanaged one between them look adjacent; a scope that spans
+  a router finds no switch link, since no MAC address crosses it; a port to another switch that no
+  neighbour report names, from either side, and with no MAC address of a forwarding device in its
+  table is an access port, so an endpoint behind it is linked there and the port is shared, and an
+  endpoint of a queried switch also learned there gets no link, no location, and no move; an
+  endpoint that moved away from a silent switch has no link, since that switch keeps its lists in
+  force.
+  It gives each endpoint that a listed link of forwarding entries places a location: the forwarding
   device and its port, the VLAN the entries name where they name one, the addresses the endpoint
   lists as resolved to it, the time it was first seen there, and the entries as its evidence. From
   its earlier results it keeps each device's latest location, marked placed while a link places the

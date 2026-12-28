@@ -770,13 +770,13 @@ fn a_link_of_forwarding_entries_stays_in_the_state_derived_after_a_later_batch(w
     derived(wired, &entry);
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn in_memory_a_link_of_forwarding_entries_stays_in_the_state_derived_after_a_later_batch() {
     a_link_of_forwarding_entries_stays_in_the_state_derived_after_a_later_batch(&in_memory());
 }
 
-// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
 fn on_sqlite_a_link_of_forwarding_entries_stays_in_the_state_derived_after_a_later_batch() {
     a_link_of_forwarding_entries_stays_in_the_state_derived_after_a_later_batch(&on_sqlite());
