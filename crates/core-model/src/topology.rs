@@ -8,8 +8,9 @@ use crate::{DeviceId, Identifier};
 /// What the topology derived for one scope.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Topology {
-    /// The links, in the order they were first reported, then the links set by hand that join none
-    /// of them, in the order of time.
+    /// The links, in the order they were first reported, then the links of endpoints that
+    /// forwarding entries derive, in the order of their first entry, then the links set by hand
+    /// that join none of them, in the order of time.
     pub links: Vec<Link>,
     /// The neighbours no device matches, as the reports name them.
     pub placeholders: Vec<Placeholder>,
@@ -63,6 +64,9 @@ pub enum State {
     /// An operator set it by hand (ARC-hand-set-links-are-corrections). No silent device changes
     /// it.
     ByHand,
+    /// It rests on forwarding entries alone (ARC-links-derived-from-forwarding-tables §1). It is
+    /// never confirmed, one-sided, or in conflict; at a silent device it is stale.
+    Derived,
 }
 
 /// A connection between two ends.

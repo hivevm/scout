@@ -108,6 +108,7 @@ fn state(state: State) -> &'static str {
         State::Conflict => "conflict",
         State::Stale => "stale",
         State::ByHand => "by-hand",
+        State::Derived => "derived",
     }
 }
 

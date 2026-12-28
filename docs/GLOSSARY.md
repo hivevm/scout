@@ -41,7 +41,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Learned MAC address** — a MAC address a forwarding or a resolution entry names. It is a weak
   identifier of the device it names, not that device's own MAC address.
 - **Link** — a connection between two ends, each a device and a port, with its evidence and
-  its state: confirmed, one-sided, conflict, stale, or set by hand.
+  its state: confirmed, one-sided, conflict, stale, set by hand, or derived. A derived link rests
+  on forwarding entries alone; its end at an endpoint names no port.
   _Avoid:_ edge, cable.
 - **Loop hint** — the record that a device reports itself as its neighbour, with the two ports of
   that link. It points at a loop and proves none.
@@ -81,3 +82,6 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Subject** — the identifiers by which an observation names the device it is about.
 - **Target** — an address a job queries. Only an address in the allowed ranges of a scope becomes
   a target, and only while no address of its device lies in an exclusion.
+- **Uplink** — a port of a device whose forwarding table holds entries, at which a neighbour report
+  of the device is in force, or at which the device learned the MAC address of another such
+  device. A port that is no uplink is an access port.

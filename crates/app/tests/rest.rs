@@ -16,6 +16,7 @@ use core_app::{ObservationIntake, Role, ScanDispatch, ScopeDefinition};
 use core_model::kinds::{self, identifier, port_id};
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
+use core_model::schema::topology::forwarding::v1::Forwarding;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
 use core_model::{Batch, Credential, Identifier, Kind, Observation, Source};
 use prost::Message;
@@ -1821,4 +1822,57 @@ fn the_status_of_a_run_that_does_not_exist_is_not_found_with_404() {
     assert_eq!(missing.status, 404, "{}", missing.body);
     let message = missing.body["error"].as_str().unwrap();
     assert!(message.contains("run-0-0"), "{message}");
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_derived_link_is_listed_as_derived() {
+    let api = Api::start();
+    let interface = Interface {
+        index: 1,
+        name: "ge1".into(),
+        ..Interface::default()
+    };
+    let entry = Forwarding {
+        mac: "00:00:5e:00:53:01".into(),
+        interface_index: 1,
+        bridge_port: 1,
+        vlan: 0,
+        status: kinds::forwarding_status::LEARNED.into(),
+    };
+    let observations = vec![
+        observation(
+            &format!("{A}/ge1"),
+            A,
+            kinds::INTERFACE,
+            true,
+            interface.encode_to_vec(),
+        ),
+        observation(
+            &format!("{A}/forwarding"),
+            A,
+            kinds::FORWARDING,
+            true,
+            entry.encode_to_vec(),
+        ),
+    ];
+    api.define("lab");
+    api.submit(Batch { observations });
+    let reader = api.token("dashboard", "read");
+
+    let links = api.get("/api/v1/links?scope=lab", &reader);
+    assert_eq!(links.status, 200, "{}", links.body);
+    let items = links.body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{items:#?}");
+    let link = &items[0];
+    assert_eq!(link["state"], "derived", "{link:#}");
+    assert_eq!(link["evidence"], json!([format!("{A}/forwarding")]));
+    assert_eq!(
+        link["ends"][0]["port"],
+        json!({ "interface": 1, "name": "ge1" })
+    );
+    assert_eq!(
+        link["ends"][1]["port"],
+        json!({ "interface": null, "name": "" })
+    );
 }

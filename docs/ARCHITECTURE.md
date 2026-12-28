@@ -221,18 +221,29 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   placeholder at its IPv4 address. A device is silent where the failure list in force of each of its
   subjects, keyed by the whole subject the list names, says the target did not answer
   ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A link is confirmed,
-  one-sided, in conflict, stale, or set by hand, and names its evidence; only a port that resolves
-  to an interface contradicts, and a port name that does not resolve is kept as a port hint. Two
-  reports that name each other's port by names that resolve to no interface confirm a link only
-  where each names the other's port as the other names its own. It also yields the ports reported,
-  the shared ones marked, and a hint at each loop. A link set by hand, a `topology.correction/1`,
-  wins at its ports: a derived link with the same two ends joins its reports to it, and another
-  derived link at either port is not listed
+  one-sided, in conflict, stale, set by hand, or derived, and names its evidence; only a port that
+  resolves to an interface contradicts, and a port name that does not resolve is kept as a port
+  hint. Two reports that name each other's port by names that resolve to no interface confirm a link
+  only where each names the other's port as the other names its own. It also yields the ports
+  reported, the shared ones marked, and a hint at each loop. A link set by hand, a
+  `topology.correction/1`, wins at its ports: a derived link with the same two ends joins its
+  reports to it, and another derived link at either port is not listed
   ([ARC-hand-set-links-are-corrections](adr/ARC-hand-set-links-are-corrections.md)). An end of such
   a link that names the placeholder of an address ends at the device that holds the address as
   written, else at the device of its canonical form, else stays as the placeholder of its canonical
-  form. It is the `Deriver` `topology`, and reads the devices of the inventory from its derive
-  input.
+  form. It derives a link in the state derived from each endpoint that a forwarding device learned
+  at a port that is no uplink, from the `topology.forwarding/1` lists in force of each device, read
+  by the same rule of lists. A device is a forwarding device where its lists in force set a MAC
+  address; a port is an uplink where a neighbour report is in force at it or the device learned
+  another forwarding device there. Only an entry of the status `learned` at an interface of its
+  reporter places a device, which its MAC address names by the lookup of `core-model`, else as the
+  endpoint that holds it as its `learned-mac`. An endpoint learned at two such ports, or also at an
+  interface its reporter does not have, gets no link, a link set by hand wins at its port, and no
+  derived link stands beside a link that reports give between the same two devices. The link's
+  evidence is its entries, its end at the endpoint names no port, the endpoint counts as a neighbour
+  of the port, and at a silent device it is stale
+  ([ARC-links-derived-from-forwarding-tables](adr/ARC-links-derived-from-forwarding-tables.md)).
+  It is the `Deriver` `topology`, and reads the devices of the inventory from its derive input.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
   It waits before each request until it keeps the rate per collector and the rate per target, 2%
   below each, and counts a request to a target from when it returned. A request the reader's

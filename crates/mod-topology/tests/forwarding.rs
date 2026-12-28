@@ -1,0 +1,683 @@
+//! The links the topology derives from forwarding entries, through its derivation, fed with
+//! generated observations and devices (ARC-links-derived-from-forwarding-tables): an endpoint at a
+//! port that is no uplink is a derived link, with the entries as its evidence, and nothing in
+//! doubt gives one. The MAC addresses are those of RFC 7042 for documentation.
+
+use core_app::{DeriveInput, Deriver};
+use core_model::kinds::{self, forwarding_status, identifier, port_id};
+use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::topology::correction::v1::{
+    Correction as LinkCorrection, End as HandEnd, Port as HandPort,
+    correction::Action as LinkAction,
+};
+use core_model::schema::topology::forwarding::v1::Forwarding;
+use core_model::schema::topology::neighbor::v1::{Neighbor, Port as Reported};
+use core_model::topology::{End, EndDevice, Link, PortRef, State, Topology};
+use core_model::{Device, DeviceId, Identifier, Kind, Observation, Source};
+use mod_topology::Links;
+use prost::Message;
+
+const A: &str = "192.0.2.1";
+const B: &str = "192.0.2.2";
+const C: &str = "192.0.2.3";
+const Q: &str = "192.0.2.9";
+
+const MAC_A: &str = "00:00:5e:00:53:0a";
+const MAC_B: &str = "00:00:5e:00:53:0b";
+const MAC_Q: &str = "00:00:5e:00:53:09";
+const MAC_E: &str = "00:00:5e:00:53:01";
+const MAC_F: &str = "00:00:5e:00:53:02";
+const MAC_G: &str = "00:00:5e:00:53:03";
+
+/// A switch of the inventory at an address, with its own MAC address and the interfaces `ge1` to
+/// `ge6`.
+fn switch(name: &str, address: &str, mac: &str) -> Device {
+    Device {
+        id: DeviceId(name.into()),
+        scope: "lab".into(),
+        identifiers: vec![
+            Identifier::of(identifier::ADDRESS, address),
+            Identifier::of(identifier::MAC, mac),
+        ],
+        interfaces: (1..=6)
+            .map(|index| Interface {
+                index,
+                name: format!("ge{index}"),
+                ..Interface::default()
+            })
+            .collect(),
+        ..Device::default()
+    }
+}
+
+fn a() -> Device {
+    switch("a", A, MAC_A)
+}
+
+fn b() -> Device {
+    switch("b", B, MAC_B)
+}
+
+fn c() -> Device {
+    switch("c", C, "00:00:5e:00:53:0c")
+}
+
+/// An endpoint the inventory founded from a learned MAC address.
+fn endpoint(name: &str, mac: &str) -> Device {
+    Device {
+        id: DeviceId(name.into()),
+        scope: "lab".into(),
+        identifiers: vec![Identifier::of(identifier::LEARNED_MAC, mac)],
+        ..Device::default()
+    }
+}
+
+fn e() -> Device {
+    endpoint("e", MAC_E)
+}
+
+fn f() -> Device {
+    endpoint("f", MAC_F)
+}
+
+fn g() -> Device {
+    endpoint("g", MAC_G)
+}
+
+/// The observations of the sources, each stamped with its run and the time it was added at.
+#[derive(Default)]
+struct Observations(Vec<Observation>);
+
+impl Observations {
+    fn add(
+        &mut self,
+        run: &str,
+        address: &str,
+        kind: (&str, u32),
+        complete: bool,
+        payload: Vec<u8>,
+    ) -> &mut Self {
+        let n = self.0.len();
+        self.0.push(Observation {
+            id: format!("o{n}"),
+            source: Some(Source {
+                collector: "c1".into(),
+                adapter: "test".into(),
+                run: run.into(),
+            }),
+            observed_at_ms: 1_000 * i64::try_from(n).unwrap(),
+            scope: "lab".into(),
+            subject: vec![Identifier::of(identifier::ADDRESS, address)],
+            kind: Some(Kind::of(kind.0, kind.1)),
+            complete,
+            payload,
+        });
+        self
+    }
+
+    /// An entry of the status given in the forwarding table of the device at the address, read
+    /// to its end, at the interface given.
+    fn entry(
+        &mut self,
+        run: &str,
+        address: &str,
+        (mac, interface): (&str, u32),
+        status: &str,
+    ) -> &mut Self {
+        let entry = Forwarding {
+            mac: mac.into(),
+            interface_index: interface,
+            bridge_port: interface,
+            vlan: 0,
+            status: status.into(),
+        };
+        self.add(run, address, kinds::FORWARDING, true, entry.encode_to_vec())
+    }
+
+    /// The device at the address learned the MAC address at the interface, in the VLAN given.
+    fn learned_in_vlan(
+        &mut self,
+        address: &str,
+        (mac, interface): (&str, u32),
+        vlan: u32,
+    ) -> &mut Self {
+        let entry = Forwarding {
+            mac: mac.into(),
+            interface_index: interface,
+            bridge_port: interface,
+            vlan,
+            status: forwarding_status::LEARNED.into(),
+        };
+        self.add(
+            "r1",
+            address,
+            kinds::FORWARDING,
+            true,
+            entry.encode_to_vec(),
+        )
+    }
+
+    /// The device at the address learned the MAC address at the interface.
+    fn learned(&mut self, run: &str, address: &str, mac: &str, interface: u32) -> &mut Self {
+        self.entry(run, address, (mac, interface), forwarding_status::LEARNED)
+    }
+
+    /// The forwarding table of the device at the address, read to its end with no rows.
+    fn learned_nothing(&mut self, run: &str, address: &str) -> &mut Self {
+        self.add(
+            run,
+            address,
+            kinds::FORWARDING,
+            true,
+            Forwarding::default().encode_to_vec(),
+        )
+    }
+
+    /// The device at the address reports by LLDP the neighbour at the management address given, at
+    /// its local port `ge<local>`.
+    fn reports(&mut self, run: &str, address: &str, local: u32, neighbour: &str) -> &mut Self {
+        let named = |id: String| Reported {
+            id,
+            id_type: port_id::INTERFACE_NAME.into(),
+            ..Reported::default()
+        };
+        let neighbor = Neighbor {
+            protocol: "lldp".into(),
+            local_port: Some(named(format!("ge{local}"))),
+            management_addresses: vec![neighbour.into()],
+            port: Some(named("ge1".into())),
+            ..Neighbor::default()
+        };
+        self.add(
+            run,
+            address,
+            kinds::NEIGHBOR,
+            true,
+            neighbor.encode_to_vec(),
+        )
+    }
+
+    /// A query of the address in which the target did not answer: its failure list.
+    fn failure(&mut self, run: &str, address: &str) -> &mut Self {
+        let payload = Failure {
+            target: address.into(),
+            step: "system".into(),
+            reason: "timeout".into(),
+            answered: false,
+        }
+        .encode_to_vec();
+        self.add(run, address, kinds::FAILURE, true, payload)
+    }
+
+    /// A link set by hand between a device's interface and another device's interface.
+    fn by_hand(&mut self, one: (&str, u32), other: (&str, u32)) -> &mut Self {
+        let end = |(device, interface): (&str, u32)| HandEnd {
+            device: device.into(),
+            port: Some(HandPort {
+                interface,
+                ..HandPort::default()
+            }),
+            ..HandEnd::default()
+        };
+        let mut ends = [one, other];
+        ends.sort_unstable();
+        let subject = ends
+            .iter()
+            .flat_map(|(device, interface)| {
+                [
+                    Identifier::of("device", device),
+                    Identifier::of("interface", &interface.to_string()),
+                ]
+            })
+            .collect();
+        let mut payload = LinkCorrection {
+            first: Some(end(ends[0])),
+            second: Some(end(ends[1])),
+            ..LinkCorrection::default()
+        };
+        payload.set_action(LinkAction::Set);
+        self.add(
+            "",
+            "",
+            kinds::LINK_CORRECTION,
+            false,
+            payload.encode_to_vec(),
+        );
+        let last = self.0.last_mut().expect("just added");
+        last.subject = subject;
+        last.source = Some(Source {
+            collector: String::new(),
+            adapter: "rest".into(),
+            run: last.id.clone(),
+        });
+        self
+    }
+
+    fn derive(&self, devices: &[Device]) -> Topology {
+        let derived = Links.derive(&DeriveInput {
+            scope: "lab".into(),
+            observations: self.0.clone(),
+            devices: devices.to_vec(),
+            ..DeriveInput::default()
+        });
+        assert!(derived.devices.is_empty(), "the topology derives no device");
+        derived.topology
+    }
+}
+
+fn known(name: &str) -> EndDevice {
+    EndDevice::Known(DeviceId(name.into()))
+}
+
+/// The end at a switch's interface `ge<interface>`.
+fn at(device: &str, interface: u32) -> End {
+    End {
+        device: known(device),
+        port: PortRef {
+            interface: Some(interface),
+            name: format!("ge{interface}"),
+        },
+    }
+}
+
+/// The end at an endpoint, which names no port.
+fn at_endpoint(device: &str) -> End {
+    End {
+        device: known(device),
+        port: PortRef::default(),
+    }
+}
+
+/// The derived link of a switch's interface to an endpoint, with its evidence.
+fn derived(switch: &str, interface: u32, endpoint: &str, evidence: &[&str]) -> Link {
+    Link {
+        ends: [at(switch, interface), at_endpoint(endpoint)],
+        state: State::Derived,
+        evidence: evidence.iter().map(|&e| e.to_owned()).collect(),
+        port_hints: Vec::new(),
+    }
+}
+
+/// The derived links, each as its two end devices, the switch's interface, and its state.
+fn derived_links(topology: &Topology) -> Vec<(EndDevice, Option<u32>, EndDevice, State)> {
+    topology
+        .links
+        .iter()
+        .filter(|l| l.state == State::Derived)
+        .map(|l| {
+            (
+                l.ends[0].device.clone(),
+                l.ends[0].port.interface,
+                l.ends[1].device.clone(),
+                l.state,
+            )
+        })
+        .collect()
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn an_endpoint_learned_at_an_access_port_is_a_derived_link_with_its_entry_as_evidence() {
+    let mut seen = Observations::default();
+    seen.learned("r1", A, MAC_E, 5);
+    let topology = seen.derive(&[a(), e()]);
+    assert_eq!(topology.links, [derived("a", 5, "e", &["o0"])]);
+    let ports: Vec<_> = topology
+        .ports
+        .iter()
+        .map(|p| (p.device.0.as_str(), p.port.name.as_str(), p.shared))
+        .collect();
+    assert_eq!(ports, [("a", "ge5", false)]);
+    assert!(topology.placeholders.is_empty());
+    assert!(topology.loops.is_empty());
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_device_with_an_empty_forwarding_list_is_no_forwarding_device() {
+    let queried = switch("q", Q, MAC_Q);
+    let mut seen = Observations::default();
+    seen.learned_nothing("r1", Q).learned("r1", A, MAC_Q, 5);
+    let topology = seen.derive(&[a(), queried]);
+    assert_eq!(topology.links, [derived("a", 5, "q", &["o1"])]);
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_port_with_a_neighbour_report_gives_no_derived_link() {
+    let mut seen = Observations::default();
+    seen.reports("r1", A, 5, "198.51.100.1")
+        .learned("r1", A, MAC_E, 5)
+        .learned("r1", A, MAC_F, 6);
+    let topology = seen.derive(&[a(), e(), f()]);
+    assert_eq!(
+        derived_links(&topology),
+        [(known("a"), Some(6), known("f"), State::Derived)],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_port_that_learned_another_switch_is_an_uplink_and_gives_no_endpoint_link() {
+    // The switch's MAC address is fed before the endpoint's, then after it.
+    for (first, second) in [(MAC_B, MAC_E), (MAC_E, MAC_B)] {
+        let mut seen = Observations::default();
+        seen.learned("r1", A, first, 1)
+            .learned("r1", A, second, 1)
+            .learned("r1", A, MAC_F, 2)
+            .learned("r1", B, MAC_A, 1);
+        let topology = seen.derive(&[a(), b(), e(), f()]);
+        assert_eq!(
+            topology.links,
+            [derived("a", 2, "f", &["o2"])],
+            "{topology:#?}"
+        );
+    }
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn two_endpoints_at_one_access_port_are_two_links_and_the_port_is_shared() {
+    let mut seen = Observations::default();
+    seen.learned("r1", A, MAC_E, 6)
+        .learned("r1", A, MAC_F, 6)
+        .learned("r1", A, MAC_G, 4);
+    let topology = seen.derive(&[a(), e(), f(), g()]);
+    assert_eq!(
+        topology.links,
+        [
+            derived("a", 6, "e", &["o0"]),
+            derived("a", 6, "f", &["o1"]),
+            derived("a", 4, "g", &["o2"]),
+        ]
+    );
+    let ports: Vec<_> = topology
+        .ports
+        .iter()
+        .map(|p| (p.device.0.as_str(), p.port.name.as_str(), p.shared))
+        .collect();
+    assert_eq!(ports, [("a", "ge6", true), ("a", "ge4", false)]);
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn an_endpoint_at_two_access_ports_gives_no_link() {
+    let mut seen = Observations::default();
+    seen.learned("r1", A, MAC_E, 5)
+        .learned("r1", A, MAC_F, 6)
+        .learned("r1", C, MAC_E, 2);
+    let topology = seen.derive(&[a(), c(), e(), f()]);
+    assert_eq!(
+        topology.links,
+        [derived("a", 6, "f", &["o1"])],
+        "{topology:#?}"
+    );
+    // C's entry fed before A's.
+    let mut seen = Observations::default();
+    seen.learned("r1", C, MAC_E, 2)
+        .learned("r1", A, MAC_E, 5)
+        .learned("r1", A, MAC_F, 6);
+    let topology = seen.derive(&[a(), c(), e(), f()]);
+    assert_eq!(
+        topology.links,
+        [derived("a", 6, "f", &["o2"])],
+        "{topology:#?}"
+    );
+    // At two access ports of one switch, too.
+    let mut seen = Observations::default();
+    seen.learned("r1", A, MAC_E, 5)
+        .learned("r1", A, MAC_E, 4)
+        .learned("r1", A, MAC_F, 6);
+    let topology = seen.derive(&[a(), e(), f()]);
+    assert_eq!(
+        topology.links,
+        [derived("a", 6, "f", &["o2"])],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn an_entry_whose_mac_names_no_device_gives_no_link() {
+    let mut seen = Observations::default();
+    seen.learned("r1", A, "00:00:5e:00:53:99", 5)
+        .learned("r1", A, "01:00:5e:00:00:01", 4)
+        .learned("r1", A, MAC_F, 6);
+    let topology = seen.derive(&[a(), f()]);
+    assert_eq!(
+        topology.links,
+        [derived("a", 6, "f", &["o2"])],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn an_entry_at_no_interface_of_its_reporter_gives_no_link() {
+    let mut seen = Observations::default();
+    seen.learned("r1", A, MAC_E, 0)
+        .learned("r1", A, MAC_G, 9)
+        .learned("r1", A, MAC_F, 6);
+    let topology = seen.derive(&[a(), e(), f(), g()]);
+    assert_eq!(
+        topology.links,
+        [derived("a", 6, "f", &["o2"])],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn an_entry_at_no_interface_counts_as_a_second_place_and_gives_no_link() {
+    // E at interface 0 and at port 5 of A, fed in both orders.
+    for (first, second) in [(0, 5), (5, 0)] {
+        let mut seen = Observations::default();
+        seen.learned("r1", A, MAC_E, first)
+            .learned("r1", A, MAC_E, second)
+            .learned("r1", A, MAC_F, 6);
+        let topology = seen.derive(&[a(), e(), f()]);
+        assert_eq!(
+            topology.links,
+            [derived("a", 6, "f", &["o2"])],
+            "{topology:#?}"
+        );
+    }
+    // A switch learned at interface 0 too makes no uplink of it: E still has a second place.
+    let mut seen = Observations::default();
+    seen.learned("r1", A, MAC_B, 0)
+        .learned("r1", A, MAC_E, 0)
+        .learned("r1", A, MAC_E, 5)
+        .learned("r1", A, MAC_F, 6)
+        .learned("r1", B, MAC_A, 1);
+    let topology = seen.derive(&[a(), b(), e(), f()]);
+    assert_eq!(
+        topology.links,
+        [derived("a", 6, "f", &["o3"])],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_switch_known_by_a_self_entry_alone_makes_its_port_an_uplink() {
+    // No identifier and no interface of B holds its bridge address; only its `self` entry does.
+    let mut quiet = b();
+    quiet.identifiers.retain(|i| i.kind != identifier::MAC);
+    for interface in &mut quiet.interfaces {
+        interface.mac.clear();
+    }
+    let mut seen = Observations::default();
+    seen.entry("r1", B, (MAC_B, 0), forwarding_status::SELF)
+        .learned("r1", A, MAC_B, 1)
+        .learned("r1", A, MAC_E, 1)
+        .learned("r1", A, MAC_F, 2);
+    let topology = seen.derive(&[a(), quiet, e(), f()]);
+    assert_eq!(
+        topology.links,
+        [derived("a", 2, "f", &["o3"])],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_switch_that_learned_its_own_mac_address_keeps_the_endpoint_at_that_port() {
+    let mut seen = Observations::default();
+    seen.learned("r1", A, MAC_A, 5).learned("r1", A, MAC_E, 5);
+    let topology = seen.derive(&[a(), e()]);
+    assert_eq!(
+        topology.links,
+        [derived("a", 5, "e", &["o1"])],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn two_entries_of_one_endpoint_at_one_port_give_one_link_with_both_as_evidence() {
+    let mut seen = Observations::default();
+    seen.learned_in_vlan(A, (MAC_E, 5), 10)
+        .learned_in_vlan(A, (MAC_E, 5), 20);
+    let topology = seen.derive(&[a(), e()]);
+    assert_eq!(topology.links, [derived("a", 5, "e", &["o0", "o1"])]);
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_static_or_self_entry_places_nothing() {
+    let mut seen = Observations::default();
+    seen.entry("r1", A, (MAC_E, 5), forwarding_status::STATIC)
+        .entry("r1", A, (MAC_A, 4), forwarding_status::SELF)
+        .learned("r1", A, MAC_F, 6);
+    let topology = seen.derive(&[a(), e(), f()]);
+    assert_eq!(
+        topology.links,
+        [derived("a", 6, "f", &["o2"])],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_derived_link_at_a_silent_switch_is_stale() {
+    let mut seen = Observations::default();
+    seen.learned("r1", A, MAC_E, 5).failure("r2", A);
+    let topology = seen.derive(&[a(), e()]);
+    let mut stale = derived("a", 5, "e", &["o0"]);
+    stale.state = State::Stale;
+    assert_eq!(topology.links, [stale]);
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_link_set_by_hand_wins_over_a_derived_link_at_its_port() {
+    let mut seen = Observations::default();
+    seen.learned("r1", A, MAC_E, 5)
+        .learned("r1", A, MAC_F, 6)
+        .by_hand(("a", 5), ("c", 1));
+    let topology = seen.derive(&[a(), c(), e(), f()]);
+    let summary: Vec<_> = topology
+        .links
+        .iter()
+        .map(|l| (l.ends[0].device.clone(), l.ends[1].device.clone(), l.state))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (known("a"), known("f"), State::Derived),
+            (known("a"), known("c"), State::ByHand),
+        ],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn two_devices_linked_by_reports_get_no_derived_link() {
+    // B reports no forwarding entry, so it is no forwarding device and port 5 of A no uplink.
+    let mut seen = Observations::default();
+    seen.reports("r1", A, 1, B)
+        .learned("r1", A, MAC_B, 5)
+        .learned("r1", A, MAC_F, 6);
+    let topology = seen.derive(&[a(), b(), f()]);
+    let summary: Vec<_> = topology
+        .links
+        .iter()
+        .map(|l| (l.ends[0].device.clone(), l.ends[1].device.clone(), l.state))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (known("a"), known("b"), State::OneSided),
+            (known("a"), known("f"), State::Derived),
+        ],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_report_between_other_devices_leaves_the_derived_link() {
+    // B reports H, which no forwarding table lists: B's link to H is no link of A and H.
+    let h = switch("h", "192.0.2.8", "00:00:5e:00:53:08");
+    let mut seen = Observations::default();
+    seen.reports("r1", B, 1, "192.0.2.8")
+        .learned("r1", A, "00:00:5e:00:53:08", 5);
+    let topology = seen.derive(&[a(), b(), h]);
+    let summary: Vec<_> = topology
+        .links
+        .iter()
+        .map(|l| (l.ends[0].device.clone(), l.ends[1].device.clone(), l.state))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (known("b"), known("h"), State::OneSided),
+            (known("a"), known("h"), State::Derived),
+        ],
+        "{topology:#?}"
+    );
+}
+
+/// Each port of the topology, as its device, its name, and whether it is shared.
+fn ports(topology: &Topology) -> Vec<(&str, &str, bool)> {
+    topology
+        .ports
+        .iter()
+        .map(|p| (p.device.0.as_str(), p.port.name.as_str(), p.shared))
+        .collect()
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_port_keeps_its_endpoints_as_neighbours_where_a_link_set_by_hand_wins() {
+    let mut seen = Observations::default();
+    seen.learned("r1", A, MAC_E, 5)
+        .learned("r1", A, MAC_F, 5)
+        .by_hand(("a", 5), ("c", 1));
+    let topology = seen.derive(&[a(), c(), e(), f()]);
+    assert_eq!(derived_links(&topology), [], "{topology:#?}");
+    assert_eq!(ports(&topology), [("a", "ge5", true)], "{topology:#?}");
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_port_gains_no_neighbour_where_reports_drop_the_derived_link() {
+    let mut seen = Observations::default();
+    seen.reports("r1", A, 1, B)
+        .learned("r1", A, MAC_B, 5)
+        .learned("r1", A, MAC_F, 5);
+    let topology = seen.derive(&[a(), b(), f()]);
+    assert_eq!(
+        derived_links(&topology),
+        [(known("a"), Some(5), known("f"), State::Derived)],
+        "{topology:#?}"
+    );
+    assert_eq!(
+        ports(&topology),
+        [("a", "ge1", false), ("a", "ge5", false)],
+        "{topology:#?}"
+    );
+}
