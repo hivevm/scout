@@ -191,10 +191,23 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   other device does, and its `learned-mac`, where no device holds that MAC address as its own and
   no other device holds it as its `learned-mac`. It lists them apart from the addresses it holds,
   so they recognize no device, and lists one outside the allowed ranges too; a run queries none of
-  them. Known limits:
-  - An endpoint is continued only where the forwarding or resolution list it was founded on is
-    still in force when the device first answers. Where a list of the device's run names the MAC
-    address, the device gets an identifier of its own, and the endpoint's identifier ends.
+  them. A sighting of a query also continues the identifier of the earlier device whose
+  `learned-mac` one of its interfaces lists, where exactly one earlier device holds such a
+  `learned-mac`, that device is known by weak identifiers alone, the device of the sighting
+  continues no other earlier device, and no split by hand keeps the device of the sighting and that
+  device apart.
+  Of several such devices, the one whose sighting was seen first continues it. So the endpoint
+  keeps its identifier also where the switch that learned it is read again in the run of the
+  device's first query
+  ([API-endpoints-continued-by-their-device](adr/API-endpoints-continued-by-their-device.md)).
+  Known limits:
+  - A device known from an earlier derivation before it lists the MAC address of an endpoint does
+    not continue the endpoint, nor does one that a split by hand keeps apart from it or whose
+    interfaces name a second earlier endpoint. While the list the endpoint was founded on is in
+    force, the two stay apart until a merge by hand. Once a list of a later run replaces it, the
+    device keeps an identifier of its own, and the endpoint's identifier ends. Nor is an endpoint
+    continued that no list in force named at a derivation before its device answered: it left the
+    earlier results.
   - The joined device holds the `learned-mac` and names the merge only while the forwarding or
     resolution list the endpoint was founded on stays in force. After that it keeps the identifier
     alone.
@@ -284,8 +297,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   no move ([ARC-moves-kept-by-the-topology](adr/ARC-moves-kept-by-the-topology.md)). Known limits:
   an endpoint last learned at a switch that stays silent or is no longer asked keeps its stale link
   and its latest location, placed, without a bound; and an endpoint that the inventory gives a new
-  identifier keeps the latest location of its old identifier, left, and gets one of its new
-  identifier without a move, so a move across that change is lost.
+  identifier, in the cases the continuation of `mod-inventory` leaves out, keeps the latest
+  location of its old identifier, left, and gets one of its new identifier without a move, so a
+  move across that change is lost.
   It is the `Deriver` `topology`, and reads the devices of the inventory and its own earlier
   results from its derive input.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.

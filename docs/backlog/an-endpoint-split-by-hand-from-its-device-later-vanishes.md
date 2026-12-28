@@ -17,6 +17,12 @@ Ticket 02 does not solve this and names it as a limit (point 33 (3) of the decis
 a split by hand of an endpoint from the device that holds its MAC address means for the later
 sightings of that MAC address.
 
+Clause 11 of
+[API-endpoints-continued-by-their-device](../adr/API-endpoints-continued-by-their-device.md)
+holds a split by hand over the reports of one derivation only. A device that continued the
+endpoint keeps its identifier where it later answers at an address the split names, and a
+split entered after the continuation names nothing the device lists.
+
 Candidates, for an ADR to weigh:
 
 - a split by hand of an endpoint from a device makes clause 5 skip that device for that MAC

@@ -10,6 +10,13 @@
 //! of a later run replaces the entries the endpoint was founded on, so its evidence is no longer
 //! in force.
 //!
+//! A sighting of a query continues the identifier of the earlier device whose `learned-mac` one of
+//! its interfaces lists, where exactly one earlier device holds such a `learned-mac`, that device
+//! is known by weak identifiers alone, no split by hand keeps the device of the sighting and that
+//! device apart, and the group of the sighting continues no other earlier device
+//! (API-endpoints-continued-by-their-device §11). So an endpoint keeps its identifier once its
+//! device answers, also where the list the endpoint was founded on is no longer in force.
+//!
 //! - Each name goes to the group whose sighting seen first continues it. A name that no sighting
 //!   continues any more stays with its device: with the group of its identifier, or else of its
 //!   first alias continued.
@@ -27,10 +34,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use core_model::kinds::identifier;
+use core_model::kinds::identifier::{self, Strength, strength};
 use core_model::{Alias, Device, DeviceId};
 
-use crate::sighting::{Id, Sighting};
+use crate::identity::{self, Holds};
+use crate::sighting::{Correction, Id, Sighting};
 
 /// A group of sightings to name.
 pub(crate) struct Unnamed<'a> {
@@ -61,6 +69,9 @@ struct Name<'a> {
 /// The names the earlier devices hold, by the time each device was first seen, the identifier of
 /// a device before its aliases.
 pub(crate) struct Earlier<'a> {
+    devices: &'a [Device],
+    /// The splits by hand, which keep a sighting from continuing an earlier endpoint.
+    splits: Vec<&'a Correction>,
     names: Vec<Name<'a>>,
     resting_on: BTreeMap<&'a str, usize>,
     /// The identifier of the one earlier device that holds a `learned-mac`, by its value; `None`
@@ -69,7 +80,7 @@ pub(crate) struct Earlier<'a> {
 }
 
 impl<'a> Earlier<'a> {
-    pub fn new(devices: &'a [Device]) -> Self {
+    pub fn new(devices: &'a [Device], corrections: &'a [Correction]) -> Self {
         // A device of a store that kept no time holds 0 and comes first: it was derived before any
         // device that holds one.
         let mut by_time: Vec<usize> = (0..devices.len()).collect();
@@ -117,6 +128,8 @@ impl<'a> Earlier<'a> {
             }
         }
         Self {
+            devices,
+            splits: corrections.iter().filter(|c| c.split).collect(),
             names,
             resting_on,
             learned,
@@ -148,6 +161,53 @@ impl<'a> Earlier<'a> {
             .chain(learned)
             .collect()
     }
+
+    /// The identifier of the earlier endpoint a sighting of a query continues by its interfaces,
+    /// as far as the sighting decides it (API-endpoints-continued-by-their-device §11): one of its
+    /// interfaces lists the `learned-mac` of exactly one earlier device, and that device is known
+    /// by weak identifiers alone. Whether the group of the sighting continues no other earlier
+    /// device, and whether a split by hand keeps the group and that device apart, [`name`]
+    /// decides.
+    fn endpoint_of(&self, sighting: &Sighting) -> Option<usize> {
+        let mut held = BTreeSet::new();
+        for mac in &sighting.interface_macs {
+            match self.learned.get(mac.as_str()) {
+                Some(Some(n)) => {
+                    held.insert(*n);
+                }
+                Some(None) => return None,
+                None => {}
+            }
+        }
+        let mut held = held.into_iter();
+        let n = held.next()?;
+        if held.next().is_some() {
+            return None;
+        }
+        let device = &self.devices[self.names[n].device];
+        device
+            .identifiers
+            .iter()
+            .all(|id| strength(&id.kind) < Strength::Medium)
+            .then_some(n)
+    }
+
+    /// Whether a split by hand keeps what a group holds and the earlier device of a name apart.
+    fn apart(&self, group: &Holds, n: usize) -> bool {
+        let device = &self.devices[self.names[n].device];
+        let of_device = Holds {
+            ids: device
+                .identifiers
+                .iter()
+                .map(|id| (id.kind.clone(), id.value.clone()))
+                .collect(),
+            devices: std::iter::once(&device.id)
+                .chain(device.aliases.iter().map(|alias| &alias.id))
+                .map(|id| id.0.clone())
+                .collect(),
+        };
+        identity::split_forbids(&self.splits, group, &of_device)
+    }
 }
 
 /// Names the groups from the names of the earlier devices; returns one per group, in order.
@@ -157,7 +217,7 @@ pub(crate) fn name(
     earlier: &Earlier<'_>,
 ) -> Vec<Named> {
     let names = &earlier.names;
-    let continued: Vec<Vec<BTreeSet<usize>>> = groups
+    let mut continued: Vec<Vec<BTreeSet<usize>>> = groups
         .iter()
         .map(|group| {
             group
@@ -167,6 +227,31 @@ pub(crate) fn name(
                 .collect()
         })
         .collect();
+
+    // A sighting of a query continues the earlier endpoint its interfaces name, where its group
+    // continues no other earlier device and no split by hand keeps what the group's sightings
+    // hold together and that endpoint apart (API-endpoints-continued-by-their-device §11).
+    for (g, group) in groups.iter().enumerate() {
+        let holds = holds_of(group, sightings);
+        let by_interfaces: Vec<(usize, usize)> = group
+            .sightings
+            .iter()
+            .enumerate()
+            .filter_map(|(k, &s)| earlier.endpoint_of(&sightings[s]).map(|n| (k, n)))
+            .filter(|&(_, n)| !earlier.apart(&holds, n))
+            .collect();
+        let devices: BTreeSet<usize> = continued[g]
+            .iter()
+            .flatten()
+            .chain(by_interfaces.iter().map(|(_, n)| n))
+            .map(|&n| names[n].device)
+            .collect();
+        if devices.len() == 1 {
+            for (k, n) in by_interfaces {
+                continued[g][k].insert(n);
+            }
+        }
+    }
 
     // Each name to the group whose sighting seen first continues it.
     let mut first: Vec<Option<(usize, usize)>> = vec![None; names.len()];
@@ -228,6 +313,22 @@ pub(crate) fn name(
             }
         })
         .collect()
+}
+
+/// What the sightings of a group hold together, as a correction by hand matches it.
+fn holds_of(group: &Unnamed<'_>, sightings: &[Sighting]) -> Holds {
+    Holds {
+        ids: group
+            .sightings
+            .iter()
+            .flat_map(|&s| sightings[s].all_ids())
+            .collect(),
+        devices: group
+            .sightings
+            .iter()
+            .flat_map(|&s| sightings[s].devices.iter().cloned())
+            .collect(),
+    }
 }
 
 /// The observations on the side of each name a group got, empty where no sighting is: a sighting

@@ -39,9 +39,9 @@ use crate::sighting::{Correction, Id, Side, Sighting};
 
 /// What a device or a sighting holds, as a correction by hand matches it: its identifiers, and
 /// the identifiers and aliases of the earlier devices it continues.
-struct Holds {
-    ids: BTreeSet<Id>,
-    devices: BTreeSet<String>,
+pub(crate) struct Holds {
+    pub ids: BTreeSet<Id>,
+    pub devices: BTreeSet<String>,
 }
 
 /// The strong kinds of identifier, each of which contradicts when two sides hold disjoint values.
@@ -197,6 +197,17 @@ fn sides(held: &BTreeSet<Id>, joined: &BTreeSet<Id>) -> Option<(Vec<Id>, Vec<Id>
         .then(|| (first.into_iter().collect(), second.into_iter().collect()))
 }
 
+/// Whether a split by hand forbids one device to hold both: one is on its first side and the
+/// other on its second.
+pub(crate) fn split_forbids(splits: &[&Correction], a: &Holds, b: &Holds) -> bool {
+    splits
+        .iter()
+        .any(|split| match (side(a, split), side(b, split)) {
+            (Some(x), Some(y)) => x != y,
+            _ => false,
+        })
+}
+
 /// Whether a device holds an identifier or a device of a side.
 fn touches(holds: &Holds, side: &Side) -> bool {
     !holds.ids.is_disjoint(&side.ids) || !holds.devices.is_disjoint(&side.devices)
@@ -244,15 +255,8 @@ impl<'a> Rules<'a> {
         }
     }
 
-    /// Whether a split by hand forbids one device to hold both: one is on its first side and the
-    /// other on its second.
     fn split_forbids(&self, a: &Holds, b: &Holds) -> bool {
-        self.splits
-            .iter()
-            .any(|split| match (side(a, split), side(b, split)) {
-                (Some(x), Some(y)) => x != y,
-                _ => false,
-            })
+        split_forbids(&self.splits, a, b)
     }
 
     fn sighting_evidence(&self, sighting: usize) -> BTreeSet<String> {
