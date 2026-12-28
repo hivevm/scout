@@ -23,7 +23,9 @@ code that follows:
   entry of C at A's port 1, it derives no link, since the two sets then share C. So an entry that
   does not resolve turns "no link" into a link, against Q-3 (in doubt, no link). The dispatcher
   decided on 2026-12-28 (point 38 (3)) that such an entry counts as doubt for clause 7 as for clause
-  5: a forwarding device named by it gets no link of clause 7.
+  5: a forwarding device named by it gets no link of clause 7. The maintainer's answer 11 (b) of
+  2026-12-28 reads it as a bar of the entry's reporter: A or B gets no link of clause 7 while the
+  entry stands.
 - **Clause 6 names the switches of clause 7.** Clause 6 names only the devices clause 5 links. The
   code makes each switch of a link of clause 7 a neighbour of the other's port too, and point 38 (4)
   keeps that; clause 6 gains the sentence.
@@ -61,8 +63,8 @@ this ticket is worked with the maintainer in two phases:
 ## Acceptance criteria
 
 - [ ] Given the proposal, when the maintainer reads it, then one ADR under `docs/adr/` supersedes
-  ARC-links-derived-from-forwarding-tables and carries the four parts above, and `nuc check`
-  passes on it.
+  ARC-links-derived-from-forwarding-tables and carries the four parts above and the bar of clause
+  7 that the maintainer's answer 11 (a) of 2026-12-28 adds, and `nuc check` passes on it.
 - [ ] Given the maintainer's yes, when the record is read, then the new ADR is accepted and
   ARC-links-derived-from-forwarding-tables is superseded by it, as `docs/adr/README.md` says a
   supersession is written; no code changed before the yes.
@@ -72,12 +74,20 @@ this ticket is worked with the maintainer in two phases:
 - [ ] Given B's LLDP report of A at A's port `ge5`, and A's entry of E at `ge5`, when the topology
   derives, then it lists the one-sided link from B to A's `ge5`, and no link in the state derived
   from A's `ge5` to E; the test is seen to fail before the code changes.
+- [ ] Given switch D's report in force of A at A's port p, A with no report, and A's p and B's q
+  complementary as clause 7 reads them, when the topology derives, then it lists the one-sided
+  link from D to A's p, and no link of two switches at p; the test is seen to fail before the code
+  changes.
 - [ ] Given a link of clause 7, when the topology derives, then each of its switches counts as a
-  neighbour of the other's port, as a test the new ADR's *Enforcement* names holds.
-- [ ] Given the existing tests of `crates/mod-topology/tests/`, `crates/app/tests/topology.rs`, and
-  `crates/app/tests/rest.rs` that cite ARC-links-derived-from-forwarding-tables, when they run,
-  then each passes, citing the new ADR where it decides them; a test that changes has its reason
-  in the hand-off.
+  neighbour of the other's port, as a test the new ADR's *Enforcement* names holds; the code holds
+  it already, so the test pins it and the hand-off says that it is not seen to fail first.
+- [ ] Given the maintainer's yes, when `docs/GLOSSARY.md` is read, then *Link* names the link of
+  forwarding entries, *Uplink* holds the third case of clause 4, and *Location* reads "where a link
+  of forwarding entries places an endpoint" (answer 11 (c)).
+- [ ] Given the existing tests of `crates/mod-topology/tests/`, `crates/app/tests/topology.rs`,
+  `crates/app/tests/rest.rs`, and `crates/app/tests/run.rs` that cite
+  ARC-links-derived-from-forwarding-tables, when they run, then each passes, citing the new ADR
+  where it decides them; a test that changes has its reason in the hand-off.
 - [ ] Given the change, when `git grep -n 'ARC-links-derived-from-forwarding-tables' --
   ':!docs/adr'` runs, then each line names the ADR only where a reader is sent to the superseded
   record on purpose.
@@ -88,9 +98,10 @@ this ticket is worked with the maintainer in two phases:
 - Touches: a new ADR under `docs/adr/`, the status of
   `docs/adr/ARC-links-derived-from-forwarding-tables.md`, and the index the README of `docs/adr/`
   names; `crates/mod-topology/src/forwarding.rs`; `crates/mod-topology/src/lib.rs`;
-  `crates/mod-topology/tests/forwarding.rs`; the citations in `crates/app/tests/topology.rs` and
-  `crates/app/tests/rest.rs`; `docs/ARCHITECTURE.md`, the paragraph of `mod-topology` on forwarding
-  entries.
+  `crates/mod-topology/tests/forwarding.rs`; the citations in `crates/app/tests/topology.rs`,
+  `crates/app/tests/rest.rs`, and `crates/app/tests/run.rs`; `docs/ARCHITECTURE.md`, the paragraph
+  of `mod-topology` on forwarding entries; `docs/GLOSSARY.md`, *Link*, *Uplink*, and *Location*
+  (answer 11 (c)).
 - Read first of all: ARC-links-derived-from-forwarding-tables whole, since this ticket supersedes
   it; the skill `propose-adr`; `docs/adr/README.md`, the mechanics of a supersession;
   ARC-hand-set-links-are-corrections §5; `docs/SPECIFICATION.md`, Q-3.
