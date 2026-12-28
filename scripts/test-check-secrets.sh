@@ -9,7 +9,8 @@
 # repository pass. A fixture without .gitleaks.toml holds the check to gitleaks' default rules.
 # A config that GITLEAKS_CONFIG names or GITLEAKS_CONFIG_TOML holds, and that misses a
 # credential of this domain, does not hide it: the check passes .gitleaks.toml as --config,
-# which wins.
+# which wins. The self-test reads neither variable from its caller: it unsets both before its
+# first case, and runs itself once under each, set to a config with no rule, and passes.
 # Without gitleaks the check skips outside CI and fails in CI. The fake credentials are built at
 # run time, so this file carries none.
 #
@@ -25,6 +26,9 @@ set -uo pipefail
 # shellcheck source-path=SCRIPTDIR source=../.agents/lib/selftest.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/selftest.sh"
 CHECK="$ROOT/scripts/check-secrets.sh"
+
+# The caller's config would reach every case.
+unset GITLEAKS_CONFIG GITLEAKS_CONFIG_TOML
 
 if ! command -v gitleaks > /dev/null 2>&1; then
   if [[ "${CI:-}" == "true" ]]; then
@@ -166,5 +170,18 @@ check "without gitleaks the check skips with a notice outside CI" \
   test "$rc" -eq 0 -a -n "$(grep -F 'secret scan skipped' <<< "$out")"
 PATH="$bare" CI=true bash "$CHECK" --root "$d" > /dev/null 2>&1; rc=$?
 check "without gitleaks the check fails in CI" test "$rc" -eq 1
+
+# A caller's config with no rule, under either variable: the self-test reads neither and passes.
+# shellcheck disable=SC2317,SC2329 # run by check
+itself() { SECRETS_SELFTEST_INNER=1 bash "${BASH_SOURCE[0]}" > /dev/null; }
+# SECRETS_SELFTEST_INNER marks the run this self-test starts of itself, which starts none.
+if [[ -z "${SECRETS_SELFTEST_INNER:-}" ]]; then
+  norule="$work/norule.toml"
+  printf 'title = "no rule"\n' > "$norule"
+  check "the self-test passes under a caller's GITLEAKS_CONFIG with no rule" \
+    with GITLEAKS_CONFIG "$norule" itself
+  check "the self-test passes under a caller's GITLEAKS_CONFIG_TOML with no rule" \
+    with GITLEAKS_CONFIG_TOML "$(cat "$norule")" itself
+fi
 
 summary "Secret scan self-test"
