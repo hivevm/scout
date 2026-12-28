@@ -1,6 +1,6 @@
 # ARC-moves-kept-by-the-topology: The topology keeps each endpoint's latest location and its moves as results of its own, and the repository's prune drops a move older than a retention of its own
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-27
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/mod-topology/`, the locations and moves of `crates/core-model/src/topology.rs`, their tables and their prune in `crates/adapter-sqlite/` and their store in `crates/adapter-memory/`, the inquiry and the Repository port of `crates/core-app/` and its contract tests, the routes of locations and moves in `crates/adapter-rest/`, the setting `move_retention_days`, the wiring of the topology, and the prune in `crates/app/`
