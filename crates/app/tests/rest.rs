@@ -707,6 +707,8 @@ fn request_of(method: &str, route: &str) -> (Role, String, Option<Value>) {
         ("GET", "/api/v1/devices" | "/api/v1/links" | "/api/v1/scopes") => {
             (Role::Read, route, None)
         }
+        // ARC-moves-kept-by-the-topology §9 adds these to clause 7.
+        ("GET", "/api/v1/locations" | "/api/v1/moves") => (Role::Read, route, None),
         ("PUT", "/api/v1/scopes/{name}") => (Role::Operate, "/api/v1/scopes/lab", Some(scope)),
         ("POST", "/api/v1/corrections") => (Role::Operate, route, Some(correction)),
         ("POST", "/api/v1/links") => (Role::Operate, route, Some(link)),
@@ -1875,4 +1877,159 @@ fn a_derived_link_is_listed_as_derived() {
         link["ends"][1]["port"],
         json!({ "interface": null, "name": "" })
     );
+}
+
+const MAC_E: &str = "00:00:5e:00:53:01";
+const MAC_F: &str = "00:00:5e:00:53:02";
+
+/// What switch A answered in `run`, observed at `at_ms`: its system, its interfaces `ge1` to `ge3`,
+/// and its forwarding table read to its end, with each MAC address at the port of its index.
+fn table(run: &str, at_ms: i64, entries: &[(&str, u32)]) -> Batch {
+    let mut observations = Vec::new();
+    let mut add = |kind: (&str, u32), complete: bool, payload: Vec<u8>| {
+        let id = format!("{run}/{}", observations.len());
+        let mut made = observation(&id, A, kind, complete, payload);
+        made.observed_at_ms = at_ms;
+        made.source = Some(Source {
+            collector: "c1".into(),
+            adapter: "test".into(),
+            run: run.into(),
+        });
+        observations.push(made);
+    };
+    add(kinds::SYSTEM, false, System::default().encode_to_vec());
+    for index in 1..=3 {
+        let interface = Interface {
+            index,
+            name: format!("ge{index}"),
+            ..Interface::default()
+        };
+        add(kinds::INTERFACE, true, interface.encode_to_vec());
+    }
+    for (mac, port) in entries {
+        let entry = Forwarding {
+            mac: (*mac).into(),
+            interface_index: *port,
+            bridge_port: *port,
+            vlan: 0,
+            status: kinds::forwarding_status::LEARNED.into(),
+        };
+        add(kinds::FORWARDING, true, entry.encode_to_vec());
+    }
+    Batch { observations }
+}
+
+/// Two runs of switch A in the scope `lab`: E at `ge1` and F at `ge2`, then E at `ge3`, observed a
+/// minute later. Returns the time of the second.
+fn e_moves(api: &Api) -> i64 {
+    api.define("lab");
+    let first = 1_766_400_000_000;
+    api.submit(table("r1", first, &[(MAC_E, 1), (MAC_F, 2)]));
+    api.submit(table("r2", first + 60_000, &[(MAC_E, 3), (MAC_F, 2)]));
+    first + 60_000
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7 G-16 Q-7
+/// After a run that moved E from `ge1` to `ge3`, each role lists the move of the scope with its
+/// device, both locations, its time, and its evidence, and the latest locations of the scope; a
+/// request without a token gets 401.
+#[test]
+fn each_role_lists_the_locations_and_moves_of_a_scope() {
+    let api = Api::start();
+    let moved_at = e_moves(&api);
+    let devices = api.get("/api/v1/devices?scope=lab", &api.admin);
+    let switch = devices.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|device| device["identifiers"].to_string().contains(A))
+        .unwrap_or_else(|| panic!("no device of {A}: {}", devices.body))["id"]
+        .clone();
+    let place = |port: u32| {
+        json!({
+            "switch": switch,
+            "port": { "interface": port, "name": format!("ge{port}") },
+            "vlan": null,
+            "addresses": [],
+        })
+    };
+    for token in [
+        api.token("reader", "read"),
+        api.token("operator", "operate"),
+        api.admin.clone(),
+    ] {
+        let moves = api.get("/api/v1/moves?scope=lab", &token);
+        assert_eq!(moves.status, 200, "{}", moves.body);
+        assert_eq!(moves.body["total"], 1, "{}", moves.body);
+        let moved = &moves.body["items"][0];
+        assert_eq!(moved["scope"], "lab", "{moved:#}");
+        assert!(
+            moved["device"].as_str().unwrap().starts_with("lab/"),
+            "{moved:#}"
+        );
+        assert_eq!(moved["before"], place(1), "{moved:#}");
+        assert_eq!(moved["after"], place(3), "{moved:#}");
+        assert_eq!(moved["at_ms"], moved_at, "{moved:#}");
+        assert_eq!(moved["evidence"], json!(["r2/4"]), "{moved:#}");
+
+        let locations = api.get("/api/v1/locations?scope=lab", &token);
+        assert_eq!(locations.status, 200, "{}", locations.body);
+        assert_eq!(locations.body["total"], 2, "{}", locations.body);
+        let e = locations.body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|location| location["device"] == moved["device"])
+            .unwrap_or_else(|| panic!("no location of E: {}", locations.body))
+            .clone();
+        assert_eq!(e["scope"], "lab", "{e:#}");
+        assert_eq!(e["place"], place(3), "{e:#}");
+        assert_eq!(e["first_seen_ms"], moved_at, "{e:#}");
+        assert_eq!(e["evidence"], json!(["r2/4"]), "{e:#}");
+        assert_eq!(e["placed"], true, "{e:#}");
+        assert_eq!(e["left_ms"], Value::Null, "{e:#}");
+
+        assert_eq!(
+            api.get("/api/v1/moves?scope=office", &token).body["total"],
+            0
+        );
+        let page = api.get("/api/v1/locations?scope=lab&offset=1&limit=1", &token);
+        assert_eq!(page.body["items"], json!([locations.body["items"][1]]));
+        assert_eq!(page.body["total"], 2);
+    }
+    for path in ["/api/v1/moves?scope=lab", "/api/v1/locations?scope=lab"] {
+        let answer = api.send("GET", path, None, None);
+        assert_eq!(answer.status, 401, "{path}: {}", answer.body);
+    }
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7 G-16
+/// Of E at `ge3` and F at `ge2`, the filter by E's device lists only E's latest location, and
+/// the moves by F's device list none.
+#[test]
+fn the_locations_are_filtered_by_a_device() {
+    let api = Api::start();
+    e_moves(&api);
+    let reader = api.token("reader", "read");
+    let all = api.get("/api/v1/locations?scope=lab", &reader);
+    assert_eq!(all.body["total"], 2, "{}", all.body);
+    let moved = api.get("/api/v1/moves", &reader).body["items"][0].clone();
+    let e = moved["device"].as_str().unwrap().to_owned();
+    let f = all.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|location| location["device"].as_str().unwrap().to_owned())
+        .find(|device| *device != e)
+        .unwrap();
+
+    let only = api.get(&format!("/api/v1/locations?device={e}"), &reader);
+    assert_eq!(only.status, 200, "{}", only.body);
+    assert_eq!(only.body["total"], 1, "{}", only.body);
+    assert_eq!(only.body["items"][0]["device"], e.as_str());
+    assert_eq!(only.body["items"][0]["place"]["port"]["name"], "ge3");
+    let scoped = api.get(&format!("/api/v1/locations?scope=lab&device={e}"), &reader);
+    assert_eq!(scoped.body["items"], only.body["items"]);
+    let none = api.get(&format!("/api/v1/moves?device={f}"), &reader);
+    assert_eq!(none.body["total"], 0, "{}", none.body);
 }

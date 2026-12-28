@@ -408,12 +408,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([API-rest-on-axum-with-tokens](adr/API-rest-on-axum-with-tokens.md)). It serves over rustls
   with the provider ring, or without a certificate on a loopback address alone. Every request
   carries a bearer token of one role, read, operate, or administer; it finds the token by the hash
-  of the secret it received. It lists devices, links, and scopes, defines scopes, writes a merge or
-  a split by hand as one `inventory.correction/1` whose subject is the same for a merge and a
-  split of the same two sides, writes a link set by hand as one `topology.correction/1` whose
-  subject is the same for its two ends in either order, starts a run for operate and
-  shows its status for read, and creates, revokes, and deletes tokens. It writes, replaces, and
-  deletes credentials for administer, and lists them for operate
+  of the secret it received. It lists devices, links, and scopes, and the latest locations and
+  the moves by a scope, a device, and a page, each for read, operate, and administer, at
+  `GET /api/v1/locations` and `GET /api/v1/moves`, by clause 9 of
+  [ARC-moves-kept-by-the-topology](adr/ARC-moves-kept-by-the-topology.md). It defines scopes,
+  writes a merge or a split by hand as one `inventory.correction/1` whose subject is the same
+  for a merge and a split of the same two sides, writes a link set by hand as one
+  `topology.correction/1` whose subject is the same for its two ends in either order, starts a
+  run for operate and shows its status for read, and creates, revokes, and deletes tokens. It
+  writes, replaces, and deletes credentials for administer, and lists them for operate
   and administer, each by its name, scope, kind, and user name, never a secret; it answers 422 to
   a credential of a scope not defined, and quotes no part of a malformed body. A secret is
   `scout_` and 256 random bits in base64url; only the response that creates
@@ -443,7 +446,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   version as it opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
-  a SQLite file from a `Config` of the database, the key file, and the retention. It reads the key
+  a SQLite file from a `Config` of the database, the key file, the retention, and the move
+  retention. It reads the key
   file first and refuses to start on one the group or others may use, or on a key that does not
   open the database's check value, and says why; it derives each scope marked in the database
   before it serves, and fails to start where that fails. `App::open` is the one way it opens, with
@@ -451,13 +455,16 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   the keyring share, and which the keyring closes while it writes a change; the clock of the
   database; what makes the core's repository of the database, so that a test hands the start
   a derivation that fails; and the prune after each run and the log of a prune that failed, which
-  a test watches or makes fail. It passes the prune the retention of the `Config` and a move
-  retention of 90 days, so that the prune deletes the latest locations left longer than the first
+  a test watches or makes fail. It passes the prune the retention and the move retention of the
+  `Config`, 90 days each by default, so that the prune deletes the latest locations left longer
+  than the first
   and the moves older than the second, which extends clauses 8, 12, and 15 of
   API-derive-per-wave. `scout serve` passes the collector of SNMP and keeps the rest as
   `Parts::new` makes it. `App::server` binds the REST API
   on it. Its binary `scout` has three commands: `serve --config <path>`, which serves the API
-  from a file of `name = value` lines with the collector of SNMP, and refuses to start on another
+  from a file of `name = value` lines with the collector of SNMP, reads the retention from
+  `retention_days` and the move retention from `move_retention_days`, each within 1 and the
+  most days whose seconds fit in 64 bits, and refuses to start on another
   listen address than loopback without a certificate, and says why, before it opens anything;
   `token create <role> <name> --database <path>`, which prints the secret of a new token once, the
   way to the first administrator token, and `key create <path>`, which makes the key file.
@@ -506,7 +513,8 @@ failed derivation leaves the results and the mark as they were. A query derives 
 reads the results last committed ([API-derive-per-wave](adr/API-derive-per-wave.md)).
 `Inquiry::devices` reads the derived devices from the
 repository, also by an identifier or an alias; `Inquiry::links` reads the derived links, by a scope
-and an end.
+and an end; `Inquiry::locations` and `Inquiry::moves` read the latest locations and the moves, by
+a scope and a device.
 A request to the REST API passes its bearer token first, before it is routed and before its body
 is read: a layer over the whole router hashes the secret, finds the token through the token port,
 and answers 401 for none or a revoked one. A layer of each role's routes answers 403 where the

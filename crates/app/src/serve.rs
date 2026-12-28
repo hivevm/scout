@@ -17,7 +17,12 @@
 //! # rate_per_collector = 200
 //! # rate_per_target = 10
 //! # retention_days = 90
+//! # move_retention_days = 90
 //! ```
+//!
+//! `retention_days` is how long a change is kept, and a latest location after its device left
+//! it; `move_retention_days` is how long a move is kept (ARC-moves-kept-by-the-topology §2, §7).
+//! Each lies from 1 to the most days whose seconds fit in 64 bits.
 //!
 //! `database`, `key`, `listen`, and `state` must be set. Without a certificate, `listen` must be a
 //! loopback address (API-rest-on-axum-with-tokens §4).
@@ -36,7 +41,7 @@ use crate::{App, Config, OpenError, Parts};
 /// What the server is started with.
 #[derive(Debug, Clone)]
 pub struct ServeConfig {
-    /// The database, the key file, and the retention.
+    /// The database, the key file, the retention, and the move retention.
     pub app: Config,
     /// Where the API listens, and with which certificate.
     pub listen: Listen,
@@ -129,17 +134,20 @@ impl ServeConfig {
                 })
                 .transpose()
         };
-        let mut app = Config::new(required("database")?.into(), required("key")?.into());
-        if let Some(days) = nonzero("retention_days")? {
-            app.retention = days
-                .checked_mul(DAY_SECS)
+        // Days that are not zero and whose seconds fit, or a refusal that names the bounds.
+        let days = |name: &str, days: u64| {
+            Some(days)
+                .filter(|days| *days > 0)
+                .and_then(|days| days.checked_mul(DAY_SECS))
                 .map(Duration::from_secs)
-                .ok_or_else(|| {
-                    config(format!(
-                        "retention_days must lie from 1 to {}",
-                        u64::MAX / DAY_SECS
-                    ))
-                })?;
+                .ok_or_else(|| config(format!("{name} must lie from 1 to {}", u64::MAX / DAY_SECS)))
+        };
+        let mut app = Config::new(required("database")?.into(), required("key")?.into());
+        if let Some(n) = nonzero("retention_days")? {
+            app.retention = days("retention_days", n)?;
+        }
+        if let Some(n) = number("move_retention_days")? {
+            app.move_retention = days("move_retention_days", n)?;
         }
         let address: SocketAddr = required("listen")?
             .parse()
@@ -183,7 +191,7 @@ impl ServeConfig {
 const DAY_SECS: u64 = 86_400;
 
 /// The settings a configuration file may name.
-const KNOWN: [&str; 12] = [
+const KNOWN: [&str; 13] = [
     "database",
     "key",
     "listen",
@@ -196,6 +204,7 @@ const KNOWN: [&str; 12] = [
     "rate_per_collector",
     "rate_per_target",
     "retention_days",
+    "move_retention_days",
 ];
 
 fn config(message: String) -> ServeError {

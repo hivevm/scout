@@ -58,8 +58,9 @@ fn as_is(repository: Arc<SqliteRepository>) -> Arc<dyn Repository> {
 /// (API-derive-per-wave §3, §8; ARC-moves-kept-by-the-topology §2, §6).
 pub type Prune = dyn Fn(&SqliteRepository, Retention) -> Result<usize, StoreError> + Send + Sync;
 
-/// The move retention `app` passes to the prune: 90 days (ARC-moves-kept-by-the-topology §6).
-const MOVE_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+/// The move retention of a configuration that sets none: 90 days
+/// (ARC-moves-kept-by-the-topology §7).
+const DEFAULT_MOVE_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 /// Where the server writes what no request answers, for [`Parts::log`].
 pub type Log = dyn Fn(&str) + Send + Sync;
@@ -107,16 +108,20 @@ pub struct Config {
     /// How long a change is kept before pruning removes it, and a latest location after its
     /// device left it.
     pub retention: Duration,
+    /// How long a move is kept before pruning removes it (ARC-moves-kept-by-the-topology §7).
+    pub move_retention: Duration,
 }
 
 impl Config {
-    /// The configuration of a database file and a key file, with the default retention of 90 days.
+    /// The configuration of a database file and a key file, with the default retention and the
+    /// default move retention, of 90 days each.
     #[must_use]
     pub fn new(database: PathBuf, key: PathBuf) -> Self {
         Self {
             database,
             key,
             retention: DEFAULT_RETENTION,
+            move_retention: DEFAULT_MOVE_RETENTION,
         }
     }
 }
@@ -168,8 +173,8 @@ impl App {
     /// before it opens it again (§13). The runs are the core's runner, planned by `mod-discovery`,
     /// driven in threads of their own; once each time a run completes, its driver prunes the
     /// changes older than the configured retention, the latest locations left longer than it, and
-    /// the moves older than the move retention by the prune of the parts, and logs a prune that
-    /// failed by the log of the parts.
+    /// the moves older than the configured move retention by the prune of the parts, and logs a
+    /// prune that failed by the log of the parts.
     ///
     /// # Errors
     ///
@@ -190,7 +195,7 @@ impl App {
         let pruned = repository.clone();
         let retention = Retention {
             observations: config.retention,
-            moves: MOVE_RETENTION,
+            moves: config.move_retention,
         };
         let prune = Box::new(move || (parts.prune)(&pruned, retention));
         let runner = Runner::new(

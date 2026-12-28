@@ -61,6 +61,26 @@ pub trait Inquiry {
     /// Fails with the repository.
     fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, QueryError>;
 
+    /// Lists the latest locations that match the filter, one page at a time, each with its scope
+    /// (ARC-moves-kept-by-the-topology §9).
+    ///
+    /// # Errors
+    ///
+    /// Fails with the repository.
+    fn locations(
+        &self,
+        filter: &LocationFilter,
+        page: Page,
+    ) -> Result<Paged<ScopedLocation>, QueryError>;
+
+    /// Lists the moves that match the filter, one page at a time, each with its scope
+    /// (ARC-moves-kept-by-the-topology §9).
+    ///
+    /// # Errors
+    ///
+    /// Fails with the repository.
+    fn moves(&self, filter: &LocationFilter, page: Page) -> Result<Paged<ScopedMove>, QueryError>;
+
     /// Lists the scopes defined, ordered by their name.
     ///
     /// # Errors

@@ -66,8 +66,9 @@ Container installs it with cargo-deny, cargo-mutants, and gitleaks
   cargo-deny with the build and the tests
 - **Run:** `cargo run -p app -- serve --config <file>`, after `key create <path>` and
   `token create administer <name> --database <path>` of the same binary; the file names the
-  database, the key file, the listen address, and the state directory of the collector, as
-  `crates/app/src/serve.rs` describes
+  database, the key file, the listen address, and the state directory of the collector, and may
+  set how many days changes and left latest locations, and moves, are kept, `retention_days` and
+  `move_retention_days`, 90 each by default, as `crates/app/src/serve.rs` describes
 - **Fuzz:** `cargo +<the nightly that .github/workflows/fuzz.yml pins> fuzz run --fuzz-dir
   crates/fuzz <target>`, which that weekly workflow runs for each target
   ([OPS-rust-toolchain-gated-by-nuc](docs/adr/OPS-rust-toolchain-gated-by-nuc.md)); the nightly

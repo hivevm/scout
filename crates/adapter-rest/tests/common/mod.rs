@@ -31,6 +31,28 @@ impl Inquiry for Stub {
         })
     }
 
+    fn locations(
+        &self,
+        _: &core_app::LocationFilter,
+        _: Page,
+    ) -> Result<Paged<core_app::ScopedLocation>, QueryError> {
+        Ok(Paged {
+            items: Vec::new(),
+            total: 0,
+        })
+    }
+
+    fn moves(
+        &self,
+        _: &core_app::LocationFilter,
+        _: Page,
+    ) -> Result<Paged<core_app::ScopedMove>, QueryError> {
+        Ok(Paged {
+            items: Vec::new(),
+            total: 0,
+        })
+    }
+
     fn scopes(&self) -> Result<Vec<Scope>, QueryError> {
         Ok(Vec::new())
     }

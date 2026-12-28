@@ -12,6 +12,21 @@ use adapter_snmp::simulator::{Agent, Device};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+mod common;
+
+use std::sync::Arc;
+use std::time::SystemTime;
+
+use adapter_sqlite::Clock;
+use app::{App, Config, Parts, ServeConfig};
+use core_app::{ObservationIntake, ScopeDefinition};
+use core_model::kinds::{self, forwarding_status, identifier};
+use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::system::v1::System;
+use core_model::schema::topology::forwarding::v1::Forwarding;
+use core_model::{Batch, Identifier, Kind, Name, Observation, Scope, Source};
+use prost::Message;
+
 const FAKE_COMMUNITY: &str = "fake-community-serve-1";
 
 fn scout(args: &[&str]) -> std::process::Output {
@@ -369,4 +384,196 @@ fn a_configuration_without_retries_starts() {
     prepare(&dir);
     let config = write_config(&dir, "127.0.0.1:0", "snmp_retries = 0\n");
     let _server = serve(&config);
+}
+
+const DAY_MS: i64 = 86_400_000;
+const SWITCH: &str = "192.0.2.1";
+const MAC_E: &str = "00:00:5e:00:53:01";
+
+/// A clock that stands still.
+struct Fixed(SystemTime);
+
+impl Clock for Fixed {
+    fn now(&self) -> SystemTime {
+        self.0
+    }
+}
+
+fn now_ms() -> i64 {
+    let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+    i64::try_from(since.unwrap().as_millis()).unwrap()
+}
+
+fn at(ms: i64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_millis(u64::try_from(ms).unwrap())
+}
+
+/// What the switch answered in `run`, observed at `at_ms`: its system, its interfaces `ge1` to
+/// `ge6`, and its forwarding table read to its end, which holds E at `ge<port>`, or no row
+/// without a port.
+fn forwarding(run: &str, at_ms: i64, port: Option<u32>) -> Batch {
+    let mut observations = Vec::new();
+    let mut add = |kind: (&str, u32), complete: bool, payload: Vec<u8>| {
+        observations.push(Observation {
+            id: format!("{run}/{}", observations.len()),
+            source: Some(Source {
+                collector: "c1".into(),
+                adapter: "test".into(),
+                run: run.into(),
+            }),
+            observed_at_ms: at_ms,
+            scope: "lab".into(),
+            subject: vec![Identifier::of(identifier::ADDRESS, SWITCH)],
+            kind: Some(Kind::of(kind.0, kind.1)),
+            complete,
+            payload,
+        });
+    };
+    add(kinds::SYSTEM, false, System::default().encode_to_vec());
+    for index in 1..=6 {
+        let interface = Interface {
+            index,
+            name: format!("ge{index}"),
+            ..Interface::default()
+        };
+        add(kinds::INTERFACE, true, interface.encode_to_vec());
+    }
+    let entry = port.map_or_else(Forwarding::default, |port| Forwarding {
+        mac: MAC_E.into(),
+        interface_index: port,
+        bridge_port: port,
+        vlan: 0,
+        status: forwarding_status::LEARNED.into(),
+    });
+    add(kinds::FORWARDING, true, entry.encode_to_vec());
+    Batch { observations }
+}
+
+/// Stores into the database of `dir`, before the server starts, by a repository clock that
+/// stands 31 days before `now`: E at `ge4` observed 100 days before, a move to `ge5` observed
+/// `older` days before, a move to `ge6` observed `newer` days before, and then no row, which
+/// leaves its latest location at `ge6`, stamped left 31 days before `now`.
+fn seed(dir: &TempDir, now: i64, older: i64, newer: i64) {
+    let config = Config::new(dir.path().join("scout.db"), dir.path().join("scout.key"));
+    let parts = Parts {
+        clock: Arc::new(Fixed(at(now - 31 * DAY_MS))),
+        ..common::idle()
+    };
+    let app = App::open(&config, parts).unwrap();
+    let lab = Scope::named(Name::new("lab").unwrap());
+    app.core().define_scope(&lab).unwrap();
+    for (run, days, port) in [
+        ("r1", 100, Some(4)),
+        ("r2", older, Some(5)),
+        ("r3", newer, Some(6)),
+        ("r4", newer, None),
+    ] {
+        let batch = forwarding(run, now - days * DAY_MS, port);
+        app.core().submit(batch).unwrap();
+    }
+}
+
+/// Seeds the database by [`seed`], starts the binary on a configuration with `extra`, runs the
+/// scope `lab` of one simulated agent, and returns the time it seeded by, and the moves and the
+/// latest locations of `lab` once the prune after the run deleted the move `older` days old. The
+/// deadline only guards a prune that never deletes it.
+fn after_a_run(extra: &str, older: i64, newer: i64) -> (i64, Vec<Value>, Vec<Value>) {
+    let agent = Agent::start(
+        "127.0.0.2:0".parse().unwrap(),
+        FAKE_COMMUNITY,
+        Device {
+            name: "sw-retention".into(),
+            engine_id: b"\x80\x00\x1f\x88\x04sim-retention".to_vec(),
+            interfaces: vec![(1, "ge1".into())],
+            neighbours: Vec::new(),
+        }
+        .objects(),
+    )
+    .unwrap();
+    let dir = TempDir::new().unwrap();
+    let admin = prepare(&dir);
+    let now = now_ms();
+    seed(&dir, now, older, newer);
+    let port = agent.address().port();
+    let config = write_config(
+        &dir,
+        "127.0.0.1:0",
+        &format!("snmp_port = {port}\nsnmp_timeout_ms = 300\nsnmp_retries = 0\n{extra}"),
+    );
+    let (_server, address) = serve(&config);
+    let (_, moves) = send(address, "GET", "/api/v1/moves?scope=lab", &admin, None);
+    assert_eq!(moves["total"], 2, "the seeded moves: {moves}");
+
+    let ranges = json!({ "ranges": ["127.0.0.2"] });
+    let (status, body) = send(address, "PUT", "/api/v1/scopes/lab", &admin, Some(&ranges));
+    assert_eq!(status, 200, "{body}");
+    let credential = json!({ "name": "lab-v2c", "scope": "lab", "community": FAKE_COMMUNITY });
+    let (status, body) = send(
+        address,
+        "POST",
+        "/api/v1/credentials",
+        &admin,
+        Some(&credential),
+    );
+    assert_eq!(status, 201, "{body}");
+    let lab = json!({ "scope": "lab" });
+    let (status, body) = send(address, "POST", "/api/v1/runs", &admin, Some(&lab));
+    assert_eq!(status, 202, "{body}");
+    let run = format!("/api/v1/runs/{}", body["id"].as_str().unwrap());
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let (_, status) = send(address, "GET", &run, &admin, None);
+        let (_, moves) = send(address, "GET", "/api/v1/moves?scope=lab", &admin, None);
+        if status["state"] == "completed" && moves["total"] == 1 {
+            let (_, locations) = send(address, "GET", "/api/v1/locations?scope=lab", &admin, None);
+            let items = |list: &Value| list["items"].as_array().unwrap().clone();
+            return (now, items(&moves), items(&locations));
+        }
+        assert!(Instant::now() < deadline, "{status} {moves}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7 G-16
+/// With `move_retention_days = 30`, the prune after a run deletes the move of 31 days and keeps
+/// the one of 29 days; it keeps the latest location left 31 days, by the retention of the
+/// observations of 90 days. A value of 0, or one over the largest `retention_days` may take, is
+/// refused by its name and the bounds before anything opens; the largest is taken.
+#[test]
+fn move_retention_days_is_read_and_a_value_out_of_bounds_is_refused() {
+    let (now, moves, locations) = after_a_run("move_retention_days = 30\n", 31, 29);
+    assert_eq!(moves.len(), 1, "{moves:#?}");
+    assert_eq!(moves[0]["at_ms"], now - 29 * DAY_MS, "{moves:#?}");
+    assert_eq!(
+        locations.len(),
+        1,
+        "the location left 31 days went: {locations:#?}"
+    );
+    assert_eq!(locations[0]["placed"], false, "{locations:#?}");
+    assert_eq!(locations[0]["left_ms"], now - 31 * DAY_MS, "{locations:#?}");
+
+    let largest = u64::MAX / 86_400;
+    let bounds = format!("move_retention_days must lie from 1 to {largest}");
+    for value in [0, largest + 1] {
+        let said = refused_before_anything_opens(&format!("move_retention_days = {value}\n"));
+        assert!(said.contains(&bounds), "{value}: {said}");
+    }
+    let text = format!(
+        "database = x\nkey = y\nlisten = 127.0.0.1:0\nstate = z\nmove_retention_days = {largest}\n"
+    );
+    let config = ServeConfig::parse(&text).unwrap();
+    assert_eq!(
+        config.app.move_retention,
+        Duration::from_secs(largest * 86_400)
+    );
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7 G-16
+/// Without `move_retention_days`, beside `retention_days = 30`, the prune after a run deletes the
+/// move of 91 days and keeps the one of 89 days: the move retention is 90 days.
+#[test]
+fn move_retention_days_defaults_to_90() {
+    let (now, moves, _) = after_a_run("retention_days = 30\n", 91, 89);
+    assert_eq!(moves.len(), 1, "{moves:#?}");
+    assert_eq!(moves[0]["at_ms"], now - 89 * DAY_MS, "{moves:#?}");
 }

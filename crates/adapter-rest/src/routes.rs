@@ -1,5 +1,6 @@
 //! The routes of the API, each behind the role it needs (API-rest-on-axum-with-tokens §7, §8;
-//! ARC-hand-set-links-are-corrections §7; SEC-credentials-sealed-in-sqlite §10).
+//! ARC-hand-set-links-are-corrections §7; SEC-credentials-sealed-in-sqlite §10;
+//! ARC-moves-kept-by-the-topology §9).
 //!
 //! A layer over the whole router checks the token before routing, so every request without a
 //! valid token gets 401, an unknown path and a wrong method too, and before any extractor reads
@@ -18,8 +19,8 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, MethodRouter, on};
 use core_app::{
-    CredentialError, DefineError, DeviceFilter, IntakeError, LinkFilter, Page, Paged, QueryError,
-    Role, RunError, StoreError, Token, TokenChange,
+    CredentialError, DefineError, DeviceFilter, IntakeError, LinkFilter, LocationFilter, Page,
+    Paged, QueryError, Role, RunError, StoreError, Token, TokenChange,
 };
 use core_model::topology::EndDevice;
 use core_model::{Batch, DeviceId, Name};
@@ -38,9 +39,11 @@ const BODY_LIMIT: usize = 64 * 1024;
 type Handler = fn(MethodFilter) -> MethodRouter<Services>;
 
 /// Each route: the least role that may take it, its method, its path, and its handler.
-const ROUTES: [(Role, &str, &str, Handler); 16] = [
+const ROUTES: [(Role, &str, &str, Handler); 18] = [
     (Role::Read, "GET", "/api/v1/devices", |m| on(m, devices)),
     (Role::Read, "GET", "/api/v1/links", |m| on(m, links)),
+    (Role::Read, "GET", "/api/v1/locations", |m| on(m, locations)),
+    (Role::Read, "GET", "/api/v1/moves", |m| on(m, moves)),
     (Role::Read, "GET", "/api/v1/scopes", |m| on(m, scopes)),
     (Role::Read, "GET", "/api/v1/runs/{id}", |m| {
         on(m, run_status)
@@ -328,6 +331,36 @@ async fn links(
     let inquiry = services.inquiry.clone();
     let paged = blocking(move || Ok(inquiry.links(&filter, page)?)).await?;
     Ok(listed(&paged, page, json::link))
+}
+
+/// The filter of locations and moves: the query parameters `scope` and `device`.
+fn location_filter(query: &HashMap<String, String>) -> LocationFilter {
+    LocationFilter {
+        scope: query.get("scope").cloned(),
+        device: query.get("device").cloned().map(DeviceId),
+    }
+}
+
+async fn locations(
+    State(services): State<Services>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Answer {
+    let page = page(&query)?;
+    let filter = location_filter(&query);
+    let inquiry = services.inquiry.clone();
+    let paged = blocking(move || Ok(inquiry.locations(&filter, page)?)).await?;
+    Ok(listed(&paged, page, json::location))
+}
+
+async fn moves(
+    State(services): State<Services>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Answer {
+    let page = page(&query)?;
+    let filter = location_filter(&query);
+    let inquiry = services.inquiry.clone();
+    let paged = blocking(move || Ok(inquiry.moves(&filter, page)?)).await?;
+    Ok(listed(&paged, page, json::moved))
 }
 
 async fn scopes(State(services): State<Services>) -> Answer {

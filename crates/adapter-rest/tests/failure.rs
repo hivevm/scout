@@ -40,6 +40,22 @@ impl Inquiry for Failing {
         Err(QueryError::Store(failed()))
     }
 
+    fn locations(
+        &self,
+        _: &core_app::LocationFilter,
+        _: Page,
+    ) -> Result<Paged<core_app::ScopedLocation>, QueryError> {
+        Err(QueryError::Store(failed()))
+    }
+
+    fn moves(
+        &self,
+        _: &core_app::LocationFilter,
+        _: Page,
+    ) -> Result<Paged<core_app::ScopedMove>, QueryError> {
+        Err(QueryError::Store(failed()))
+    }
+
     fn scopes(&self) -> Result<Vec<Scope>, QueryError> {
         if *self.lab_listed.lock().unwrap() {
             return Ok(vec![Scope::named(core_model::Name::new("lab").unwrap())]);
