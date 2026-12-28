@@ -401,6 +401,30 @@ fn a_port_that_learned_another_switch_is_an_uplink_and_gives_no_endpoint_link() 
 
 // Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
 #[test]
+fn a_port_another_device_reports_at_is_an_uplink_and_gives_no_endpoint_link() {
+    // B reports A at A's port 5; A reports no neighbour, and learned E there and F at its port 6.
+    let mut seen = Observations::default();
+    seen.reports_at("r1", B, 1, (A, 5))
+        .learned("r1", A, MAC_E, 5)
+        .learned("r1", A, MAC_F, 6);
+    let topology = seen.derive(&[a(), b(), e(), f()]);
+    let summary: Vec<_> = topology
+        .links
+        .iter()
+        .map(|l| (l.ends[0].clone(), l.ends[1].clone(), l.state))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (at("b", 1), at("a", 5), State::OneSided),
+            (at("a", 6), at_endpoint("f"), State::Derived),
+        ],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
+#[test]
 fn two_endpoints_at_one_access_port_are_two_links_and_the_port_is_shared() {
     let mut seen = Observations::default();
     seen.learned("r1", A, MAC_E, 6)
@@ -852,6 +876,123 @@ fn a_facing_port_with_a_neighbour_report_gives_no_switch_link() {
             "{topology:#?}"
         );
     }
+}
+
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
+#[test]
+fn a_facing_port_a_third_device_reports_at_gives_no_switch_link() {
+    // D reports A at A's port 1, which faces B's port 2; A and B report no neighbour.
+    let topology = both_ways(
+        &CHAIN,
+        |seen| {
+            seen.reports_at("r1", D, 3, (A, 1));
+        },
+        &[a(), b(), c(), d()],
+    );
+    let summary: Vec<_> = topology
+        .links
+        .iter()
+        .map(|l| (l.ends[0].clone(), l.ends[1].clone(), l.state))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (at("d", 3), at("a", 1), State::OneSided),
+            (at("b", 1), at("c", 2), State::Derived),
+            (at("c", 1), at("d", 2), State::Derived),
+        ],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
+#[test]
+fn an_entry_at_no_interface_of_a_facing_switch_gives_no_switch_link() {
+    // A's port 1 faces B's port 2, and C stands behind B. Either switch learned C at its
+    // interface 9, which it does not have; without that entry, the two are linked.
+    let at_a: &Table<'_> = &[
+        (A, 1, &[MAC_B]),
+        (A, 9, &[MAC_C]),
+        (B, 2, &[MAC_A, MAC_C]),
+        (C, 1, &[MAC_A, MAC_B]),
+    ];
+    let at_b: &Table<'_> = &[
+        (A, 1, &[MAC_B, MAC_C]),
+        (B, 2, &[MAC_A]),
+        (B, 9, &[MAC_C]),
+        (C, 1, &[MAC_A, MAC_B]),
+    ];
+    for (table, stray) in [(at_a, "A"), (at_b, "B")] {
+        let topology = both_ways(table, |_| {}, &[a(), b(), c()]);
+        assert_eq!(topology.links, [], "{topology:#?}");
+        let without: Vec<_> = table
+            .iter()
+            .copied()
+            .filter(|&(_, interface, _)| interface != 9)
+            .collect();
+        let topology = both_ways(&without, |_| {}, &[a(), b(), c()]);
+        let linked: Vec<_> = topology
+            .links
+            .iter()
+            .map(|l| (l.ends.clone().map(|e| e.port.interface), l.state))
+            .collect();
+        assert_eq!(
+            linked,
+            [([Some(1), Some(2)], State::Derived)],
+            "{stray}'s entry at interface 9 left out: {topology:#?}"
+        );
+    }
+    // An entry at an interface A does not have that names an endpoint leaves no doubt of A's
+    // sets: the two switches are linked, and E is linked nowhere.
+    let topology = both_ways(
+        &[
+            (A, 1, &[MAC_B, MAC_C]),
+            (A, 9, &[MAC_E]),
+            (B, 2, &[MAC_A]),
+            (C, 1, &[MAC_A, MAC_B]),
+        ],
+        |_| {},
+        &[a(), b(), c(), e()],
+    );
+    let linked: Vec<_> = topology
+        .links
+        .iter()
+        .map(|l| (l.ends.clone().map(|e| e.port.interface), l.state))
+        .collect();
+    assert_eq!(
+        linked,
+        [([Some(1), Some(2)], State::Derived)],
+        "{topology:#?}"
+    );
+    assert!(
+        topology
+            .links
+            .iter()
+            .all(|l| l.ends.iter().all(|end| end.device != known("e"))),
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3
+#[test]
+fn the_switches_of_a_switch_link_are_neighbours_of_each_others_port() {
+    // A pin: each switch of a link of clause 7 lists the other at its port, which no other
+    // neighbour shares.
+    let topology = both_ways(&CHAIN, |_| {}, &[a(), b(), c(), d()]);
+    let mut listed = ports(&topology);
+    listed.sort_unstable();
+    assert_eq!(
+        listed,
+        [
+            ("a", "ge1", false),
+            ("b", "ge1", false),
+            ("b", "ge2", false),
+            ("c", "ge1", false),
+            ("c", "ge2", false),
+            ("d", "ge2", false),
+        ],
+        "{topology:#?}"
+    );
 }
 
 // Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3

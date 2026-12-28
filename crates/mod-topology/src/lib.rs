@@ -46,18 +46,20 @@
 //! identifier. The links and the ports name each placeholder by that identifier
 //! (API-devices-merge-by-identifier-strength §22).
 //!
-//! A link in the state derived joins an endpoint to the port of a switch that learned it there,
+//! A link of forwarding entries joins an endpoint to the port of a switch that learned it there,
 //! where that port is no uplink and nothing is in doubt, with the forwarding entries as its
-//! evidence (ARC-links-derived-from-forwarding-tables §1 to §6, §9 to §11). The endpoint counts as
-//! a neighbour of that port. A link in the state derived joins two switches too, at facing ports
-//! with no neighbour report, where each learned the other there and the switches each learned
-//! there are disjoint and together every other switch of the scope, unless either port would so
-//! join a third (§7, §8). Its evidence is the entries of both ports that name the other switch,
-//! and each switch counts as a neighbour of the other's port. No link in the state derived stands
-//! beside a link that reports give between the same two devices, and one at a silent device is
-//! stale.
+//! evidence (ARC-forwarding-links-only-beyond-doubt §1 to §6, §9 to §11). A port is an uplink
+//! where a neighbour protocol reports at it, from either side, or where its switch learned another
+//! switch. The endpoint counts as a neighbour of that port. A link of forwarding entries joins two
+//! switches too, at facing ports at which no neighbour protocol reports, where each learned the
+//! other there and the switches each learned there are disjoint and together every other switch of
+//! the scope, unless either port would so join a third, or either switch learned another at an
+//! interface it does not have (§7, §8). Its evidence is the entries of both ports that name the
+//! other switch, and each switch counts as a neighbour of the other's port. No link of forwarding
+//! entries stands beside a link that reports give between the same two devices. Its state is
+//! derived, and stale at a silent device.
 //!
-//! Each endpoint that a listed link in the state derived places gets a location there. Each device
+//! Each endpoint that a listed link of forwarding entries places gets a location there. Each device
 //! keeps its latest location from the earlier results, marked placed or left, and a location that
 //! differs from it records a move, as its module `moves` says (ARC-moves-kept-by-the-topology).
 //!
@@ -195,16 +197,28 @@ fn current(reports: Vec<Report<'_>>) -> Vec<Report<'_>> {
     })
 }
 
-/// Each port, as a device index and an interface index, at which a report in force of the device
-/// names a neighbour: an uplink (ARC-links-derived-from-forwarding-tables §4).
+/// Each port, as a device index and an interface index, at which a neighbour protocol reports: an
+/// uplink (ARC-forwarding-links-only-beyond-doubt §4). A report in force names its reporter's
+/// port, and the port of its neighbour where that is another device and the port resolves to an
+/// interface of it.
 fn reported_ports(reports: &[Report<'_>], devices: &Lookup<'_>) -> HashSet<(usize, u32)> {
+    let port = |device: usize, reported: &Option<_>| {
+        let reported = reported.clone().unwrap_or_default();
+        let interfaces = &devices.devices()[device].interfaces;
+        Some((device, resolve(&reported, interfaces).interface?))
+    };
     reports
         .iter()
-        .filter_map(|r| {
-            let local = r.neighbor.local_port.clone().unwrap_or_default();
-            let interfaces = &devices.devices()[r.reporter].interfaces;
-            Some((r.reporter, resolve(&local, interfaces).interface?))
+        .flat_map(|r| {
+            let far = devices
+                .index_of(&neighbour_ids(&r.neighbor))
+                .filter(|&far| far != r.reporter);
+            [
+                port(r.reporter, &r.neighbor.local_port),
+                far.and_then(|far| port(far, &r.neighbor.port)),
+            ]
         })
+        .flatten()
         .collect()
 }
 
@@ -444,7 +458,7 @@ impl Built {
     /// Adds the link that forwarding entries place at a port of a switch, and its far device as a
     /// neighbour of that port: an endpoint, whose end names no port, or another switch, whose port
     /// gains the switch as its neighbour too. A link that reports give between the same two
-    /// devices stands instead (ARC-links-derived-from-forwarding-tables §6, §7, §11).
+    /// devices stands instead (ARC-forwarding-links-only-beyond-doubt §6, §7, §11).
     fn add_placed(&mut self, placed: &forwarding::Placed<'_>, devices: &Lookup<'_>) {
         let at = |device: usize, interface: Option<&Interface>| End {
             device: EndDevice::Known(devices.devices()[device].id.clone()),
