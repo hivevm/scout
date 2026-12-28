@@ -19,13 +19,13 @@ pub use credential::{
     CredentialEntry, CredentialError, CredentialKind, CredentialStore, Credentials, Keyring,
     KeyringError, ScopeCredentials, SealedCredential,
 };
-pub use derive::{DeriveInput, DeriveScope, Derived, Deriver};
+pub use derive::{DeriveInput, DeriveScope, Derived, Deriver, stamp};
 pub use error::{DefineError, IntakeError, QueryError, StoreError};
 pub use lists::{InForce, Store, ToStore, to_store};
 pub use ports::{
-    Changes, Derivation, DeviceFilter, Inquiry, LinkFilter, ObservationIntake, ObservationQuery,
-    Page, Paged, Receipt, Repository, RunIntake, SCOPE_LIMIT, ScanDispatch, ScopeDefinition,
-    ScopedLink, Stored,
+    Changes, Clock, Derivation, DeviceFilter, Inquiry, LinkFilter, LocationFilter,
+    ObservationIntake, ObservationQuery, Page, Paged, Receipt, Repository, RunIntake, SCOPE_LIMIT,
+    ScanDispatch, ScopeDefinition, ScopedLink, ScopedLocation, ScopedMove, Stored,
 };
 pub use run::{
     Fault, Gate, HOP_LIMIT_BOUND, PlanInput, Planner, RunError, RunStatus, Runner, Runs,

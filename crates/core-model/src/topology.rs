@@ -1,6 +1,8 @@
 //! The topology as the core and its adapters name it: the links between devices and placeholders,
 //! the placeholders, the ports of the devices that report, and the loop hints
-//! (ARC-topology-derives-after-the-inventory §1). The rules that derive it stand in `mod-topology`.
+//! (ARC-topology-derives-after-the-inventory §1), and the latest location of each endpoint with
+//! its moves (ARC-moves-kept-by-the-topology §1, §4). The rules that derive it stand in
+//! `mod-topology`.
 
 use crate::kinds::identifier;
 use crate::{DeviceId, Identifier};
@@ -18,6 +20,12 @@ pub struct Topology {
     pub ports: Vec<Port>,
     /// The links a device reports to itself.
     pub loops: Vec<Loop>,
+    /// The latest location of each device that a derived link of an endpoint placed, by the
+    /// identifier of the device (ARC-moves-kept-by-the-topology §1, §2).
+    pub locations: Vec<Location>,
+    /// The moves, the earlier ones first, in the order recorded (ARC-moves-kept-by-the-topology
+    /// §3, §4).
+    pub moves: Vec<Move>,
 }
 
 /// The device at one end of a link: a device of the inventory, or a placeholder.
@@ -146,5 +154,57 @@ pub struct Loop {
     /// The two ports of the link.
     pub ports: [PortRef; 2],
     /// The observations it rests on.
+    pub evidence: Vec<String>,
+}
+
+/// Where a link of an endpoint places it: a port of a forwarding device, its VLAN, and the
+/// addresses resolved to it (ARC-moves-kept-by-the-topology §1).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Place {
+    /// The forwarding device.
+    pub switch: DeviceId,
+    /// Its port.
+    pub port: PortRef,
+    /// The VLAN the entries that place it name, where they name one; else none.
+    pub vlan: Option<u32>,
+    /// The addresses resolved to the endpoint's MAC addresses, sorted as text. A latest location
+    /// keeps each one it held while its forwarding device and port stay.
+    pub addresses: Vec<String>,
+}
+
+/// The latest location of a device: where a link of it placed it last
+/// (ARC-moves-kept-by-the-topology §1, §2).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Location {
+    /// The device.
+    pub device: DeviceId,
+    /// Where it is.
+    pub place: Place,
+    /// When it was first seen at this port of this forwarding device, in milliseconds since the
+    /// Unix epoch: the earliest `observed_at_ms` of the entries that placed it there.
+    pub first_seen_ms: i64,
+    /// The forwarding entries that place it, of the last derivation that placed it.
+    pub evidence: Vec<String>,
+    /// Whether a link places the device there now; left otherwise.
+    pub placed: bool,
+    /// When a derivation first stored it as left, by the repository's clock, in milliseconds
+    /// since the Unix epoch; none while it is placed. The repository sets it, not the topology.
+    pub left_ms: Option<i64>,
+}
+
+/// A move of a device from its latest location to another (ARC-moves-kept-by-the-topology §3,
+/// §4).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Move {
+    /// The device.
+    pub device: DeviceId,
+    /// Where its latest location was.
+    pub before: Place,
+    /// Where it is now.
+    pub after: Place,
+    /// Its time: the earliest `observed_at_ms` of the observations that show what differs.
+    pub at_ms: i64,
+    /// Those observations: the forwarding entries of the new port or VLAN, or the resolution
+    /// entries of the new addresses.
     pub evidence: Vec<String>,
 }

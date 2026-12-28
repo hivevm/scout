@@ -16,10 +16,12 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime};
 
+pub use core_app::Clock;
 use core_app::{
     Changes, CredentialStore, Derivation, DeriveScope, Derived, DeviceFilter, InForce, LinkFilter,
-    ObservationQuery, Page, Paged, Repository, ScopedLink, SealedCredential, Store, StoreError,
-    Stored, Token, TokenChange, TokenHash, Tokens, to_store,
+    LocationFilter, ObservationQuery, Page, Paged, Repository, ScopedLink, ScopedLocation,
+    ScopedMove, SealedCredential, Store, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
+    to_store,
 };
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
@@ -41,7 +43,7 @@ pub const DEFAULT_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 
 /// The version of the schema, kept in `PRAGMA user_version` (§9): one more than the steps of
 /// [`MIGRATIONS`].
-const SCHEMA_VERSION: u32 = 8;
+const SCHEMA_VERSION: u32 = 9;
 
 /// The tables of schema version 1.
 ///
@@ -104,7 +106,12 @@ CREATE INDEX devices_by_id ON devices (id);
 /// - Version 8 adds `marks`, each scope stored in since its last derivation by its name
 ///   (API-derive-per-wave §4, §5). Version 7 derived each batch as it stored it, so no scope of it
 ///   waits for a derivation, and the step adds no row. It leaves every other table as it is.
-const MIGRATIONS: [&str; 7] = [
+/// - Version 9 adds `locations` and `moves` (ARC-moves-kept-by-the-topology §8): each latest
+///   location and each move one row of a derive scope by its position, encoded as one body, with
+///   its device as a column, by which a filter finds it. A location row holds its stamp as a
+///   column, a move row its time, by which a prune finds them. Version 8 kept neither, so the
+///   step adds no row and leaves every other table as it is.
+const MIGRATIONS: [&str; 8] = [
     "
 CREATE TABLE device_aliases (
     module TEXT NOT NULL,
@@ -194,13 +201,33 @@ CREATE TABLE marks (
     scope TEXT PRIMARY KEY
 );
 ",
+    "
+CREATE TABLE locations (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    device TEXT NOT NULL,
+    left_ms INTEGER,
+    body BLOB NOT NULL,
+    PRIMARY KEY (module, derive_scope, position)
+);
+CREATE INDEX locations_by_scope ON locations (derive_scope, module, position);
+CREATE INDEX locations_by_device ON locations (device);
+CREATE INDEX locations_by_stamp ON locations (left_ms);
+CREATE TABLE moves (
+    module TEXT NOT NULL,
+    derive_scope TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    device TEXT NOT NULL,
+    at_ms INTEGER NOT NULL,
+    body BLOB NOT NULL,
+    PRIMARY KEY (module, derive_scope, position)
+);
+CREATE INDEX moves_by_scope ON moves (derive_scope, module, position);
+CREATE INDEX moves_by_device ON moves (device);
+CREATE INDEX moves_by_time ON moves (at_ms);
+",
 ];
-
-/// Where the adapter takes the time from.
-pub trait Clock: Send + Sync {
-    /// The time now.
-    fn now(&self) -> SystemTime;
-}
 
 /// The clock of the system.
 pub struct SystemClock;
@@ -484,11 +511,12 @@ fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, St
 }
 
 /// Replaces the results of one derive scope: its devices, the aliases of its devices, and its
-/// topology.
+/// topology, whose latest locations it stamps at `now_ms` (ARC-moves-kept-by-the-topology §2).
 fn replace(
     tx: &Transaction<'_>,
     target: &DeriveScope,
     derived: &Derived,
+    now_ms: i64,
 ) -> Result<(), StoreError> {
     for table in ["devices", "device_aliases"] {
         tx.prepare_cached(&format!(
@@ -533,7 +561,7 @@ fn replace(
                 .map_err(failed)?;
         }
     }
-    topology::replace(tx, target, &derived.topology)
+    topology::replace(tx, target, &derived.topology, now_ms)
 }
 
 /// The results of one derive scope as they were last committed, its devices and its topology in
@@ -981,8 +1009,9 @@ impl Repository for SqliteRepository {
         if unmarked == 0 {
             return Ok(false);
         }
+        let now_ms = millis(self.clock.now());
         for (target, derived) in derive(scope, &Unit(&tx))? {
-            replace(&tx, &target, &derived)?;
+            replace(&tx, &target, &derived, now_ms)?;
         }
         tx.commit().map_err(failed)?;
         Ok(true)
@@ -1023,6 +1052,18 @@ impl Repository for SqliteRepository {
 
     fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, StoreError> {
         topology::links(&*self.lock()?, filter, page)
+    }
+
+    fn locations(
+        &self,
+        filter: &LocationFilter,
+        page: Page,
+    ) -> Result<Paged<ScopedLocation>, StoreError> {
+        topology::locations(&*self.lock()?, filter, page)
+    }
+
+    fn moves(&self, filter: &LocationFilter, page: Page) -> Result<Paged<ScopedMove>, StoreError> {
+        topology::moves(&*self.lock()?, filter, page)
     }
 
     fn define_scope(&self, scope: &Scope) -> Result<(), StoreError> {

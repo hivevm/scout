@@ -8,14 +8,16 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::{Duration, SystemTime};
 
 use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::topology::{
-    End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
+    End, EndDevice, Link, Location, Loop, Move, Place, Placeholder, Port, PortHint, PortRef, State,
+    Topology,
 };
 use core_model::{
     AddressRange, AddressSeen, Alias, Batch, Conflict, Credential, Device, DeviceId, Identifier,
@@ -25,9 +27,10 @@ use prost::Message;
 use zeroize::Zeroizing;
 
 use crate::{
-    Changes, CredentialEntry, CredentialKind, CredentialStore, Credentials, DeriveScope, Derived,
-    DeviceFilter, Keyring, KeyringError, LinkFilter, ObservationQuery, Page, Repository, Role,
-    SealError, SealedCredential, Sealer, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
+    Changes, Clock, CredentialEntry, CredentialKind, CredentialStore, Credentials, DeriveScope,
+    Derived, DeviceFilter, Keyring, KeyringError, LinkFilter, LocationFilter, ObservationQuery,
+    Page, Repository, Role, SealError, SealedCredential, Sealer, StoreError, Stored, Token,
+    TokenChange, TokenHash, Tokens,
 };
 
 /// Expands to one `#[test]` for each case of the contract. `$fresh` is evaluated once per case
@@ -66,6 +69,7 @@ macro_rules! repository_contract {
             a_list_with_one_incomplete_entry_is_stored_whole_or_not_at_all,
             a_topology_comes_back_with_every_field,
             links_are_listed_by_scope_and_by_an_end,
+            locations_and_moves_are_stored_and_listed,
             a_list_of_two_protocols_is_stored_whole,
             an_end_without_a_scope_matches_in_every_scope,
             scopes_are_kept_by_name,
@@ -96,6 +100,47 @@ macro_rules! repository_contract {
             }
         )*
     };
+}
+
+/// Expands to one `#[test]` for each case of the contract that reads the repository's clock.
+/// `$fresh` is a closure that takes a [`SetClock`] and gives something that dereferences to an
+/// empty repository that takes the time from it.
+#[macro_export]
+macro_rules! clock_contract {
+    ($fresh:expr) => {
+        $crate::clock_contract!(@cases $fresh;
+            a_latest_location_is_stamped_when_first_left,
+        );
+    };
+    (@cases $fresh:expr; $($case:ident),* $(,)?) => {
+        $(
+            #[test]
+            fn $case() {
+                let clock = ::std::sync::Arc::new($crate::contract::SetClock::default());
+                let shared: ::std::sync::Arc<dyn $crate::Clock> = clock.clone();
+                let fresh = ($fresh)(shared);
+                $crate::contract::$case(&*fresh, &clock);
+            }
+        )*
+    };
+}
+
+/// A clock a case of the contract sets by hand, in milliseconds since the Unix epoch.
+#[derive(Debug, Default)]
+pub struct SetClock(AtomicI64);
+
+impl SetClock {
+    /// Sets the time it reads.
+    pub fn set(&self, ms: i64) {
+        self.0.store(ms, Ordering::SeqCst);
+    }
+}
+
+impl Clock for SetClock {
+    fn now(&self) -> SystemTime {
+        let ms = u64::try_from(self.0.load(Ordering::SeqCst)).expect("a time after the epoch");
+        SystemTime::UNIX_EPOCH + Duration::from_millis(ms)
+    }
 }
 
 /// Expands to one `#[test]` for each case of the contract of the token port. `$fresh` is evaluated
@@ -1049,7 +1094,8 @@ fn at(device: EndDevice, interface: Option<u32>, name: &str) -> End {
 /// A topology of devices whose identifiers start with `prefix`, with every field set: a confirmed
 /// link with a port hint, a one-sided link to a placeholder at a port of no interface, a link in
 /// each other state, one set by hand among them, a placeholder, a shared and a plain port, and a
-/// loop hint. An adapter's own tests may store it too.
+/// loop hint. It holds no location and no move, which [`moves`] gives. An adapter's own tests may
+/// store it too.
 #[must_use]
 pub fn topology(prefix: &str) -> Topology {
     let a = || known(&format!("{prefix}a"));
@@ -1141,6 +1187,7 @@ pub fn topology(prefix: &str) -> Topology {
             ],
             evidence: vec!["o5".into(), "o6".into()],
         }],
+        ..Topology::default()
     }
 }
 
@@ -1279,6 +1326,282 @@ pub fn links_are_listed_by_scope_and_by_an_end(repository: &dyn Repository) {
         links_of(repository, &elsewhere, Page::default()),
         (Vec::new(), 0)
     );
+}
+
+/// The place of an endpoint at the interface `ge<interface>` of the switch.
+fn place(switch: &str, interface: u32, vlan: Option<u32>, addresses: &[&str]) -> Place {
+    Place {
+        switch: DeviceId(switch.into()),
+        port: PortRef {
+            interface: Some(interface),
+            name: format!("ge{interface}"),
+        },
+        vlan,
+        addresses: addresses.iter().map(|&a| a.into()).collect(),
+    }
+}
+
+/// A latest location of the device at the place, placed or left, with no stamp.
+fn location_at(device: &str, place: Place, placed: bool) -> Location {
+    Location {
+        device: DeviceId(device.into()),
+        place,
+        first_seen_ms: 1_000,
+        evidence: vec!["o7".into(), "o8".into()],
+        placed,
+        left_ms: None,
+    }
+}
+
+/// The latest locations and moves of the endpoints `<prefix>e` and `<prefix>f` at the switch
+/// `<prefix>a`, with every field set, each location placed. An adapter's own tests may store
+/// them too.
+#[must_use]
+pub fn moves(prefix: &str) -> Topology {
+    let a = format!("{prefix}a");
+    let e = format!("{prefix}e");
+    let f = format!("{prefix}f");
+    let moved = |device: &str, before, after, at_ms| Move {
+        device: DeviceId(device.into()),
+        before,
+        after,
+        at_ms,
+        evidence: vec!["o9".into(), "o10".into()],
+    };
+    Topology {
+        locations: vec![
+            location_at(
+                &e,
+                place(&a, 6, Some(20), &["192.0.2.41", "2001:db8::41"]),
+                true,
+            ),
+            location_at(&f, place(&a, 3, None, &[]), true),
+        ],
+        moves: vec![
+            moved(
+                &e,
+                place(&a, 5, Some(10), &[]),
+                place(&a, 6, Some(20), &["192.0.2.41"]),
+                2_000,
+            ),
+            moved(&f, place(&a, 2, None, &[]), place(&a, 3, None, &[]), 3_000),
+            moved(
+                &e,
+                place(&a, 6, Some(20), &["192.0.2.41"]),
+                place(&a, 6, Some(20), &["192.0.2.41", "2001:db8::41"]),
+                4_000,
+            ),
+        ],
+        ..Topology::default()
+    }
+}
+
+fn locations_of(
+    repository: &dyn Repository,
+    filter: &LocationFilter,
+    page: Page,
+) -> Listed<Location> {
+    let listed = repository.locations(filter, page).unwrap();
+    (
+        listed
+            .items
+            .into_iter()
+            .map(|scoped| (scoped.scope, scoped.location))
+            .collect(),
+        listed.total,
+    )
+}
+
+fn moves_of(repository: &dyn Repository, filter: &LocationFilter, page: Page) -> Listed<Move> {
+    let listed = repository.moves(filter, page).unwrap();
+    (
+        listed
+            .items
+            .into_iter()
+            .map(|scoped| (scoped.scope, scoped.moved))
+            .collect(),
+        listed.total,
+    )
+}
+
+/// Items of a page, each with its scope, and the size of the whole list.
+type Listed<T> = (Vec<(String, T)>, usize);
+
+/// Each item with the scope given.
+fn in_scope<T: Clone>(scope: &str, items: &[T]) -> Vec<(String, T)> {
+    items
+        .iter()
+        .map(|i| (scope.to_owned(), i.clone()))
+        .collect()
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7
+/// Latest locations and moves come back as derived, every field and the order of each list, read
+/// by the next derivation; they are listed by their scope, then in the order derived, one page at a
+/// time with the size of the whole list, and a filter takes a scope and a device. A derivation
+/// that replaces them leaves only its own listed.
+pub fn locations_and_moves_are_stored_and_listed(repository: &dyn Repository) {
+    let lab = moves("");
+    let office = moves("x");
+    let derived = |topology| Derived {
+        topology,
+        ..Derived::default()
+    };
+    derive_into(
+        repository,
+        "o1",
+        vec![
+            (topology_of("office"), derived(office.clone())),
+            (topology_of("lab"), derived(lab.clone())),
+        ],
+    );
+    assert_eq!(
+        earlier_of(repository, vec![topology_of("lab")]),
+        [derived(lab.clone())]
+    );
+    let both = |filter: &LocationFilter, page: Page| {
+        (
+            locations_of(repository, filter, page),
+            moves_of(repository, filter, page),
+        )
+    };
+
+    let all = LocationFilter::default();
+    let locations = [
+        in_scope("lab", &lab.locations),
+        in_scope("office", &office.locations),
+    ]
+    .concat();
+    let every_move = [
+        in_scope("lab", &lab.moves),
+        in_scope("office", &office.moves),
+    ]
+    .concat();
+    assert_eq!(
+        both(&all, Page::default()),
+        ((locations.clone(), 4), (every_move.clone(), 6))
+    );
+    let page = Page {
+        offset: 1,
+        limit: 2,
+    };
+    assert_eq!(
+        both(&all, page),
+        (
+            (locations[1..3].to_vec(), 4),
+            (every_move[1..3].to_vec(), 6)
+        )
+    );
+    let in_office = LocationFilter {
+        scope: Some("office".into()),
+        ..LocationFilter::default()
+    };
+    assert_eq!(
+        both(&in_office, Page::default()),
+        (
+            (in_scope("office", &office.locations), 2),
+            (in_scope("office", &office.moves), 3)
+        )
+    );
+    let of_e = LocationFilter {
+        device: Some(DeviceId("e".into())),
+        ..LocationFilter::default()
+    };
+    let moves_of_e = [lab.moves[0].clone(), lab.moves[2].clone()];
+    assert_eq!(
+        both(&of_e, Page::default()),
+        (
+            (in_scope("lab", &lab.locations[..1]), 1),
+            (in_scope("lab", &moves_of_e), 2)
+        )
+    );
+    let elsewhere = LocationFilter {
+        scope: Some("office".into()),
+        device: Some(DeviceId("e".into())),
+    };
+    assert_eq!(
+        both(&elsewhere, Page::default()),
+        ((Vec::new(), 0), (Vec::new(), 0))
+    );
+    a_replacement_lists_only_its_own(repository, &lab);
+}
+
+/// A derivation that replaces the latest locations and moves of `lab` with fewer of them leaves
+/// only its own listed in `lab`.
+fn a_replacement_lists_only_its_own(repository: &dyn Repository, lab: &Topology) {
+    let fewer = Topology {
+        locations: lab.locations[1..].to_vec(),
+        moves: lab.moves[..1].to_vec(),
+        ..Topology::default()
+    };
+    let derived = Derived {
+        topology: fewer.clone(),
+        ..Derived::default()
+    };
+    derive_into(repository, "o2", vec![(topology_of("lab"), derived)]);
+    let in_lab = LocationFilter {
+        scope: Some("lab".into()),
+        ..LocationFilter::default()
+    };
+    assert_eq!(
+        locations_of(repository, &in_lab, Page::default()),
+        (in_scope("lab", &fewer.locations), 1)
+    );
+    assert_eq!(
+        moves_of(repository, &in_lab, Page::default()),
+        (in_scope("lab", &fewer.moves), 1)
+    );
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7
+/// A latest location first stored as left takes the time of the repository's clock as its stamp,
+/// and keeps it while it is stored as left again; stored as placed, it has none, and stored as
+/// left after that, it takes the time anew. The repository reads no stamp from the derivation.
+pub fn a_latest_location_is_stamped_when_first_left(repository: &dyn Repository, clock: &SetClock) {
+    let t1 = 1_766_400_000_000;
+    let t2 = t1 + 3_600_000;
+    let here = || place("a", 5, None, &[]);
+    let store = |id: &str, location: Location| {
+        let derived = Derived {
+            topology: Topology {
+                locations: vec![location],
+                ..Topology::default()
+            },
+            ..Derived::default()
+        };
+        derive_into(repository, id, vec![(topology_of("lab"), derived)]);
+        let read = earlier_of(repository, vec![topology_of("lab")]);
+        let stamps: Vec<Option<i64>> = read[0]
+            .topology
+            .locations
+            .iter()
+            .map(|l| l.left_ms)
+            .collect();
+        let (listed, _) = locations_of(repository, &LocationFilter::default(), Page::default());
+        let listed: Vec<Option<i64>> = listed.iter().map(|(_, l)| l.left_ms).collect();
+        assert_eq!(stamps, listed);
+        stamps
+    };
+    let left = || location_at("e", here(), false);
+
+    clock.set(t1);
+    assert_eq!(store("o1", left()), [Some(t1)]);
+    clock.set(t2);
+    assert_eq!(store("o2", left()), [Some(t1)]);
+    let claims = Location {
+        left_ms: Some(t2 + 1),
+        ..left()
+    };
+    assert_eq!(store("o3", claims), [Some(t1)]);
+    let placed = Location {
+        left_ms: Some(t1),
+        ..location_at("e", here(), true)
+    };
+    assert_eq!(store("o4", placed), [None]);
+    assert_eq!(store("o5", left()), [Some(t2)]);
+    // The latest location of another device takes no stamp of `e`.
+    clock.set(t2 + 1);
+    assert_eq!(store("o6", location_at("f", here(), false)), [Some(t2 + 1)]);
 }
 
 /// One neighbour of the subject at `192.0.2.10` in a complete list of `run`, reported by

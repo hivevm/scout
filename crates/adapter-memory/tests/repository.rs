@@ -19,3 +19,10 @@ mod credentials {
     // Verifies: SEC-credentials-sealed-in-sqlite
     core_app::credentials_contract!(MemoryRepository::new());
 }
+
+mod clock {
+    use adapter_memory::MemoryRepository;
+
+    // Verifies: ARC-moves-kept-by-the-topology G-7
+    core_app::clock_contract!(|clock| Box::new(MemoryRepository::with_clock(clock)));
+}

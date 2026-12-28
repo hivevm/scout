@@ -56,6 +56,10 @@
 //! and each switch counts as a neighbour of the other's port. No derived link stands beside a link
 //! that reports give between the same two devices, and one at a silent device is stale.
 //!
+//! Each endpoint that a listed derived link places gets a location there. Each device keeps its
+//! latest location from the earlier results, marked placed or left, and a location that differs
+//! from it records a move, as its module `moves` says (ARC-moves-kept-by-the-topology).
+//!
 //! It is the `Deriver` named `topology` of `core-app`. It derives from the observations of a scope
 //! and the devices the inventory derived for it in the same unit of work, which the core hands it
 //! in its input (ARC-topology-derives-after-the-inventory §2, §3). Its types stand in
@@ -63,6 +67,7 @@
 
 mod by_hand;
 mod forwarding;
+mod moves;
 mod placeholder;
 mod port;
 
@@ -92,18 +97,20 @@ impl Deriver for Links {
         "topology"
     }
 
-    /// Derives the links of one scope from its observations and the devices in the input. It
-    /// derives no device.
+    /// Derives the links of one scope from its observations and the devices in the input, and
+    /// the latest locations and the moves from them and its earlier results. It derives no
+    /// device.
     fn derive(&self, input: &DeriveInput) -> Derived {
         Derived {
-            topology: links(&input.observations, &input.devices),
+            topology: links(&input.observations, &input.devices, &input.earlier.topology),
             ..Derived::default()
         }
     }
 }
 
-/// Derives the links of one scope.
-fn links(observations: &[Observation], known: &[Device]) -> Topology {
+/// Derives the links of one scope, and the latest locations and the moves from the earlier
+/// topology `earlier`.
+fn links(observations: &[Observation], known: &[Device], earlier: &Topology) -> Topology {
     let devices = Lookup::new(known);
     let reports = current(read(observations, &devices));
     let silent: HashSet<DeviceId> = silent(observations, &devices)
@@ -121,10 +128,13 @@ fn links(observations: &[Observation], known: &[Device]) -> Topology {
     for (report, far) in reports.iter().zip(&fars) {
         built.add(report, &devices, far, &ids);
     }
-    for placed in forwarding::placed(observations, &devices, &reported) {
-        built.add_placed(&placed, &devices);
+    let placed = forwarding::placed(observations, &devices, &reported);
+    for placed in &placed {
+        built.add_placed(placed, &devices);
     }
-    built.finish(&silent, by_hand::read(observations, &devices), placeholders)
+    let mut topology = built.finish(&silent, by_hand::read(observations, &devices), placeholders);
+    moves::record(&mut topology, &placed, observations, &devices, earlier);
+    topology
 }
 
 /// What a report's neighbour is.
@@ -733,6 +743,7 @@ impl Built {
                 })
                 .collect(),
             loops,
+            ..Topology::default()
         }
     }
 }

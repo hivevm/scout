@@ -90,3 +90,20 @@ fn the_macro_lists_every_case_of_pruning() {
         cases
     );
 }
+
+#[test]
+fn the_macro_lists_every_case_of_the_clock_contract() {
+    let cases = cases_taking("clock: &SetClock)");
+    assert!(!cases.is_empty(), "found none; did the signature change?");
+    assert_eq!(listed("clock_contract"), cases);
+}
+
+/// The names of the `pub fn`s whose parameters end with `parameter`, in the order written.
+fn cases_taking(parameter: &str) -> Vec<&'static str> {
+    CONTRACT
+        .lines()
+        .filter_map(|line| line.strip_prefix("pub fn "))
+        .filter(|rest| rest.contains(parameter))
+        .filter_map(|rest| rest.split('(').next())
+        .collect()
+}

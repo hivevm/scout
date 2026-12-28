@@ -44,8 +44,13 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   its state: confirmed, one-sided, conflict, stale, set by hand, or derived. A derived link rests
   on forwarding entries alone; its end at an endpoint names no port.
   _Avoid:_ edge, cable.
+- **Location** — where a derived link places an endpoint: a port of a forwarding device, its VLAN
+  where known, the addresses resolved to it, and when it was first seen there. Its latest location
+  stays after it left, marked left.
 - **Loop hint** — the record that a device reports itself as its neighbour, with the two ports of
   that link. It points at a loop and proves none.
+- **Move** — the record that an endpoint's location differs from its latest location in its port,
+  its VLAN, or a new address, with its time and its evidence.
 - **Network device** — a device that forwards or filters traffic, such as a switch, a router, a
   firewall, or a wireless controller, as opposed to a host or an endpoint.
 - **Observation** — one fact a source reports about a subject at a time: its source, time, scope,

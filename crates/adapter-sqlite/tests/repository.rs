@@ -80,3 +80,20 @@ mod credentials {
     // Verifies: SEC-credentials-sealed-in-sqlite
     core_app::credentials_contract!(super::fresh());
 }
+
+mod clock {
+    use adapter_sqlite::SqliteRepository;
+    use tempfile::TempDir;
+
+    use super::Fresh;
+
+    // Verifies: ARC-moves-kept-by-the-topology G-7
+    core_app::clock_contract!(|clock| {
+        let dir = TempDir::new().unwrap();
+        let repository = SqliteRepository::open(&dir.path().join("scout.db"), clock).unwrap();
+        Fresh {
+            repository,
+            _dir: dir,
+        }
+    });
+}

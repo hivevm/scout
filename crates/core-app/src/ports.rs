@@ -1,4 +1,6 @@
-use core_model::topology::{EndDevice, Link};
+use std::time::SystemTime;
+
+use core_model::topology::{EndDevice, Link, Location, Move};
 use core_model::{Batch, Credential, Device, DeviceId, Job, Observation, Scope};
 
 use crate::derive::{DeriveScope, Derived};
@@ -140,6 +142,11 @@ pub trait Repository: Stored + Send + Sync {
     /// replaces the results of each derive scope that `derive` returns, and removes the mark. It
     /// commits both together, or neither. Where the scope is not marked, it calls nothing.
     ///
+    /// It stamps each latest location it stores as left with the time of its clock, unless the
+    /// results it replaces held the latest location of the same device as left with a stamp,
+    /// which it keeps. A latest location it stores as placed has no stamp. It reads no stamp from
+    /// `derive` (ARC-moves-kept-by-the-topology §2).
+    ///
     /// An append that commits while the derivation runs must leave its scope marked after it: the
     /// adapter holds the mark from reading it to the commit of the derivation.
     ///
@@ -170,6 +177,26 @@ pub trait Repository: Stored + Send + Sync {
     ///
     /// Fails when the store does.
     fn links(&self, filter: &LinkFilter, page: Page) -> Result<Paged<ScopedLink>, StoreError>;
+
+    /// Lists the latest locations that match the filter, ordered by their scope, then by the
+    /// module that derived them, then in the order derived (ARC-moves-kept-by-the-topology §8).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the store does.
+    fn locations(
+        &self,
+        filter: &LocationFilter,
+        page: Page,
+    ) -> Result<Paged<ScopedLocation>, StoreError>;
+
+    /// Lists the moves that match the filter, ordered by their scope, then by the module that
+    /// derived them, then in the order recorded (ARC-moves-kept-by-the-topology §8).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the store does.
+    fn moves(&self, filter: &LocationFilter, page: Page) -> Result<Paged<ScopedMove>, StoreError>;
 
     /// Stores a scope under its name, and replaces the earlier one of that name.
     ///
@@ -250,6 +277,42 @@ pub struct ScopedLink {
     pub scope: String,
     /// The link.
     pub link: Link,
+}
+
+/// A latest location and the scope it was derived in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopedLocation {
+    /// The scope.
+    pub scope: String,
+    /// The latest location.
+    pub location: Location,
+}
+
+/// A move and the scope it was derived in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopedMove {
+    /// The scope.
+    pub scope: String,
+    /// The move.
+    pub moved: Move,
+}
+
+/// Which latest locations and moves to list.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LocationFilter {
+    /// Only this scope, if set.
+    pub scope: Option<String>,
+    /// Only those of this device, if set. An identifier is unique within a scope only, so without
+    /// `scope` it matches that identifier in every scope.
+    pub device: Option<DeviceId>,
+}
+
+/// Where a repository takes the time from that it stamps with: a stored observation
+/// (API-derive-per-wave §7) and a latest location first stored as left
+/// (ARC-moves-kept-by-the-topology §2). The caller of the adapter supplies it.
+pub trait Clock: Send + Sync {
+    /// The time now.
+    fn now(&self) -> SystemTime;
 }
 
 /// Which links to list.

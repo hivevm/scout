@@ -1,10 +1,16 @@
 //! The topology of a derive scope in the tables of schema version 4: each link, placeholder, port,
 //! and loop hint one row by its position, encoded as one body, and each end of a link as a column
-//! (ARC-topology-derives-after-the-inventory §5).
+//! (ARC-topology-derives-after-the-inventory §5). The latest locations and the moves stand in the
+//! tables of schema version 9, each one row by its position with its device as a column
+//! (ARC-moves-kept-by-the-topology §8).
 
-use core_app::{DeriveScope, LinkFilter, Page, Paged, ScopedLink, StoreError};
+use core_app::{
+    DeriveScope, LinkFilter, LocationFilter, Page, Paged, ScopedLink, ScopedLocation, ScopedMove,
+    StoreError, stamp,
+};
 use core_model::topology::{
-    End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
+    End, EndDevice, Link, Location, Loop, Move, Place, Placeholder, Port, PortHint, PortRef, State,
+    Topology,
 };
 use core_model::{DeviceId, Identifier};
 use prost::Message;
@@ -15,11 +21,13 @@ use crate::failed;
 use crate::listing::{self, Listing};
 
 /// The tables of the topology.
-const TABLES: [&str; 4] = [
+const TABLES: [&str; 6] = [
     "topology_links",
     "topology_placeholders",
     "topology_ports",
     "topology_loops",
+    "locations",
+    "moves",
 ];
 
 /// The column of an end: `d:` and a device's identifier, or `p:` and a placeholder's.
@@ -34,12 +42,16 @@ fn position(index: usize) -> Result<i64, StoreError> {
     i64::try_from(index).map_err(failed)
 }
 
-/// Replaces the topology of one derive scope.
+/// Replaces the topology of one derive scope, and stamps its latest locations at `now_ms` by
+/// [`stamp`], against those it replaces.
 pub(crate) fn replace(
     tx: &Transaction<'_>,
     target: &DeriveScope,
     topology: &Topology,
+    now_ms: i64,
 ) -> Result<(), StoreError> {
+    let mut locations = topology.locations.clone();
+    stamp(&mut locations, &read_locations(tx, target)?, now_ms);
     for table in TABLES {
         tx.prepare_cached(&format!(
             "DELETE FROM {table} WHERE module = ?1 AND derive_scope = ?2"
@@ -105,7 +117,92 @@ pub(crate) fn replace(
                 .map_err(failed)?;
         }
     }
+    insert_locations_and_moves(tx, target, &locations, &topology.moves)
+}
+
+/// Inserts the latest locations, each with its stamp, and the moves of one derive scope.
+fn insert_locations_and_moves(
+    tx: &Transaction<'_>,
+    target: &DeriveScope,
+    locations: &[Location],
+    moves: &[Move],
+) -> Result<(), StoreError> {
+    let mut insert_location = tx
+        .prepare_cached(
+            "INSERT INTO locations (module, derive_scope, position, device, left_ms, body)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .map_err(failed)?;
+    for (index, location) in locations.iter().enumerate() {
+        insert_location
+            .execute(params![
+                target.module,
+                target.scope,
+                position(index)?,
+                location.device.0,
+                location.left_ms,
+                StoredLocation::from(location.clone()).encode_to_vec()
+            ])
+            .map_err(failed)?;
+    }
+    let mut insert_move = tx
+        .prepare_cached(
+            "INSERT INTO moves (module, derive_scope, position, device, at_ms, body)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .map_err(failed)?;
+    for (index, moved) in moves.iter().enumerate() {
+        insert_move
+            .execute(params![
+                target.module,
+                target.scope,
+                position(index)?,
+                moved.device.0,
+                moved.at_ms,
+                StoredMove::from(moved.clone()).encode_to_vec()
+            ])
+            .map_err(failed)?;
+    }
     Ok(())
+}
+
+/// The latest locations of one derive scope as they were last committed, in their position.
+fn read_locations(
+    connection: &Connection,
+    target: &DeriveScope,
+) -> Result<Vec<Location>, StoreError> {
+    let mut statement = connection
+        .prepare_cached(
+            "SELECT left_ms, body FROM locations
+             WHERE module = ?1 AND derive_scope = ?2 ORDER BY position",
+        )
+        .map_err(failed)?;
+    statement
+        .query_map(params![target.module, target.scope], location_row)
+        .map_err(failed)?
+        .map(|row| row.map_err(failed)?.into_location())
+        .collect()
+}
+
+/// A row of `locations`: its stamp and its body.
+fn location_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<LocationRow> {
+    Ok(LocationRow {
+        left_ms: row.get(0)?,
+        body: row.get(1)?,
+    })
+}
+
+/// A row of `locations`, before its body is read.
+struct LocationRow {
+    left_ms: Option<i64>,
+    body: Vec<u8>,
+}
+
+impl LocationRow {
+    fn into_location(self) -> Result<Location, StoreError> {
+        let stored = StoredLocation::decode(self.body.as_slice()).map_err(failed)?;
+        stored.into_location(self.left_ms)
+    }
 }
 
 /// The bodies of one table of a derive scope, in their position.
@@ -155,6 +252,8 @@ pub(crate) fn read(connection: &Connection, target: &DeriveScope) -> Result<Topo
             bodies(connection, "topology_loops", target)?,
             StoredLoop::into_loop,
         )?,
+        locations: read_locations(connection, target)?,
+        moves: decode(bodies(connection, "moves", target)?, StoredMove::into_move)?,
     })
 }
 
@@ -196,6 +295,80 @@ pub(crate) fn links(
             Ok(ScopedLink {
                 scope,
                 link: link.into_link()?,
+            })
+        })
+        .collect::<Result<_, StoreError>>()?;
+    Ok(Paged { items, total })
+}
+
+/// The condition of the latest locations or the moves a filter matches, and its parameters: of
+/// the scope, and of the device, each where set. SQLite reads the scope index for a scope and the
+/// device index for a device.
+fn device_matches(filter: &LocationFilter) -> (String, Vec<Value>) {
+    let device = filter.device.as_ref().map(|d| d.0.as_str());
+    listing::matches(&[
+        (filter.scope.as_deref(), "derive_scope = ?n"),
+        (device, "device = ?n"),
+    ])
+}
+
+/// The two statements of [`locations`] or [`moves`] on `table`, as [`listing::paged`] gives them.
+fn device_statements(table: &str, columns: &str, filter: &LocationFilter, page: Page) -> Listing {
+    listing::paged(
+        table,
+        columns,
+        "derive_scope, module, position",
+        device_matches(filter),
+        page,
+    )
+}
+
+/// The latest locations that match the filter, ordered by their scope, their module, and their
+/// position.
+pub(crate) fn locations(
+    connection: &Connection,
+    filter: &LocationFilter,
+    page: Page,
+) -> Result<Paged<ScopedLocation>, StoreError> {
+    let listing = device_statements("locations", "derive_scope, left_ms, body", filter, page);
+    let Paged { items: rows, total } = listing.run(connection, |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            LocationRow {
+                left_ms: row.get(1)?,
+                body: row.get(2)?,
+            },
+        ))
+    })?;
+    let items = rows
+        .into_iter()
+        .map(|(scope, row)| {
+            Ok(ScopedLocation {
+                scope,
+                location: row.into_location()?,
+            })
+        })
+        .collect::<Result<_, StoreError>>()?;
+    Ok(Paged { items, total })
+}
+
+/// The moves that match the filter, ordered by their scope, their module, and their position.
+pub(crate) fn moves(
+    connection: &Connection,
+    filter: &LocationFilter,
+    page: Page,
+) -> Result<Paged<ScopedMove>, StoreError> {
+    let listing = device_statements("moves", "derive_scope, body", filter, page);
+    let Paged { items: rows, total } = listing.run(connection, |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
+    })?;
+    let items = rows
+        .into_iter()
+        .map(|(scope, body)| {
+            let moved = StoredMove::decode(body.as_slice()).map_err(failed)?;
+            Ok(ScopedMove {
+                scope,
+                moved: moved.into_move()?,
             })
         })
         .collect::<Result<_, StoreError>>()?;
@@ -278,6 +451,142 @@ struct StoredLoop {
     ports: Vec<StoredPortRef>,
     #[prost(string, repeated, tag = "3")]
     evidence: Vec<String>,
+}
+
+/// A [`Place`] in a [`StoredLocation`] or a [`StoredMove`].
+#[derive(Clone, PartialEq, Message)]
+struct StoredPlace {
+    #[prost(string, tag = "1")]
+    switch: String,
+    #[prost(message, optional, tag = "2")]
+    port: Option<StoredPortRef>,
+    #[prost(uint32, optional, tag = "3")]
+    vlan: Option<u32>,
+    #[prost(string, repeated, tag = "4")]
+    addresses: Vec<String>,
+}
+
+/// A [`Location`], the `body` of its row in `locations`, without its stamp, which its row holds
+/// as a column.
+#[derive(Clone, PartialEq, Message)]
+struct StoredLocation {
+    #[prost(string, tag = "1")]
+    device: String,
+    #[prost(message, optional, tag = "2")]
+    place: Option<StoredPlace>,
+    #[prost(int64, tag = "3")]
+    first_seen_ms: i64,
+    #[prost(string, repeated, tag = "4")]
+    evidence: Vec<String>,
+    #[prost(bool, tag = "5")]
+    placed: bool,
+}
+
+/// A [`Move`], the `body` of its row in `moves`.
+#[derive(Clone, PartialEq, Message)]
+struct StoredMove {
+    #[prost(string, tag = "1")]
+    device: String,
+    #[prost(message, optional, tag = "2")]
+    before: Option<StoredPlace>,
+    #[prost(message, optional, tag = "3")]
+    after: Option<StoredPlace>,
+    #[prost(int64, tag = "4")]
+    at_ms: i64,
+    #[prost(string, repeated, tag = "5")]
+    evidence: Vec<String>,
+}
+
+impl From<Place> for StoredPlace {
+    fn from(place: Place) -> Self {
+        let Place {
+            switch,
+            port,
+            vlan,
+            addresses,
+        } = place;
+        Self {
+            switch: switch.0,
+            port: Some(port.into()),
+            vlan,
+            addresses,
+        }
+    }
+}
+
+/// The place a body must hold: a body without it fails to read, not as an empty place.
+fn place_of(place: Option<StoredPlace>, of: &str) -> Result<Place, StoreError> {
+    let place = place.ok_or_else(|| StoreError(format!("{of} without its place")))?;
+    Ok(Place {
+        switch: DeviceId(place.switch),
+        port: port_ref(place.port, of)?,
+        vlan: place.vlan,
+        addresses: place.addresses,
+    })
+}
+
+impl From<Location> for StoredLocation {
+    fn from(location: Location) -> Self {
+        let Location {
+            device,
+            place,
+            first_seen_ms,
+            evidence,
+            placed,
+            left_ms: _,
+        } = location;
+        Self {
+            device: device.0,
+            place: Some(place.into()),
+            first_seen_ms,
+            evidence,
+            placed,
+        }
+    }
+}
+
+impl StoredLocation {
+    fn into_location(self, left_ms: Option<i64>) -> Result<Location, StoreError> {
+        Ok(Location {
+            device: DeviceId(self.device),
+            place: place_of(self.place, "a location")?,
+            first_seen_ms: self.first_seen_ms,
+            evidence: self.evidence,
+            placed: self.placed,
+            left_ms,
+        })
+    }
+}
+
+impl From<Move> for StoredMove {
+    fn from(moved: Move) -> Self {
+        let Move {
+            device,
+            before,
+            after,
+            at_ms,
+            evidence,
+        } = moved;
+        Self {
+            device: device.0,
+            before: Some(before.into()),
+            after: Some(after.into()),
+            at_ms,
+            evidence,
+        }
+    }
+}
+
+impl StoredMove {
+    fn into_move(self) -> Result<Move, StoreError> {
+        Ok(Move {
+            device: DeviceId(self.device),
+            before: place_of(self.before, "a move")?,
+            after: place_of(self.after, "a move")?,
+            at_ms: self.at_ms,
+            evidence: self.evidence,
+        })
+    }
 }
 
 /// The number of a [`State`] in a body; 0 is none.

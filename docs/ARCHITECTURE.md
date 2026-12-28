@@ -86,9 +86,14 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   whose constructor alone keeps the rule of a name.
   Outbound: the repository, which takes a batch alone as one unit of work and marks the scopes it
   stored in, and the derivation of one marked scope as another, which removes its mark
-  ([API-derive-per-wave](adr/API-derive-per-wave.md)), and keeps the
-  scopes by name; the token port, which keeps each token of the API by the SHA-256 hash of its
-  secret, with its `Name` and its one role, takes a `Name` to revoke or delete one, and refuses,
+  ([API-derive-per-wave](adr/API-derive-per-wave.md)), keeps the
+  scopes by name, lists the latest locations and the moves by a scope, a device, and a page, and
+  stamps a latest location from the `Clock` its caller supplies when a derivation first stores it
+  as left, keeps the stamp while it stays left, and drops it when it is stored as placed, by the
+  rule `stamp` that every adapter shares
+  ([ARC-moves-kept-by-the-topology](adr/ARC-moves-kept-by-the-topology.md)); the token port,
+  which keeps each token of the API by the SHA-256 hash of its secret, with its `Name` and its one
+  role, takes a `Name` to revoke or delete one, and refuses,
   in the transaction of its write, to revoke or delete the last unrevoked administrator token;
   the credential store, which keeps each credential
   sealed under its unique name with its scope, its kind, and its user name in clear, and the check
@@ -265,7 +270,24 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   the port is shared, and an endpoint of a queried switch also learned there gets no link, no
   location, and no move; an endpoint that moved away from a silent switch has no link, since that
   switch keeps its lists in force.
-  It is the `Deriver` `topology`, and reads the devices of the inventory from its derive input.
+  It gives each endpoint that a listed derived link places a location: the forwarding device and
+  its port, the VLAN the entries name where they name one, the addresses the endpoint lists as
+  resolved to it, the time it was first seen there, and the entries as its evidence. From its
+  earlier results it keeps each device's latest location, marked placed while a link places the
+  device there and left otherwise, also once the inventory no longer holds the device; while the
+  forwarding device and the port stay, the latest location keeps each address it held and the time
+  first seen. A location that differs from the latest location in its forwarding device or port,
+  in its VLAN where both are known, or in an address the latest location did not hold records a
+  move. The move's time is the earliest `observed_at_ms` of the observations that show what
+  differs, the entries of the new port or VLAN or the resolution entries of the new address, and
+  they are its evidence. A device without a location now records no move, and the topology drops
+  no move ([ARC-moves-kept-by-the-topology](adr/ARC-moves-kept-by-the-topology.md)). Known limits:
+  an endpoint last learned at a switch that stays silent or is no longer asked keeps its stale link
+  and its latest location, placed, without a bound; and an endpoint that the inventory gives a new
+  identifier keeps the latest location of its old identifier, left, and gets one of its new
+  identifier without a move, so a move across that change is lost.
+  It is the `Deriver` `topology`, and reads the devices of the inventory and its own earlier
+  results from its derive input.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
   It waits before each request until it keeps the rate per collector and the rate per target, 2%
   below each, and counts a request to a target from when it returned. A request the reader's
@@ -401,7 +423,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   alone and closes a connection whose request head is not complete in 30 seconds. It calls each
   port through `spawn_blocking` and writes no log.
 - **`adapter-memory`** — the repository, the token port, and the credential store in memory, for
-  tests and the golden path.
+  tests and the golden path. It stamps a latest location by the clock of the system, or by the
+  `Clock` that `MemoryRepository::with_clock` takes.
 - **`adapter-sqlite`** — the repository in one SQLite database file, through rusqlite with SQLite
   bundled. One connection behind a lock carries every read and write; it stamps each stored
   change with the time of its transaction and prunes changes older than the retention, never the
@@ -410,8 +433,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   its secret, never the secret. A filter of devices or observations names only the fields it
   sets, so it reads by an index of each; schema version 6 adds the index of a device's scope. It
   keeps the credentials sealed, from schema version 7, and the check value of the key, and the
-  marks of the scopes not yet derived, from schema version 8. It migrates a database of an earlier
-  schema version as it opens it.
+  marks of the scopes not yet derived, from schema version 8. From schema version 9 it keeps the
+  latest locations and the moves in tables of their own, each row with its device as a column a
+  filter finds it by, a location's stamp and a move's time as columns too; it stamps a latest
+  location from the clock it stamps changes with. It migrates a database of an earlier schema
+  version as it opens it.
 - **`app`** — wires the core, the domain modules, and the adapters; the only crate that names
   both a port's adapter and the core. `app::in_memory` gives a core in memory; `App` opens one on
   a SQLite file from a `Config` of the database, the key file, and the retention. It reads the key
@@ -435,7 +461,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   pattern a new slice copies: a test at the inbound port, wired by `app`. A new adapter of the
   repository runs `core_app::repository_contract!` in its tests, as
   `crates/adapter-sqlite/tests/repository.rs` does; a new store of tokens or of credentials runs
-  `core_app::tokens_contract!` or `core_app::credentials_contract!` the same way; a new domain
+  `core_app::tokens_contract!` or `core_app::credentials_contract!` the same way, and
+  `core_app::clock_contract!` with a clock it is given; a new domain
   module is tested through its
   entry point from generated observations, and from the recordings under
   `crates/simulator/recorded/` where a rule names a real device: its deriver, as `mod-inventory`
