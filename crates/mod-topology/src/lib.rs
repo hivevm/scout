@@ -49,8 +49,12 @@
 //! A link in the state derived joins an endpoint to the port of a switch that learned it there,
 //! where that port is no uplink and nothing is in doubt, with the forwarding entries as its
 //! evidence (ARC-links-derived-from-forwarding-tables §1 to §6, §9 to §11). The endpoint counts as
-//! a neighbour of that port. No derived link stands beside a link that reports give between the
-//! same two devices, and one at a silent device is stale.
+//! a neighbour of that port. A link in the state derived joins two switches too, at facing ports
+//! with no neighbour report, where each learned the other there and the switches each learned
+//! there are disjoint and together every other switch of the scope, unless either port would so
+//! join a third (§7, §8). Its evidence is the entries of both ports that name the other switch,
+//! and each switch counts as a neighbour of the other's port. No derived link stands beside a link
+//! that reports give between the same two devices, and one at a silent device is stale.
 //!
 //! It is the `Deriver` named `topology` of `core-app`. It derives from the observations of a scope
 //! and the devices the inventory derived for it in the same unit of work, which the core hands it
@@ -67,6 +71,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use core_app::{DeriveInput, Derived, Deriver};
 use core_model::kinds::{self, identifier};
 use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::topology::{
     End, EndDevice, Link, Loop, Placeholder, Port, PortHint, PortRef, State, Topology,
@@ -425,23 +430,21 @@ impl Built {
         self.link(local, remote, report.order, &report.observation.id);
     }
 
-    /// Adds the link of an endpoint that forwarding entries place at a port of a switch, and the
-    /// endpoint as a neighbour of that port. A link that reports give between the same two devices
-    /// stands instead (ARC-links-derived-from-forwarding-tables §6, §11).
+    /// Adds the link that forwarding entries place at a port of a switch, and its far device as a
+    /// neighbour of that port: an endpoint, whose end names no port, or another switch, whose port
+    /// gains the switch as its neighbour too. A link that reports give between the same two
+    /// devices stands instead (ARC-links-derived-from-forwarding-tables §6, §7, §11).
     fn add_placed(&mut self, placed: &forwarding::Placed<'_>, devices: &Lookup<'_>) {
-        let switch = &devices.devices()[placed.switch];
+        let at = |device: usize, interface: Option<&Interface>| End {
+            device: EndDevice::Known(devices.devices()[device].id.clone()),
+            port: interface.map_or_else(PortRef::default, |i| PortRef {
+                interface: Some(i.index),
+                name: i.name.clone(),
+            }),
+        };
         let interface = &placed.interface;
-        let local = End {
-            device: EndDevice::Known(switch.id.clone()),
-            port: PortRef {
-                interface: Some(interface.index),
-                name: interface.name.clone(),
-            },
-        };
-        let remote = End {
-            device: EndDevice::Known(devices.devices()[placed.endpoint].id.clone()),
-            port: PortRef::default(),
-        };
+        let local = at(placed.switch, Some(interface));
+        let remote = at(placed.far, placed.far_interface);
         let reported = self.links.iter().any(|link| {
             link.ends.iter().any(|e| e.device == local.device)
                 && link.ends.iter().any(|e| e.device == remote.device)
@@ -450,6 +453,9 @@ impl Built {
             return;
         }
         self.port(&local, &interface.description, Some(&remote.device));
+        if let Some(far) = placed.far_interface {
+            self.port(&remote, &far.description, Some(&local.device));
+        }
         let keys = [&local, &remote].map(|e| (e.device.clone(), key(&e.port)));
         self.derived.push(Building {
             ends: [local, remote],
@@ -617,12 +623,12 @@ impl Built {
     }
 
     /// The topology: the links the reports derive, in their states, then the links of endpoints
-    /// that forwarding entries derive, in the state derived, and the links set by hand over them
-    /// (ARC-hand-set-links-are-corrections §4, §5). A derived link with the same two ends as a
-    /// link set by hand joins its reports and port hints to that link, in its place. Another
-    /// derived link at a port of a link set by hand is not listed. A link set by hand that joins
-    /// none comes after the derived links. The ports, placeholders, and loop hints the reports
-    /// derive stay. A link at a silent device is stale, one in the state derived too.
+    /// and of two switches that forwarding entries derive, in the state derived, and the links
+    /// set by hand over them (ARC-hand-set-links-are-corrections §4, §5). A derived link with the
+    /// same two ends as a link set by hand joins its reports and port hints to that link, in its
+    /// place. Another derived link at a port of a link set by hand is not listed. A link set by
+    /// hand that joins none comes after the derived links. The ports, placeholders, and loop hints
+    /// the reports derive stay. A link at a silent device is stale, one in the state derived too.
     fn finish(
         mut self,
         silent: &HashSet<DeviceId>,

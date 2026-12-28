@@ -177,6 +177,18 @@ impl Observations {
     /// The device at the address reports by LLDP the neighbour at the management address given, at
     /// its local port `ge<local>`.
     fn reports(&mut self, run: &str, address: &str, local: u32, neighbour: &str) -> &mut Self {
+        self.reports_at(run, address, local, (neighbour, 1))
+    }
+
+    /// The device at the address reports by LLDP the neighbour at the management address given,
+    /// at its local port `ge<local>` and the neighbour's port `ge<far>`.
+    fn reports_at(
+        &mut self,
+        run: &str,
+        address: &str,
+        local: u32,
+        (neighbour, far): (&str, u32),
+    ) -> &mut Self {
         let named = |id: String| Reported {
             id,
             id_type: port_id::INTERFACE_NAME.into(),
@@ -186,7 +198,7 @@ impl Observations {
             protocol: "lldp".into(),
             local_port: Some(named(format!("ge{local}"))),
             management_addresses: vec![neighbour.into()],
-            port: Some(named("ge1".into())),
+            port: Some(named(format!("ge{far}"))),
             ..Neighbor::default()
         };
         self.add(
@@ -369,9 +381,14 @@ fn a_port_that_learned_another_switch_is_an_uplink_and_gives_no_endpoint_link() 
             .learned("r1", A, MAC_F, 2)
             .learned("r1", B, MAC_A, 1);
         let topology = seen.derive(&[a(), b(), e(), f()]);
+        // A and B learned each other at their ports 1, and no third switch: a link of clause 7.
+        let at_a = if first == MAC_B { "o0" } else { "o1" };
         assert_eq!(
             topology.links,
-            [derived("a", 2, "f", &["o2"])],
+            [
+                joined(("a", 1), ("b", 1), &[at_a, "o3"]),
+                derived("a", 2, "f", &["o2"]),
+            ],
             "{topology:#?}"
         );
     }
@@ -678,6 +695,263 @@ fn a_port_gains_no_neighbour_where_reports_drop_the_derived_link() {
     assert_eq!(
         ports(&topology),
         [("a", "ge1", false), ("a", "ge5", false)],
+        "{topology:#?}"
+    );
+}
+
+const D: &str = "192.0.2.4";
+const MAC_C: &str = "00:00:5e:00:53:0c";
+const MAC_D: &str = "00:00:5e:00:53:0d";
+
+fn d() -> Device {
+    switch("d", D, MAC_D)
+}
+
+/// Each switch's port and the switches it learned there, by their MAC addresses.
+type Table<'a> = [(&'a str, u32, &'a [&'a str])];
+
+/// The chain A, B, C, D: each switch's port 2 faces A, its port 1 faces D.
+const CHAIN: [(&str, u32, &[&str]); 6] = [
+    (A, 1, &[MAC_B, MAC_C, MAC_D]),
+    (B, 2, &[MAC_A]),
+    (B, 1, &[MAC_C, MAC_D]),
+    (C, 2, &[MAC_A, MAC_B]),
+    (C, 1, &[MAC_D]),
+    (D, 2, &[MAC_A, MAC_B, MAC_C]),
+];
+
+impl Observations {
+    /// The entries of the table, in its order, each read in the run `r1`.
+    fn tables(&mut self, table: &Table<'_>) -> &mut Self {
+        for &(address, interface, macs) in table {
+            for mac in macs {
+                self.learned("r1", address, mac, interface);
+            }
+        }
+        self
+    }
+
+    /// The entries of the table, last first, each read in the run `r1`.
+    fn tables_backwards(&mut self, table: &Table<'_>) -> &mut Self {
+        for &(address, interface, macs) in table.iter().rev() {
+            for mac in macs.iter().rev() {
+                self.learned("r1", address, mac, interface);
+            }
+        }
+        self
+    }
+
+    /// The links in no order: each as its ends sorted, its state, and its evidence sorted, each
+    /// observation as its subject and its payload.
+    fn unordered(&self, links: &[Link]) -> Vec<Unordered> {
+        let observation = |id: &String| {
+            let o = self.0.iter().find(|o| &o.id == id).expect("fed");
+            (format!("{:?}", o.subject), o.payload.clone())
+        };
+        let mut unordered: Vec<Unordered> = links
+            .iter()
+            .map(|l| {
+                let mut ends = l.ends.clone().map(|e| (e.device, e.port.interface));
+                ends.sort();
+                let mut evidence: Vec<_> = l.evidence.iter().map(observation).collect();
+                evidence.sort();
+                (ends, l.state, evidence)
+            })
+            .collect();
+        unordered.sort_by(|x, y| x.0.cmp(&y.0));
+        unordered
+    }
+}
+
+/// A link in no order, as [`Observations::unordered`] gives it.
+type Unordered = ([(EndDevice, Option<u32>); 2], State, Vec<(String, Vec<u8>)>);
+
+/// The topology of the devices from the table fed in its order, each entry followed by what
+/// `then` adds. Fed last entry first, the table gives the same links, in any order and with
+/// either end first.
+fn both_ways(table: &Table<'_>, then: impl Fn(&mut Observations), devices: &[Device]) -> Topology {
+    let mut forwards = Observations::default();
+    then(forwards.tables(table));
+    let mut backwards = Observations::default();
+    then(backwards.tables_backwards(table));
+    let topology = forwards.derive(devices);
+    let reversed = backwards.derive(devices);
+    assert_eq!(
+        backwards.unordered(&reversed.links),
+        forwards.unordered(&topology.links),
+        "{reversed:#?}"
+    );
+    topology
+}
+
+/// The derived link of two switches' interfaces `ge<n>`, with its evidence.
+fn joined(one: (&str, u32), other: (&str, u32), evidence: &[&str]) -> Link {
+    Link {
+        ends: [at(one.0, one.1), at(other.0, other.1)],
+        state: State::Derived,
+        evidence: evidence.iter().map(|&e| e.to_owned()).collect(),
+        port_hints: Vec::new(),
+    }
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn two_switches_whose_facing_ports_learn_complementary_switches_are_a_derived_link() {
+    let topology = both_ways(&CHAIN, |_| {}, &[a(), b(), c(), d()]);
+    assert_eq!(
+        topology.links,
+        [
+            joined(("a", 1), ("b", 2), &["o0", "o3"]),
+            joined(("b", 1), ("c", 2), &["o4", "o7"]),
+            joined(("c", 1), ("d", 2), &["o8", "o11"]),
+        ],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_facing_port_with_a_neighbour_report_gives_no_switch_link() {
+    // B reports A at its port 2, then a neighbour no device holds.
+    for neighbour in [A, "198.51.100.1"] {
+        let topology = both_ways(
+            &CHAIN,
+            |seen| {
+                seen.reports("r1", B, 2, neighbour);
+            },
+            &[a(), b(), c(), d()],
+        );
+        let reported: Vec<_> = topology
+            .links
+            .iter()
+            .filter(|l| l.state != State::Derived)
+            .map(|l| (l.ends[0].clone(), l.state, l.evidence.clone()))
+            .collect();
+        assert_eq!(
+            reported,
+            [(at("b", 2), State::OneSided, vec!["o12".to_owned()])],
+            "{topology:#?}"
+        );
+        let derived: Vec<_> = topology
+            .links
+            .iter()
+            .filter(|l| l.state == State::Derived)
+            .cloned()
+            .collect();
+        assert_eq!(
+            derived,
+            [
+                joined(("b", 1), ("c", 2), &["o4", "o7"]),
+                joined(("c", 1), ("d", 2), &["o8", "o11"]),
+            ],
+            "{topology:#?}"
+        );
+    }
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_switch_missing_from_both_facing_ports_gives_no_switch_link() {
+    let mut lacking = CHAIN;
+    lacking[2] = (B, 1, &[MAC_C]);
+    let topology = both_ways(&lacking, |_| {}, &[a(), b(), c(), d()]);
+    assert_eq!(
+        topology.links,
+        [
+            joined(("a", 1), ("b", 2), &["o0", "o3"]),
+            joined(("c", 1), ("d", 2), &["o7", "o10"]),
+        ],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_port_that_would_link_two_ports_gives_no_switch_link() {
+    // A's port 1 faces B's port 2 and C's port 1 alike, as behind a switch no one queries.
+    let topology = both_ways(
+        &[(A, 1, &[MAC_B, MAC_C]), (B, 2, &[MAC_A]), (C, 1, &[MAC_A])],
+        |seen| {
+            seen.learned("r1", A, MAC_F, 6);
+        },
+        &[a(), b(), c(), f()],
+    );
+    assert_eq!(
+        topology.links,
+        [derived("a", 6, "f", &["o4"])],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_link_set_by_hand_at_the_far_port_wins_over_a_switch_link() {
+    let topology = both_ways(
+        &CHAIN,
+        |seen| {
+            seen.by_hand(("b", 2), ("d", 1));
+        },
+        &[a(), b(), c(), d()],
+    );
+    let mut set = joined(("b", 2), ("d", 1), &["o12"]);
+    set.state = State::ByHand;
+    assert_eq!(
+        topology.links,
+        [
+            joined(("b", 1), ("c", 2), &["o4", "o7"]),
+            joined(("c", 1), ("d", 2), &["o8", "o11"]),
+            set,
+        ],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_report_between_two_switches_at_other_ports_drops_their_switch_link() {
+    // A reports B at its port 3, B's port 3: neither is a port of the link A1-B2.
+    let topology = both_ways(
+        &CHAIN,
+        |seen| {
+            seen.reports_at("r1", A, 3, (B, 3));
+        },
+        &[a(), b(), c(), d()],
+    );
+    let summary: Vec<_> = topology
+        .links
+        .iter()
+        .map(|l| (l.ends[0].clone(), l.ends[1].clone(), l.state))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (at("a", 3), at("b", 3), State::OneSided),
+            (at("b", 1), at("c", 2), State::Derived),
+            (at("c", 1), at("d", 2), State::Derived),
+        ],
+        "{topology:#?}"
+    );
+}
+
+// Verifies: ARC-links-derived-from-forwarding-tables G-9 Q-3
+#[test]
+fn a_switch_link_at_a_silent_switch_is_stale() {
+    let topology = both_ways(
+        &CHAIN,
+        |seen| {
+            seen.failure("r2", D);
+        },
+        &[a(), b(), c(), d()],
+    );
+    let mut stale = joined(("c", 1), ("d", 2), &["o8", "o11"]);
+    stale.state = State::Stale;
+    assert_eq!(
+        topology.links,
+        [
+            joined(("a", 1), ("b", 2), &["o0", "o3"]),
+            joined(("b", 1), ("c", 2), &["o4", "o7"]),
+            stale,
+        ],
         "{topology:#?}"
     );
 }

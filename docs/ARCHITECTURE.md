@@ -243,6 +243,19 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   evidence is its entries, its end at the endpoint names no port, the endpoint counts as a neighbour
   of the port, and at a silent device it is stale
   ([ARC-links-derived-from-forwarding-tables](adr/ARC-links-derived-from-forwarding-tables.md)).
+  It derives a link in the state derived between two forwarding devices too, at facing ports with
+  no neighbour report in force, where each learned the other there, the forwarding devices each
+  learned there are disjoint, and together they hold every other forwarding device of the scope;
+  a port that this rule would link to more than one port gives no such link. Its evidence is the
+  entries of both ports that name the other device, each device counts as a neighbour of the
+  other's port, and a link set by hand, a link of reports between the two, and silence act on it
+  as on the link of an endpoint. Known limits: two managed switches with an unmanaged one between
+  them look adjacent; a scope that spans a router finds no switch link, since no MAC address
+  crosses it; a port to another switch with no neighbour report there and no MAC address of a
+  forwarding device in its table is an access port, so an endpoint behind it is linked there and
+  the port is shared, and an endpoint of a queried switch also learned there gets no link, no
+  location, and no move; an endpoint that moved away from a silent switch has no link, since that
+  switch keeps its lists in force.
   It is the `Deriver` `topology`, and reads the devices of the inventory from its derive input.
 - **`collector`** — runs a job through the reader of one protocol, behind the scan dispatch port.
   It waits before each request until it keeps the rate per collector and the rate per target, 2%
