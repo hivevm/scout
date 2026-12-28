@@ -42,10 +42,11 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   identifier of the device it names, not that device's own MAC address.
 - **Link** — a connection between two ends, each a device and a port, with its evidence and
   its state: confirmed, one-sided, conflict, stale, set by hand, or derived. A derived link is any
-  link the topology derives, of reports or of forwarding entries; a link in the state derived
-  rests on forwarding entries alone, and its end at an endpoint names no port.
+  link the topology derives, of reports or of forwarding entries. A link of forwarding entries
+  rests on forwarding entries alone: it is a link in the state derived, or a stale one at a silent
+  device, and its end at an endpoint names no port.
   _Avoid:_ edge, cable.
-- **Location** — where a link in the state derived places an endpoint: a port of a forwarding
+- **Location** — where a link of forwarding entries places an endpoint: a port of a forwarding
   device, its VLAN where known, the addresses resolved to it, and when it was first seen there.
   Its latest location stays after it left, marked left.
 - **Loop hint** — the record that a device reports itself as its neighbour, with the two ports of
@@ -92,5 +93,6 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Target** — an address a job queries. Only an address in the allowed ranges of a scope becomes
   a target, and only while no address of its device lies in an exclusion.
 - **Uplink** — a port of a device whose forwarding table holds entries, at which a neighbour report
-  of the device is in force, or at which the device learned the MAC address of another such
-  device. A port that is no uplink is an access port.
+  of the device is in force, at which the device learned the MAC address of another such device,
+  or that a neighbour report in force of another device names as the port of its neighbour where
+  that port resolves to an interface of the device. A port that is no uplink is an access port.
