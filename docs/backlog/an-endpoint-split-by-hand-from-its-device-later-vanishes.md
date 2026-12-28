@@ -2,7 +2,8 @@
 
 **Observed:** Since ticket 02 of endpoints-from-mac-and-arp-tables, a queried device whose
 interface lists the `learned-mac` of an endpoint joins that endpoint, unless a split by hand keeps
-the two apart (clause 8 of [API-endpoints-by-learned-mac](../adr/API-endpoints-by-learned-mac.md)).
+the two apart (clause 8 of
+[API-endpoints-continued-by-their-device](../adr/API-endpoints-continued-by-their-device.md)).
 Where the split keeps them apart, the device still holds the MAC address as its own, and clause 5
 makes every later sighting of a learned entry of that MAC address name the device. Such a
 sighting founds no endpoint and joins none. The endpoint lives on only by the sighting it was
@@ -33,7 +34,9 @@ Candidates, for an ADR to weigh:
 - such a split is refused, and the operator corrects the device's interface instead.
 
 **Where:** `names_a_device` and `endpoint_for` in `crates/mod-inventory/src/identity.rs`; clauses 5
-and 8 of [API-endpoints-by-learned-mac](../adr/API-endpoints-by-learned-mac.md); clauses 17 and
+and 8 of
+[API-endpoints-continued-by-their-device](../adr/API-endpoints-continued-by-their-device.md);
+clauses 17 and
 19 of
 [API-devices-merge-by-identifier-strength](../adr/API-devices-merge-by-identifier-strength.md).
 

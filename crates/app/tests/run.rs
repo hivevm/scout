@@ -244,7 +244,7 @@ fn a_run_finds_two_neighbours_and_leaves_the_excluded_agent_alone() {
     assert_eq!(links[0]["state"], "confirmed", "{links:?}");
 }
 
-// Verifies: G-9 API-endpoints-by-learned-mac
+// Verifies: G-9 API-endpoints-continued-by-their-device
 /// A switch at 127.0.0.1 whose forwarding table holds two learned entries: the run completes, and
 /// the API lists the switch and two endpoints, each known by its `learned-mac`.
 #[test]
@@ -292,7 +292,7 @@ fn a_run_over_a_switch_lists_the_endpoints_it_learned() {
     assert_eq!(of_kind("engine-id").len(), 1, "{devices:?}");
 }
 
-// Verifies: G-9 API-endpoints-by-learned-mac API-forwarding-and-resolution-entries
+// Verifies: G-9 API-endpoints-continued-by-their-device API-forwarding-and-resolution-entries
 /// A switch at 127.0.0.1 that gives its forwarding table by Q-BRIDGE-MIB alone, two learned entries
 /// in the filtering database of VLAN 1: the run completes, and the API lists the switch and two
 /// endpoints, each known by its `learned-mac`, as of a switch of BRIDGE-MIB.
@@ -342,7 +342,7 @@ fn a_run_over_a_vlan_aware_switch_lists_the_endpoints_it_learned() {
     assert_eq!(of_kind("engine-id").len(), 1, "{devices:?}");
 }
 
-// Verifies: G-10 API-endpoints-by-learned-mac API-forwarding-and-resolution-entries
+// Verifies: G-10 API-endpoints-continued-by-their-device API-forwarding-and-resolution-entries
 /// A router at 127.0.0.1 whose resolution table resolves an IPv4 and an IPv6 address outside the
 /// allowed ranges to one MAC address: the run queries the router alone, and the API lists the
 /// router and the endpoint of that MAC address, which lists both addresses as resolved, each with
@@ -961,7 +961,7 @@ fn a_change_while_no_job_runs_is_answered_as_before_and_frees_the_gate() {
     assert_eq!(*reader.communities.lock().unwrap(), [FAKE_ROTATED]);
 }
 
-// Verifies: G-9 G-10 API-forwarding-and-resolution-entries API-endpoints-by-learned-mac
+// Verifies: G-9 G-10 API-forwarding-and-resolution-entries API-endpoints-continued-by-their-device
 // Verifies: ARC-links-derived-from-forwarding-tables
 /// The network of the simulator binary, four devices in a ring with two endpoints each, served to
 /// a run: the API lists the 8 endpoints, each with one derived link at an access port of its

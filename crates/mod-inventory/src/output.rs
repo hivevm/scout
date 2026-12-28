@@ -85,7 +85,7 @@ fn evidence(group: &Group) -> BTreeSet<String> {
 }
 
 /// The addresses the resolution entries resolve to the MAC addresses of each device, by its group
-/// (API-endpoints-by-learned-mac §9).
+/// (API-endpoints-continued-by-their-device §9).
 ///
 /// - A device's MAC addresses are those it holds as its own, where no other device holds them, and
 ///   its `learned-mac` where no device holds that MAC address as its own and no other device holds

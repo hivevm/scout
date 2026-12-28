@@ -6,7 +6,8 @@
 //! on the rest of the device's evidence. A sighting continues the names whose evidence holds one
 //! of its observations; the evidence outlives pruning, which keeps the latest state of each
 //! subject. A sighting of an endpoint also continues the identifier of the earlier device that
-//! holds its `learned-mac`, where exactly one does (API-endpoints-by-learned-mac §6): the list
+//! holds its `learned-mac`, where exactly one does (API-endpoints-continued-by-their-device §6):
+//! the list
 //! of a later run replaces the entries the endpoint was founded on, so its evidence is no longer
 //! in force.
 //!

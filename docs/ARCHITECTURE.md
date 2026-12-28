@@ -67,7 +67,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   It names the kind `topology.forwarding/1`, one entry of a device's forwarding table, and the weak
   identifier `learned-mac`, a MAC address such an entry names. Its one rule of the MAC addresses
   that name no device, the empty, the all-zero, a group address, and a virtual router's, serves
-  the inventory ([API-endpoints-by-learned-mac](adr/API-endpoints-by-learned-mac.md)). Its one
+  the inventory
+  ([API-endpoints-continued-by-their-device](adr/API-endpoints-continued-by-their-device.md)). Its
+  one
   lookup by a MAC address, `MacLookup`, beside the lookup of a device by its identifiers, names the
   device that holds a MAC address as its own, as its base MAC address or chassis ID, as the MAC
   address of an interface, or by a forwarding entry of the status `self` of its lists in force,
@@ -185,7 +187,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   identifiers alone and no split by hand keeps the two apart. The endpoint keeps its identifier,
   within the limits below, and the join names the `learned-mac` and what does not move of the query,
   its strong and medium identifiers or else its addresses, as its sides
-  ([API-endpoints-by-learned-mac](adr/API-endpoints-by-learned-mac.md)). Each device lists the
+  ([API-endpoints-continued-by-their-device](adr/API-endpoints-continued-by-their-device.md)). Each
+  device lists the
   addresses that the resolution entries in force resolve to its MAC addresses, each with its MAC
   address and those entries as evidence. Its MAC addresses are those it holds as its own, where no
   other device does, and its `learned-mac`, where no device holds that MAC address as its own and

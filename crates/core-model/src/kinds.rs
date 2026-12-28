@@ -115,12 +115,13 @@ pub mod identifier {
     /// medium identifier.
     pub const MAC: &str = "mac";
     /// A MAC address that a forwarding or a resolution entry names, in the form of [`MAC`], a weak
-    /// identifier (API-endpoints-by-learned-mac §1). It names an endpoint, not the base MAC address
+    /// identifier (API-endpoints-continued-by-their-device §1). It names an endpoint, not the base
+    /// MAC address
     /// of a device.
     pub const LEARNED_MAC: &str = "learned-mac";
 
     /// Whether an identifier of the kind is a MAC address its device holds as its own: a base MAC
-    /// address or a chassis ID (API-endpoints-by-learned-mac §5).
+    /// address or a chassis ID (API-endpoints-continued-by-their-device §5).
     #[must_use]
     pub fn is_own_mac(kind: &str) -> bool {
         kind == MAC || kind == CHASSIS_ID
@@ -207,7 +208,8 @@ pub mod identifier {
             .any(|prefix| digits.starts_with(prefix))
     }
 
-    /// Whether a MAC address that an entry names names no device (API-endpoints-by-learned-mac
+    /// Whether a MAC address that an entry names names no device
+    /// (API-endpoints-continued-by-their-device
     /// §2): one that is no six hexadecimal pairs separated by colons, the empty one among them;
     /// the all-zero one; one with the group bit of RFC 7042 §2.1 set, the broadcast address among
     /// them; and a virtual MAC address of a router group, by [`is_virtual_router_mac`].
@@ -266,7 +268,7 @@ pub mod port_id {
 mod tests {
     use super::identifier::mac_names_no_device;
 
-    // Verifies: API-endpoints-by-learned-mac
+    // Verifies: API-endpoints-continued-by-their-device
     #[test]
     fn a_mac_address_of_one_unicast_device_names_it_and_no_other_does() {
         assert!(!mac_names_no_device("00:00:5e:00:53:01"));

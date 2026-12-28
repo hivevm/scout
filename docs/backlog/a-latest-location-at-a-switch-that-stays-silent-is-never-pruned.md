@@ -10,7 +10,8 @@ location placed while a link places its device there, so the repository never st
 prune deletes it. Years later the API still lists E's latest location with every address it
 held. The same holds for the resolved addresses of a router that stays silent: its resolution
 list stays in force, so clause 9 of
-[API-endpoints-by-learned-mac](../adr/API-endpoints-by-learned-mac.md) lists them without end.
+[API-endpoints-continued-by-their-device](../adr/API-endpoints-continued-by-their-device.md) lists
+them without end.
 
 The specification bounds the current location by "while the device is seen", and the
 maintainer's point 24 of 2026-12-27 counts the retention "from when the device left it or was
@@ -22,7 +23,8 @@ the lists of a silent subject, which touches G-17 and every stale link. It belon
 decision on removing devices (the entry on an endpoint no longer seen) before the system runs in
 a network of personal devices.
 
-**Where:** clause 2 of ARC-moves-kept-by-the-topology; clause 9 of API-endpoints-by-learned-mac;
+**Where:** clause 2 of ARC-moves-kept-by-the-topology; clause 9 of
+API-endpoints-continued-by-their-device;
 the *Out of scope* of [API-lists-in-force-by-order](../adr/API-lists-in-force-by-order.md); the
 entry [on a subject no longer asked](a-subject-no-longer-asked-keeps-its-lists.md), whose remedy
 that ends a subject's lists bounds this case too.

@@ -1,6 +1,6 @@
 # API-endpoints-by-learned-mac: The inventory founds an endpoint from each MAC address the forwarding and resolution entries name that no device holds, known by that MAC address as a weak identifier
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by API-endpoints-continued-by-their-device
 - **Date:** 2026-12-27
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/mod-inventory/`, the identifier kinds and the rule of what names no device in `crates/core-model/src/kinds.rs`, the lookup of a device by its identifiers in `crates/core-model/`, `Device` of `crates/core-model/`, the device fields of `crates/adapter-sqlite/`, `crates/adapter-memory/`, and `crates/adapter-rest/`

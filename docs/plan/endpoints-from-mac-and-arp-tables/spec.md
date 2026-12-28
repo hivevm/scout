@@ -139,7 +139,8 @@ recommendation a unless the bullet says otherwise.
   reads no table per VLAN (point 3; the backlog entry on the forwarding table of a VLAN per
   community or context). Each reading, its maps included, gets a fuzz target. The ADR stays one;
   a vendor table later supersedes its clauses on the MIBs alone (point 15).
-- **The endpoint** (API-endpoints-by-learned-mac). The inventory makes a sighting of each MAC
+- **The endpoint** (API-endpoints-by-learned-mac, now API-endpoints-continued-by-their-device).
+  The inventory makes a sighting of each MAC
   address of a learned forwarding entry or a dynamic or static resolution entry, per run, known
   by the weak identifier `learned-mac` (point 1).
   - A MAC address that exactly one device holds as its own names that device, and founds nothing:
@@ -234,7 +235,8 @@ recommendation a unless the bullet says otherwise.
 - The readings are tested against the agents of the simulator, beside the tests of the neighbour
   tables, through the reader the collector calls. Each cites API-forwarding-and-resolution-entries.
 - The endpoint rules are tested through the inventory's `Deriver` from generated observations,
-  beside the tests of the identity rules. Each cites API-endpoints-by-learned-mac and G-5 or G-10.
+  beside the tests of the identity rules. Each cites API-endpoints-continued-by-their-device and G-5
+  or G-10.
 - The derived links and the moves are tested through the topology's `Deriver` from generated
   observations and devices, beside the tests of the links. They cite
   ARC-links-derived-from-forwarding-tables with G-9 and Q-3, and ARC-moves-kept-by-the-topology
@@ -277,7 +279,8 @@ recommendation a unless the bullet says otherwise.
   NUC-large-work-is-planned, and NUC-main-only-via-pr.
 - The plan proposes four ADRs, each in a commit of ADRs only before the plan's other commits:
   - API-forwarding-and-resolution-entries: the kinds, the lists, and the MIBs read;
-  - API-endpoints-by-learned-mac: the endpoint as a device, its identifier, its lookup and
+  - API-endpoints-by-learned-mac, superseded by API-endpoints-continued-by-their-device: the
+    endpoint as a device, its identifier, its lookup and
     recognition, and its resolved addresses;
   - ARC-links-derived-from-forwarding-tables: the state derived, the uplink, and the two rules of
     a derived link;
@@ -290,7 +293,8 @@ recommendation a unless the bullet says otherwise.
   (NUC-decisions-are-proposed-then-accepted §5). An accepted ADR that no test cites fails
   `nuc check` (NUC-decisions-cite-tests §3). The flips follow point 31, the dispatcher's
   decision of 2026-12-27 on where each flip lands:
-  - API-forwarding-and-resolution-entries and API-endpoints-by-learned-mac with ticket 01;
+  - API-forwarding-and-resolution-entries with ticket 01, and with it
+    API-endpoints-by-learned-mac (superseded by API-endpoints-continued-by-their-device);
   - ARC-links-derived-from-forwarding-tables with ticket 03;
   - ARC-moves-kept-by-the-topology with ticket 07.
 - A flip changes the header line and the index row alone, in a commit of ADRs only on the spec's
@@ -301,7 +305,8 @@ recommendation a unless the bullet says otherwise.
   - A change counts only in the clauses the ticket implements or reads. A correction of other
     clauses, in a commit of ADRs only on the `feat/` branch while the ADR is proposed, does not
     stop it; each ticket's stop of this kind reads so.
-- No accepted ADR changes. API-endpoints-by-learned-mac adds to
+- No accepted ADR changes.
+  API-endpoints-by-learned-mac (superseded by API-endpoints-continued-by-their-device) adds to
   API-devices-merge-by-identifier-strength,
   and ARC-moves-kept-by-the-topology adds a route to clause 7 of API-rest-on-axum-with-tokens, each
   without superseding it.

@@ -1,6 +1,7 @@
 # An endpoint no longer seen is never removed
 
-**Observed:** an endpoint is a device of the inventory (API-endpoints-by-learned-mac), and
+**Observed:** an endpoint is a device of the inventory (API-endpoints-continued-by-their-device),
+and
 pruning deletes no device (API-derive-per-wave §8). Its MAC address and the time it was first
 seen stay for ever after it left every table, also for a phone with a private MAC address seen
 once. Its resolved addresses go with their entries, and its locations and moves with their

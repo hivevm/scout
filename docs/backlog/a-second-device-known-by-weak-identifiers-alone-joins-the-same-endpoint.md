@@ -1,9 +1,9 @@
 # A second device known by weak identifiers alone joins the same endpoint
 
 **Observed:** Clause 8 of
-[API-endpoints-by-learned-mac](../adr/API-endpoints-by-learned-mac.md), which
-[API-endpoints-continued-by-their-device](../adr/API-endpoints-continued-by-their-device.md)
-takes over word for word, joins a queried device to the endpoint whose `learned-mac` one of its
+[API-endpoints-continued-by-their-device](../adr/API-endpoints-continued-by-their-device.md),
+taken over word for word from the ADR it supersedes,
+joins a queried device to the endpoint whose `learned-mac` one of its
 interfaces lists while that endpoint is known by weak identifiers alone. A device that answers
 with no strong or medium identifier leaves the endpoint known by weak identifiers alone after the
 join. So a second such device that lists the same MAC address, while the list that founded the
