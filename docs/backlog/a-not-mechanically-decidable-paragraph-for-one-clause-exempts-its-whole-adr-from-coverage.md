@@ -7,7 +7,9 @@ marker cites. Clause 4 lets an ADR whose decision no test can decide say so in a
 `**Not mechanically decidable:**`, and that paragraph exempts the whole ADR from clause 3. The
 paragraph names no clause, so it exempts an ADR whose other clauses tests decide as well.
 
-Scenario: [API-endpoints-by-learned-mac](../adr/API-endpoints-by-learned-mac.md) carries such a
+Scenario:
+[API-endpoints-continued-by-their-device](../adr/API-endpoints-continued-by-their-device.md) carries
+such a
 paragraph for clause 3 alone, and
 [API-forwarding-and-resolution-entries](../adr/API-forwarding-and-resolution-entries.md) one for
 clause 8 alone. Both name the tests that decide their other clauses. Once both are accepted, a

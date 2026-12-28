@@ -296,6 +296,51 @@ fn an_endpoint_at_another_port_records_a_move_with_the_time_of_its_entry() {
 }
 
 // Verifies: ARC-moves-kept-by-the-topology G-7
+/// E at A port 5, and in the run of its device's first query A learns it at port 6. The inventory
+/// hands the device on under E's identifier, holding E's MAC address at an interface and no longer
+/// as its `learned-mac`: one latest location at port 6, and one move from port 5 to port 6. A pin
+/// of what the topology does with an identifier that stays; clause 11 of
+/// API-endpoints-continued-by-their-device gives it the identifier.
+#[test]
+fn an_endpoint_kept_across_its_devices_first_query_records_its_move() {
+    let mut network = Network::default();
+    network.at(T1).learned("r1", A, 5, 0);
+    network.derive(&[a(), e(&[])]);
+
+    let queried = Device {
+        id: DeviceId("e".into()),
+        scope: "lab".into(),
+        identifiers: vec![
+            Identifier::of(identifier::ADDRESS, ADDRESS_E),
+            Identifier::of(identifier::SERIAL, "890:S1"),
+        ],
+        interfaces: vec![Interface {
+            index: 2,
+            name: "port2".into(),
+            mac: MAC_E.into(),
+            ..Interface::default()
+        }],
+        ..Device::default()
+    };
+    let second = network.at(T2).learned("r2", A, 6, 0);
+    let topology = network.derive(&[a(), queried]);
+    assert_eq!(
+        topology.locations,
+        [location(place("a", 6, None, &[]), T2, &[&second], true)],
+        "{topology:#?}"
+    );
+    assert_eq!(
+        topology.moves,
+        [moved(
+            place("a", 5, None, &[]),
+            place("a", 6, None, &[]),
+            T2,
+            &[&second]
+        )]
+    );
+}
+
+// Verifies: ARC-moves-kept-by-the-topology G-7
 /// E at the same port in VLAN 10 and then in VLAN 20 moves; from VLAN 20 to an unknown VLAN it
 /// does not, since only one VLAN is known.
 #[test]

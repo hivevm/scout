@@ -58,7 +58,8 @@ pub struct Device {
     pub addresses: Vec<String>,
     /// The addresses that the resolution entries in force resolve to its MAC addresses, apart from
     /// the addresses it holds, by address and then MAC address. Such an address recognizes no
-    /// device, and one outside the allowed ranges is listed too (API-endpoints-by-learned-mac §9).
+    /// device, and one outside the allowed ranges is listed too
+    /// (API-endpoints-continued-by-their-device §9).
     pub resolved: Vec<Resolved>,
     /// Every address it was asked at.
     pub address_history: Vec<AddressSeen>,
@@ -228,7 +229,8 @@ impl<'a> Lookup<'a> {
     }
 }
 
-/// The lookup by a MAC address (API-endpoints-by-learned-mac §5): the device that holds a MAC
+/// The lookup by a MAC address (API-endpoints-continued-by-their-device §5): the device that holds
+/// a MAC
 /// address as its own, where exactly one does. Its caller names each device by a key of its own,
 /// such as its index.
 ///
@@ -320,7 +322,7 @@ mod tests {
         }
     }
 
-    // Verifies: API-endpoints-by-learned-mac G-5
+    // Verifies: API-endpoints-continued-by-their-device G-5
     #[test]
     fn a_mac_address_names_the_one_device_that_holds_it_as_its_own() {
         let devices = [
@@ -350,7 +352,7 @@ mod tests {
         assert_eq!(lookup.holder("00:00:5e:00:53:06"), None);
     }
 
-    // Verifies: API-endpoints-by-learned-mac G-5
+    // Verifies: API-endpoints-continued-by-their-device G-5
     #[test]
     fn a_mac_address_that_names_no_device_is_held_by_none() {
         let mut lookup = MacLookup::default();

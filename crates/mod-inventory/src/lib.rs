@@ -21,8 +21,8 @@ impl Deriver for Inventory {
     }
 
     fn derive(&self, input: &DeriveInput) -> Derived {
-        let earlier = names::Earlier::new(&input.earlier.devices);
         let mut read = sighting::read(&input.observations);
+        let earlier = names::Earlier::new(&input.earlier.devices, &read.corrections);
         for sighting in &mut read.sightings {
             sighting.devices = earlier.devices_of(sighting);
         }

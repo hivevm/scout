@@ -7,12 +7,13 @@
 //! the device founded last of all those known by weak identifiers alone that were asked at one
 //! of its addresses; it never joins two devices. A sighting of an endpoint, known by its
 //! `learned-mac` alone, joins the device that holds that `learned-mac`, where exactly one does
-//! (API-endpoints-by-learned-mac §6).
+//! (API-endpoints-continued-by-their-device §6).
 //! A sighting with a stronger identifier claims only a device known by weak identifiers alone that
 //! holds its address now. A merge by hand comes last and wins.
 //!
 //! A MAC address a device holds as its own names that device, by the [`MacLookup`] of
-//! `core-model` (API-endpoints-by-learned-mac §5): the sighting of an endpoint of that MAC address
+//! `core-model` (API-endpoints-continued-by-their-device §5): the sighting of an endpoint of that
+//! MAC address
 //! founds no device and joins none, where a sighting seen before it or of its run holds it. A
 //! sighting holds a MAC address it read as its own for as long as a list in force of its subject
 //! still lists it, so a later query of the device does not take it away. The times within one run
@@ -39,9 +40,9 @@ use crate::sighting::{Correction, Id, Side, Sighting};
 
 /// What a device or a sighting holds, as a correction by hand matches it: its identifiers, and
 /// the identifiers and aliases of the earlier devices it continues.
-struct Holds {
-    ids: BTreeSet<Id>,
-    devices: BTreeSet<String>,
+pub(crate) struct Holds {
+    pub ids: BTreeSet<Id>,
+    pub devices: BTreeSet<String>,
 }
 
 /// The strong kinds of identifier, each of which contradicts when two sides hold disjoint values.
@@ -197,6 +198,17 @@ fn sides(held: &BTreeSet<Id>, joined: &BTreeSet<Id>) -> Option<(Vec<Id>, Vec<Id>
         .then(|| (first.into_iter().collect(), second.into_iter().collect()))
 }
 
+/// Whether a split by hand forbids one device to hold both: one is on its first side and the
+/// other on its second.
+pub(crate) fn split_forbids(splits: &[&Correction], a: &Holds, b: &Holds) -> bool {
+    splits
+        .iter()
+        .any(|split| match (side(a, split), side(b, split)) {
+            (Some(x), Some(y)) => x != y,
+            _ => false,
+        })
+}
+
 /// Whether a device holds an identifier or a device of a side.
 fn touches(holds: &Holds, side: &Side) -> bool {
     !holds.ids.is_disjoint(&side.ids) || !holds.devices.is_disjoint(&side.devices)
@@ -244,15 +256,8 @@ impl<'a> Rules<'a> {
         }
     }
 
-    /// Whether a split by hand forbids one device to hold both: one is on its first side and the
-    /// other on its second.
     fn split_forbids(&self, a: &Holds, b: &Holds) -> bool {
-        self.splits
-            .iter()
-            .any(|split| match (side(a, split), side(b, split)) {
-                (Some(x), Some(y)) => x != y,
-                _ => false,
-            })
+        split_forbids(&self.splits, a, b)
     }
 
     fn sighting_evidence(&self, sighting: usize) -> BTreeSet<String> {
@@ -425,7 +430,7 @@ impl<'a> Rules<'a> {
     }
 
     /// Whether the sighting is of an endpoint whose MAC address a device holds as its own: a
-    /// sighting seen before it or of its run holds it (API-endpoints-by-learned-mac §5).
+    /// sighting seen before it or of its run holds it (API-endpoints-continued-by-their-device §5).
     fn names_a_device(&self, sighting: usize) -> bool {
         let s = &self.sightings[sighting];
         s.subject
@@ -437,7 +442,7 @@ impl<'a> Rules<'a> {
 
     /// The device known by weak identifiers alone whose `learned-mac` an interface of a sighting
     /// lists, where exactly one device holds such a `learned-mac` and no split by hand keeps the
-    /// two apart, and that identifier (API-endpoints-by-learned-mac §8).
+    /// two apart, and that identifier (API-endpoints-continued-by-their-device §8).
     fn endpoint_for(&self, sighting: usize) -> Option<(usize, Id)> {
         let mut found: BTreeMap<usize, Id> = BTreeMap::new();
         for mac in &self.sightings[sighting].interface_macs {
