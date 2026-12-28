@@ -23,9 +23,8 @@ side that matched nothing
    identifiers of the inventory it is named by. So a side that names an address joins the device
    that is asked at that address next, whichever device that is. A side that names a device by
    a typo joins a device that later comes to hold that identifier. No limit in time applies:
-   pruning keeps the correction, as
-   [no-test-holds-that-a-merge-by-hand-waiting-for-its-other-side-outlasts-pruning](no-test-holds-that-a-merge-by-hand-waiting-for-its-other-side-outlasts-pruning.md)
-   says.
+   pruning keeps the correction (API-derive-per-wave §8); ticket 03 of triage-2026-12-28 adds the
+   case of the repository contract that holds it.
 
 The maintainer decided on 2026-12-27 that such a merge stays stored and joins the device once it
 appears. That it joins the devices of the side that matches at once, the dispatcher took by a

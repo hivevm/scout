@@ -56,6 +56,7 @@ not `origin/main`. That branch is the spec's `feat/` branch, cut from `main` onc
 
 - docs/plan/endpoints-from-mac-and-arp-tables/09-the-simulated-network-serves-the-tables.md
 - docs/plan/endpoints-from-mac-and-arp-tables/10-a-recording-anonymizes-the-entries.md
+- docs/plan/triage-2026-12-28/09-a-recording-makes-up-values-in-the-class-its-readers-ask.md
 
 ## Mode
 
