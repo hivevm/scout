@@ -13,7 +13,8 @@ name: Checks
 # Pure bash + coreutils — nothing is installed but nuc. ShellCheck, which a check of nuc.toml needs,
 # ships preinstalled on the GitHub-hosted runner image. The git hooks hand their work to nuc, and
 # nuc gate runs the checks, so the job installs nuc first by the Action of hivevm/nuc-tools, which
-# verifies it against the checksums of its release and puts it on the PATH (NUC-hooks-run-nuc §4).
+# verifies it against the checksums of its release and puts it on the PATH
+# (NUC-hooks-and-index-run-nuc §4).
 #
 # On a pull request nuc gate gets its range with --ci: the branch it goes into, its base, and its
 # head. The tests-kept, binding ADRs, plain rules, and review binding sensors read it, and the
@@ -30,11 +31,12 @@ name: Checks
 # reads as it does locally, but for the mutants sensor. The scripts that run on a human's
 # instruction run here only as their self-tests (NUC-checks-run-by-nuc §5).
 #
-# A project sets its toolchain up as steps of this job, before the gate step, and adds no job of its
-# own; nuc.toml declares its build, test, and lint commands as [[check]] tables, which the gate step
-# runs. Where it needs one, the job becomes a matrix, whose entries CONTRIBUTING.md then names as
-# required checks, such as 'checks (ubuntu-latest)'. A matrix runs every check of the template once
-# per entry, so its entries stay on Linux runners, where bash and ShellCheck are at hand, or the
+# A project sets its toolchain up as steps of this job, before the gate step, or splits the checks
+# across gate jobs, each with an --only <label> on its gate step for each check it runs; nuc.toml
+# declares its build, test, and lint commands as [[check]] tables, which the gate step runs. Where
+# it needs one, a gate job becomes a matrix, whose entries CONTRIBUTING.md then names as required
+# checks, such as 'checks (ubuntu-latest)'. A matrix runs every check of its job once per
+# entry, so its entries stay on Linux runners, where bash and ShellCheck are at hand, or the
 # project accepts the cost. The catalogue entry Toolchain of the propose-adr skill says how.
 #
 # The job is bounded by a timeout — a hung step would otherwise occupy a runner until the
