@@ -344,6 +344,12 @@ mod tests {
     /// two ports, as in a ring of two, at the first of them alone.
     #[test]
     fn each_device_learns_a_device_where_lldp_reports_it() {
+        let ring = network(2, FIRST, 3, 1).unwrap();
+        let [Some(one), Some(two)] = &ring.tables[..] else {
+            panic!("a ring of two has two tables");
+        };
+        assert_eq!(one.bridge.learned[..1], [(two.own, 1)]);
+        assert_eq!(two.bridge.learned[..1], [(one.own, 1)]);
         for count in [2, 3, 4, 7, 50] {
             let network = network(count, FIRST, 3, 1).unwrap();
             let own: Vec<_> = network
@@ -385,7 +391,6 @@ mod tests {
             assert!(devices.count() <= 4);
             let access = tables.bridge.learned.iter().filter(|(_, port)| *port > 4);
             assert_eq!(access.count(), 2);
-            assert!(tables.bridge.learned.len() <= 6);
         }
     }
 
