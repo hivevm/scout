@@ -144,11 +144,12 @@ from the threats below.
   a rate of one per second.
 - **Q-3** — Trustworthy results: a security team acts on what the system says, so the system must
   never overstate. Every derived link, merge, and reachability answer names its evidence. Missing
-  data yields "unknown", never "allowed". A failed query is no proof that a device is gone, but the
-  system keeps nothing of a subject that has not answered for longer than the retention of the
-  observations.
-  Measured by tests that every derived record of the test corpus carries evidence and that a
-  reachability question with a missing hop answers "unknown".
+  data yields "unknown", never "allowed". A failed query is no proof that a device is gone. Of a
+  subject that has not answered for longer than the retention of the observations, the system
+  keeps only what the data protection constraint allows.
+  Measured by tests that every derived record of the test corpus carries evidence, that a subject
+  silent past the retention leaves no list in force, and that a reachability question with a
+  missing hop answers "unknown".
 - **Q-4** — Evolvability: new sources, protocols, and vendors join as adapters. The core and the
   domain modules depend on no adapter. No protocol or vendor name appears in the core. A new
   scanner for existing observation kinds changes no part of the core. Measured by a dependency
