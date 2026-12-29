@@ -8,6 +8,8 @@ rules = [
   "budget/list",
   "budget/size",
   "checks/declared",
+  "comments/proto",
+  "comments/python",
   "comments/width",
   "devcontainer/definition",
   "devcontainer/git-settings",
@@ -23,7 +25,6 @@ rules = [
   "docs/adr-refs",
   "docs/adr-supersessions",
   "docs/base-blobs",
-  "docs/check-lists",
   "docs/check-tables",
   "docs/links",
   "docs/opens-no-issue",
@@ -56,6 +57,7 @@ rules = [
   "traceability/coverage",
   "traceability/criteria",
   "traceability/sensor-tests",
+  "workflows/width",
 ]
 
 # The fuzz workflow runs the cargo-fuzz targets weekly on a nightly and gates no merge; the build

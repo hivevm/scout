@@ -64,7 +64,8 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: fuzz-build-${{ runner.os }}-${{ env.NIGHTLY }}-${{ env.CARGO_FUZZ }}-${{ hashFiles('Cargo.lock') }}
+          key: fuzz-build-${{ runner.os }}-${{ env.NIGHTLY }}-${{ env.CARGO_FUZZ }}-${{
+            hashFiles('Cargo.lock') }}
       # The corpus grows from run to run: each run saves it under a key of its own and restores the
       # latest one saved before. It survives a raise of the nightly.
       - name: Cache the corpus
@@ -76,7 +77,9 @@ jobs:
       - name: Install the pinned nightly
         run: rustup toolchain install "$NIGHTLY" --profile minimal
       - name: Install cargo-fuzz
-        run: command -v cargo-fuzz || cargo +"$NIGHTLY" install --locked cargo-fuzz --version "$CARGO_FUZZ"
+        run: |
+          command -v cargo-fuzz ||
+            cargo +"$NIGHTLY" install --locked cargo-fuzz --version "$CARGO_FUZZ"
       - name: Run every target for its share of the budget
         run: |
           set -uo pipefail

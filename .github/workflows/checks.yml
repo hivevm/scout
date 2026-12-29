@@ -66,7 +66,9 @@ permissions:
 # commit there keeps a result of its own, and the event name keeps a scheduled run out of the group
 # of the pushes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name }}-${{
+    github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -107,7 +109,8 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: cargo-${{ runner.os }}-deny-0.22.3-mutants-27.1.0-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: cargo-${{ runner.os }}-deny-0.22.3-mutants-27.1.0-${{
+            hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: |
             cargo-${{ runner.os }}-deny-0.22.3-mutants-27.1.0-
       - name: Install the Rust toolchain that rust-toolchain.toml pins
@@ -122,7 +125,8 @@ jobs:
           d="$(mktemp -d)"
           f=gitleaks_8.30.1_linux_x64.tar.gz
           curl -sSfL -o "$d/$f" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$f"
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $d/$f" | sha256sum -c -
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $d/$f" |
+            sha256sum -c -
           tar -xzf "$d/$f" -C "$d" gitleaks
           sudo install -m 0755 "$d/gitleaks" /usr/local/bin/gitleaks
       # The checkout of a pull request is the merge of its head into the target, which the
@@ -150,6 +154,9 @@ jobs:
           MUTANTS_REPORT_ROOT: ${{ github.workspace }}
       - name: Put the report of the mutants sensor on the job summary
         if: always()
-        run: if [[ -f "$MUTANTS_REPORT_FILE" ]]; then cat "$MUTANTS_REPORT_FILE" >> "$GITHUB_STEP_SUMMARY"; fi
+        run: |
+          if [[ -f "$MUTANTS_REPORT_FILE" ]]; then
+            cat "$MUTANTS_REPORT_FILE" >> "$GITHUB_STEP_SUMMARY"
+          fi
         env:
           MUTANTS_REPORT_FILE: ${{ runner.temp }}/mutants-report.md
