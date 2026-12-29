@@ -225,8 +225,8 @@ impl App {
             observations: config.retention,
             moves: config.move_retention,
         };
-        let by_the_parts = parts.prune.clone();
-        let prune = Box::new(move || by_the_parts(&pruned, retention));
+        let of_the_parts = parts.prune.clone();
+        let prune = Box::new(move || of_the_parts(&pruned, retention));
         let runner = Runner::new(
             repository.clone(),
             core.clone(),
@@ -276,7 +276,7 @@ impl App {
     ///
     /// # Errors
     ///
-    /// Fails when the database does in the prune.
+    /// Fails when the prune of the parts does: when the database does in the prune.
     pub fn prune(&self) -> Result<usize, StoreError> {
         let prune = || (self.prune)(&self.repository, self.retention);
         run::prune_then_derive(&prune, &self.core, &*self.log, "", &Instant::now)

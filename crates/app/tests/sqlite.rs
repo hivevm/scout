@@ -339,6 +339,7 @@ fn by_the_parts(
         Ok(result.clone()),
         "not pruned by the parts"
     );
+    assert!(pruned.try_recv().is_err(), "pruned more than once");
     result
 }
 
