@@ -58,11 +58,12 @@ impl Deriver for Counting {
 }
 
 /// A repository, the memory adapter by default, whose derivations fail while `fail` is set, and
-/// always in the scope `failing` names.
+/// always in the scope `failing` names, and whose marked scopes are not read while `unread` is set.
 struct Flaky<R: ?Sized = MemoryRepository> {
     inner: Arc<R>,
     fail: AtomicBool,
     failing: Option<&'static str>,
+    unread: Option<&'static AtomicBool>,
 }
 
 impl Default for Flaky {
@@ -77,6 +78,14 @@ impl<R: ?Sized> Flaky<R> {
             inner,
             fail: AtomicBool::new(false),
             failing: None,
+            unread: None,
+        }
+    }
+
+    fn unread_while(inner: Arc<R>, unread: &'static AtomicBool) -> Self {
+        Self {
+            unread: Some(unread),
+            ..Self::on(inner)
         }
     }
 
@@ -114,6 +123,12 @@ impl<R: Repository + ?Sized> Repository for Flaky<R> {
     }
 
     fn marked(&self) -> Result<Vec<String>, StoreError> {
+        if self
+            .unread
+            .is_some_and(|unread| unread.load(Ordering::SeqCst))
+        {
+            return Err(StoreError("the marks are not read".into()));
+        }
         self.inner.marked()
     }
 
@@ -548,7 +563,7 @@ fn the_start_derives_each_marked_scope_and_fails_where_it_fails() {
         .expect("the start fails");
     assert_eq!(
         error,
-        StoreError("dc: store: the store is full; lab: store: the store is full".into())
+        StoreError("dc: the store is full; lab: the store is full".into())
     );
     assert_eq!(repository.marked().unwrap(), ["dc", "lab"]);
 
@@ -596,7 +611,7 @@ fn the_application_does_not_open_where_a_marked_scope_does_not_derive() {
     assert!(matches!(error, OpenError::Derive(_)), "{error:?}");
     assert_eq!(
         error.to_string(),
-        "a marked scope did not derive: lab: store: the store is full"
+        "a marked scope did not derive: store: lab: the store is full"
     );
     assert_eq!(database.marked().unwrap(), ["lab"]);
 
@@ -798,8 +813,9 @@ fn the_prune_after_a_run_derives_every_marked_scope_after_one_that_fails() {
     assert!(logged.contains(&id), "{logged}");
     assert!(logged.contains("scope dc "), "{logged}");
     assert!(logged.contains("the store is full"), "{logged}");
-    // `lab` derives after `dc` fails and was logged; the deadline only guards a derivation that
-    // never comes.
+    // `app` logs the failure of `dc` once it tried every marked scope, so `lab` is derived by
+    // now. The loop holds only for an `app` that logs each failure as it happens; its deadline
+    // guards a derivation that never comes.
     let deadline = std::time::Instant::now() + Duration::from_secs(60);
     while database.marked().unwrap() != ["dc"] {
         assert!(
@@ -851,7 +867,43 @@ fn a_start_derives_every_other_marked_scope_then_fails_naming_each_failure() {
     assert!(matches!(error, OpenError::Derive(_)), "{error:?}");
     assert_eq!(
         error.to_string(),
-        "a marked scope did not derive: dc: store: the store is full"
+        "a marked scope did not derive: store: dc: the store is full"
     );
     assert_eq!(database.marked().unwrap(), ["dc"]);
+}
+
+/// Set while the repository of
+/// `a_prune_whose_marked_scopes_are_not_read_is_logged_once_and_fails_nothing` reads no marked
+/// scope.
+static UNREAD: AtomicBool = AtomicBool::new(false);
+
+// Verifies: API-subject-data-ends-after-absence
+/// A prune after which the marked scopes are not read derives none, logs that once by the error of
+/// the store, and fails nothing of the prune (§35).
+#[test]
+fn a_prune_whose_marked_scopes_are_not_read_is_logged_once_and_fails_nothing() {
+    let dir = TempDir::new().unwrap();
+    let key = dir.path().join("scout.key");
+    app::create_key(&key).unwrap();
+    let config = app::Config::new(dir.path().join("scout.db"), key);
+    let database = ended_in_dc_and_lab(&config);
+    let (sender, logs) = mpsc::channel();
+    let sender = Mutex::new(sender);
+    let parts = Parts {
+        repository: |repository| Arc::new(Flaky::unread_while(repository, &UNREAD)),
+        log: Arc::new(move |message: &str| {
+            sender.lock().unwrap().send(message.to_owned()).unwrap();
+        }),
+        ..common::idle()
+    };
+    let app = App::open(&config, parts).unwrap();
+
+    UNREAD.store(true, Ordering::SeqCst);
+    let pruned = app.prune();
+    UNREAD.store(false, Ordering::SeqCst);
+    assert!(pruned.is_ok(), "{pruned:?}");
+    let logged = logs.try_recv().expect("the marks not read were not logged");
+    assert!(logged.contains("the marks are not read"), "{logged}");
+    assert!(logs.try_recv().is_err(), "logged more than once");
+    assert_eq!(database.marked().unwrap(), ["dc", "lab"]);
 }

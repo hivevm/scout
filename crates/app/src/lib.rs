@@ -47,15 +47,13 @@ pub fn in_memory() -> Core {
 /// error, or where the marked scopes are not read; the start then fails.
 pub fn core_on(repository: Arc<dyn Repository>) -> Result<Core, StoreError> {
     let core = Core::new(repository, derivers());
-    let failures = core
-        .derive_every_marked()
-        .map_err(|error| StoreError(error.to_string()))?;
+    let failures = core.derive_every_marked()?;
     if failures.is_empty() {
         return Ok(core);
     }
     let named: Vec<String> = failures
         .iter()
-        .map(|(scope, error)| format!("{scope}: {error}"))
+        .map(|(scope, error)| format!("{scope}: {}", error.0))
         .collect();
     Err(StoreError(named.join("; ")))
 }
@@ -161,7 +159,7 @@ impl fmt::Display for OpenError {
             Self::Key(error) => error.fmt(f),
             Self::Store(error) => error.fmt(f),
             Self::Keyring(error) => error.fmt(f),
-            Self::Derive(error) => write!(f, "a marked scope did not derive: {}", error.0),
+            Self::Derive(error) => write!(f, "a marked scope did not derive: {error}"),
         }
     }
 }

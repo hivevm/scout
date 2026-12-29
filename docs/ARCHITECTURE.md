@@ -624,15 +624,14 @@ fails there leaves its scope marked and is logged
 The server prunes at the end of each run: its driver prunes once in the run's thread, after the
 run's status reads completed, through the repository's one connection, and then derives. One
 function of `app` prunes, derives, and logs, for the driver and for `App::prune`, which only
-tests call. A prune that fails is logged to the standard
-error by the run and the store's error, derives nothing, and fails nothing of the run. The
-derivation after a prune derives every marked scope in the order of their names, also after one
-that fails: `derive_every_marked` of the core returns each failure by its scope, and `app` logs
-one line for each, by the run, the scope, and the store's error. A scope that failed stays
-marked; a wave of a run of it derives it, as do a batch that holds it and the next prune. The
-next start derives every marked scope the same way, then does not start while one of them
-failed, and names each that failed. The repository grows only through runs and corrections by
-hand, so no timer prunes.
+tests call. A prune that fails is logged to the standard error by the run and the store's error,
+derives nothing, and fails nothing of the run. The derivation after a prune derives every marked
+scope in the order of their names, also after one that fails: `derive_every_marked` of the core
+returns each failure by its scope, and `app` logs one line for each, by the scope, the run where
+there is one, and the store's error. A scope that failed stays marked; a wave of a run of it
+derives it, as do a batch that holds it and the next prune. The next start derives every marked
+scope the same way, then does not start while one of them failed, and names each that failed. The
+repository grows only through runs and corrections by hand, so no timer prunes.
 
 A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start ranges. The
 `Runner` of `core-app` begins it, and `app` drives it in a thread of its own, wave by wave: it asks
