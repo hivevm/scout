@@ -1,6 +1,6 @@
 # A merge by hand that names devices does not join a side that left while its device stayed
 
-**Observed:** Under the plan `docs/plan/subject-data-lifetime/`, the operator merges devices S and
+**Observed:** Under API-subject-data-ends-after-absence, the operator merges devices S and
 T by their device identifiers. The subject of T's switch then does not answer for longer than the
 retention and ends, while the merged device stays by S's subjects. The merged device keeps T's
 identifier as an alias, by

@@ -45,7 +45,10 @@ none. Few entries that hold beat many that are skimmed; which go is
   that cannot tell it apart. Two retentions both of 90 days hid a swap (ticket 13 of
   `endpoints-from-mac-and-arp-tables`), a fixture of unicast MAC addresses alone hid a lost class
   (ticket 10), and two survivors called equivalent or unreachable were neither (tickets 07 and
-  09).
+  09). It still recurs: in ticket 01 of `subject-data-lifetime`, two subjects that ended at one
+  prune would have hidden a step that writes the wrong subject, and no fixture stored a link set
+  by hand, or a correction under the subject of an answer, so one round found the exemption
+  missing for a link and the next found it untested for an answer.
 - **A name with a rule is a type that keeps it** — a value that a rule constrains, such as the name
   of a scope or of a token, is a type whose constructor checks the rule, and a port takes that
   type. A rule that each caller had to remember was missed twice in ticket 06 of `snmp-discovery`:
