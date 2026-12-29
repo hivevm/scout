@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
 
-use crate::Observation;
+use crate::{Observation, kinds};
 
 impl Observation {
     /// The run of its source, empty where it names no source.
@@ -29,6 +29,12 @@ impl Observation {
         self.kind
             .as_ref()
             .is_some_and(|k| k.name == name && k.version == version)
+    }
+
+    /// Whether it is a correction by hand: of a kind of [`kinds::BY_HAND`].
+    #[must_use]
+    pub fn is_by_hand(&self) -> bool {
+        kinds::BY_HAND.iter().any(|&kind| self.is(kind))
     }
 }
 
