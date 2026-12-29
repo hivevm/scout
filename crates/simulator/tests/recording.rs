@@ -1170,6 +1170,109 @@ fn the_check_finds_a_link_local_or_a_loopback_address_not_made_up() {
     }
 }
 
+/// What a database stores of a switch that lists its own addresses and sees a neighbour by its
+/// management addresses, each as written, IPv4-mapped forms among them.
+fn of_addresses(own: &[&str], management: &[&str]) -> Vec<Observation> {
+    use core_model::kinds;
+    let mut observations: Vec<_> = own
+        .iter()
+        .map(|&address| {
+            let entry = Address {
+                address: address.into(),
+                interface_index: 1,
+                prefix_length: 8,
+            };
+            with(kinds::NET_ADDRESS, entry.encode_to_vec())
+        })
+        .collect();
+    let neighbour = Neighbor {
+        management_addresses: management.iter().map(|&a| a.into()).collect(),
+        chassis_id: "00:00:5e:00:01:08".into(),
+        ..Neighbor::default()
+    };
+    observations.push(with(kinds::NEIGHBOR, neighbour.encode_to_vec()));
+    observations
+}
+
+/// The management addresses of the neighbour of a made-up recording.
+fn management_of(made: &[Observation]) -> Vec<String> {
+    let [neighbour] = of_kind::<Neighbor>(made, core_model::kinds::NEIGHBOR)
+        .try_into()
+        .unwrap();
+    neighbour.management_addresses
+}
+
+// Verifies: Q-6
+/// An IPv4-mapped link-local address, which its readers read as the link-local address it embeds,
+/// is made up as the IPv4-mapped form of a link-local one in `169.254.0.0/24`, which names no
+/// device either; and the check finds nothing.
+#[test]
+fn a_mapped_link_local_address_is_made_up_as_a_link_local_one() {
+    use core_model::kinds::identifier::names_no_device;
+    let made = anonymize(&of_addresses(&[], &["::ffff:169.254.0.7"])).unwrap();
+    let management = management_of(&made);
+    assert_eq!(management, ["::ffff:169.254.0.1"]);
+    assert!(names_no_device(&management[0]));
+    assert_eq!(suspicious(&made), Vec::<String>::new());
+}
+
+// Verifies: Q-6
+/// An IPv4-mapped loopback address in a device's own list is made up as the IPv4-mapped form of a
+/// loopback one in `127.0.0.0/24`, which the own list leaves out as well; and the check finds
+/// nothing.
+#[test]
+fn a_mapped_loopback_address_is_made_up_as_one_the_own_list_leaves_out() {
+    use core_model::kinds;
+    let made = anonymize(&of_addresses(&["::ffff:127.0.0.7"], &[])).unwrap();
+    let [own] = of_kind::<Address>(&made, kinds::NET_ADDRESS)
+        .try_into()
+        .unwrap();
+    assert_eq!(own.address, "::ffff:127.0.0.1");
+    assert!(kinds::identifier::left_out_of_own(&own.address));
+    assert_eq!(suspicious(&made), Vec::<String>::new());
+}
+
+// Verifies: Q-6
+/// The IPv4-mapped unspecified address stays, as the unspecified addresses stay, and names no
+/// device; and the check finds nothing.
+#[test]
+fn the_mapped_unspecified_address_stays() {
+    use core_model::kinds::identifier::names_no_device;
+    let made = anonymize(&of_addresses(&[], &["::ffff:0.0.0.0"])).unwrap();
+    let management = management_of(&made);
+    assert_eq!(management, ["::ffff:0.0.0.0"]);
+    assert!(names_no_device(&management[0]));
+    assert_eq!(suspicious(&made), Vec::<String>::new());
+}
+
+// Verifies: Q-6
+/// Any other IPv4-mapped address is made up as the IPv4-mapped form of the address made up for the
+/// IPv4 address it embeds, so the mapped and the plain form of one address stay one, in
+/// `192.0.2.0/24`, numbered after the address of the subject; and the check finds nothing.
+#[test]
+fn a_mapped_address_is_made_up_as_the_mapped_form_of_its_ipv4_address() {
+    let real = ["::ffff:198.51.100.7", "198.51.100.7"];
+    let made = anonymize(&of_addresses(&[], &real)).unwrap();
+    assert_eq!(management_of(&made), ["::ffff:192.0.2.2", "192.0.2.2"]);
+    assert_eq!(suspicious(&made), Vec::<String>::new());
+}
+
+// Verifies: Q-6
+/// An IPv4-mapped address not made up is found, read as the IPv4 address it embeds.
+#[test]
+fn the_check_finds_a_mapped_address_not_made_up() {
+    use core_model::kinds;
+    let mut made = anonymize(&of_addresses(&[], &["::ffff:198.51.100.7"])).unwrap();
+    let neighbour = made.pop().unwrap();
+    let mut entry = Neighbor::decode(neighbour.payload.as_slice()).unwrap();
+    entry.management_addresses = vec!["::ffff:198.51.100.7".into()];
+    let found = suspicious(&[with(kinds::NEIGHBOR, entry.encode_to_vec())]).join("\n");
+    assert!(
+        found.contains("::ffff:198.51.100.7"),
+        "::ffff:198.51.100.7 is not found in:\n{found}"
+    );
+}
+
 // Verifies: Q-6
 /// The made-up virtual MACs are `00:00:5e:00:01:01` to `00:00:5e:00:01:ff`, the 255 virtual MACs
 /// that VRRP for IPv4 has; one more is refused, not wrapped.

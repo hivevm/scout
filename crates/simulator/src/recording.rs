@@ -23,7 +23,10 @@
 //!   first `/24` that RFC 3927 keeps from hosts, or by `fe80::1` on; an IPv4 loopback one by
 //!   `127.0.0.1` on; any other IPv4 one by `192.0.2.1` on and IPv6 one by `2001:db8::1` on, the
 //!   documentation ranges of RFC 5737 and RFC 3849; the unspecified addresses, `::1`, and an empty
-//!   one stay;
+//!   one stay; and as its readers read an address in its canonical form, an IPv4-mapped one
+//!   (RFC 4291 §2.5.5.2) by the IPv4-mapped form of the address made up for the IPv4 one it
+//!   embeds, so `::ffff:169.254.0.7` by `::ffff:169.254.0.1` where it comes first, while
+//!   `::ffff:0.0.0.0` stays;
 //! - the name of the scope by `lab`, the system name by `switch-1` on, a neighbour's name by
 //!   `neighbour-1` on, and a serial number by `SERIAL-1` on;
 //! - the name of an interface that has a MAC by `eth` and the number it ends in, so that the index
@@ -308,49 +311,55 @@ impl Made {
         }
     }
 
-    /// The made-up address of a real one, of the same class: a link-local one in `169.254.0.0/24`
-    /// or `fe80::/112`, a loopback one in `127.0.0.0/24`, and any other in `192.0.2.0/24` or
-    /// `2001:db8::/32`, numbered from 1 within its class; the unspecified addresses and `::1`
-    /// stay.
+    /// The made-up address of a real one, of the class its readers read in its canonical form: a
+    /// link-local one in `169.254.0.0/24` or `fe80::/112`, a loopback one in `127.0.0.0/24`, and
+    /// any other in `192.0.2.0/24` or `2001:db8::/32`, numbered from 1 within its class; an
+    /// IPv4-mapped one as the IPv4-mapped form of the address made up for the IPv4 address it
+    /// embeds; the unspecified addresses, their IPv4-mapped form, and `::1` stay.
     fn address(&mut self, real: IpAddr) -> Result<IpAddr, RecordingError> {
-        if real.is_unspecified() || real.is_loopback() && real.is_ipv6() {
+        if real.to_canonical().is_unspecified() || real.is_loopback() && real.is_ipv6() {
             return Ok(real);
         }
         match real {
-            IpAddr::V4(v4) => {
-                let net = if v4.is_link_local() {
-                    [169, 254, 0]
-                } else if v4.is_loopback() {
-                    [127, 0, 0]
-                } else {
-                    [192, 0, 2]
-                };
-                let [a, b, c] = net;
-                made_up(self.v4.entry(net).or_default(), &v4, |n| {
-                    u8::try_from(n)
-                        .ok()
-                        .filter(|&n| n < 255)
-                        .map(|n| Ipv4Addr::new(a, b, c, n))
-                        .ok_or_else(|| {
-                            error(format!("more IPv4 addresses than {a}.{b}.{c}.0/24 holds"))
-                        })
-                })
-                .map(IpAddr::V4)
-            }
-            IpAddr::V6(v6) => {
-                let (first, second) = if v6.is_unicast_link_local() {
-                    (0xfe80, 0)
-                } else {
-                    (0x2001, 0xdb8)
-                };
-                made_up(self.v6.entry(first).or_default(), &v6, |n| {
-                    let n =
-                        u16::try_from(n).map_err(|_| error("more IPv6 addresses than made up"))?;
-                    Ok(Ipv6Addr::new(first, second, 0, 0, 0, 0, 0, n))
-                })
-                .map(IpAddr::V6)
-            }
+            IpAddr::V4(v4) => self.v4_address(v4).map(IpAddr::V4),
+            IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+                Some(v4) => self
+                    .v4_address(v4)
+                    .map(|made| IpAddr::V6(made.to_ipv6_mapped())),
+                None => {
+                    let (first, second) = if v6.is_unicast_link_local() {
+                        (0xfe80, 0)
+                    } else {
+                        (0x2001, 0xdb8)
+                    };
+                    made_up(self.v6.entry(first).or_default(), &v6, |n| {
+                        let n = u16::try_from(n)
+                            .map_err(|_| error("more IPv6 addresses than made up"))?;
+                        Ok(Ipv6Addr::new(first, second, 0, 0, 0, 0, 0, n))
+                    })
+                    .map(IpAddr::V6)
+                }
+            },
         }
+    }
+
+    /// The made-up IPv4 address of a real one that is not unspecified, of the same class.
+    fn v4_address(&mut self, v4: Ipv4Addr) -> Result<Ipv4Addr, RecordingError> {
+        let net = if v4.is_link_local() {
+            [169, 254, 0]
+        } else if v4.is_loopback() {
+            [127, 0, 0]
+        } else {
+            [192, 0, 2]
+        };
+        let [a, b, c] = net;
+        made_up(self.v4.entry(net).or_default(), &v4, |n| {
+            u8::try_from(n)
+                .ok()
+                .filter(|&n| n < 255)
+                .map(|n| Ipv4Addr::new(a, b, c, n))
+                .ok_or_else(|| error(format!("more IPv4 addresses than {a}.{b}.{c}.0/24 holds")))
+        })
     }
 
     fn address_of(&mut self, text: &str) -> Result<String, RecordingError> {
@@ -858,7 +867,8 @@ fn is_made(name: &str, prefix: &str) -> bool {
 ///   `00005e0001`;
 /// - the kind is one it makes up, by its name and its version, and its payload decodes;
 /// - an IPv4 address is `0.0.0.0` or in `192.0.2.0/24`, `169.254.0.0/24`, or `127.0.0.0/24`, and
-///   an IPv6 address `::`, `::1`, or in `2001:db8::/32` or `fe80::/112`;
+///   an IPv6 address `::`, `::1`, or in `2001:db8::/32` or `fe80::/112`; an IPv4-mapped address
+///   is read in its canonical form, as the IPv4 address it embeds;
 /// - the scope is `lab`, a system name `switch-<n>`, a neighbour's name `neighbour-<n>`, a serial
 ///   number `SERIAL-<n>`, an interface with a MAC is named `eth<n>`, and an interface's or a local
 ///   port's description is `Uplink`, `Uplink <n>`, or `Port <n>`, each where set;
@@ -908,8 +918,8 @@ fn is_made_mac(digits: &str) -> bool {
 }
 
 /// Why a token of hex digits, `:`, `.`, `-`, and spaces looks like a real address, if it does.
-fn real_looking(token: &str) -> Option<String> {
-    let token = token.trim_matches(|c: char| ":.- ".contains(c));
+fn real_looking(raw: &str) -> Option<String> {
+    let token = raw.trim_matches(|c: char| ":.- ".contains(c));
     let pieces: Vec<&str> = token.split([':', '.', '-', ' ']).collect();
     for piece in &pieces {
         // At least twelve digits, and exactly twelve unless a letter is among them. Written so, as
@@ -928,20 +938,32 @@ fn real_looking(token: &str) -> Option<String> {
     if mac_in(6, 2) || mac_in(3, 4) {
         return Some(format!("the MAC {token}"));
     }
-    for word in token.split(' ') {
-        let word = word.trim_matches(|c: char| ":.-".contains(c));
+    let made_v4 = |v4: Ipv4Addr| {
+        let [a, b, c, _] = v4.octets();
+        v4.is_unspecified() || [[192, 0, 2], [169, 254, 0], [127, 0, 0]].contains(&[a, b, c])
+    };
+    for word in raw.split(' ') {
+        // A leading `::` is part of an IPv6 address, such as `::1` or `::ffff:192.0.2.1`.
+        let word = match word.strip_prefix("::") {
+            Some(_) => word.trim_end_matches(|c: char| ":.-".contains(c)),
+            None => word.trim_matches(|c: char| ":.-".contains(c)),
+        };
         if let Ok(v4) = word.parse::<Ipv4Addr>() {
-            let [a, b, c, _] = v4.octets();
-            let made = v4.is_unspecified()
-                || [[192, 0, 2], [169, 254, 0], [127, 0, 0]].contains(&[a, b, c]);
-            return (!made).then(|| format!("the IPv4 address {word}"));
+            return (!made_v4(v4)).then(|| format!("the IPv4 address {word}"));
         }
         if word.matches(':').count() >= 2
             && let Ok(v6) = word.parse::<Ipv6Addr>()
         {
-            let made = v6.is_unspecified()
-                || v6.segments()[..2] == [0x2001, 0xdb8]
-                || v6.segments()[..7] == [0xfe80, 0, 0, 0, 0, 0, 0];
+            // An IPv4-mapped address is read in its canonical form, as its IPv4 address.
+            let made = match v6.to_ipv4_mapped() {
+                Some(v4) => made_v4(v4),
+                None => {
+                    v6.is_unspecified()
+                        || v6.is_loopback()
+                        || v6.segments()[..2] == [0x2001, 0xdb8]
+                        || v6.segments()[..7] == [0xfe80, 0, 0, 0, 0, 0, 0]
+                }
+            };
             return (!made).then(|| format!("the IPv6 address {word}"));
         }
     }
