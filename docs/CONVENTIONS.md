@@ -49,6 +49,17 @@ none. Few entries that hold beat many that are skimmed; which go is
   prune would have hidden a step that writes the wrong subject, and no fixture stored a link set
   by hand, or a correction under the subject of an answer, so one round found the exemption
   missing for a link and the next found it untested for an answer.
+- **A test of a recording pins what its rule decides, not what the file happens to hold** — a
+  test that shows a rule on a recording of a real device finds the device or the entry it
+  asserts by its identifier, and asserts a count or a position only where its rule decides
+  it. What a recording holds as a whole, the count of its observations and the devices and
+  links it derives, stands in the tests that pin the recording (`RECORDINGS` of
+  `crates/simulator/tests/recording.rs` and
+  `recorded_zyxel_forwarding_table_gives_its_endpoints`), which a new recording is expected
+  to change. A new recording of the same device adds what the readers learned since: in
+  ticket 11 of `endpoints-from-mac-and-arp-tables` the two `r1_` tests of the identity rules
+  asked for exactly one derived device and failed on the 17 endpoints, though their rule had
+  not changed, and went to the maintainer with the stop.
 - **A name with a rule is a type that keeps it** — a value that a rule constrains, such as the name
   of a scope or of a token, is a type whose constructor checks the rule, and a port takes that
   type. A rule that each caller had to remember was missed twice in ticket 06 of `snmp-discovery`:
