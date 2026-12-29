@@ -2559,7 +2559,8 @@ fn recorded_switch(recording: &str) -> Device {
 }
 
 /// R1 from a recording: the switch answers no ENTITY-MIB, so it has no component and no serial
-/// number, and it is known by its engine ID. Gives the device for what its recording adds.
+/// number, and it is known by its engine ID; its system names its vendor and model. Gives the
+/// device for what its recording adds.
 fn recorded_device_is_known_by_its_engine_id(recording: &str) -> Device {
     let device = &recorded_switch(recording);
     assert!(device.components.is_empty());
@@ -2567,6 +2568,8 @@ fn recorded_device_is_known_by_its_engine_id(recording: &str) -> Device {
     assert!(device.conflicts.is_empty());
     assert_eq!(device.id.0, "lab/engine-id=8000037a03020000000001");
     assert_eq!(device.device_type, "switch");
+    assert_eq!(device.vendor, "Zyxel");
+    assert_eq!(device.model, "GS1915-26HPv2");
     assert_eq!(
         device.identifiers,
         [
@@ -2592,13 +2595,11 @@ fn r1_the_recorded_device_without_components_is_known_by_its_engine_id() {
 }
 
 // Verifies: G-3 G-4 G-5 Q-6
-/// R1 from the recording by v3: the result R1 gives the recording by v2c, and the vendor and model
-/// named by the reader of its run. Anonymized recordings cannot show that both are of one device.
+/// R1 from the recording by v3: the result R1 gives the recording by v2c. Anonymized recordings
+/// cannot show that both are of one device.
 #[test]
-fn r1_the_recording_by_v3_gives_the_result_of_v2c_with_vendor_and_model() {
-    let device = recorded_device_is_known_by_its_engine_id(V3);
-    assert_eq!(device.vendor, "Zyxel");
-    assert_eq!(device.model, "GS1915-26HPv2");
+fn r1_the_recording_by_v3_gives_the_result_of_v2c() {
+    recorded_device_is_known_by_its_engine_id(V3);
 }
 
 // Verifies: G-3 G-5
