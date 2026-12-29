@@ -448,6 +448,9 @@ fn a_prune_that_fails_leaves_the_run_completed_and_is_logged_once() {
     assert_eq!(logged.len(), 1, "{logged:?}");
     assert!(logged[0].contains(&id), "{logged:?}");
     assert!(logged[0].contains("database is locked"), "{logged:?}");
+    // `scripts/load-test.sh` waits for a line that starts so.
+    let failed = format!("the prune after the run {id} failed: ");
+    assert!(logged[0].starts_with(&failed), "{logged:?}");
     assert_eq!(completed(&app, &id), before);
 }
 

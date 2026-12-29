@@ -35,13 +35,14 @@
 # It refuses to start where the limit of open files, ulimit -n, is below the devices and 64, since
 # the simulator opens a socket per device. A run that does not complete within five hours, or
 # LOAD_TEST_RUN_DEADLINE_S, fails it, and so does a prune after a run that failed, or whose line
-# the server has not logged within that time after the run. The duration of a run ends where its
+# the server has not logged within that time after the run, or a derivation after it that failed,
+# in one scope or as a whole. The duration of a run ends where its
 # status reads completed, and so leaves the prune out. LOAD_TEST_ENDPOINTS, from 0 to 255, is
 # passed to the simulator as --endpoints, which gives each device that many endpoints and the
 # tables that learn and resolve them; where it is not set, the simulator is started without the
 # flag, and serves no table.
-# Exit code 0 when both runs and the prunes after them completed, 1 when a step failed, 2 on an
-# argument it does not read.
+# Exit code 0 when both runs, the prunes after them, and the derivations after those completed, 1
+# when a step failed, 2 on an argument it does not read.
 
 set -uo pipefail
 
@@ -239,7 +240,7 @@ size_of() {
 
 # run <n> — starts a run, waits for it and the prune after it, and keeps its numbers as run<n>_*.
 run() {
-  local n="$1" started body id status ended pruned ms
+  local n="$1" started body id status ended pruned ms failed
   echo "==> run $n"
   started="$(now_ms)"
   body="$(call POST /runs '{"scope":"load"}')"
@@ -263,6 +264,10 @@ run() {
     fail "the prune after run $n: ${pruned#scout: }"
   printf -v "run${n}_prune_ms" '%s' "${BASH_REMATCH[1]}"
   printf -v "run${n}_derive_ms" '%s' "${BASH_REMATCH[2]}"
+  # The server logs a derivation that failed, in one scope or as a whole, before that line.
+  failed="^scout: the derivation \(of the scope .* \)\?after the prune after the run $id failed"
+  failed="$(grep -m1 -e "$failed" "$work/scout.log")" &&
+    fail "the derivation after run $n: ${failed#scout: }"
   printf -v "run${n}_done" '%s' "$(count_list "$status" "done")"
   printf -v "run${n}_failed" '%s' "$(grep -o '"target":' <<<"$status" | wc -l)"
   printf -v "run${n}_devices" '%s' "$(field "$(call GET '/devices?limit=1')" total)"

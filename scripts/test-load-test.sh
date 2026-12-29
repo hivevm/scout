@@ -17,9 +17,11 @@
 #   - that it stops the processes it started, and removes its work directory unless --work names
 #     one;
 #   - that it passes --endpoints to the simulator where LOAD_TEST_ENDPOINTS is set, and only there;
+#   - that it waits for the line of the prune after each run, where the server logs it late;
 #   - that a step the API refuses, a run that does not complete within the deadline, a prune
-#     after a run that failed, and a limit of open files too low for the devices fail it, and an
-#     argument it does not read exits 2;
+#     after a run that failed or whose line does not come within the deadline, a derivation after
+#     it that failed, in one scope or as a whole, and a limit of open files too low for the devices
+#     fail it, and an argument it does not read exits 2;
 #   - that it reads --devices, --seed, and --snmp-port in base 10, and refuses with exit 2 a value
 #     beyond its range before anything starts, a value that would wrap included.
 #
@@ -96,9 +98,20 @@ case "$1 $2" in
   "token create") head -c 1000 /dev/zero > "$6"; echo "FAKE-token-of-the-stub" ;;
   "serve --config")
     echo "listening on 127.0.0.1:1"
+    after="after the prune after the run run-1 failed: store: the store is full"
+    case "${STUB_DERIVATION_FAILS:-}" in
+      scope) echo "scout: the derivation of the scope load $after" ;;
+      whole) echo "scout: the derivation $after" ;;
+    esac
     if [[ -n "${STUB_PRUNE_FAILS:-}" ]]; then
       echo "scout: the prune after the run run-1 failed: store: database is locked"
-    else
+    elif [[ -n "${STUB_LATE_PRUNE_LINE:-}" ]]; then
+      # Logged once the load test waits for it: after the first run completed.
+      (sleep 1
+        echo "scout: the prune after the run run-1 took 12.500 ms, the derivation after it 0.034 ms"
+        echo "scout: the prune after the run run-2 took 56.250 ms, the derivation after it 78.000 ms"
+      ) &
+    elif [[ -z "${STUB_NO_PRUNE_LINE:-}" ]]; then
       echo "scout: the prune after the run run-1 took 12.500 ms, the derivation after it 0.034 ms"
       echo "scout: the prune after the run run-2 took 56.250 ms, the derivation after it 78.000 ms"
     fi
@@ -218,6 +231,31 @@ check "a prune after a run that failed fails the load test" test "$rc" -eq 1
 check "the failure names the prune and its error" \
   holds "the prune after run 1: the prune after the run run-1 failed: store: database is locked"
 check "the processes are stopped after a failed prune too" stopped "$d"
+
+d="$(root late)"
+STUB_LATE_PRUNE_LINE=1 run "$d" --devices 3
+check "the load test waits for the line of the prune after each run" test "$rc" -eq 0
+check "the report names the time of the prune logged after the run" \
+  test -n "$(grep -E '^prune after \(ms\) +12\.500 +56\.250$' <<< "$out")"
+check "the report names the time of the derivation logged after the run" \
+  test -n "$(grep -E '^derivation after \(ms\) +0\.034 +78\.000$' <<< "$out")"
+
+d="$(root silent)"
+STUB_NO_PRUNE_LINE=1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
+check "a prune whose line does not come in time fails the load test" test "$rc" -eq 1
+check "the failure names the prune not logged" holds "no prune after run 1 was logged"
+check "the processes are stopped after a prune not logged too" stopped "$d"
+
+for whole in scope whole; do
+  d="$(root "derivation-$whole")"
+  STUB_DERIVATION_FAILS=$whole run "$d" --devices 3
+  check "a derivation after a run that failed ($whole) fails the load test" test "$rc" -eq 1
+  check "the failure names the derivation and its error ($whole)" \
+    holds "the derivation after run 1: the derivation"
+  check "the failure names the run of the derivation ($whole)" \
+    holds "after the prune after the run run-1 failed: store: the store is full"
+  check "the processes are stopped after a failed derivation too ($whole)" stopped "$d"
+done
 
 d="$(root running)"
 STUB_RUNNING=1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3

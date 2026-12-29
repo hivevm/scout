@@ -686,6 +686,11 @@ fn a_derivation_after_a_prune_that_fails_leaves_its_scope_marked_and_is_logged_o
         assert!(logged.contains(&id), "{logged}");
         assert!(logged.contains(&format!("scope {scope} ")), "{logged}");
         assert!(logged.contains("the store is full"), "{logged}");
+        // `scripts/load-test.sh` fails on a line that starts so.
+        let failed = format!(
+            "the derivation of the scope {scope} after the prune after the run {id} failed: "
+        );
+        assert!(logged.starts_with(&failed), "{logged}");
     }
     took_after(&logs, &id);
     let in_lab = ObservationQuery {
