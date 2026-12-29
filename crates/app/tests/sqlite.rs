@@ -328,6 +328,20 @@ fn after_the_run(pruned: &Receiver<Result<usize, StoreError>>) -> Result<usize, 
         .expect("no prune after the run")
 }
 
+/// What `App::prune` returned, which it pruned by the watched prune of the parts, once.
+fn by_the_parts(
+    app: &App,
+    pruned: &Receiver<Result<usize, StoreError>>,
+) -> Result<usize, StoreError> {
+    let result = app.prune();
+    assert_eq!(
+        pruned.try_recv(),
+        Ok(result.clone()),
+        "not pruned by the parts"
+    );
+    result
+}
+
 // Verifies: API-subject-data-ends-after-absence
 /// A server on the default retention prunes its old changes when a run completes, without anyone
 /// calling the prune, and keeps the lists in force of the subject.
@@ -356,7 +370,11 @@ fn a_completed_run_prunes_the_changes_older_than_the_retention() {
     let id = start_run(&app);
     assert_eq!(after_the_run(&pruned).unwrap(), 1);
     assert!(completed(&app, &id).completed);
-    assert_eq!(app.prune().unwrap(), 0, "the change outlived the run");
+    assert_eq!(
+        by_the_parts(&app, &pruned).unwrap(),
+        0,
+        "the change outlived the run"
+    );
     // A batch of another subject derives the scope anew, from what the prune kept.
     let observations = vec![reachable("o3", "192.0.2.11", true)];
     app.core().submit(Batch { observations }).unwrap();
@@ -406,7 +424,7 @@ fn the_prune_after_a_run_removes_by_the_configured_retention() {
     assert!(completed(&app, &id).completed);
     clock.advance(2 * DAY);
     assert_eq!(
-        app.prune().unwrap(),
+        by_the_parts(&app, &pruned).unwrap(),
         1,
         "the change of 29 days did not stay"
     );
@@ -452,6 +470,37 @@ fn a_prune_that_fails_leaves_the_run_completed_and_is_logged_once() {
     let failed = format!("the prune after the run {id} failed: ");
     assert!(logged[0].starts_with(&failed), "{logged:?}");
     assert_eq!(completed(&app, &id), before);
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// `App::prune` prunes by the prune of the parts: one that fails returns its error, is logged once
+/// by the log of the parts, and derives nothing after it, so a marked scope stays marked (§35).
+#[test]
+fn a_prune_of_the_application_that_fails_is_returned_logged_once_and_derives_nothing() {
+    let dir = TempDir::new().unwrap();
+    let config = config(&dir);
+    let logged = Arc::new(Mutex::new(Vec::new()));
+    let kept = logged.clone();
+    let parts = Parts {
+        prune: Arc::new(|_: &SqliteRepository, _| Err(StoreError("database is locked".into()))),
+        log: Arc::new(move |message: &str| kept.lock().unwrap().push(message.to_owned())),
+        ..common::idle()
+    };
+    let app = App::open(&config, parts).unwrap();
+    define_lab(&app);
+    // A batch stored beside the application marks `lab`, and nothing derives it yet.
+    let database = SqliteRepository::open(&config.database, Arc::new(SystemClock)).unwrap();
+    let observations = vec![reachable("o1", "192.0.2.10", true)];
+    database.append(&Batch { observations }).unwrap();
+    assert_eq!(database.marked().unwrap(), ["lab"]);
+    assert_eq!(app.prune(), Err(StoreError("database is locked".into())));
+    let logged = logged.lock().unwrap().clone();
+    assert_eq!(logged, ["the prune failed: store: database is locked"]);
+    assert_eq!(
+        database.marked().unwrap(),
+        ["lab"],
+        "it derived after the failed prune"
+    );
 }
 
 // Verifies: Q-5
@@ -578,7 +627,7 @@ fn a_prune_deletes_a_move_older_than_the_move_retention() {
     let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
     let mut config = config(&dir);
     config.retention = 30 * DAY;
-    let (app, _) = open_on(&config, &clock);
+    let (app, pruned) = open_on(&config, &clock);
     let t = now_ms(&clock);
     for (run, port) in [("r1", 4), ("r2", 5)] {
         app.core()
@@ -592,7 +641,7 @@ fn a_prune_deletes_a_move_older_than_the_move_retention() {
     let (_, moves) = results(&config);
     let times: Vec<i64> = moves.iter().map(|moved| moved.at_ms).collect();
     assert_eq!(times, [t, t + 86_400_000], "{moves:#?}");
-    app.prune().unwrap();
+    by_the_parts(&app, &pruned).unwrap();
     assert_eq!(
         results(&config).1,
         moves,
@@ -608,7 +657,7 @@ fn a_prune_deletes_a_move_older_than_the_move_retention() {
     // The changes of r1 and r2 go: their forwarding tables, 2 observations, as a list unchanged
     // since r1 was not stored again. The move of t goes too.
     assert_eq!(
-        app.prune().unwrap(),
+        by_the_parts(&app, &pruned).unwrap(),
         2 + 1,
         "the prune counts the move it deleted"
     );
@@ -646,14 +695,14 @@ fn a_prune_deletes_a_latest_location_left_longer_than_the_retention() {
         "the prune after the run deleted it"
     );
     clock.advance(90 * DAY);
-    app.prune().unwrap();
+    by_the_parts(&app, &pruned).unwrap();
     assert_eq!(
         results(&config).0,
         left,
         "left for exactly 90 days, it went"
     );
     clock.advance(DAY);
-    app.prune().unwrap();
+    by_the_parts(&app, &pruned).unwrap();
     assert_eq!(results(&config).0, [], "left for 91 days, it stayed");
 }
 
@@ -666,7 +715,7 @@ fn a_prune_keeps_the_latest_location_of_a_device_still_placed() {
     let dir = TempDir::new().unwrap();
     let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
     let config = config(&dir);
-    let (app, _) = open_on(&config, &clock);
+    let (app, pruned) = open_on(&config, &clock);
     app.core()
         .submit(forwarding(&clock, "r1", Some(5)))
         .unwrap();
@@ -679,7 +728,7 @@ fn a_prune_keeps_the_latest_location_of_a_device_still_placed() {
         .submit(forwarding(&clock, "r2", Some(5)))
         .unwrap();
     assert_eq!(again.stored, Vec::<String>::new());
-    app.prune().unwrap();
+    by_the_parts(&app, &pruned).unwrap();
     assert_eq!(results(&config).0, placed);
 }
 
@@ -691,12 +740,12 @@ fn the_prune_of_the_application_derives_the_scope_it_marked() {
     let dir = TempDir::new().unwrap();
     let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
     let config = config(&dir);
-    let (app, _) = open_on(&config, &clock);
+    let (app, pruned) = open_on(&config, &clock);
     let observations = vec![reachable("o1", "192.0.2.10", true)];
     app.core().submit(Batch { observations }).unwrap();
     assert_eq!(devices(&app).len(), 1);
     clock.advance(91 * DAY);
-    assert_eq!(app.prune().unwrap(), 1);
+    assert_eq!(by_the_parts(&app, &pruned).unwrap(), 1);
     assert_eq!(devices(&app), [], "the marked scope was not derived");
     let repository = SqliteRepository::open(&config.database, Arc::new(SystemClock)).unwrap();
     assert!(repository.marked().unwrap().is_empty());
@@ -916,7 +965,7 @@ fn a_renumbered_stack_lists_its_current_members_once_its_old_subject_ended() {
     let dir = TempDir::new().unwrap();
     let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
     let config = config(&dir);
-    let (app, _) = open_on(&config, &clock);
+    let (app, pruned) = open_on(&config, &clock);
     let (a, b) = ("192.0.2.10", "192.0.2.11");
     let at_b = |run: &str| {
         let entries = vec![zyxel(), unit("S1"), unit("S2"), unit("S4")];
@@ -932,7 +981,7 @@ fn a_renumbered_stack_lists_its_current_members_once_its_old_subject_ended() {
     clock.advance(60 * DAY);
     unchanged(&app, at_b("r3"));
     clock.advance(30 * DAY);
-    assert!(app.prune().unwrap() > 0);
+    assert!(by_the_parts(&app, &pruned).unwrap() > 0);
     assert_eq!(serials(&app), ["S1", "S2", "S4"]);
     let after = devices(&app);
     assert_eq!(after[0].id, before[0].id);
@@ -978,7 +1027,7 @@ fn a_silent_router_loses_its_resolved_addresses_at_the_end_of_its_subject() {
     let dir = TempDir::new().unwrap();
     let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
     let config = config(&dir);
-    let (app, _) = open_on(&config, &clock);
+    let (app, pruned) = open_on(&config, &clock);
     app.core()
         .submit(forwarding(&clock, "r1", Some(5)))
         .unwrap();
@@ -992,7 +1041,7 @@ fn a_silent_router_loses_its_resolved_addresses_at_the_end_of_its_subject() {
         .submit(query(&clock, "r2", ROUTER, silent))
         .unwrap();
     clock.advance(30 * DAY + Duration::from_millis(1));
-    assert!(app.prune().unwrap() > 0);
+    assert!(by_the_parts(&app, &pruned).unwrap() > 0);
     let learned = Identifier::of(identifier::LEARNED_MAC, MAC_E);
     let found = devices(&app);
     assert!(
@@ -1066,7 +1115,7 @@ fn an_address_no_longer_asked_stops_keeping_its_device_from_turning_silent() {
     let dir = TempDir::new().unwrap();
     let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
     let config = config(&dir);
-    let (app, _) = open_on(&config, &clock);
+    let (app, pruned) = open_on(&config, &clock);
     let (a, b, c) = ("192.0.2.10", "192.0.2.11", "192.0.2.12");
     let d_at = |run: &str, address: &str| {
         let entries = vec![zyxel(), unit("S"), ge1(), failures(address, true)];
@@ -1090,7 +1139,7 @@ fn an_address_no_longer_asked_stops_keeping_its_device_from_turning_silent() {
     unchanged(&app, d_at("r2", b));
     unchanged(&app, c_sees_b("r2"));
     clock.advance(30 * DAY + Duration::from_millis(1));
-    assert!(app.prune().unwrap() > 0);
+    assert!(by_the_parts(&app, &pruned).unwrap() > 0);
     let found = devices(&app);
     let d = found
         .iter()
