@@ -9,10 +9,11 @@
 //! A network of `k` endpoints per device gives each device `k` access ports after the four, `ge5`
 //! on, each with one endpoint, whose MAC address and IPv4 address are made from the seed and the
 //! device's place. Each such device serves a forwarding table, BRIDGE-MIB's, that holds its own
-//! MAC address as `self`, the MAC address of each other device learned at the ring port that leads
-//! to it, `ge1` for the nearer half of the ring onwards and `ge2` for the rest, and its endpoints
-//! learned at their access ports; and a resolution table, IP-MIB's, that resolves the address of
-//! each of its endpoints. A network of no endpoints serves no table.
+//! MAC address as `self`, the MAC address of each LLDP neighbour learned at the port that faces
+//! it, a neighbour reported at two ports, as in a ring of two, at the first alone, and its
+//! endpoints learned at their access ports, so that the table grows with the endpoints and not
+//! with the network; and a resolution table, IP-MIB's, that resolves the address of each of its
+//! endpoints. A network of no endpoints serves no table.
 //!
 //! [`recording`] writes and reads the recording of a real device, anonymized, which the tests of
 //! the domain modules derive from.
@@ -125,15 +126,10 @@ pub fn network(
                 name: name(other),
                 address: address(other),
             };
-            let mut neighbours = Vec::new();
-            if count >= 2 {
-                neighbours.push(facing(1, (i + 1) % count, "ge2"));
-                neighbours.push(facing(2, (i + count - 1) % count, "ge1"));
-            }
-            if stride > 0 {
-                neighbours.push(facing(3, (i + stride) % count, "ge4"));
-                neighbours.push(facing(4, (i + count - stride) % count, "ge3"));
-            }
+            let neighbours = faces(count, stride, i)
+                .into_iter()
+                .map(|(local, other, port)| facing(local, other, port))
+                .collect();
             let device = Device {
                 name: name(i),
                 engine_id: [
@@ -151,13 +147,29 @@ pub fn network(
         })
         .collect();
     let tables = (0..count)
-        .map(|i| (endpoints > 0).then(|| tables(count, i, endpoints, salt)))
+        .map(|i| (endpoints > 0).then(|| tables(count, stride, i, endpoints, salt)))
         .collect();
     Ok(Network {
         devices,
         stride,
         tables,
     })
+}
+
+/// The LLDP neighbours of the device at place `i` of `count`, each by the local port that faces
+/// it, its place, and its port that faces back: the ring, and the chord of `stride` where it is
+/// above 0.
+fn faces(count: usize, stride: usize, i: usize) -> Vec<(u32, usize, &'static str)> {
+    let mut faces = Vec::new();
+    if count >= 2 {
+        faces.push((1, (i + 1) % count, "ge2"));
+        faces.push((2, (i + count - 1) % count, "ge1"));
+    }
+    if stride > 0 {
+        faces.push((3, (i + stride) % count, "ge4"));
+        faces.push((4, (i + count - stride) % count, "ge3"));
+    }
+    faces
 }
 
 /// The MAC address of the device at place `i`, `0` for the device itself and `e` for its
@@ -167,22 +179,21 @@ fn mac(salt: u64, i: usize, e: u8) -> [u8; 6] {
     [0x02, salt.to_le_bytes()[0], a, b, c, e]
 }
 
-/// The tables of the device at place `i` of `count`, with `endpoints` endpoints at its ports from
-/// `ge5` on.
-fn tables(count: usize, i: usize, endpoints: u8, salt: u64) -> Tables {
-    let ring = (0..count).filter(|&j| j != i).map(|j| {
-        // `ge1` faces the next device, `ge2` the one before.
-        let port = if (j + count - i) % count <= count / 2 {
-            1
-        } else {
-            2
-        };
-        (mac(salt, j, 0), port)
-    });
-    let access = (1..=endpoints).map(|e| (mac(salt, i, e), 4 + u32::from(e)));
+/// The tables of the device at place `i` of `count`, with the chord of `stride`, and `endpoints`
+/// endpoints at its ports from `ge5` on.
+fn tables(count: usize, stride: usize, i: usize, endpoints: u8, salt: u64) -> Tables {
+    // Each neighbour at the port that faces it, one reported at two ports at the first alone.
+    let mut learned: Vec<([u8; 6], u32)> = Vec::new();
+    for (port, other, _) in faces(count, stride, i) {
+        let other = mac(salt, other, 0);
+        if learned.iter().all(|(m, _)| *m != other) {
+            learned.push((other, port));
+        }
+    }
+    learned.extend((1..=endpoints).map(|e| (mac(salt, i, e), 4 + u32::from(e))));
     let bridge = Bridge {
         ports: (1..=4 + u32::from(endpoints)).map(|p| (p, p)).collect(),
-        learned: ring.chain(access).collect(),
+        learned,
     };
     // From 10.0.0.0/8, each endpoint of the network an address of its own below 2^24 of them.
     let base = salt >> 40;
@@ -283,12 +294,14 @@ mod tests {
     }
 
     // Verifies: G-9 G-10
-    /// Each device of five learns the two after it at `ge1` and the two before it at `ge2`, and
-    /// its endpoints at `ge5` and `ge6`, which its bridge ports map to one to one; it resolves an
-    /// address of 10.0.0.0/8 to each endpoint, the endpoints of the network on consecutive ones.
+    /// Each device of five learns the next device at `ge1`, the one before at `ge2`, the devices of
+    /// its chord at `ge3` and `ge4`, and its endpoints at `ge5` and `ge6`, which its bridge ports
+    /// map to one to one, and no other device; it resolves an address of 10.0.0.0/8 to each
+    /// endpoint, the endpoints of the network on consecutive ones.
     #[test]
-    fn each_device_learns_the_others_at_the_ring_port_that_leads_to_them() {
+    fn each_device_learns_its_neighbours_at_the_port_that_faces_them() {
         let network = network(5, FIRST, 3, 2).unwrap();
+        assert_eq!(network.stride, 2);
         let tables: Vec<&Tables> = network.tables.iter().map(|t| t.as_ref().unwrap()).collect();
         let v4 = |address: &std::net::IpAddr| match address {
             std::net::IpAddr::V4(v4) => u32::from(*v4),
@@ -300,9 +313,9 @@ mod tests {
             let endpoints: Vec<_> = own.resolver.physical.iter().map(|e| e.2).collect();
             let mut expected = vec![
                 at(1, 1),
-                at(2, 1),
-                at(3, 2),
                 at(4, 2),
+                at(2, 3),
+                at(3, 4),
                 (endpoints[0], 5),
                 (endpoints[1], 6),
             ];
@@ -324,6 +337,55 @@ mod tests {
                 let n = u32::try_from(i * 2 + e).unwrap();
                 assert_eq!(v4(address), 0x0a00_0000 | ((first + n) & 0x00ff_ffff));
             }
+        }
+    }
+
+    /// Each device learns a device at the port where LLDP reports it, and a device reported at
+    /// two ports, as in a ring of two, at the first of them alone.
+    #[test]
+    fn each_device_learns_a_device_where_lldp_reports_it() {
+        for count in [2, 3, 4, 7, 50] {
+            let network = network(count, FIRST, 3, 1).unwrap();
+            let own: Vec<_> = network
+                .tables
+                .iter()
+                .map(|t| t.as_ref().unwrap().own)
+                .collect();
+            for ((_, device), tables) in network.devices.iter().zip(&network.tables) {
+                let mut expected: Vec<([u8; 6], u32)> = Vec::new();
+                for neighbour in &device.neighbours {
+                    let place = network
+                        .devices
+                        .iter()
+                        .position(|(a, _)| *a == neighbour.address);
+                    let mac = own[place.unwrap()];
+                    if expected.iter().all(|(m, _)| *m != mac) {
+                        expected.push((mac, neighbour.local_port));
+                    }
+                }
+                let learned = &tables.as_ref().unwrap().bridge.learned;
+                assert_eq!(
+                    learned[..learned.len() - 1],
+                    expected,
+                    "{count} {}",
+                    device.name
+                );
+            }
+        }
+    }
+
+    /// Each forwarding table of a network of 1,000 devices with 2 endpoints each holds at most
+    /// four devices and its two endpoints.
+    #[test]
+    fn each_table_of_a_large_network_holds_its_neighbours_alone() {
+        let network = network(1_000, FIRST, 3, 2).unwrap();
+        for tables in &network.tables {
+            let tables = tables.as_ref().unwrap();
+            let devices = tables.bridge.learned.iter().filter(|(_, port)| *port <= 4);
+            assert!(devices.count() <= 4);
+            let access = tables.bridge.learned.iter().filter(|(_, port)| *port > 4);
+            assert_eq!(access.count(), 2);
+            assert!(tables.bridge.learned.len() <= 6);
         }
     }
 
