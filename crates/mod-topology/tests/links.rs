@@ -17,7 +17,7 @@ use core_model::schema::topology::correction::v1::{
 };
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port as Reported};
 use core_model::topology::{End, EndDevice, Link, PortHint, PortRef, State, Topology};
-use core_model::{Alias, Device, DeviceId, Identifier, Kind, Observation, Source};
+use core_model::{AddressSeen, Alias, Device, DeviceId, Identifier, Kind, Observation, Source};
 use mod_topology::Links;
 use prost::Message;
 
@@ -2010,6 +2010,133 @@ fn the_placeholder_joined_by_one_that_does_not_stay_holds_its_identifiers() {
     );
 }
 
+/// The chassis MAC address of the FRITZ!Box of [`fritz_box`], which the Zyxel learned at port 23.
+const FRITZ_BOX_MAC: &str = "00:00:5e:00:53:af";
+
+/// An endpoint of the inventory: known by its `learned-mac` alone, and asked at no address.
+fn endpoint(name: &str, mac: &str) -> Device {
+    Device {
+        id: DeviceId(name.into()),
+        scope: "lab".into(),
+        identifiers: vec![Identifier::of(identifier::LEARNED_MAC, mac)],
+        ..Device::default()
+    }
+}
+
+/// What the Zyxel's report of the FRITZ!Box at port 23 ends at, beside the Zyxel and the devices
+/// given, and the placeholders of the topology.
+fn fritz_box_ends_at(devices: &[Device]) -> (EndDevice, Vec<String>) {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &fritz_box());
+    let known: Vec<Device> = std::iter::once(zyxel())
+        .chain(devices.iter().cloned())
+        .collect();
+    let topology = seen.derive(&known);
+    assert_eq!(topology.links.len(), 1, "{topology:#?}");
+    assert_eq!(topology.links[0].state, State::OneSided, "{topology:#?}");
+    let placeholders = topology.placeholders.iter().map(|p| p.id.clone()).collect();
+    (topology.links[0].ends[1].device.clone(), placeholders)
+}
+
+// Verifies: API-neighbours-end-at-their-endpoint G-5 G-8 Q-3
+/// The neighbour that is not queried, whose chassis MAC address the switch learned at the port
+/// of the report, is one device: the endpoint ends the report's link, and no placeholder holds it.
+/// Its port of the neighbour resolves to no interface of the endpoint, which has none.
+#[test]
+fn a_neighbour_whose_chassis_id_is_the_learned_mac_of_one_endpoint_ends_at_that_endpoint() {
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &fritz_box());
+    let topology = seen.derive(&[zyxel(), endpoint("e", FRITZ_BOX_MAC)]);
+    assert_eq!(topology.links.len(), 1, "{topology:#?}");
+    assert_eq!(topology.links[0].state, State::OneSided);
+    assert_eq!(topology.links[0].ends[0], end("zyxel", 23, "eth22"));
+    assert_eq!(topology.links[0].ends[1].device, known("e"));
+    assert_eq!(
+        topology.links[0].ends[1].port,
+        PortRef {
+            interface: None,
+            name: "LAN:3".into(),
+        }
+    );
+    assert!(topology.placeholders.is_empty(), "{topology:#?}");
+}
+
+// Verifies: API-neighbours-end-at-their-endpoint G-5 G-8 Q-3
+#[test]
+fn a_neighbour_whose_chassis_id_two_devices_hold_as_their_learned_mac_is_a_placeholder() {
+    let (far, placeholders) =
+        fritz_box_ends_at(&[endpoint("e", FRITZ_BOX_MAC), endpoint("f", FRITZ_BOX_MAC)]);
+    assert_eq!(
+        far,
+        EndDevice::Placeholder("chassis-id:00:00:5e:00:53:af".into())
+    );
+    assert_eq!(placeholders, ["chassis-id:00:00:5e:00:53:af"]);
+}
+
+// Verifies: API-neighbours-end-at-their-endpoint G-5 G-8 Q-3
+/// A device that holds the `learned-mac` beside a medium or a strong identifier is known by more
+/// than weak identifiers, and the report finds no endpoint in it.
+#[test]
+fn a_neighbour_whose_chassis_id_is_the_learned_mac_of_a_device_with_a_stronger_identifier_is_a_placeholder()
+ {
+    for (kind, value) in [
+        (identifier::MAC, "00:00:5e:00:53:01"),
+        (identifier::SERIAL, "890:S1"),
+    ] {
+        let mut device = endpoint("e", FRITZ_BOX_MAC);
+        device.identifiers.push(Identifier::of(kind, value));
+        let (far, placeholders) = fritz_box_ends_at(&[device]);
+        assert_eq!(
+            far,
+            EndDevice::Placeholder("chassis-id:00:00:5e:00:53:af".into()),
+            "{kind}"
+        );
+        assert_eq!(placeholders, ["chassis-id:00:00:5e:00:53:af"], "{kind}");
+    }
+}
+
+// Verifies: API-neighbours-end-at-their-endpoint G-5 G-8 Q-3
+/// A device known by weak identifiers alone that a query joined: it was asked at an address, which
+/// it holds, and it gave its name. The report finds no endpoint in it.
+#[test]
+fn a_neighbour_whose_chassis_id_is_the_learned_mac_of_an_endpoint_a_query_joined_is_a_placeholder()
+{
+    let mut device = endpoint("e", FRITZ_BOX_MAC);
+    device.identifiers.extend([
+        Identifier::of(identifier::ADDRESS, "192.0.2.60"),
+        Identifier::of(identifier::NAME, "printer"),
+    ]);
+    device.address_history = vec![AddressSeen {
+        address: "192.0.2.60".into(),
+        ..AddressSeen::default()
+    }];
+    let (far, placeholders) = fritz_box_ends_at(&[device]);
+    assert_eq!(
+        far,
+        EndDevice::Placeholder("chassis-id:00:00:5e:00:53:af".into())
+    );
+    assert_eq!(placeholders, ["chassis-id:00:00:5e:00:53:af"]);
+}
+
+// Verifies: API-neighbours-end-at-their-endpoint G-5 G-8 Q-3
+/// A device that a query joined at an address another device was asked at later: it holds the
+/// address no longer, and its query gave no name, so it holds no identifier but its `learned-mac`.
+/// The address it was asked at still shows the query, and the report finds no endpoint in it.
+#[test]
+fn an_endpoint_asked_at_an_address_ends_no_report_of_its_learned_mac() {
+    let mut device = endpoint("e", FRITZ_BOX_MAC);
+    device.address_history = vec![AddressSeen {
+        address: "192.0.2.60".into(),
+        ..AddressSeen::default()
+    }];
+    let (far, placeholders) = fritz_box_ends_at(&[device]);
+    assert_eq!(
+        far,
+        EndDevice::Placeholder("chassis-id:00:00:5e:00:53:af".into())
+    );
+    assert_eq!(placeholders, ["chassis-id:00:00:5e:00:53:af"]);
+}
+
 /// A device whose interface named "23" is not interface 23.
 fn misnumbered() -> Device {
     device("m", "192.0.2.60", &[(5, "23"), (23, "eth22")])
@@ -2680,11 +2807,18 @@ const RECORDED: &str = "lab/engine-id=8000037a03020000000001";
 
 /// The topology of a recording.
 fn recorded_topology(recording: &str) -> Topology {
+    recorded_topology_with(recording, &[])
+}
+
+/// The topology of a recording, of the switch and the devices given.
+fn recorded_topology_with(recording: &str, devices: &[Device]) -> Topology {
     let (observations, zyxel) = recorded_zyxel(recording);
     let derived = Links.derive(&DeriveInput {
         scope: "lab".into(),
         observations,
-        devices: vec![zyxel],
+        devices: std::iter::once(zyxel)
+            .chain(devices.iter().cloned())
+            .collect(),
         ..DeriveInput::default()
     });
     assert!(derived.devices.is_empty(), "the topology derives no device");
@@ -2722,36 +2856,30 @@ fn r3_the_recorded_neighbour_port_named_by_a_mac_is_shown_by_its_description() {
     }
 }
 
-// Verifies: G-8 Q-6
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3 Q-6
+/// R4 from each recording: the neighbour at port 23 is not queried, and the switch learned its
+/// chassis MAC address there. The inventory lists it as the endpoint of that MAC address, and the
+/// report's one-sided link ends at that endpoint; no placeholder holds it.
 #[test]
-fn r4_the_recorded_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided_link() {
+fn r4_the_recorded_neighbour_that_is_not_queried_ends_at_its_endpoint_at_a_one_sided_link() {
+    let neighbour = "lab/learned-mac=02:00:00:00:00:02";
+    let endpoint = Device {
+        id: DeviceId(neighbour.into()),
+        scope: "lab".into(),
+        identifiers: vec![Identifier::of(identifier::LEARNED_MAC, "02:00:00:00:00:02")],
+        ..Device::default()
+    };
     for (file, recording) in RECORDINGS {
-        let topology = recorded_topology(recording);
+        let topology = recorded_topology_with(recording, std::slice::from_ref(&endpoint));
         assert_eq!(topology.links.len(), 1, "{file}");
         assert_eq!(topology.links[0].state, State::OneSided, "{file}");
         assert_eq!(
-            topology.links[0].ends[1].device,
-            EndDevice::Placeholder("chassis-id:02:00:00:00:00:02".into()),
+            topology.links[0].ends[0],
+            end(RECORDED, 23, "eth22"),
             "{file}"
         );
-        assert_eq!(topology.placeholders.len(), 1, "{file}");
-        assert_eq!(
-            topology.placeholders[0].identifiers,
-            [
-                Identifier::of(identifier::CHASSIS_ID, "02:00:00:00:00:02"),
-                Identifier::of(identifier::ADDRESS, "192.0.2.2"),
-                Identifier::of(identifier::ADDRESS, "2001:db8::2"),
-                Identifier::of(identifier::NAME, "neighbour-1"),
-            ],
-            "{file}"
-        );
-        // The neighbour's link-local management address names no device of its own.
-        assert!(
-            !topology.placeholders[0]
-                .identifiers
-                .contains(&Identifier::of(identifier::ADDRESS, "169.254.0.1")),
-            "{file}"
-        );
+        assert_eq!(topology.links[0].ends[1].device, known(neighbour), "{file}");
+        assert!(topology.placeholders.is_empty(), "{file}: {topology:#?}");
     }
 }
 

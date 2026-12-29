@@ -242,10 +242,6 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
     medium identifier or by weak identifiers alone. Where a clock that runs behind stamps the
     second device's sighting before every sighting of the first, the second joins the endpoint and
     the first founds a device of its own.
-  - A neighbour that a report names by its chassis ID, that no run queries, and whose MAC address
-    a switch learned is two things: an endpoint, which holds that MAC address as its
-    `learned-mac`, and the placeholder at the end of the report's link, which holds it as its
-    chassis ID. No rule joins the two.
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
@@ -265,7 +261,15 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   that names no device is no identifier of a neighbour, nor is a chassis ID that is a virtual MAC
   address, and a neighbour left with none gives no link and no placeholder. Such a report still
   names its reporter's port, with its description, and adds no neighbour to it, so it alone makes no
-  port shared. A report of a neighbour that no device holds finds its placeholder by its strongest
+  port shared. A report of a neighbour that no device holds ends at the endpoint that holds its
+  chassis ID as its `learned-mac`, where exactly one device holds it so, that device is known by
+  weak identifiers alone, and no sighting of a query has joined it, and founds no placeholder
+  ([API-neighbours-end-at-their-endpoint §23](adr/API-neighbours-end-at-their-endpoint.md)). The
+  topology reads the last two from what the inventory lists: the endpoint holds no identifier but
+  its `learned-mac`, and was asked at no address. So a neighbour that no run queries, whose MAC
+  address a switch learned, shows once; a report of it that names no chassis ID, such as one by
+  CDP, still founds a placeholder beside the endpoint. Any other report of a neighbour that no
+  device holds finds its placeholder by its strongest
   identifier that names exactly one placeholder, unless the two contradict, else joins the one
   founded first of those its identifiers name and it does not contradict, else founds one. A chassis
   ID both hold decides whether they contradict; else names that one protocol reported do, and names

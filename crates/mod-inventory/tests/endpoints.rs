@@ -1392,12 +1392,14 @@ fn payloads<M: Message + Default>(observations: &[Observation], kind: (&str, u32
         .collect()
 }
 
-// Verifies: API-endpoints-joined-by-one-device G-5 G-10 Q-6
+// Verifies: API-endpoints-joined-by-one-device API-neighbours-end-at-their-endpoint G-5 G-10 Q-6
 /// What the Zyxel gives. It answers Q-BRIDGE-MIB: each forwarding entry names its VLAN, which
 /// BRIDGE-MIB leaves unknown, and each is learned. Each of the 17 MAC addresses it learned founds
-/// an endpoint, the chassis MAC address of its neighbour, which is not queried, among them. Its
-/// resolution table holds two entries of the type `dynamic`, each listed at its endpoint, and
-/// three of the type `other`, two of them without an address, which list nothing.
+/// an endpoint, the chassis MAC address of its neighbour, which is not queried, among them. That
+/// endpoint holds no identifier but its `learned-mac` and was asked at no address, so the report
+/// of the neighbour ends at it (API-neighbours-end-at-their-endpoint §23). Its resolution table
+/// holds two entries of the type `dynamic`, each listed at its endpoint, and three of the type
+/// `other`, two of them without an address, which list nothing.
 #[test]
 fn recorded_zyxel_forwarding_table_gives_its_endpoints() {
     let learned: Vec<String> = (0x02..=0x12)
@@ -1438,6 +1440,14 @@ fn recorded_zyxel_forwarding_table_gives_its_endpoints() {
                 .map(|mac| (format!("lab/learned-mac={mac}"), learned_mac(mac)))
                 .collect::<Vec<_>>(),
             "{file}"
+        );
+        let neighbour = devices
+            .iter()
+            .find(|d| d.id.0 == "lab/learned-mac=02:00:00:00:00:02")
+            .unwrap();
+        assert!(
+            neighbour.address_history.is_empty(),
+            "{file}: {neighbour:#?}"
         );
         // The switch and its endpoints.
         assert_eq!(devices.len(), 18, "{file}: {devices:#?}");
