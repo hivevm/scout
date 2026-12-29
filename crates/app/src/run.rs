@@ -3,12 +3,13 @@
 //! (ARC-synchronous-core §4, §5). Once each time a run completes, it prunes the database by
 //! the prune of the parts, in the run's thread after its status reads completed, and once that
 //! prune committed, derives each marked scope, so that a scope in which the prune ended a subject
-//! lists its results without it (API-subject-data-ends-after-absence §35).
+//! lists its results without it (API-subject-data-ends-after-absence §35). Once both completed,
+//! it logs how long each took, for the load test of Q-5.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use core_app::{Core, RunError, RunStatus, Runner, Runs, StoreError};
 use core_model::{AddressRange, Job};
@@ -27,11 +28,18 @@ pub(crate) struct Driver {
 }
 
 /// What the driver does once a run completed: it prunes, then derives each marked scope, and logs
-/// a prune or a derivation that failed, by [`prune_then_derive`].
+/// a prune or a derivation that failed, by [`prune_then_derive`], and how long both took.
 struct After {
     prune: Pruner,
     core: Arc<Core>,
     log: Arc<crate::Log>,
+    timer: Arc<crate::Timer>,
+}
+
+/// How long a prune took, and the derivation after it.
+pub(crate) struct Took {
+    prune: Duration,
+    derivation: Duration,
 }
 
 impl Driver {
@@ -40,10 +48,16 @@ impl Driver {
         prune: Pruner,
         core: Arc<Core>,
         log: Arc<crate::Log>,
+        timer: Arc<crate::Timer>,
     ) -> Self {
         Self {
             runner: Arc::new(runner),
-            after: Arc::new(After { prune, core, log }),
+            after: Arc::new(After {
+                prune,
+                core,
+                log,
+                timer,
+            }),
             sequence: AtomicU64::new(0),
         }
     }
@@ -107,26 +121,49 @@ fn drive(runner: &Runner, id: &str) {
 impl After {
     /// Prunes once the run of the identifier completed, and once the prune committed, derives each
     /// marked scope, by [`prune_then_derive`], with the run in each line it logs. Neither a prune
-    /// nor a derivation that failed fails anything of the run.
+    /// nor a derivation that failed fails anything of the run. Once the prune committed and the
+    /// derivation after it returned, it logs one line with how long each took by the timer, in
+    /// milliseconds to the microsecond, which `scripts/load-test.sh` reads.
     fn run(&self, id: &str) {
         let after = format!(" after the run {id}");
-        // Logged there already; the run has nothing more to do with it.
-        let _ = prune_then_derive(&*self.prune, &self.core, &*self.log, &after);
+        // A prune that failed is logged there already; the run has nothing more to do with it.
+        if let Ok((_, took)) =
+            prune_then_derive(&*self.prune, &self.core, &*self.log, &after, &*self.timer)
+        {
+            (self.log)(&format!(
+                "the prune{after} took {} ms, the derivation after it {} ms",
+                millis(took.prune),
+                millis(took.derivation)
+            ));
+        }
     }
+}
+
+/// The duration in milliseconds to the microsecond, as `1.250`.
+fn millis(duration: Duration) -> String {
+    format!(
+        "{}.{:03}",
+        duration.as_millis(),
+        duration.subsec_micros() % 1000
+    )
 }
 
 /// The one way `app` prunes, for the driver and for [`crate::App::prune`]: it prunes, and once the
 /// prune committed, derives each marked scope, also after one that fails
 /// (API-subject-data-ends-after-absence §35). It logs a prune that failed once, by `after` and the
 /// error of the store, and derives nothing then; it logs each derivation that failed once, by its
-/// scope, `after`, and the error, and that scope stays marked. It returns what the prune returned.
+/// scope, `after`, and the error, and that scope stays marked. It returns what the prune returned,
+/// and how long the prune and the derivation took by the timer.
 pub(crate) fn prune_then_derive(
     prune: &dyn Fn() -> Result<usize, StoreError>,
     core: &Core,
     log: &crate::Log,
     after: &str,
-) -> Result<usize, StoreError> {
+    timer: &crate::Timer,
+) -> Result<(usize, Took), StoreError> {
+    let started = timer();
     let pruned = prune().inspect_err(|error| log(&format!("the prune{after} failed: {error}")))?;
+    let committed = timer();
     match core.derive_every_marked() {
         Ok(failures) => {
             for (scope, error) in failures {
@@ -139,5 +176,10 @@ pub(crate) fn prune_then_derive(
             "the derivation after the prune{after} failed: {error}"
         )),
     }
-    Ok(pruned)
+    let derived = timer();
+    let took = Took {
+        prune: committed.saturating_duration_since(started),
+        derivation: derived.saturating_duration_since(committed),
+    };
+    Ok((pruned, took))
 }

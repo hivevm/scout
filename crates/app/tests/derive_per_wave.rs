@@ -687,6 +687,7 @@ fn a_derivation_after_a_prune_that_fails_leaves_its_scope_marked_and_is_logged_o
         assert!(logged.contains(&format!("scope {scope} ")), "{logged}");
         assert!(logged.contains("the store is full"), "{logged}");
     }
+    took_after(&logs, &id);
     let in_lab = ObservationQuery {
         scope: Some("lab".into()),
     };
@@ -711,6 +712,16 @@ fn a_derivation_after_a_prune_that_fails_leaves_its_scope_marked_and_is_logged_o
     }
     assert_eq!(database.marked().unwrap(), ["lab", "office"]);
     assert!(logs.try_recv().is_err(), "logged more than once");
+}
+
+/// Receives the line the driver logs last after the run: how long the prune and the derivation
+/// after it took, which a derivation that failed leaves logged too.
+fn took_after(logs: &mpsc::Receiver<String>, id: &str) {
+    let logged = logs
+        .recv_timeout(Duration::from_secs(60))
+        .expect("how long the prune after the run took was not logged");
+    let took = format!("the prune after the run {id} took ");
+    assert!(logged.starts_with(&took), "{logged}");
 }
 
 /// A database at the configuration with an observation in the scope `dc` and one in `lab`, both
@@ -813,6 +824,7 @@ fn the_prune_after_a_run_derives_every_marked_scope_after_one_that_fails() {
     assert!(logged.contains(&id), "{logged}");
     assert!(logged.contains("scope dc "), "{logged}");
     assert!(logged.contains("the store is full"), "{logged}");
+    took_after(&logs, &id);
     // `app` logs the failure of `dc` once it tried every marked scope, so `lab` is derived by
     // now. The loop holds only for an `app` that logs each failure as it happens; its deadline
     // guards a derivation that never comes.

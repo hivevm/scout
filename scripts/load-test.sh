@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
 #
 # The load test of Q-5: two identical runs of 'scout serve' over simulated devices, and a report of
-# the duration, the devices per second, the observations stored, and the size of the database.
+# the duration, the devices per second, the prune after each run, the observations stored, and the
+# size of the database.
 #
 # It builds the binaries 'scout' and 'simulator' in release, starts 'simulator serve' with the
 # devices on consecutive loopback addresses from 127.1.0.1 on, one port shared by all, and
 # 'scout serve' with a configuration and a SQLite database of its own in a work directory. Through
 # the REST API it defines the scope 'load' over the devices' range, adds the SNMPv2c community
 # 'FAKE_public' to it, and starts a run, waits until the run completes, and then starts a second,
-# identical one. After each run it reads the observations stored by kind, with 'simulator census',
-# and the size of the database, its WAL file included.
+# identical one. The server prunes after a run's status reads completed, then derives each marked
+# scope, and logs one line with how long each took; after each run the load test waits for that
+# line of the run, and then reads the observations stored by kind, with 'simulator census', and
+# the size of the database, its WAL file included.
 #
-# The report gives per run the duration, the devices per second, the targets done and failed, the
-# devices and links the API lists, the observations stored, and the size of the database, and
-# then the growth from run 1 to run 2, by kind. The run of 50,000 devices passes Q-5 where its
-# first run takes at most four hours.
+# The report gives per run the duration, the devices per second, the time of the prune and of the
+# derivation after it, the targets done and failed, the devices and links the API lists, the
+# observations stored, and the size of the database, and then the growth from run 1 to run 2, by
+# kind. The run of 50,000 devices passes Q-5 where its first run takes at most four hours.
 #
 # It runs on a human's instruction, not in nuc gate or CI, since one run costs far more than a full
 # run of the checks: no table of nuc.toml declares it, which the Latitude of NUC-checks-run-by-nuc
@@ -31,10 +34,14 @@
 # taken from the release directory of CARGO_TARGET_DIR, else of target/ under the root.
 # It refuses to start where the limit of open files, ulimit -n, is below the devices and 64, since
 # the simulator opens a socket per device. A run that does not complete within five hours, or
-# LOAD_TEST_RUN_DEADLINE_S, fails it. LOAD_TEST_ENDPOINTS, from 0 to 255, is passed to the simulator
-# as --endpoints, which gives each device that many endpoints and the tables that learn and resolve
-# them; where it is not set, the simulator is started without the flag, and serves no table.
-# Exit code 0 when both runs completed, 1 when a step failed, 2 on an argument it does not read.
+# LOAD_TEST_RUN_DEADLINE_S, fails it, and so does a prune after a run that failed, or whose line
+# the server has not logged within that time after the run. The duration of a run ends where its
+# status reads completed, and so leaves the prune out. LOAD_TEST_ENDPOINTS, from 0 to 255, is
+# passed to the simulator as --endpoints, which gives each device that many endpoints and the
+# tables that learn and resolve them; where it is not set, the simulator is started without the
+# flag, and serves no table.
+# Exit code 0 when both runs and the prunes after them completed, 1 when a step failed, 2 on an
+# argument it does not read.
 
 set -uo pipefail
 
@@ -190,7 +197,8 @@ snmp_port = $snmp_port
 EOF
 "$bin/scout" serve --config "$work/scout.conf" >"$work/scout.log" 2>&1 &
 pids+=($!)
-listening="$(wait_line "$work/scout.log" "${pids[-1]}" '^listening on ' 60)" ||
+scout_pid=$!
+listening="$(wait_line "$work/scout.log" "$scout_pid" '^listening on ' 60)" ||
   fail "scout did not start: $(cat "$work/scout.log")"
 api="http://${listening#listening on }/api/v1"
 echo "==> scout serves $api"
@@ -229,9 +237,9 @@ size_of() {
   echo "$total"
 }
 
-# run <n> — starts a run, waits for it, and keeps its numbers as run<n>_*.
+# run <n> — starts a run, waits for it and the prune after it, and keeps its numbers as run<n>_*.
 run() {
-  local n="$1" started body id status ended
+  local n="$1" started body id status ended pruned ms
   echo "==> run $n"
   started="$(now_ms)"
   body="$(call POST /runs '{"scope":"load"}')"
@@ -245,6 +253,16 @@ run() {
   done
   ended="$(now_ms)"
   printf -v "run${n}_ms" '%s' $((ended - started))
+  # The line the server logs once the prune after the run and the derivation after it completed,
+  # or the one of a prune that failed.
+  pruned="$(wait_line "$work/scout.log" "$scout_pid" \
+    "^scout: the prune after the run $id \(took\|failed\)" "$((RUN_DEADLINE_MS / 1000))")" ||
+    fail "no prune after run $n was logged: $(tail -n 5 "$work/scout.log")"
+  ms='([0-9]+\.[0-9]{3}) ms'
+  [[ "$pruned" =~ took\ $ms,\ the\ derivation\ after\ it\ $ms$ ]] ||
+    fail "the prune after run $n: ${pruned#scout: }"
+  printf -v "run${n}_prune_ms" '%s' "${BASH_REMATCH[1]}"
+  printf -v "run${n}_derive_ms" '%s' "${BASH_REMATCH[2]}"
   printf -v "run${n}_done" '%s' "$(count_list "$status" "done")"
   printf -v "run${n}_failed" '%s' "$(grep -o '"target":' <<<"$status" | wc -l)"
   printf -v "run${n}_devices" '%s' "$(field "$(call GET '/devices?limit=1')" total)"
@@ -270,6 +288,8 @@ seconds() { printf '%d.%d' $(($1 / 1000)) $(($1 % 1000 / 100)); }
   printf '%-22s %16s %16s\n' "" "run 1" "run 2"
   printf '%-22s %16s %16s\n' "duration (s)" "$(seconds "$run1_ms")" "$(seconds "$run2_ms")"
   printf '%-22s %16s %16s\n' "devices per second" "$(rate "$devices" "$run1_ms")" "$(rate "$devices" "$run2_ms")"
+  printf '%-22s %16s %16s\n' "prune after (ms)" "$run1_prune_ms" "$run2_prune_ms"
+  printf '%-22s %16s %16s\n' "derivation after (ms)" "$run1_derive_ms" "$run2_derive_ms"
   printf '%-22s %16s %16s\n' "targets done" "$run1_done" "$run2_done"
   printf '%-22s %16s %16s\n' "targets failed" "$run1_failed" "$run2_failed"
   printf '%-22s %16s %16s\n' "devices listed" "$run1_devices" "$run2_devices"

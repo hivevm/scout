@@ -8,7 +8,7 @@ pub use serve::{ServeConfig, ServeError, serve};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use adapter_memory::MemoryRepository;
 use adapter_rest::{Listen, ListenError, Secret, Server, Services, TokenError};
@@ -76,6 +76,9 @@ const DEFAULT_MOVE_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
 /// Where the server writes what no request answers, for [`Parts::log`].
 pub type Log = dyn Fn(&str) + Send + Sync;
 
+/// What the driver reads the time by, for [`Parts::timer`].
+pub type Timer = dyn Fn() -> Instant + Send + Sync;
+
 /// What an application opens with beside its configuration. `scout serve` passes the collector
 /// of SNMP and keeps the rest as [`Parts::new`] makes it; a test replaces what it needs.
 pub struct Parts {
@@ -91,9 +94,13 @@ pub struct Parts {
     /// How the driver prunes the database once each time a run completes: the database's own
     /// prune. A test wraps it to see it run, or replaces it with one that fails.
     pub prune: Arc<Prune>,
-    /// Where a prune that failed is logged, and a derivation after a prune that failed: the
-    /// standard error. A test counts what it logs.
+    /// Where a prune that failed is logged, a derivation after a prune that failed, and how long
+    /// the prune after a run and the derivation after it took: the standard error. A test counts
+    /// what it logs.
     pub log: Arc<Log>,
+    /// What the driver times the prune after a run and the derivation after it by: the monotonic
+    /// clock of the system. A test passes readings of its own.
+    pub timer: Arc<Timer>,
 }
 
 impl Parts {
@@ -106,6 +113,7 @@ impl Parts {
             repository: as_is,
             prune: Arc::new(|repository: &SqliteRepository, retention| repository.prune(retention)),
             log: Arc::new(|message| eprintln!("scout: {message}")),
+            timer: Arc::new(Instant::now),
         }
     }
 }
@@ -191,7 +199,8 @@ impl App {
     /// retention, and removes the changes older than it, the latest locations left longer than
     /// it, and the moves older than the configured move retention. Once that prune committed, the
     /// driver derives each marked scope (API-subject-data-ends-after-absence §35). It logs a prune
-    /// that failed, and a derivation after it that failed, by the log of the parts.
+    /// that failed, and a derivation after it that failed, by the log of the parts, and once both
+    /// completed, how long each took by the timer of the parts.
     ///
     /// # Errors
     ///
@@ -227,6 +236,7 @@ impl App {
             prune,
             core.clone(),
             parts.log.clone(),
+            parts.timer,
         ));
         Ok(Self {
             core,
@@ -264,7 +274,8 @@ impl App {
     /// Fails when the database does in the prune.
     pub fn prune(&self) -> Result<usize, StoreError> {
         let prune = || self.repository.prune(self.retention);
-        run::prune_then_derive(&prune, &self.core, &*self.log, "")
+        run::prune_then_derive(&prune, &self.core, &*self.log, "", &Instant::now)
+            .map(|(pruned, _)| pruned)
     }
 }
 

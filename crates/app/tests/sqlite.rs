@@ -451,6 +451,43 @@ fn a_prune_that_fails_leaves_the_run_completed_and_is_logged_once() {
     assert_eq!(completed(&app, &id), before);
 }
 
+// Verifies: Q-5
+/// Once the prune after a run and the derivation after it completed, the server logs one line with
+/// how long each took, by the run and on the timer passed in, in milliseconds to the microsecond:
+/// its readings are 0, 7.25, and 18.251 ms after a start, so the prune took 7.25 ms and the
+/// derivation 11.001 ms. `scripts/load-test.sh` reads this line.
+#[test]
+fn the_prune_after_a_run_logs_how_long_it_and_the_derivation_after_it_took() {
+    let dir = TempDir::new().unwrap();
+    let start = Instant::now();
+    let readings = Mutex::new([0, 7_250, 18_251].into_iter());
+    let (sender, logs) = mpsc::channel();
+    let sender = Mutex::new(sender);
+    let parts = Parts {
+        timer: Arc::new(move || {
+            let us = readings.lock().unwrap().next().expect("a fourth reading");
+            start + Duration::from_micros(us)
+        }),
+        log: Arc::new(move |message: &str| {
+            sender.lock().unwrap().send(message.to_owned()).unwrap();
+        }),
+        ..common::idle()
+    };
+    let app = App::open(&config(&dir), parts).unwrap();
+    define_lab(&app);
+    let id = start_run(&app);
+    let logged = logs
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the prune after the run was not logged");
+    assert_eq!(
+        logged,
+        format!("the prune after the run {id} took 7.250 ms, the derivation after it 11.001 ms")
+    );
+    assert!(completed(&app, &id).completed);
+    assert!(app.prune().is_ok());
+    assert!(logs.try_recv().is_err(), "logged more than the one line");
+}
+
 /// The switch whose forwarding table places the endpoint E, by its MAC address of RFC 7042.
 const SWITCH: &str = "192.0.2.1";
 const MAC_E: &str = "00:00:5e:00:53:01";
