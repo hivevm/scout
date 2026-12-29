@@ -1261,15 +1261,22 @@ fn a_mapped_address_is_made_up_as_the_mapped_form_of_its_ipv4_address() {
 /// An IPv4-mapped address not made up is found, read as the IPv4 address it embeds.
 #[test]
 fn the_check_finds_a_mapped_address_not_made_up() {
-    use core_model::kinds;
-    let mut made = anonymize(&of_addresses(&[], &["::ffff:198.51.100.7"])).unwrap();
-    let neighbour = made.pop().unwrap();
-    let mut entry = Neighbor::decode(neighbour.payload.as_slice()).unwrap();
-    entry.management_addresses = vec!["::ffff:198.51.100.7".into()];
-    let found = suspicious(&[with(kinds::NEIGHBOR, entry.encode_to_vec())]).join("\n");
+    let found = suspicious(&of_addresses(&[], &["::ffff:198.51.100.7"])).join("\n");
     assert!(
         found.contains("::ffff:198.51.100.7"),
         "::ffff:198.51.100.7 is not found in:\n{found}"
+    );
+}
+
+// Verifies: Q-6
+/// An IPv4-mapped address not made up and written in hex is found as the IPv6 address it is, not
+/// as a MAC by its three groups of four digits.
+#[test]
+fn the_check_finds_a_mapped_address_in_hex_as_an_address() {
+    let found = suspicious(&of_addresses(&[], &["::ffff:c633:6407"])).join("\n");
+    assert!(
+        found.contains("the IPv6 address ::ffff:c633:6407"),
+        "::ffff:c633:6407 is not found as an address in:\n{found}"
     );
 }
 

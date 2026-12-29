@@ -935,19 +935,24 @@ fn real_looking(raw: &str) -> Option<String> {
             window.iter().all(|p| p.len() == length) && !is_made_mac(&window.concat())
         })
     };
-    if mac_in(6, 2) || mac_in(3, 4) {
+    // A leading `::` is part of an IPv6 address, such as `::1` or `::ffff:192.0.2.1`.
+    let words = raw.split(' ').map(|word| match word.strip_prefix("::") {
+        Some(_) => word.trim_end_matches(|c: char| ":.-".contains(c)),
+        None => word.trim_matches(|c: char| ":.-".contains(c)),
+    });
+    // An IPv4-mapped address written in hex, such as `::ffff:c633:6407`, is no MAC.
+    let mapped = words.clone().any(|word| {
+        word.parse::<Ipv6Addr>()
+            .is_ok_and(|v6| v6.to_ipv4_mapped().is_some())
+    });
+    if !mapped && (mac_in(6, 2) || mac_in(3, 4)) {
         return Some(format!("the MAC {token}"));
     }
     let made_v4 = |v4: Ipv4Addr| {
         let [a, b, c, _] = v4.octets();
         v4.is_unspecified() || [[192, 0, 2], [169, 254, 0], [127, 0, 0]].contains(&[a, b, c])
     };
-    for word in raw.split(' ') {
-        // A leading `::` is part of an IPv6 address, such as `::1` or `::ffff:192.0.2.1`.
-        let word = match word.strip_prefix("::") {
-            Some(_) => word.trim_end_matches(|c: char| ":.-".contains(c)),
-            None => word.trim_matches(|c: char| ":.-".contains(c)),
-        };
+    for word in words {
         if let Ok(v4) = word.parse::<Ipv4Addr>() {
             return (!made_v4(v4)).then(|| format!("the IPv4 address {word}"));
         }
