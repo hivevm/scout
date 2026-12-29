@@ -634,7 +634,7 @@ fn t6_several_neighbours_behind_one_port_are_each_recorded_and_the_port_is_share
     assert_eq!(shared, [("a", "ge1", true), ("b", "ge2", false)]);
 }
 
-// Verifies: API-lists-in-force-by-order G-8 G-17
+// Verifies: API-subject-data-ends-after-absence G-8 G-17
 #[test]
 fn t7_a_neighbour_table_read_incompletely_removes_no_link() {
     let mut seen = Observations::default();
@@ -651,7 +651,7 @@ fn t7_a_neighbour_table_read_incompletely_removes_no_link() {
     assert_eq!(topology.links[0].evidence, ["o0", "o2"]);
 }
 
-// Verifies: API-lists-in-force-by-order G-8 G-17
+// Verifies: API-subject-data-ends-after-absence G-8 G-17
 #[test]
 fn t7_a_complete_table_replaces_the_one_before() {
     let mut seen = Observations::default();
@@ -664,7 +664,7 @@ fn t7_a_complete_table_replaces_the_one_before() {
     assert_eq!(topology.links[0].evidence, ["o2"]);
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn t7_of_two_complete_tables_the_one_stored_last_replaces_though_observed_earlier() {
     let mut seen = Observations::default();
@@ -792,7 +792,7 @@ fn t8_a_correction_by_hand_after_a_failure_is_no_answer() {
     assert_eq!(topology.links[0].state, State::Stale);
 }
 
-// Verifies: API-lists-in-force-by-order G-8
+// Verifies: API-subject-data-ends-after-absence G-8
 #[test]
 fn t8_of_two_failure_lists_of_one_address_the_one_stored_last_is_the_latest() {
     let mut seen = Observations::default();
@@ -816,7 +816,7 @@ fn b_at_two_addresses() -> Device {
     b
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 /// One address of b stops answering while the other answers unchanged and stores nothing more: b
 /// answers, in either order of its addresses. Once both stop answering, b is silent.
 #[test]
@@ -838,7 +838,7 @@ fn t8_a_device_asked_at_two_addresses_is_silent_only_where_both_stop_answering()
     }
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// The failure list of an address no device of the inventory holds makes no device silent.
 #[test]
 fn t8_a_failure_of_an_address_no_device_holds_makes_none_silent() {
@@ -849,7 +849,7 @@ fn t8_a_failure_of_an_address_no_device_holds_makes_none_silent() {
     assert_eq!(topology.links[0].state, State::OneSided);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// A device whose latest failure list says it did not answer stays silent, whatever other kind
 /// follows it: only a failure list decides.
 #[test]
@@ -862,7 +862,7 @@ fn t8_an_observation_of_another_kind_does_not_end_silence() {
     assert_eq!(topology.links[0].state, State::Stale);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// A failure list that does not decode counts as a target that did not answer: a device that
 /// answered and then sends a corrupt list is silent, erring towards stale.
 #[test]

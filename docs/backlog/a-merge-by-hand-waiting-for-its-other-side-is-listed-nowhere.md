@@ -23,7 +23,7 @@ side that matched nothing
    identifiers of the inventory it is named by. So a side that names an address joins the device
    that is asked at that address next, whichever device that is. A side that names a device by
    a typo joins a device that later comes to hold that identifier. No limit in time applies:
-   pruning keeps the correction (API-derive-per-wave §8); the case
+   pruning keeps the correction (API-subject-data-ends-after-absence §8); the case
    `pruning_keeps_a_merge_by_hand_that_waits_for_its_other_side` of the repository contract
    holds it.
 

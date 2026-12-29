@@ -2,7 +2,7 @@
 
 use adapter_memory::MemoryRepository;
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 // The memory adapter keeps nothing beyond its process and has no pruning, so it runs no case of
 // pruning.
 core_app::repository_contract!(Box::new(MemoryRepository::new()));

@@ -84,7 +84,7 @@ fn devices(app: &App) -> Vec<Device> {
         .items
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn after_a_restart_the_inquiry_lists_the_same_devices() {
     let dir = TempDir::new().unwrap();
@@ -104,7 +104,7 @@ fn after_a_restart_the_inquiry_lists_the_same_devices() {
     assert_eq!(devices(&app), before);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn the_configured_retention_decides_what_pruning_removes() {
     let dir = TempDir::new().unwrap();
@@ -172,7 +172,7 @@ fn answer(run: &str, address: &str, serial: &str) -> Vec<Observation> {
     ]
 }
 
-// Verifies: API-derive-per-wave Q-3
+// Verifies: API-subject-data-ends-after-absence Q-3
 #[test]
 fn a_device_keeps_its_identifier_from_batch_to_batch_and_across_a_restart() {
     let dir = TempDir::new().unwrap();
@@ -198,7 +198,7 @@ fn a_device_keeps_its_identifier_from_batch_to_batch_and_across_a_restart() {
     assert_eq!(found[0].serial_numbers, ["S"]);
 }
 
-// Verifies: API-derive-per-wave Q-3
+// Verifies: API-subject-data-ends-after-absence Q-3
 #[test]
 fn a_device_keeps_its_identifier_after_pruning_removes_the_observation_it_was_founded_on() {
     let dir = TempDir::new().unwrap();
@@ -250,7 +250,7 @@ fn config(dir: &TempDir) -> Config {
     Config::new(dir.path().join("scout.db"), key)
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A database in which a batch was stored without its derivation, as when the server stopped
 /// before a wave ended, is derived when the application opens it, before the first request.
 #[test]
@@ -328,7 +328,7 @@ fn after_the_run(pruned: &Receiver<Result<usize, StoreError>>) -> Result<usize, 
         .expect("no prune after the run")
 }
 
-// Verifies: API-derive-per-wave API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// A server on the default retention prunes its old changes when a run completes, without anyone
 /// calling the prune, and keeps the lists in force of the subject.
 #[test]
@@ -369,7 +369,7 @@ fn a_completed_run_prunes_the_changes_older_than_the_retention() {
     assert!(!kept.evidence.contains(&"o1".to_owned()), "{kept:#?}");
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// The prune after a run removes by the configured retention and the clock passed in: a change of
 /// 31 days goes under a retention of 30, and one of 29 days stays.
 #[test]
@@ -412,7 +412,7 @@ fn the_prune_after_a_run_removes_by_the_configured_retention() {
     );
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A prune that fails fails nothing of the run: its status reads completed before the prune
 /// returns, as without the prune, and the failure is logged once.
 #[test]

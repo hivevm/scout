@@ -102,7 +102,7 @@ fn ids(repository: &SqliteRepository) -> Vec<String> {
         .collect()
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn a_reopened_database_holds_what_was_stored() {
     let dir = TempDir::new().unwrap();
@@ -145,7 +145,7 @@ fn a_reopened_database_holds_what_was_stored() {
     assert_eq!(again, Changes::default());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// The file holds a payload once: in its own column, and not in the envelope beside it. No query
 /// of the port tells this apart, since the reading sets the payload from its column.
 #[test]
@@ -169,7 +169,7 @@ fn a_stored_envelope_holds_no_payload() {
     assert_eq!(envelope, without);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn a_database_of_an_unknown_schema_version_is_refused() {
     let dir = TempDir::new().unwrap();
@@ -190,7 +190,7 @@ fn rusqlite_set_user_version(path: &Path, version: u32) {
         .unwrap();
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn pruning_at_the_default_retention_keeps_the_latest_state_of_each_subject() {
     let dir = TempDir::new().unwrap();
@@ -211,7 +211,7 @@ fn pruning_at_the_default_retention_keeps_the_latest_state_of_each_subject() {
     assert_eq!(unchanged, Changes::default());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn pruning_at_a_retention_of_30_days_removes_older_changes() {
     let dir = TempDir::new().unwrap();
@@ -271,7 +271,7 @@ fn recorded_bodies(name: &str) -> Vec<Vec<u8>> {
         .collect()
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A device body as schema version 1 stored it still decodes to every field of the device, so a
 /// changed tag of `StoredDevice` fails here before it breaks a database.
 #[test]
@@ -328,7 +328,7 @@ fn read_derived(
     repository.derived(target)
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn pruning_leaves_the_results() {
     let dir = TempDir::new().unwrap();
@@ -390,7 +390,7 @@ CREATE INDEX devices_by_id ON devices (id);
 PRAGMA user_version = 1;
 ";
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A database of schema version 1 opens, and its results carry over: listed, found by their
 /// identifier, and read by the next derivation.
 #[test]
@@ -451,7 +451,7 @@ fn store_all(repository: &SqliteRepository, observations: Vec<Observation>) -> C
     repository.append(&Batch { observations }).unwrap()
 }
 
-// Verifies: API-derive-per-wave G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 /// Pruning keeps every entry of the last complete list of a key, which is its latest state, and
 /// the same list sent again is still found unchanged.
 #[test]
@@ -480,7 +480,7 @@ fn pruning_keeps_the_whole_last_complete_list() {
     assert_eq!(store_all(&repository, same), Changes::default());
 }
 
-// Verifies: API-derive-per-wave G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 /// Pruning keeps the last complete list of a key whole also when an incomplete entry was stored
 /// after it: the latest state of the key is that list and every entry stored after it.
 #[test]
@@ -510,7 +510,7 @@ fn pruning_keeps_the_last_complete_list_when_an_incomplete_entry_follows_it() {
     assert_eq!(ids(&repository), ["o2", "o3", "o4", "o5"]);
 }
 
-// Verifies: API-derive-per-wave G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 /// A database of schema version 2 opens with each complete list it stored in one batch as one
 /// list, so the same list sent again is not stored.
 #[test]
@@ -548,7 +548,7 @@ fn a_database_of_schema_version_2_keeps_its_complete_lists() {
     assert_eq!(ids(&repository), ["o1", "o2"]);
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave
+// Verifies: ARC-topology-derives-after-the-inventory API-subject-data-ends-after-absence
 /// A database of schema version 3 opens with its devices, and then stores and lists a topology.
 #[test]
 fn a_database_of_schema_version_3_opens_with_its_devices_and_stores_a_topology() {
@@ -803,7 +803,7 @@ fn drop_settings(connection: &rusqlite::Connection) {
         .unwrap();
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A database of schema version 5 opens with its devices and gains the index of their scope, and a
 /// filter by their scope lists them.
 #[test]
@@ -853,7 +853,7 @@ fn a_database_of_schema_version_5_opens_and_lists_its_devices_by_scope() {
     assert_eq!(listed.items, devices);
 }
 
-// Verifies: API-rest-on-axum-with-tokens API-derive-per-wave
+// Verifies: API-rest-on-axum-with-tokens API-subject-data-ends-after-absence
 /// A database of schema version 4 opens with its devices and its links, and then keeps scopes and
 /// tokens.
 #[test]
@@ -911,7 +911,7 @@ fn drop_topology(connection: &rusqlite::Connection) {
     }
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave
+// Verifies: ARC-topology-derives-after-the-inventory API-subject-data-ends-after-absence
 /// The bodies of a topology as schema version 4 stored them still decode to every field, read by
 /// the next derivation and listed as links, so a changed tag or state number of a body fails here
 /// before it breaks a database.
@@ -1006,7 +1006,7 @@ fn a_recorded_scope_in_ipv4_mapped_form_is_listed_by_its_ipv4_addresses() {
     );
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave
+// Verifies: ARC-topology-derives-after-the-inventory API-subject-data-ends-after-absence
 /// A topology body that lacks what its item cannot be without fails to read, and is not read as
 /// an item with an empty or a default field.
 #[test]
@@ -1135,7 +1135,7 @@ fn the_database_file_holds_no_stored_secret() {
     }
 }
 
-// Verifies: SEC-credentials-sealed-in-sqlite API-derive-per-wave
+// Verifies: SEC-credentials-sealed-in-sqlite API-subject-data-ends-after-absence
 /// A database of schema version 6 opens with its devices, and then keeps sealed credentials and a
 /// check value (§7).
 #[test]
@@ -1257,7 +1257,7 @@ fn token_rows(path: &Path) -> Vec<String> {
     rows.map(Result::unwrap).collect()
 }
 
-// Verifies: API-derive-per-wave SEC-credentials-sealed-in-sqlite
+// Verifies: API-subject-data-ends-after-absence SEC-credentials-sealed-in-sqlite
 /// A database of schema version 7 opens with its results and no scope marked, and the step to
 /// version 8 leaves the sealed credentials, their check value, and the tokens byte for byte as they
 /// were.

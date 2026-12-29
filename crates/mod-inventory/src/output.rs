@@ -289,8 +289,9 @@ fn device(
 }
 
 /// The entries of the lists in force of a device's sightings, each with its place in the order
-/// stored. A list is keyed by its subject and kind within the device (API-lists-in-force-by-order
-/// §9), so that a device at an address another device held before keeps its own lists.
+/// stored. A list is keyed by its subject and kind within the device
+/// (API-subject-data-ends-after-absence §30), so that a device at an address another device held
+/// before keeps its own lists.
 fn in_force<'a>(seen: &[&'a Sighting], observations: &'a [Observation]) -> Vec<(usize, &'a Entry)> {
     let mut listed: Vec<(usize, Option<&Entry>)> = seen
         .iter()
@@ -314,7 +315,8 @@ fn in_force<'a>(seen: &[&'a Sighting], observations: &'a [Observation]) -> Vec<(
 }
 
 /// The entries in force of the lists of a device, those of its subjects together
-/// (API-lists-in-force-by-order §8): each component and interface by its key, as the entry of the
+/// (API-subject-data-ends-after-absence §29): each component and interface by its key, as the entry
+/// of the
 /// latest place in the order stored named it, and the addresses it lists.
 #[derive(Default)]
 struct Lists {

@@ -1387,7 +1387,7 @@ fn an_identified_sighting_claims_no_device_that_lost_its_address() {
     assert_every_merge_has_two_sides(&observations);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-5 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-5 Q-3
 #[test]
 fn a_contradicting_sighting_is_recognized_as_the_device_known_by_its_address_alone() {
     let engine = "80001f88";
@@ -1715,7 +1715,7 @@ fn probe(probe: Probe) -> Vec<Observation> {
     probe.observations
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence Q-3
 #[test]
 fn a_device_known_by_its_address_keeps_its_identifier_when_it_answers_with_a_serial_number() {
     let after = derive_batches(vec![
@@ -1739,7 +1739,7 @@ fn a_device_known_by_its_address_keeps_its_identifier_when_it_answers_with_a_ser
     assert_eq!(after[1][0].serial_numbers, ["S"]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence Q-3
 #[test]
 fn a_stack_keeps_its_identifier_when_a_unit_with_a_smaller_serial_number_joins_it() {
     let stack = |run, at_ms| {
@@ -1785,7 +1785,7 @@ fn bridged() -> Vec<Vec<Observation>> {
     ]
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-5 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-5 Q-3
 #[test]
 fn two_devices_merged_keep_the_identifier_of_the_one_seen_first_and_the_other_as_an_alias() {
     let after = derive_batches(bridged());
@@ -1804,7 +1804,7 @@ fn two_devices_merged_keep_the_identifier_of_the_one_seen_first_and_the_other_as
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merged_device_split_by_hand_keeps_its_identifier_on_one_side_and_both_stay_apart() {
     let mut batches = bridged();
@@ -1852,7 +1852,7 @@ fn a_merged_device_split_by_hand_keeps_its_identifier_on_one_side_and_both_stay_
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence
 #[test]
 fn a_device_keeps_its_identifier_after_the_observations_it_was_founded_on_are_pruned() {
     let founding = probe(Probe::new("r1", 1_000, &[("address", A)]).reachable(A));
@@ -1880,7 +1880,7 @@ fn a_device_keeps_its_identifier_after_the_observations_it_was_founded_on_are_pr
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence
 #[test]
 fn the_same_observations_derived_twice_from_no_results_give_the_same_identifiers() {
     let mut batches = bridged();
@@ -1935,7 +1935,7 @@ const SPLIT_AFTER_X: [&str; 3] = [
     "lab/serial=890:X aka [] at [192.0.2.13]",
 ];
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-5 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-5 Q-3
 #[test]
 fn a_merge_after_a_split_keeps_the_identifier_of_the_device_seen_first() {
     let mut batches = split_after_x();
@@ -1961,7 +1961,7 @@ fn a_merge_after_a_split_keeps_the_identifier_of_the_device_seen_first() {
     assert_eq!(merged.first_seen_ms, 1_500);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_after_a_split_keeps_the_identifier_of_the_device_seen_first() {
     let mut batches = split_after_x();
@@ -1985,7 +1985,7 @@ fn a_merge_by_hand_after_a_split_keeps_the_identifier_of_the_device_seen_first()
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-5 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-5 Q-3
 #[test]
 fn a_device_seen_first_keeps_its_identifier_once_its_first_sighting_is_pruned() {
     let x = |run, at_ms| {
@@ -2037,7 +2037,7 @@ fn a_device_seen_first_keeps_its_identifier_once_its_first_sighting_is_pruned() 
     assert_eq!(first_seen(&merged, "lab/serial=890:X"), Some(1_500));
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence Q-3
 #[test]
 fn a_device_split_off_is_first_seen_at_its_own_earliest_sighting() {
     let after = derive_batches(split_after_x());
@@ -2063,7 +2063,7 @@ fn split_mac_from_serial(at_ms: i64) -> Vec<Observation> {
     )]
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn after_a_split_an_alias_goes_with_the_side_whose_evidence_it_came_with() {
     // A device of a MAC at A; a device first known by address B, which then answers with serial
@@ -2103,7 +2103,7 @@ fn after_a_split_an_alias_goes_with_the_side_whose_evidence_it_came_with() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_device_merged_twice_and_split_once_keeps_the_alias_of_the_side_that_stays() {
     // The device of the MAC takes S in by a sighting that holds both, then the device of engine ID
@@ -2161,7 +2161,7 @@ fn a_device_merged_twice_and_split_once_keeps_the_alias_of_the_side_that_stays()
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn an_alias_inherited_through_two_merges_goes_back_with_its_side() {
     // S takes in the device of engine ID e1, then the device of the MAC, seen first, takes in S;
@@ -2263,7 +2263,7 @@ fn merge_devices(id: &str, at_ms: i64, first: &[&str], second: &[&str]) -> Obser
     observation
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves() {
     let serial_at = |run, at_ms, address| {
@@ -2311,7 +2311,7 @@ fn an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves() {
     assert_eq!(named(&after[7]), split, "{:#?}", after[7]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_names_devices_by_their_identifiers() {
     let device = |run, at_ms, address, serial| {
@@ -2361,7 +2361,7 @@ fn merge_of_e1_e2_with_e3() -> Merge {
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_one_side_of_which_matches_no_device_joins_the_devices_of_the_other() {
     let merge = correction(
@@ -2384,7 +2384,7 @@ fn a_merge_by_hand_one_side_of_which_matches_no_device_joins_the_devices_of_the_
     assert_eq!(merges_by_hand(&devices), [vec![sides]], "{devices:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_stored_merge_by_hand_joins_the_device_of_its_other_side_once_it_appears() {
     let merge = correction(
@@ -2417,7 +2417,7 @@ fn a_stored_merge_by_hand_joins_the_device_of_its_other_side_once_it_appears() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_whose_other_side_names_no_device_joins_the_devices_of_the_first() {
     let mut merge = correction("merge", 2_000, Action::Merge, &engines(&["e1", "e2"]), &[]);
@@ -2439,7 +2439,7 @@ fn a_merge_by_hand_whose_other_side_names_no_device_joins_the_devices_of_the_fir
     assert_eq!(devices[0].addresses, [A, B]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_of_one_device_with_none_leaves_it_until_the_other_appears() {
     let merge = correction(
@@ -2460,7 +2460,7 @@ fn a_merge_by_hand_of_one_device_with_none_leaves_it_until_the_other_appears() {
     assert_eq!(after[1][0].addresses, [A, B]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-derive-per-wave G-13 Q-3
+// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_names_a_device_by_an_alias() {
     let device = |run, at_ms, address, serial| {

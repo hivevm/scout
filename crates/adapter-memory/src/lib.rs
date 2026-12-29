@@ -20,10 +20,10 @@ type Key = (String, Vec<(String, String)>, String, u32);
 #[derive(Default, Clone)]
 struct State {
     observations: Vec<Observation>,
-    /// The lists in force of each key (API-lists-in-force-by-order §8).
+    /// The lists in force of each key (API-subject-data-ends-after-absence §29).
     in_force: BTreeMap<Key, InForce>,
     derived: BTreeMap<DeriveScope, Derived>,
-    /// The scopes stored in since their last derivation (API-derive-per-wave §4).
+    /// The scopes stored in since their last derivation (API-subject-data-ends-after-absence §4).
     marked: BTreeSet<String>,
     scopes: BTreeMap<Name, Scope>,
     tokens: BTreeMap<Name, Token>,
@@ -119,7 +119,7 @@ impl Repository for MemoryRepository {
     fn append(&self, batch: &Batch) -> Result<Changes, StoreError> {
         let mut state = self.lock();
         // Only the decision of what to store can fail, and it changes nothing, so a failed append
-        // leaves the state as it was (API-derive-per-wave §4, §6).
+        // leaves the state as it was (API-subject-data-ends-after-absence §4, §6).
         let decided = to_store(batch, key, |key| {
             Ok::<_, StoreError>(state.in_force.get(key).cloned().unwrap_or_default())
         })?;
@@ -146,7 +146,7 @@ impl Repository for MemoryRepository {
         }
         // The derivation reads the state and changes nothing; its results replace those of the
         // state only once it succeeded, so one that fails or unwinds leaves results and mark as
-        // they were (API-derive-per-wave §5, §6).
+        // they were (API-subject-data-ends-after-absence §5, §6).
         let results = derive(scope, &*state)?;
         let now_ms = millis(self.clock.now());
         for (target, mut derived) in results {

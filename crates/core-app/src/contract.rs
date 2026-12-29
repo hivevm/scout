@@ -375,7 +375,7 @@ fn mark_lab(repository: &dyn Repository, id: &str) {
     assert_eq!(changes.stored, [id]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// An append stores its batch, marks the scopes it stored in, each once, and leaves the results as
 /// they were; an append that stores nothing marks no scope.
 pub fn an_append_marks_its_scope_and_derives_nothing(repository: &dyn Repository) {
@@ -414,7 +414,7 @@ pub fn an_append_marks_its_scope_and_derives_nothing(repository: &dyn Repository
     assert!(repository.marked().unwrap().is_empty(), "an empty batch");
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A derivation of a marked scope replaces its results and removes its mark; a scope not marked
 /// calls no derivation and keeps its results.
 pub fn a_derivation_replaces_the_results_and_removes_the_mark(repository: &dyn Repository) {
@@ -524,7 +524,7 @@ pub fn a_query_returns_only_its_scope(repository: &dyn Repository) {
     assert_eq!(ids, ["o1", "o3"]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// New results of a derive scope replace its earlier ones and leave the other scopes untouched.
 pub fn derived_results_replace_only_their_derive_scope(repository: &dyn Repository) {
     let derived = |devices| Derived {
@@ -615,7 +615,7 @@ pub fn a_device_comes_back_with_every_field(repository: &dyn Repository) {
     assert_eq!(listed.items, [full, bare]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// The derivation is given the marked scope and reads every observation stored of it, those of
 /// each append since the last derivation included.
 pub fn the_derivation_reads_every_observation_of_its_scope(repository: &dyn Repository) {
@@ -645,7 +645,7 @@ pub fn the_derivation_reads_every_observation_of_its_scope(repository: &dyn Repo
     assert_eq!(repository.marked().unwrap(), ["office"]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A derivation that fails leaves the results and the mark as they were, and what the append
 /// stored stays stored; the next derivation of the scope then replaces them.
 pub fn a_failed_derivation_leaves_the_results_and_the_mark(repository: &dyn Repository) {
@@ -672,7 +672,7 @@ pub fn a_failed_derivation_leaves_the_results_and_the_mark(repository: &dyn Repo
     assert!(repository.marked().unwrap().is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// An append that commits while a derivation of its scope runs leaves its scope marked after it:
 /// the adapter holds the mark from reading it to the commit of the derivation. The append runs on
 /// a second thread while the derivation waits for it; an adapter that holds the mark makes the
@@ -697,7 +697,7 @@ pub fn an_append_while_a_derivation_runs_leaves_its_scope_marked(repository: &dy
     assert_eq!(repository.marked().unwrap(), ["lab"]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A derivation that panics leaves the results and the mark as they were and the repository
 /// usable: one bad derivation does not fail every later call, and the next one replaces them.
 pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repository) {
@@ -739,7 +739,7 @@ fn earlier_of(repository: &dyn Repository, targets: Vec<DeriveScope>) -> Vec<Der
     read.into_inner()
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A derivation reads the results the same module last committed for the same derive scope, every
 /// field and the order of its devices, and nothing for a derive scope without results.
 pub fn the_derivation_reads_the_results_last_committed(repository: &dyn Repository) {
@@ -785,7 +785,7 @@ pub fn the_derivation_reads_the_results_last_committed(repository: &dyn Reposito
     );
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A unit of work that fails, or whose derivation panics, leaves the earlier results as they were
 /// for the next derivation.
 pub fn a_failed_unit_of_work_leaves_the_earlier_results_as_they_were(repository: &dyn Repository) {
@@ -948,7 +948,7 @@ fn unlisted(id: &str, run: &str, serial: &str) -> Observation {
 }
 
 /// The observations stored in force, each list keyed by the repository's key: scope, subject,
-/// and kind (API-lists-in-force-by-order §7, §8).
+/// and kind (API-subject-data-ends-after-absence §28, §29).
 fn in_force(repository: &dyn Repository) -> Vec<String> {
     let stored = repository
         .observations(&ObservationQuery::default())
@@ -974,7 +974,7 @@ fn in_force(repository: &dyn Repository) -> Vec<String> {
     .collect()
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// Two runs of one key whose complete lists interleave in one batch take their places by their
 /// first entries. The later list, equal to the earlier in another order, is not stored; of two
 /// that differ, only the later is stored, as the earlier is not in force after the batch.
@@ -1002,7 +1002,7 @@ pub fn two_interleaved_runs_of_one_key_keep_the_lists_in_force(repository: &dyn 
     assert_eq!(in_force(repository), ["o7"]);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// An incomplete list sent again unchanged after the last complete list of its key stores
 /// nothing, nor does an incomplete entry equal to an entry of that complete list; a new entry is
 /// stored alone.
@@ -1024,7 +1024,7 @@ pub fn an_incomplete_list_sent_again_unchanged_stores_nothing(repository: &dyn R
     assert_eq!(in_force(repository), ["o1", "o2", "o3", "o7"]);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// A list with a complete and an incomplete entry is incomplete. It is stored whole where it adds
 /// an entry, so that it stays incomplete, and not at all where it adds none.
 pub fn a_list_with_one_incomplete_entry_is_stored_whole_or_not_at_all(repository: &dyn Repository) {
@@ -1075,7 +1075,7 @@ fn failure_of(id: &str, run: &str, address: &str) -> Observation {
     }
 }
 
-// Verifies: API-lists-in-force-by-order API-subject-data-ends-after-absence
+// Verifies: API-subject-data-ends-after-absence
 /// A prune within the retention after the last answer of each subject keeps the lists in force of
 /// each key, however old: the last complete list whole, an incomplete entry stored after it, every
 /// list of a key with no complete list, and the later of two complete lists interleaved in one
@@ -1160,9 +1160,10 @@ fn merge_by_hand() -> Observation {
     }
 }
 
-// Verifies: API-derive-per-wave API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// A merge by hand whose other side nothing holds yet outlasts pruning past the retention: it is
-/// the latest state of its subject and kind (API-derive-per-wave §8), so the derivation reads it
+/// the latest state of its subject and kind (API-subject-data-ends-after-absence §8), so the
+/// derivation reads it
 /// once a sighting of the other side is stored. The side it holds answers again, unchanged,
 /// within the retention, so that its subject does not end.
 pub fn pruning_keeps_a_merge_by_hand_that_waits_for_its_other_side(
@@ -1558,7 +1559,7 @@ fn scopes_of(repository: &dyn Repository, filter: &LinkFilter) -> Vec<String> {
         .collect()
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave
+// Verifies: ARC-topology-derives-after-the-inventory API-subject-data-ends-after-absence
 // Verifies: ARC-hand-set-links-are-corrections
 /// A derived topology comes back as it was derived, every field and the order of every list, read
 /// by the next derivation and listed by the port; a derivation that replaces it leaves only its

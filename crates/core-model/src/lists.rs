@@ -1,4 +1,5 @@
-//! The lists in force (API-lists-in-force-by-order §7 to §9), the one rule by which every domain
+//! The lists in force (API-subject-data-ends-after-absence §28 to §30), the one rule by which every
+//! domain
 //! module reads its lists.
 //!
 //! A list is the observations of one key and one run. The key is the caller's: a domain module

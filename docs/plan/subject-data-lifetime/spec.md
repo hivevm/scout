@@ -110,8 +110,10 @@ retention of the observations the operator already sets, 90 days by default.
 
 ## Implementation decisions
 
-- The decision is the proposed ADR API-subject-data-ends-after-absence. It supersedes
-  API-lists-in-force-by-order and API-derive-per-wave, and carries their clauses.
+- The decision is the ADR API-subject-data-ends-after-absence. It carries the
+  clauses of the two ADRs it supersedes:
+  - API-lists-in-force-by-order, superseded by API-subject-data-ends-after-absence;
+  - API-derive-per-wave, superseded by API-subject-data-ends-after-absence.
 - The repository keeps the last answer of each subject in each scope: the stamp of the last
   batch that holds an observation of the subject showing an answer. It reads that from the kind
   and the subject alone, and decodes no payload. An observation of another kind than a failure
@@ -172,7 +174,11 @@ retention of the observations the operator already sets, 90 days by default.
 ## ADR impact
 
 - **New:** API-subject-data-ends-after-absence, proposed with this plan. It supersedes
-  API-lists-in-force-by-order and API-derive-per-wave. Ticket 01 implements it. Ticket 03 is its
+  two ADRs:
+  - API-lists-in-force-by-order, superseded by API-subject-data-ends-after-absence;
+  - API-derive-per-wave, superseded by API-subject-data-ends-after-absence.
+
+  Ticket 01 implements API-subject-data-ends-after-absence. Ticket 03 is its
   acceptance, which the maintainer decides after the tests that first cite it.
 - **Bind this work, unchanged:** API-devices-merge-by-identifier-strength (the identifier of a
   device that comes back, and the merge by hand that waits),

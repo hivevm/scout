@@ -47,7 +47,7 @@ fn clocked(clock: Arc<dyn Clock>) -> Fresh {
     }
 }
 
-// Verifies: API-derive-per-wave API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 core_app::repository_contract!(
     fresh(),
     clocked: clocked,

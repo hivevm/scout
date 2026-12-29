@@ -1,6 +1,6 @@
 # API-subject-data-ends-after-absence: A subject's observations end once its last answer is older than the retention, and until then the order stored ranks its lists and the core derives each marked scope once per wave
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-28
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `schema/scout/collect/failure/v1/`, `crates/collector/`, `crates/adapter-snmp/`, the scan dispatch port, the Repository port, the observation intake, `Core`, the derive input, the Deriver, and the steps of a run of `crates/core-app/` and its contract tests, `crates/core-model/`, `crates/mod-*/`, `crates/mod-inventory/`, `crates/mod-topology/`, `crates/adapter-memory/`, `crates/adapter-sqlite/`, the wiring of the repository, the prune, the derivation after it, and the start of `scout serve` in `crates/app/`, the tests of stale links and of the end of a subject in `crates/app/tests/`, every crate that adds rusqlite

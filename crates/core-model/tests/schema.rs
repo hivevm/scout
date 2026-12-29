@@ -310,7 +310,7 @@ fn recorded_collect_failure_v1_still_decodes() {
     );
 }
 
-// Verifies: ARC-protobuf-schemas API-lists-in-force-by-order
+// Verifies: ARC-protobuf-schemas API-subject-data-ends-after-absence
 /// The bytes recorded before the field `answered` read it as unset: a target that did not answer.
 /// Those recorded with it read it as set.
 #[test]

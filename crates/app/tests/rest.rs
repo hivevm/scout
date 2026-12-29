@@ -1035,7 +1035,7 @@ fn a_merge_and_then_a_split_of_the_same_sides_leave_two_devices_in_either_order(
     }
 }
 
-// Verifies: API-lists-in-force-by-order G-13 G-5
+// Verifies: API-subject-data-ends-after-absence G-13 G-5
 /// A correction replaces the earlier correction of its sides, so a merge set again after its split
 /// is stored and merges again, though a correction of the same payload was stored before.
 #[test]

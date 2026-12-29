@@ -1,5 +1,6 @@
 //! When a run derives its scope: once at the end of each wave, through the core's runner on the
-//! memory adapter, with a deriver that counts its calls (API-derive-per-wave §16 to §20).
+//! memory adapter, with a deriver that counts its calls (API-subject-data-ends-after-absence §16
+//! to §20).
 
 mod common;
 
@@ -318,7 +319,7 @@ const ONE_WAVE: [&str; 5] = [
     "192.0.2.5",
 ];
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A run of many jobs in one wave stores each job's batch without a derivation, and derives its
 /// scope once, when the call after the wave yields no job.
 #[test]
@@ -338,7 +339,7 @@ fn a_wave_of_many_jobs_derives_its_scope_once_at_its_end() {
     assert!(wired.repository.marked().unwrap().is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A run of three waves derives at most three times, and each derivation is committed before the
 /// next wave is planned.
 #[test]
@@ -358,7 +359,7 @@ fn three_waves_derive_at_most_three_times_each_before_the_next_plan() {
     );
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A second run that stores nothing derives nothing.
 #[test]
 fn a_second_run_that_stores_nothing_derives_nothing() {
@@ -371,7 +372,7 @@ fn a_second_run_that_stores_nothing_derives_nothing() {
     assert!(wired.runner.status("r2").unwrap().failed.is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A derivation that failed stands in the run's status as a failure of the server and leaves the
 /// scope marked; the next wave derives it though that wave stored nothing new.
 #[test]
@@ -421,7 +422,7 @@ fn a_failed_derivation_is_a_server_failure_and_the_next_wave_derives() {
     assert!(wired.devices().contains(&"192.0.2.9".to_owned()));
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// When a run reports itself completed, the devices hold every observation of the run.
 #[test]
 fn a_completed_run_lists_every_device_it_observed() {
@@ -441,7 +442,7 @@ fn a_completed_run_lists_every_device_it_observed() {
     );
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A query of devices or links while the scope is marked returns the results last committed, and
 /// no derivation runs.
 #[test]
@@ -467,7 +468,7 @@ fn a_query_of_a_marked_scope_returns_what_was_committed_and_derives_nothing() {
     assert_eq!(wired.repository.marked().unwrap(), ["lab"]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A batch submitted outside a run is listed when its intake returns, and its derivation covers
 /// what a running wave stored in the scope before it.
 #[test]
@@ -490,7 +491,7 @@ fn a_batch_outside_a_run_is_listed_when_its_intake_returns() {
     assert!(wired.repository.marked().unwrap().is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A batch outside a run whose derivation fails stays stored, its scope marked, and the intake
 /// fails; the same batch sent again stores nothing, and its intake derives the scope, so the batch
 /// is listed when it returns.
@@ -517,7 +518,7 @@ fn a_batch_outside_a_run_whose_derivation_failed_is_derived_when_it_is_sent_agai
     assert!(wired.repository.marked().unwrap().is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// The start of the application derives each marked scope before it serves, and fails where that
 /// derivation fails, the scopes still marked.
 #[test]
@@ -547,7 +548,7 @@ fn the_start_derives_each_marked_scope_and_fails_where_it_fails() {
     assert!(repository.marked().unwrap().is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// `scout serve` does not start on a database with a marked scope that does not derive: the
 /// application's open fails and says why, the scope stays marked, and the next open derives it.
 #[test]

@@ -57,7 +57,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   holds the IPv4-mapped block, and a range of IPv6 with exactly one end in it is refused. The
   crate's one function of the lists in force, by the order stored, serves every domain module, as
   does its reading of the run and the kind of an observation
-  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). Its one parse of the
+  ([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)). Its one parse
+  of the
   enterprise number of an object identifier serves the adapter that names a vendor by it and the
   inventory that keeps it. Its one rule of what names no device, and of what a device's own list
   of addresses leaves out, serves the topology, discovery, and the inventory, and its one check of
@@ -88,7 +89,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   whose constructor alone keeps the rule of a name.
   Outbound: the repository, which takes a batch alone as one unit of work and marks the scopes it
   stored in, and the derivation of one marked scope as another, which removes its mark
-  ([API-derive-per-wave](adr/API-derive-per-wave.md)), keeps the
+  ([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)), keeps the
   scopes by name, lists the latest locations and the moves by a scope, a device, and a page, and
   stamps a latest location from the `Clock` its caller supplies when a derivation first stores it
   as left, keeps the stamp while it stays left, and drops it when it is stored as placed, by the
@@ -125,7 +126,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   The `Core` takes a batch from outside a run in, stores what changed, and derives each marked
   scope of the batch before it returns; a derivation has every domain module derive the whole
   scope anew, from its observations and the module's own earlier results there
-  ([API-derive-per-wave](adr/API-derive-per-wave.md)).
+  ([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)).
   The modules derive in the order `app` wires them, each with the devices the modules before it
   derived for the scope in the same unit of work, so the topology derives after the inventory
   ([ARC-topology-derives-after-the-inventory](adr/ARC-topology-derives-after-the-inventory.md)).
@@ -169,7 +170,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   subject. A device's components, interfaces, and listed addresses are those of its lists in force,
   each list keyed by subject and kind within the device and ranked by the order stored: a complete
   list replaces the lists stored before it, an incomplete one only adds, and a device lists those of
-  all its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
+  all its subjects together
+  ([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)).
   So a stack renumbered from one address to another lists the units of both subjects, a unit that
   left among them, until the subject of the old address ends, one retention after its last answer;
   then it lists those of the new address alone and keeps its identifier. A device leaves the
@@ -267,7 +269,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   management address counts in its canonical form, so an IPv4-mapped address names the device or the
   placeholder at its IPv4 address. A device is silent where the failure list in force of each of its
   subjects, keyed by the whole subject the list names, says the target did not answer
-  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). An address no longer asked
+  ([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)). An address no
+  longer asked
   keeps the last failure list of its subject in force, so it keeps its device from turning silent
   until that subject ends, one retention after its last answer
   ([API-subject-data-ends-after-absence §27, §34](adr/API-subject-data-ends-after-absence.md)).
@@ -344,7 +347,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   with an id that names when the collector started. It makes the failures of a query one complete
   list under the asked address, and sends the empty list, of a target that answered, where the
   reader sent no failure; it decodes no payload
-  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
+  ([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)).
   It has the role collector, between the core and the protocol adapters, neither core nor
   adapter: it implements the port of `core-app`, names no adapter, and no core crate names it;
   each protocol adapter implements its trait `Reader`, not the port, with `core-app` for its tests
@@ -499,7 +502,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   change with the time of its transaction and prunes changes older than the retention. Its prune
   deletes two results as well, by the same clock: each latest location whose stamp is older than
   that retention, and each move older than the move retention it takes beside it. These two
-  deletions extend clauses 8, 12, and 15 of API-derive-per-wave; it deletes no other result. It
+  deletions extend clauses 8, 12, and 15 of API-subject-data-ends-after-absence; it deletes no other
+  result. It
   keeps each link, placeholder, port, and loop hint as a row of its own, each end of a
   link a column a filter finds it by. It keeps the scopes and the tokens, each token by the hash of
   its secret, never the secret. A filter of devices or observations names only the fields it
@@ -533,7 +537,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ends the subjects whose last answer is older than the first, deletes the latest locations left
   longer than the first
   and the moves older than the second, which extends clauses 8, 12, and 15 of
-  API-derive-per-wave. `scout serve` passes the collector of SNMP and keeps the rest as
+  API-subject-data-ends-after-absence. `scout serve` passes the collector of SNMP and keeps the rest
+  as
   `Parts::new` makes it. `App::server` binds the REST API
   on it. Its binary `scout` has three commands: `serve --config <path>`, which serves the API
   from a file of `name = value` lines with the collector of SNMP, reads the retention from
@@ -575,7 +580,8 @@ only what changes the lists in force of the same subject and kind in the same sc
 `to_store` of `core-app` decides for every adapter: a complete list, the observations of one
 subject, kind, and run, it compares as a whole with the last complete list before it and
 stores whole or not at all; an incomplete one adds only what no observation in force holds
-([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). The domain modules select
+([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)). The domain
+modules select
 the lists in force by one function of `core-model`, by the order stored. With what it stored, the
 repository marks each scope it stored in, and commits both or neither. A scope is derived where it
 is marked: by the `Runner` once at the end of each wave of a run, by `submit` before it returns
@@ -584,7 +590,8 @@ In the unit of work of that derivation, the core reads the scope's observations 
 results committed there before, has each domain module derive from both, and the repository
 replaces the results of one module for one scope and removes the mark, both or neither, so a
 failed derivation leaves the results and the mark as they were. A query derives nothing; it
-reads the results last committed ([API-derive-per-wave](adr/API-derive-per-wave.md)).
+reads the results last committed
+([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)).
 `Inquiry::devices` reads the derived devices from the
 repository, also by an identifier or an alias; `Inquiry::links` reads the derived links, by a scope
 and an end; `Inquiry::locations` and `Inquiry::moves` read the latest locations and the moves, by
@@ -628,7 +635,8 @@ A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start
 derives nothing. Once every job of a wave has returned, `Runner::next` derives the inventory and
 the topology of the run's scope where it is marked, then plans the next wave from the neighbours
 each target reported. A derivation that fails stands in the run's status as a failure of the
-server, and the run goes on ([API-derive-per-wave §16–§18](adr/API-derive-per-wave.md)).
+server, and the run goes on
+([API-subject-data-ends-after-absence §16–§18](adr/API-subject-data-ends-after-absence.md)).
 The run completes when `Runner::next` yields no job, so only after the derivation of its last wave
 has returned, and its driver then prunes. `GET /api/v1/runs/{id}` shows its targets done, open,
 and failed, each failure as the target's or the server's, and the credentials that did not open.

@@ -30,7 +30,7 @@ pub trait Reader: Send + Sync {
     /// Each failure it returns is a `collect.failure/1` with `answered` set where the target
     /// answered the query, the same on every failure of the query. The collector sets their
     /// subject to the asked address and sends the empty list where it returns no failure
-    /// (API-lists-in-force-by-order §4).
+    /// (API-subject-data-ends-after-absence §25).
     fn read(&self, target: IpAddr, credentials: &[Credential], pace: &Pace<'_>)
     -> Vec<Observation>;
 
@@ -124,7 +124,8 @@ impl<R: Reader> ScanDispatch for Collector<R> {
 }
 
 /// Makes the failures of one query its complete list under the asked address
-/// (API-lists-in-force-by-order §2, §4): each failure names the address alone as its subject,
+/// (API-subject-data-ends-after-absence §23, §25): each failure names the address alone as its
+/// subject,
 /// and a query without a failure sends the empty list, of a target that answered. It reads the
 /// kind of each observation, never its payload, which only a domain module decodes
 /// (ARC-protobuf-schemas §5).

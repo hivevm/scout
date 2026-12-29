@@ -37,7 +37,7 @@ pub fn in_memory() -> Core {
 
 /// The core on the repository, with every domain module, once it derived each scope marked there:
 /// a batch stored without its derivation, as before a crash, is derived before the application
-/// serves a request or starts a run (API-derive-per-wave §21).
+/// serves a request or starts a run (API-subject-data-ends-after-absence §21).
 ///
 /// # Errors
 ///
@@ -72,10 +72,11 @@ pub struct Parts {
     /// The collector through which the runs dispatch their jobs. It sits behind a [`Gate`] that
     /// the runs and the keyring share (SEC-credentials-sealed-in-sqlite §13).
     pub collector: Arc<dyn ScanDispatch>,
-    /// The clock the database stamps each stored observation by (API-derive-per-wave §7).
+    /// The clock the database stamps each stored observation by
+    /// (API-subject-data-ends-after-absence §7).
     pub clock: Arc<dyn Clock>,
     /// What the core stands on, made of the database: the database as it is. A test of the failing
-    /// start hands a repository whose derivation fails (API-derive-per-wave §21).
+    /// start hands a repository whose derivation fails (API-subject-data-ends-after-absence §21).
     pub repository: fn(Arc<SqliteRepository>) -> Arc<dyn Repository>,
     /// How the driver prunes the database once each time a run completes: the database's own
     /// prune. A test wraps it to see it run, or replaces it with one that fails.
@@ -137,7 +138,7 @@ pub enum OpenError {
     Store(StoreError),
     /// The key does not open the check value of the database (§9).
     Keyring(KeyringError),
-    /// A scope marked in the database did not derive (API-derive-per-wave §21).
+    /// A scope marked in the database did not derive (API-subject-data-ends-after-absence §21).
     Derive(StoreError),
 }
 
@@ -185,7 +186,7 @@ impl App {
     ///
     /// Refuses a key file the group or others have a right on, or not of 32 bytes, and a key that
     /// does not open the database's check value; fails when the database does not open, and where a
-    /// scope marked in it does not derive (API-derive-per-wave §21).
+    /// scope marked in it does not derive (API-subject-data-ends-after-absence §21).
     pub fn open(config: &Config, parts: Parts) -> Result<Self, OpenError> {
         let sealer = Arc::new(FileSealer::open(&config.key).map_err(OpenError::Key)?);
         let repository = Arc::new(

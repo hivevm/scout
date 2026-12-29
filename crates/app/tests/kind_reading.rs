@@ -2,7 +2,8 @@
 //! `crates/core-model/src/lists.rs`. This test reads the sources under `crates/*/src` and fails
 //! where any other file compares a kind's name and version by hand, as two comparisons or as a
 //! pair, or compares a value by `==` or `!=` with the name of a constant written with its `kinds::`
-//! path, `kinds::X.0`, and no version (API-lists-in-force-by-order §9, ARC-protobuf-schemas). A
+//! path, `kinds::X.0`, and no version (API-subject-data-ends-after-absence §30,
+//! ARC-protobuf-schemas). A
 //! reading by the name alone in another form, such as an imported constant or `.eq(kinds::X.0)`,
 //! it does not find.
 
@@ -152,7 +153,7 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn no_crate_but_core_model_compares_a_kind_by_hand() {
     let root = crates();

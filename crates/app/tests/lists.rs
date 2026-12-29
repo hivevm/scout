@@ -106,7 +106,7 @@ fn in_memory_the_inventory_lists_what_the_last_complete_list_names() {
     lists_follow_the_last_complete_list(&app::in_memory());
 }
 
-// Verifies: G-17 API-derive-per-wave
+// Verifies: G-17 API-subject-data-ends-after-absence
 #[test]
 fn on_sqlite_the_inventory_lists_what_the_last_complete_list_names() {
     let dir = TempDir::new().unwrap();

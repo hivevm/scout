@@ -22,7 +22,8 @@ pub(crate) type Id = (String, String);
 const CHASSIS: &str = "chassis";
 
 /// The kinds read as lists of a device, each keyed by its subject and kind. The lists in force
-/// count (API-lists-in-force-by-order §8, §9). A complete list with no entries is one complete
+/// count (API-subject-data-ends-after-absence §29, §30). A complete list with no entries is one
+/// complete
 /// observation of its kind with an empty payload.
 const LISTS: [(&str, u32); 3] = [kinds::COMPONENT, kinds::INTERFACE, kinds::NET_ADDRESS];
 

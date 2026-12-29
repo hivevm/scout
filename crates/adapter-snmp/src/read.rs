@@ -281,7 +281,7 @@ impl<'a> Query<'a> {
     /// - A table read to its end with no entry sends `empty` as the one complete entry of its
     ///   list, where the table sends one, so that the list replaces the device's earlier list.
     /// - A table cut off is a failure of its step, of a target that answered
-    ///   (API-lists-in-force-by-order §2).
+    ///   (API-subject-data-ends-after-absence §23).
     pub(crate) fn close<M: Message>(
         &mut self,
         kind: (&str, u32),
@@ -312,7 +312,7 @@ pub(crate) struct Table {
 }
 
 /// One failure of the query's failure list, with whether the target answered. It names no subject:
-/// the collector sets it to the asked address (API-lists-in-force-by-order §4).
+/// the collector sets it to the asked address (API-subject-data-ends-after-absence §25).
 fn failure(target: &str, step: &str, reason: &str, answered: bool) -> Observation {
     let failure = Failure {
         target: target.to_owned(),

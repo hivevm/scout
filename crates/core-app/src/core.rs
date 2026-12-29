@@ -28,7 +28,8 @@ impl Core {
         }
     }
 
-    /// Derives each marked scope, in the order of their names (API-derive-per-wave §21).
+    /// Derives each marked scope, in the order of their names
+    /// (API-subject-data-ends-after-absence §21).
     /// `scout serve` calls it once it opened the repository, before it serves a request or starts
     /// a run.
     ///
@@ -44,7 +45,8 @@ impl Core {
 
     /// The results of every domain module for the scope, derived from its observations and each
     /// module's own earlier results there, both read from the unit of work of the derivation
-    /// (API-derive-per-wave §10, §11). The modules derive in the order given, each with the
+    /// (API-subject-data-ends-after-absence §10, §11). The modules derive in the order given, each
+    /// with the
     /// devices the modules before it derived for the scope
     /// (ARC-topology-derives-after-the-inventory §2).
     fn derive(
@@ -101,7 +103,8 @@ fn validate(batch: &Batch) -> Result<(), IntakeError> {
 
 impl ObservationIntake for Core {
     /// Stores the batch, then derives each scope of it that is marked, so that what it stored is
-    /// listed when it returns (API-derive-per-wave §19). A scope of the batch is derived though the
+    /// listed when it returns (API-subject-data-ends-after-absence §19). A scope of the batch is
+    /// derived though the
     /// batch stored nothing of it, where an earlier derivation of it failed.
     fn submit(&self, batch: Batch) -> Result<Receipt, IntakeError> {
         let mut scopes: Vec<String> = batch.observations.iter().map(|o| o.scope.clone()).collect();

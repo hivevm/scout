@@ -100,7 +100,7 @@ CREATE INDEX devices_by_id ON devices (id);
 ";
 
 /// The steps from each schema version to the next, the first from version 1 to version 2. Each
-/// step carries the results and the marks over (API-derive-per-wave §9).
+/// step carries the results and the marks over (API-subject-data-ends-after-absence §9).
 ///
 /// - Version 2 adds `device_aliases`, the one place the aliases of a derived device are kept: each
 ///   alias by the device that holds it and its position among that device's aliases, and its
@@ -127,7 +127,8 @@ CREATE INDEX devices_by_id ON devices (id);
 ///   the one check value of the key the credentials are sealed with
 ///   (SEC-credentials-sealed-in-sqlite §7, §9). Version 6 stored neither, so the step adds no row.
 /// - Version 8 adds `marks`, each scope stored in since its last derivation by its name
-///   (API-derive-per-wave §4, §5). Version 7 derived each batch as it stored it, so no scope of it
+///   (API-subject-data-ends-after-absence §4, §5). Version 7 derived each batch as it stored it, so
+///   no scope of it
 ///   waits for a derivation, and the step adds no row. It leaves every other table as it is.
 /// - Version 9 adds `locations` and `moves` (ARC-moves-kept-by-the-topology §8): each latest
 ///   location and each move one row of a derive scope by its position, encoded as one body, with
@@ -625,7 +626,7 @@ fn observations(
 /// of its first entry, and each incomplete observation stored after that first entry. The
 /// repository stores no list placed before a complete list of its batch, so an incomplete
 /// observation stored after the first entry of the last complete list belongs to a list placed
-/// after it (API-lists-in-force-by-order §10).
+/// after it (API-subject-data-ends-after-absence §31).
 fn in_force(tx: &Transaction<'_>, key: &[u8]) -> Result<InForce, StoreError> {
     let last: Option<i64> = tx
         .prepare_cached("SELECT MAX(list) FROM observations WHERE key = ?1")
@@ -657,7 +658,8 @@ fn in_force(tx: &Transaction<'_>, key: &[u8]) -> Result<InForce, StoreError> {
 }
 
 /// Stores each observation of the batch that changes the lists in force of its key
-/// (API-lists-in-force-by-order §10). Each entry of a complete list stored gets the `seq` of the
+/// (API-subject-data-ends-after-absence §31). Each entry of a complete list stored gets the `seq`
+/// of the
 /// list's first entry as its `list`.
 fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, StoreError> {
     let decided = to_store(batch, key, |key| in_force(tx, key))?;
