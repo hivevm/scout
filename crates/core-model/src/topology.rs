@@ -108,7 +108,7 @@ pub struct Placeholder {
     /// Its identifier: the kind and the value of one of its identifiers, joined by `:`. It is the
     /// first of them that no placeholder founded earlier took: a chassis ID, then an address, then
     /// a name, and within one kind the value that sorts first as text
-    /// (API-devices-merge-by-identifier-strength §22).
+    /// (API-neighbours-end-at-their-endpoint §22).
     pub id: String,
     /// What the reports name it by.
     pub identifiers: Vec<Identifier>,
@@ -116,7 +116,7 @@ pub struct Placeholder {
 
 /// The identifier of a placeholder, `<kind>:<value>`, written from the kind and the value of
 /// the identifier that names it. It writes the value of an address in the address's canonical
-/// form (API-devices-merge-by-identifier-strength §21, ARC-hand-set-links-are-corrections §4).
+/// form (API-neighbours-end-at-their-endpoint §21, ARC-hand-set-links-are-corrections §4).
 /// A report, an end set by hand, and the filter of the links name a placeholder by it alike.
 #[must_use]
 pub fn placeholder_id(kind: &str, value: &str) -> String {
@@ -140,9 +140,9 @@ pub struct Port {
     pub description: String,
     /// Whether it is a shared port: more than one neighbour that the system tells apart, each a
     /// device or a placeholder, sits behind it. A report whose neighbour is left with no
-    /// identifier adds no neighbour (API-devices-merge-by-identifier-strength §21), and the
+    /// identifier adds no neighbour (API-neighbours-end-at-their-endpoint §21), and the
     /// reports that find the same placeholder add it once
-    /// (API-devices-merge-by-identifier-strength §22).
+    /// (API-neighbours-end-at-their-endpoint §22).
     pub shared: bool,
 }
 

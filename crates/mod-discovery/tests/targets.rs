@@ -547,7 +547,7 @@ fn two_starting_addresses_of_one_reported_device_get_one_job() {
     assert!(run.step().is_empty());
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-2 Q-2
+// Verifies: API-neighbours-end-at-their-endpoint G-2 Q-2
 #[test]
 fn two_neighbours_that_share_only_a_link_local_address_are_two_devices() {
     for excluded_first in [true, false] {
@@ -576,7 +576,7 @@ fn two_neighbours_that_share_only_a_link_local_address_are_two_devices() {
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-2 Q-2
+// Verifies: API-neighbours-end-at-their-endpoint G-2 Q-2
 #[test]
 fn a_neighbour_announcing_an_ipv4_mapped_address_is_queried_at_the_ipv4_address() {
     let mut run = Run::new(scope(&["192.0.2.1-192.0.2.30"], &[], 2), &["192.0.2.1"]);
@@ -639,7 +639,7 @@ fn a_starting_range_in_ipv4_mapped_form_is_queried_at_the_ipv4_address() {
     assert_eq!(run.jobs_naming("192.0.2.2"), 1);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-2 Q-2
+// Verifies: API-neighbours-end-at-their-endpoint G-2 Q-2
 #[test]
 fn a_neighbour_announcing_a_zoned_address_is_queried_at_the_address_without_the_zone() {
     let mut run = Run::new(
@@ -651,7 +651,7 @@ fn a_neighbour_announcing_a_zoned_address_is_queried_at_the_address_without_the_
     assert_eq!(run.step(), ["2001:db8::10"]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-2
+// Verifies: API-neighbours-end-at-their-endpoint G-2
 #[test]
 fn a_neighbour_announcing_only_a_link_local_address_has_no_address() {
     let mut run = Run::new(scope(&["192.0.2.1-192.0.2.9"], &[], 2), &["192.0.2.1"]);
@@ -661,7 +661,7 @@ fn a_neighbour_announcing_only_a_link_local_address_has_no_address() {
     assert_eq!(run.reason_for("fe80::1"), Some(Reason::NoAddress));
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-2
+// Verifies: API-neighbours-end-at-their-endpoint G-2
 #[test]
 fn a_neighbour_announcing_only_a_zoned_link_local_address_has_no_address() {
     let mut run = Run::new(scope(&["192.0.2.1-192.0.2.9"], &[], 2), &["192.0.2.1"]);

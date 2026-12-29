@@ -1020,7 +1020,7 @@ fn a_second_device_known_by_weak_identifiers_alone_founds_its_own_device() {
 /// Where the earlier results hold both devices as the one endpoint, as clause 8 joined them before
 /// this ADR, the next derivation gives the endpoint's identifier to the first device, whose
 /// sighting was seen first, and the second founds a device of its own (clause 14 of
-/// API-devices-merge-by-identifier-strength). The earlier results are built from the devices of
+/// API-neighbours-end-at-their-endpoint). The earlier results are built from the devices of
 /// this ADR, the second device's identifiers and evidence merged into the endpoint.
 #[test]
 fn two_weak_devices_earlier_held_as_one_endpoint_come_apart_with_the_first_keeping_it() {
@@ -1197,7 +1197,7 @@ fn a_resolved_address_goes_with_its_entry() {
     assert_eq!(resolved(endpoint), [], "{endpoint:#?}");
 }
 
-// Verifies: API-endpoints-joined-by-one-device API-devices-merge-by-identifier-strength G-10
+// Verifies: API-endpoints-joined-by-one-device API-neighbours-end-at-their-endpoint G-10
 #[test]
 fn a_resolved_address_recognizes_no_device() {
     let mac = "00:00:5e:00:53:31";
@@ -1392,12 +1392,14 @@ fn payloads<M: Message + Default>(observations: &[Observation], kind: (&str, u32
         .collect()
 }
 
-// Verifies: API-endpoints-joined-by-one-device G-5 G-10 Q-6
+// Verifies: API-endpoints-joined-by-one-device API-neighbours-end-at-their-endpoint G-5 G-10 Q-6
 /// What the Zyxel gives. It answers Q-BRIDGE-MIB: each forwarding entry names its VLAN, which
 /// BRIDGE-MIB leaves unknown, and each is learned. Each of the 17 MAC addresses it learned founds
-/// an endpoint, the chassis MAC address of its neighbour, which is not queried, among them. Its
-/// resolution table holds two entries of the type `dynamic`, each listed at its endpoint, and
-/// three of the type `other`, two of them without an address, which list nothing.
+/// an endpoint, the chassis MAC address of its neighbour, which is not queried, among them. That
+/// endpoint holds no identifier but its `learned-mac` and was asked at no address, so the report
+/// of the neighbour ends at it (API-neighbours-end-at-their-endpoint §23). Its resolution table
+/// holds two entries of the type `dynamic`, each listed at its endpoint, and three of the type
+/// `other`, two of them without an address, which list nothing.
 #[test]
 fn recorded_zyxel_forwarding_table_gives_its_endpoints() {
     let learned: Vec<String> = (0x02..=0x12)
@@ -1438,6 +1440,14 @@ fn recorded_zyxel_forwarding_table_gives_its_endpoints() {
                 .map(|mac| (format!("lab/learned-mac={mac}"), learned_mac(mac)))
                 .collect::<Vec<_>>(),
             "{file}"
+        );
+        let neighbour = devices
+            .iter()
+            .find(|d| d.id.0 == "lab/learned-mac=02:00:00:00:00:02")
+            .unwrap();
+        assert!(
+            neighbour.address_history.is_empty(),
+            "{file}: {neighbour:#?}"
         );
         // The switch and its endpoints.
         assert_eq!(devices.len(), 18, "{file}: {devices:#?}");

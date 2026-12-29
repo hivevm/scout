@@ -237,11 +237,11 @@ fn neighbour(chassis_id: &str, addresses: &[&str], local: u32) -> Vec<u8> {
     .encode_to_vec()
 }
 
-// Verifies: Q-6 API-devices-merge-by-identifier-strength
+// Verifies: Q-6 API-neighbours-end-at-their-endpoint
 /// An interface's MAC address and a neighbour's chassis ID that are a virtual MAC address of a
 /// router group are made up as one, so the recording read back derives the same devices,
 /// identifiers, and links as the stored observations: the switch is not known by the one, and the
-/// neighbour not by the other (API-devices-merge-by-identifier-strength §2 and §21).
+/// neighbour not by the other (API-neighbours-end-at-their-endpoint §2 and §21).
 #[test]
 fn a_recording_keeps_a_virtual_mac_address_one() {
     let ports = |n: u32| Interface {
@@ -282,12 +282,12 @@ fn a_recording_keeps_a_virtual_mac_address_one() {
     assert_eq!(after, before);
 }
 
-// Verifies: Q-6 API-devices-merge-by-identifier-strength
+// Verifies: Q-6 API-neighbours-end-at-their-endpoint
 /// A neighbour's link-local management addresses, IPv4 and IPv6, and a device's own loopback and
 /// link-local addresses are made up as link-local and loopback ones, so the recording read back
 /// derives the same devices, identifiers, and links as the stored observations: the neighbour is
 /// not known by the one, and the device's own list leaves out the loopback addresses and keeps
-/// the link-local ones (API-devices-merge-by-identifier-strength §21).
+/// the link-local ones (API-neighbours-end-at-their-endpoint §21).
 #[test]
 fn a_recording_keeps_a_link_local_and_a_loopback_address_one() {
     use core_model::schema::net::address::v1::Address;

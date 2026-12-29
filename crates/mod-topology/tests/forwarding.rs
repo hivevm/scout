@@ -1181,11 +1181,12 @@ fn recorded(recording: &str) -> (Observations, Vec<Device>) {
     (Observations(observations), devices)
 }
 
-// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3 Q-6
+// Verifies: ARC-forwarding-links-only-beyond-doubt API-neighbours-end-at-their-endpoint G-9 Q-3 Q-6
 /// What the Zyxel's forwarding table gives: at each of its ports 1 and 2 a link in the state
 /// derived to the endpoint learned there. Its port 23, where it reports its neighbour, is an
 /// uplink and gives none, though it learned 15 MAC addresses, the neighbour's chassis MAC address
-/// among them. The neighbour stays the placeholder of the report, beside its endpoint.
+/// among them. The report's link ends at the endpoint of that MAC address, and no placeholder
+/// holds it (API-neighbours-end-at-their-endpoint §23).
 #[test]
 fn recorded_zyxel_forwarding_table_gives_its_endpoints() {
     let learned = |n: u8| known(&format!("lab/learned-mac=02:00:00:00:00:{n:02x}"));
@@ -1202,10 +1203,7 @@ fn recorded_zyxel_forwarding_table_gives_its_endpoints() {
         );
         assert_eq!(topology.links.len(), 3, "{file}: {topology:#?}");
         assert_eq!(topology.links[0].state, State::OneSided, "{file}");
-        assert_eq!(
-            topology.links[0].ends[1].device,
-            EndDevice::Placeholder("chassis-id:02:00:00:00:00:02".into()),
-            "{file}"
-        );
+        assert_eq!(topology.links[0].ends[1].device, learned(0x02), "{file}");
+        assert!(topology.placeholders.is_empty(), "{file}: {topology:#?}");
     }
 }

@@ -34,18 +34,23 @@
 //! a virtual MAC address of VRRP or HSRP is no identifier of a neighbour, beside what names no
 //! device. A report left with no identifier gives no link and no placeholder, but it still names
 //! its reporter's port, as no neighbour of that port, so it alone makes no port shared
-//! (API-devices-merge-by-identifier-strength §2 and §21).
+//! (API-neighbours-end-at-their-endpoint §2 and §21).
 //!
-//! A report of a neighbour that no device holds finds its placeholder by its strongest identifier
-//! that names exactly one placeholder, unless the two contradict; else it joins the one founded
-//! first of those its identifiers name and it does not contradict; else it founds one. A chassis
-//! ID both hold decides whether they contradict; where none does, names that one protocol reported
-//! do, and names of two protocols never contradict. Once all reports are read, each placeholder,
-//! in the order founded, takes as its identifier the first of its identifiers that no earlier one
-//! took: a chassis ID, then an address, then a name, and within one kind the value that sorts first
-//! as text. One whose every identifier is taken joins the one founded first that holds its first
-//! identifier. The links and the ports name each placeholder by that identifier
-//! (API-devices-merge-by-identifier-strength §22).
+//! A report of a neighbour that no device holds ends at the endpoint that holds its chassis ID as
+//! its `learned-mac`, where exactly one device holds it so, known by weak identifiers alone and
+//! joined by no sighting of a query, and founds no placeholder
+//! (API-neighbours-end-at-their-endpoint §23).
+//!
+//! Any other report of a neighbour that no device holds finds its placeholder by its strongest
+//! identifier that names exactly one placeholder, unless the two contradict; else it joins the one
+//! founded first of those its identifiers name and it does not contradict; else it founds one. A
+//! chassis ID both hold decides whether they contradict; where none does, names that one protocol
+//! reported do, and names of two protocols never contradict. Once all reports are read, each
+//! placeholder, in the order founded, takes as its identifier the first of its identifiers that no
+//! earlier one took: a chassis ID, then an address, then a name, and within one kind the value
+//! that sorts first as text. One whose every identifier is taken joins the one founded first that
+//! holds its first identifier. The links and the ports name each placeholder by that identifier
+//! (API-neighbours-end-at-their-endpoint §22).
 //!
 //! A link of forwarding entries joins an endpoint to the port of a switch that learned it there,
 //! where that port is no uplink and nothing is in doubt, with the forwarding entries as its
@@ -151,17 +156,41 @@ enum Far<'a> {
     Placeholder(usize),
 }
 
-/// What a report's neighbour is: the device its identifiers name, else the placeholder it finds
-/// or founds (API-devices-merge-by-identifier-strength §22).
+/// What a report's neighbour is: the device its identifiers name, else the endpoint its chassis ID
+/// names (API-neighbours-end-at-their-endpoint §23), else the placeholder it finds or founds
+/// (§22).
 fn far<'a>(report: &Report<'_>, devices: &Lookup<'a>, placeholders: &mut Placeholders) -> Far<'a> {
     let ids = neighbour_ids(&report.neighbor);
     if ids.is_empty() {
         Far::Nothing
-    } else if let Some(device) = devices.device(&ids) {
+    } else if let Some(device) = devices.device(&ids).or_else(|| endpoint(&ids, devices)) {
         Far::Device(device)
     } else {
         Far::Placeholder(placeholders.add(ids, &report.neighbor.protocol))
     }
+}
+
+/// The endpoint that holds the chassis ID of a neighbour as its `learned-mac`, where exactly one
+/// device holds it so, that device is known by weak identifiers alone, and no sighting of a query
+/// has joined it (API-neighbours-end-at-their-endpoint §23). It is a lookup, and merges no two
+/// devices.
+///
+/// A device does not keep its sightings, so the endpoint reads both conditions from what the
+/// inventory lists: it holds no identifier but a `learned-mac`, and it was asked at no address. A
+/// sighting of a query that the collector sends names the address it was asked at, which the
+/// device's history of addresses keeps. A sighting of a query whose subject names no address and
+/// no identifier that recognizes a device leaves neither, so a report still ends at an endpoint
+/// that such a sighting joined.
+fn endpoint<'a>(ids: &[Identifier], devices: &Lookup<'a>) -> Option<&'a Device> {
+    let chassis_id = ids.iter().find(|id| id.kind == identifier::CHASSIS_ID)?;
+    let learned = Identifier::of(identifier::LEARNED_MAC, &chassis_id.value);
+    devices.device(&[learned]).filter(|device| {
+        device.address_history.is_empty()
+            && device
+                .identifiers
+                .iter()
+                .all(|id| id.kind == identifier::LEARNED_MAC)
+    })
 }
 
 /// One neighbour a device reported.
@@ -260,7 +289,7 @@ fn silent(observations: &[Observation], devices: &Lookup<'_>) -> HashSet<usize> 
 /// What a report names its neighbour by: its chassis ID, its management addresses in their
 /// canonical form, and its name. An empty value is none announced. A chassis ID or a management
 /// address that names no device is none of them, and nor is a chassis ID that is a virtual MAC
-/// address (API-devices-merge-by-identifier-strength §2 and §21).
+/// address (API-neighbours-end-at-their-endpoint §2 and §21).
 fn neighbour_ids(neighbor: &Neighbor) -> Vec<Identifier> {
     let mut ids = Vec::new();
     if !neighbor.chassis_id.is_empty()
@@ -416,7 +445,7 @@ impl Built {
     /// Adds a report whose neighbour is `far`. `ids` holds the identifier written to each
     /// placeholder, by the order founded. A report that names its neighbour by anything names
     /// its reporter's port. A neighbour left with no identifier adds no neighbour to that port,
-    /// and no link (API-devices-merge-by-identifier-strength §21).
+    /// and no link (API-neighbours-end-at-their-endpoint §21).
     fn add(&mut self, report: &Report<'_>, devices: &Lookup<'_>, far: &Far<'_>, ids: &[String]) {
         let neighbor = &report.neighbor;
         if neighbor.chassis_id.is_empty()

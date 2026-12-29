@@ -1,5 +1,5 @@
 //! The placeholders: the neighbours that no device holds, each found by the reports that stand for
-//! it (API-devices-merge-by-identifier-strength §22).
+//! it (API-neighbours-end-at-their-endpoint §22).
 //!
 //! The reports are read in the order stored. Each finds its placeholder by its strongest
 //! identifier that names exactly one placeholder, unless the two contradict, or else joins the

@@ -38,4 +38,4 @@ and 8 of
 [API-endpoints-joined-by-one-device](../adr/API-endpoints-joined-by-one-device.md);
 clauses 17 and
 19 of
-[API-devices-merge-by-identifier-strength](../adr/API-devices-merge-by-identifier-strength.md).
+[API-neighbours-end-at-their-endpoint](../adr/API-neighbours-end-at-their-endpoint.md).

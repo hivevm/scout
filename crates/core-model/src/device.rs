@@ -54,7 +54,7 @@ pub struct Device {
     /// later, and the addresses its latest answer lists of its own, as it lists them. A listed
     /// address recognizes no device, so several devices may list it. Its own list leaves out the
     /// unspecified and loopback addresses, their IPv4-mapped forms included, but not an address it
-    /// was asked at (API-devices-merge-by-identifier-strength §21).
+    /// was asked at (API-neighbours-end-at-their-endpoint §21).
     pub addresses: Vec<String>,
     /// The addresses that the resolution entries in force resolve to its MAC addresses, apart from
     /// the addresses it holds, by address and then MAC address. Such an address recognizes no
