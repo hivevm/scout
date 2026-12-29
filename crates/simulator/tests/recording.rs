@@ -1281,6 +1281,22 @@ fn the_check_finds_a_mapped_address_in_hex_as_an_address() {
 }
 
 // Verifies: Q-6
+/// A MAC not made up is found beside a made-up IPv4-mapped address of the same value.
+#[test]
+fn the_check_finds_a_mac_beside_a_made_up_mapped_address() {
+    for value in [
+        "::ffff:192.0.2.1 aa:bb:cc:dd:ee:ff",
+        "aabb.ccdd.eeff ::ffff:192.0.2.1",
+    ] {
+        let found = suspicious(&of_addresses(&[], &[value])).join("\n");
+        assert!(
+            found.contains("the MAC"),
+            "the MAC of {value} is not found in:\n{found}"
+        );
+    }
+}
+
+// Verifies: Q-6
 /// The made-up virtual MACs are `00:00:5e:00:01:01` to `00:00:5e:00:01:ff`, the 255 virtual MACs
 /// that VRRP for IPv4 has; one more is refused, not wrapped.
 #[test]

@@ -930,22 +930,28 @@ fn real_looking(raw: &str) -> Option<String> {
             return Some(format!("hex digits {piece} not of a made-up MAC"));
         }
     }
-    let mac_in = |count: usize, length: usize| {
-        pieces.windows(count).any(|window| {
-            window.iter().all(|p| p.len() == length) && !is_made_mac(&window.concat())
-        })
-    };
     // A leading `::` is part of an IPv6 address, such as `::1` or `::ffff:192.0.2.1`.
     let words = raw.split(' ').map(|word| match word.strip_prefix("::") {
         Some(_) => word.trim_end_matches(|c: char| ":.-".contains(c)),
         None => word.trim_matches(|c: char| ":.-".contains(c)),
     });
-    // An IPv4-mapped address written in hex, such as `::ffff:c633:6407`, is no MAC.
-    let mapped = words.clone().any(|word| {
+    // An IPv4-mapped address written in hex, such as `::ffff:c633:6407`, is no MAC: the MAC
+    // shapes are read in the other words of the token.
+    let mapped = |word: &&str| {
         word.parse::<Ipv6Addr>()
             .is_ok_and(|v6| v6.to_ipv4_mapped().is_some())
-    });
-    if !mapped && (mac_in(6, 2) || mac_in(3, 4)) {
+    };
+    let pieces: Vec<&str> = words
+        .clone()
+        .filter(|word| !mapped(word))
+        .flat_map(|word| word.split([':', '.', '-']))
+        .collect();
+    let mac_in = |count: usize, length: usize| {
+        pieces.windows(count).any(|window| {
+            window.iter().all(|p| p.len() == length) && !is_made_mac(&window.concat())
+        })
+    };
+    if mac_in(6, 2) || mac_in(3, 4) {
         return Some(format!("the MAC {token}"));
     }
     let made_v4 = |v4: Ipv4Addr| {
