@@ -2137,6 +2137,33 @@ fn an_endpoint_asked_at_an_address_ends_no_report_of_its_learned_mac() {
     assert_eq!(placeholders, ["chassis-id:00:00:5e:00:53:af"]);
 }
 
+// Verifies: API-neighbours-end-at-their-endpoint G-5 G-8 Q-3
+/// A report whose management address a device holds, and whose chassis ID that device does not
+/// contradict, is a report of a neighbour that device holds: its link ends at that device, though
+/// an endpoint holds its chassis ID as its `learned-mac`.
+#[test]
+fn a_neighbour_whose_address_names_a_device_ends_at_that_device_beside_the_endpoint_of_its_chassis_id()
+ {
+    let neighbour = Neighbor {
+        management_addresses: vec!["192.0.2.70".into()],
+        ..fritz_box()
+    };
+    let mut seen = Observations::default();
+    seen.report("r1", "192.0.2.50", &neighbour);
+    let topology = seen.derive(&[
+        zyxel(),
+        endpoint("e", FRITZ_BOX_MAC),
+        Device {
+            identifiers: vec![Identifier::of(identifier::ADDRESS, "192.0.2.70")],
+            ..device("d", "192.0.2.70", &[])
+        },
+    ]);
+    assert_eq!(topology.links.len(), 1, "{topology:#?}");
+    assert_eq!(topology.links[0].ends[0], end("zyxel", 23, "eth22"));
+    assert_eq!(topology.links[0].ends[1].device, known("d"));
+    assert!(topology.placeholders.is_empty(), "{topology:#?}");
+}
+
 /// A device whose interface named "23" is not interface 23.
 fn misnumbered() -> Device {
     device("m", "192.0.2.60", &[(5, "23"), (23, "eth22")])
