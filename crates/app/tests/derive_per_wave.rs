@@ -921,6 +921,11 @@ fn a_prune_whose_marked_scopes_are_not_read_is_logged_once_and_fails_nothing() {
     assert!(pruned.is_ok(), "{pruned:?}");
     let logged = logs.try_recv().expect("the marks not read were not logged");
     assert!(logged.contains("the marks are not read"), "{logged}");
+    // `scripts/load-test.sh` fails on a line that starts so, with the run after `the prune`.
+    assert!(
+        logged.starts_with("the derivation after the prune failed: "),
+        "{logged}"
+    );
     assert!(logs.try_recv().is_err(), "logged more than once");
     assert_eq!(database.marked().unwrap(), ["dc", "lab"]);
 }

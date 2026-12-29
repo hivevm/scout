@@ -98,6 +98,10 @@ case "$1 $2" in
   "token create") head -c 1000 /dev/zero > "$6"; echo "FAKE-token-of-the-stub" ;;
   "serve --config")
     echo "listening on 127.0.0.1:1"
+    took() {
+      echo "scout: the prune after the run run-1 took 12.500 ms, the derivation after it 0.034 ms"
+      echo "scout: the prune after the run run-2 took 56.250 ms, the derivation after it 78.000 ms"
+    }
     after="after the prune after the run run-1 failed: store: the store is full"
     case "${STUB_DERIVATION_FAILS:-}" in
       scope) echo "scout: the derivation of the scope load $after" ;;
@@ -106,14 +110,10 @@ case "$1 $2" in
     if [[ -n "${STUB_PRUNE_FAILS:-}" ]]; then
       echo "scout: the prune after the run run-1 failed: store: database is locked"
     elif [[ -n "${STUB_LATE_PRUNE_LINE:-}" ]]; then
-      # Logged once the load test waits for it: after the first run completed.
-      (sleep 1
-        echo "scout: the prune after the run run-1 took 12.500 ms, the derivation after it 0.034 ms"
-        echo "scout: the prune after the run run-2 took 56.250 ms, the derivation after it 78.000 ms"
-      ) &
+      # Logged a second after the start, by when the load test waits for the line of the first run.
+      (sleep 1; took) &
     elif [[ -z "${STUB_NO_PRUNE_LINE:-}" ]]; then
-      echo "scout: the prune after the run run-1 took 12.500 ms, the derivation after it 0.034 ms"
-      echo "scout: the prune after the run run-2 took 56.250 ms, the derivation after it 78.000 ms"
+      took
     fi
     echo "$$" >> "$STUB_PIDS"; exec sleep 300 ;;
 esac
