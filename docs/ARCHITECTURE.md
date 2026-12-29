@@ -236,7 +236,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   - An endpoint that a queried device shows to be itself by a serial number, where the endpoint
     already joined another device or the device lists no interface of that MAC address, stays a
     second device until a merge by hand. So does a second queried device that lists the MAC
-    address of an endpoint that joined a first.
+    address of an endpoint that joined a first, where the joined device is known by a strong or
+    medium identifier. Where it is known by weak identifiers alone, the second device joins the
+    same endpoint while the list that founded it is in force, and the two are one device.
+  - A neighbour that a report names by its chassis ID, that no run queries, and whose MAC address
+    a switch learned is two things: an endpoint, which holds that MAC address as its
+    `learned-mac`, and the placeholder at the end of the report's link, which holds it as its
+    chassis ID. No rule joins the two.
 - **`mod-discovery`** — a domain module: decides the targets of a run. From a scope, the ranges
   the run starts from, and the observations and jobs of the run so far, it yields the jobs not yet
   dispatched: each starting address in an allowed range, then each neighbour a target reported in
