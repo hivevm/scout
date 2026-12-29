@@ -13,7 +13,8 @@ name: Checks
 # Pure bash + coreutils — nothing is installed but nuc. ShellCheck, which a check of nuc.toml needs,
 # ships preinstalled on the GitHub-hosted runner image. The git hooks hand their work to nuc, and
 # nuc gate runs the checks, so the job installs nuc first by the Action of hivevm/nuc-tools, which
-# verifies it against the checksums of its release and puts it on the PATH (NUC-hooks-run-nuc §4).
+# verifies it against the checksums of its release and puts it on the PATH
+# (NUC-hooks-and-index-run-nuc §4).
 #
 # On a pull request nuc gate gets its range with --ci: the branch it goes into, its base, and its
 # head. The tests-kept, binding ADRs, plain rules, and review binding sensors read it, and the
@@ -30,11 +31,12 @@ name: Checks
 # reads as it does locally, but for the mutants sensor. The scripts that run on a human's
 # instruction run here only as their self-tests (NUC-checks-run-by-nuc §5).
 #
-# A project sets its toolchain up as steps of this job, before the gate step, and adds no job of its
-# own; nuc.toml declares its build, test, and lint commands as [[check]] tables, which the gate step
-# runs. Where it needs one, the job becomes a matrix, whose entries CONTRIBUTING.md then names as
-# required checks, such as 'checks (ubuntu-latest)'. A matrix runs every check of the template once
-# per entry, so its entries stay on Linux runners, where bash and ShellCheck are at hand, or the
+# A project sets its toolchain up as steps of this job, before the gate step, or splits the checks
+# across gate jobs, each with an --only <label> on its gate step for each check it runs; nuc.toml
+# declares its build, test, and lint commands as [[check]] tables, which the gate step runs. Where
+# it needs one, a gate job becomes a matrix, whose entries CONTRIBUTING.md then names as required
+# checks, such as 'checks (ubuntu-latest)'. A matrix runs every check of its job once per
+# entry, so its entries stay on Linux runners, where bash and ShellCheck are at hand, or the
 # project accepts the cost. The catalogue entry Toolchain of the propose-adr skill says how.
 #
 # The job is bounded by a timeout — a hung step would otherwise occupy a runner until the
@@ -64,7 +66,9 @@ permissions:
 # commit there keeps a result of its own, and the event name keeps a scheduled run out of the group
 # of the pushes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name }}-${{
+    github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -105,7 +109,8 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: cargo-${{ runner.os }}-deny-0.22.3-mutants-27.1.0-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: cargo-${{ runner.os }}-deny-0.22.3-mutants-27.1.0-${{
+            hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: |
             cargo-${{ runner.os }}-deny-0.22.3-mutants-27.1.0-
       - name: Install the Rust toolchain that rust-toolchain.toml pins
@@ -120,7 +125,8 @@ jobs:
           d="$(mktemp -d)"
           f=gitleaks_8.30.1_linux_x64.tar.gz
           curl -sSfL -o "$d/$f" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$f"
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $d/$f" | sha256sum -c -
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $d/$f" |
+            sha256sum -c -
           tar -xzf "$d/$f" -C "$d" gitleaks
           sudo install -m 0755 "$d/gitleaks" /usr/local/bin/gitleaks
       # The checkout of a pull request is the merge of its head into the target, which the
@@ -148,6 +154,9 @@ jobs:
           MUTANTS_REPORT_ROOT: ${{ github.workspace }}
       - name: Put the report of the mutants sensor on the job summary
         if: always()
-        run: if [[ -f "$MUTANTS_REPORT_FILE" ]]; then cat "$MUTANTS_REPORT_FILE" >> "$GITHUB_STEP_SUMMARY"; fi
+        run: |
+          if [[ -f "$MUTANTS_REPORT_FILE" ]]; then
+            cat "$MUTANTS_REPORT_FILE" >> "$GITHUB_STEP_SUMMARY"
+          fi
         env:
           MUTANTS_REPORT_FILE: ${{ runner.temp }}/mutants-report.md
