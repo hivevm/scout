@@ -119,7 +119,8 @@ the rest. The rule `shell/mode` fails on a tracked script `scripts/*.sh` or
 on a pipe into `grep -q` under `pipefail`; both read the `.sh` files git lists and the files under
 `.githooks/` but its blob lists. A project's own scripts outside the paths of the clause are not
 bound by it, as its Latitude says; `shell/mode` and `boundary/core` still hold those under
-`scripts/`, and the two shell rules hold each one git lists as a `.sh` file.
+`scripts/`, and `shell/sed-in-place` and `shell/grep-q-pipefail` hold each one git lists as a
+`.sh` file.
 
 ## Dev Container
 
@@ -259,14 +260,13 @@ It runs the list `nuc` carries for the template release and the checks `nuc.toml
 Where `nuc` is installed, a hook needs one no older than the `minimum` of [`nuc.toml`](nuc.toml).
 Its `rules` turn on every `hook/` rule, none of which a project removes. They also turn on each
 rule of the list `nuc` carries for the template release, which `nuc gate` runs itself. They
-name `shell/sed-in-place` and `shell/grep-q-pipefail` as well, each of them off until the `rules`
-of `nuc.toml` name it. Its
-`[[check]]` tables declare the checks the list does not carry: ShellCheck on the scripts under
-`.agents/` and `.github/scripts/`, and their self-tests. The Dev Container installs
-`nuc` by its Feature, and CI by the Action of `hivevm/nuc-tools`; a project that pins actions by
-commit SHA pins that Action at the release the `minimum` of `nuc.toml` names, or later, as the
-ADR's latitude says. Outside
-the Dev Container, install it from the [releases](https://github.com/hivevm/nuc-tools/releases).
+name `shell/sed-in-place` and `shell/grep-q-pipefail` as well, each of them off until the `rules` of
+`nuc.toml` name it. Its `[[check]]` tables declare the checks the list does not carry: ShellCheck on
+the scripts under `.agents/` and `.github/scripts/`, and their self-tests. The Dev Container
+installs `nuc` by its Feature, and CI by the Action of `hivevm/nuc-tools`; a project that pins
+actions by commit SHA pins that Action at the release the `minimum` of `nuc.toml` names, or later,
+as the ADR's latitude says. Outside the Dev Container, install it from the
+[releases](https://github.com/hivevm/nuc-tools/releases).
 With one too old, every hook that asks it refuses in a key, such as `[config/toml:old]`. Without
 `nuc`, the hooks guard `main`, as in `[shim/pre-commit:absent-main]`. They pass the rest with a
 warning, as in `[shim/pre-commit:absent]`, and leave the checks to CI on the pull request
