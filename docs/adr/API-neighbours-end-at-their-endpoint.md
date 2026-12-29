@@ -323,8 +323,10 @@ report at its endpoint by its chassis ID.
 
 23. A report of a neighbour that no device holds must end its link at the endpoint that holds the
     report's chassis ID as its `learned-mac`.
-    - It must do so only where exactly one device holds that `learned-mac`, and that device is
-      known by weak identifiers alone.
+    - It must do so only where all of these hold:
+      - exactly one device holds that `learned-mac`;
+      - that device is known by weak identifiers alone;
+      - no sighting of a query has joined that device, by a clause or by hand.
     - Such a report must found no placeholder.
     - An endpoint found by its `learned-mac` is a lookup, not a merge of two devices. Clause 22
       reads a placeholder found by a weak identifier so.
@@ -647,6 +649,7 @@ named here cites this ADR with `Verifies: API-neighbours-end-at-their-endpoint`:
   `a_neighbour_whose_chassis_id_is_the_learned_mac_of_one_endpoint_ends_at_that_endpoint`,
   `a_neighbour_whose_chassis_id_two_devices_hold_as_their_learned_mac_is_a_placeholder`,
   `a_neighbour_whose_chassis_id_is_the_learned_mac_of_a_device_with_a_stronger_identifier_is_a_placeholder`,
+  `a_neighbour_whose_chassis_id_is_the_learned_mac_of_an_endpoint_a_query_joined_is_a_placeholder`,
   and the golden path on the recordings of the Zyxel switch. That test is
   `r4_the_recorded_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided_link` today, and
   takes a name that states the endpoint.
