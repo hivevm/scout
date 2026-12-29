@@ -15,12 +15,12 @@ const RECORDINGS: [(&str, &str, usize); 2] = [
     (
         "zyxel-gs1915-26hpv2.v2c.hex",
         include_str!("../recorded/zyxel-gs1915-26hpv2.v2c.hex"),
-        39,
+        60,
     ),
     (
         "zyxel-gs1915-26hpv2.v3.hex",
         include_str!("../recorded/zyxel-gs1915-26hpv2.v3.hex"),
-        38,
+        60,
     ),
 ];
 

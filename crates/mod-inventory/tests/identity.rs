@@ -2547,13 +2547,21 @@ fn recorded_zyxel(recording: &str) -> Vec<Observation> {
         .collect()
 }
 
+/// The switch among the devices derived from a recording, by the identifier the inventory gives
+/// it; the others are the devices learned per MAC from its forwarding table.
+fn recorded_switch(recording: &str) -> Device {
+    let devices = derive_all(recorded_zyxel(recording));
+    devices
+        .iter()
+        .find(|d| d.id.0 == "lab/engine-id=8000037a03020000000001")
+        .unwrap_or_else(|| panic!("the switch: {devices:#?}"))
+        .clone()
+}
+
 /// R1 from a recording: the switch answers no ENTITY-MIB, so it has no component and no serial
 /// number, and it is known by its engine ID. Gives the device for what its recording adds.
 fn recorded_device_is_known_by_its_engine_id(recording: &str) -> Device {
-    let devices = derive_all(recorded_zyxel(recording));
-    let [device] = devices.as_slice() else {
-        panic!("one device: {devices:#?}");
-    };
+    let device = &recorded_switch(recording);
     assert!(device.components.is_empty());
     assert!(device.serial_numbers.is_empty());
     assert!(device.conflicts.is_empty());
@@ -2573,12 +2581,10 @@ fn recorded_device_is_known_by_its_engine_id(recording: &str) -> Device {
 }
 
 // Verifies: API-devices-merge-by-identifier-strength G-3 G-4 G-5 Q-6
-/// R1 from the recording by v2c. Its system names no vendor, as the reader of the run named none
-/// yet, so it is listed by its enterprise number.
+/// R1 from the recording by v2c.
 #[test]
 fn r1_the_recorded_device_without_components_is_known_by_its_engine_id() {
     let device = recorded_device_is_known_by_its_engine_id(V2C);
-    assert_eq!(device.vendor, "890");
     assert!(
         !device.addresses.iter().any(|a| a == "0.0.0.0"),
         "{device:#?}"

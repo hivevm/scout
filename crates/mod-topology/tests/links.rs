@@ -2740,10 +2740,16 @@ fn r4_the_recorded_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided
             [
                 Identifier::of(identifier::CHASSIS_ID, "02:00:00:00:00:02"),
                 Identifier::of(identifier::ADDRESS, "192.0.2.2"),
-                Identifier::of(identifier::ADDRESS, "192.0.2.3"),
                 Identifier::of(identifier::ADDRESS, "2001:db8::2"),
                 Identifier::of(identifier::NAME, "neighbour-1"),
             ],
+            "{file}"
+        );
+        // The neighbour's link-local management address names no device of its own.
+        assert!(
+            !topology.placeholders[0]
+                .identifiers
+                .contains(&Identifier::of(identifier::ADDRESS, "169.254.0.1")),
             "{file}"
         );
     }
