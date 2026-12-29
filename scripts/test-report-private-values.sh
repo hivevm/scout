@@ -14,7 +14,8 @@
 #
 # Usage:
 #     scripts/test-report-private-values.sh
-# Exit code 0 when every case passes, 1 otherwise.
+# Exit code 0 when every case passes, 1 otherwise, and 2 where a line of the table, a fixture
+# commit, or a subject of a case is at fault.
 
 set -uo pipefail
 
@@ -56,16 +57,22 @@ mkdir -p "$HOME"
 printf '[commit]\n\tgpgSign = true\n[gpg]\n\tprogram = %s\n' "$work/no-gpg" > "$HOME/.gitconfig"
 
 # commit_in <dir> <args...> — git commit in the fixture, quiet, as the fixed author and committer.
+# A commit that fails stops the self-test with exit 2 and names the fixture, and the case of the
+# table that builds it: a subject would read another commit, or none.
 commit_in() {
   local dir="$1"
   shift
   GIT_AUTHOR_NAME="$FIXED_NAME" GIT_AUTHOR_EMAIL="$FIXED_EMAIL" \
     GIT_COMMITTER_NAME="$FIXED_NAME" GIT_COMMITTER_EMAIL="$FIXED_EMAIL" \
-    git -C "$dir" commit -q "$@"
+    git -C "$dir" commit -q "$@" && return
+  local of=""
+  [[ -z "${case_name-}" ]] || of=" of the case '$case_name'"
+  echo "fixture ${dir##*/}$of: its commit failed" >&2
+  exit 2
 }
 
 # repo <name> — a git repository with the branch main of one commit, which holds base.txt, and
-# the branch 'work' off it, checked out; printed as its path.
+# the branch 'work' off it, checked out; printed as its path. A caller exits 2 where it fails.
 repo() {
   local dir="$work/$1"
   mkdir -p "$dir"
@@ -135,9 +142,10 @@ cause() {
   return 1
 }
 
-# expectation <dir> <output> <expectation> — whether the output meets one expectation of a case.
+# expectation <dir> <output> <expectation> — whether the output meets one expectation of the case
+# case_name. A subject HEAD or HEAD~<n> that names no commit of the fixture exits 2.
 expectation() {
-  local dir="$1" out="$2" field="$3" n part
+  local dir="$1" out="$2" field="$3" n part hash
   local -a parts
   if [[ "$field" =~ ^lines\ ([0-9]+)$ ]]; then
     n="$(grep -cv '^[[:space:]]*$' <<< "$out")"
@@ -147,7 +155,13 @@ expectation() {
   mapfile -t parts <<< "${field// @ /$'\n'}"
   field="${parts[0]}"
   for part in "${parts[@]:1}"; do
-    [[ "$part" =~ ^HEAD(~[0-9]+)?$ ]] && part="$(git -C "$dir" rev-parse --short "$part")"
+    if [[ "$part" =~ ^HEAD(~[0-9]+)?$ ]]; then
+      hash="$(git -C "$dir" rev-parse -q --verify --short "$part")" || {
+        echo "case '$case_name': the subject '$part' names no commit of its fixture" >&2
+        exit 2
+      }
+      part="$hash"
+    fi
     field+=" @ $part"
   done
   table_holds "$out" "$field"
@@ -159,8 +173,8 @@ while IFS= read -r line; do
   table_row "$line" "^[!a-z].* \\| .+ \\| .+$" || continue
   i=$((i + 1))
   want="${line%% | *}" rest="${line#* | }"
-  name="${rest%% | *}" tree="${rest#* | }"
-  d="$(repo "case-$i")"
+  case_name="${rest%% | *}" tree="${rest#* | }"
+  d="$(repo "case-$i")" || exit 2
   list="$work/lists/case-$i/values" home="$work/homes/case-$i"
   mkdir -p "${list%/*}" "$home"
   env=(-u SCOUT_PRIVATE_VALUES) values=()
@@ -204,20 +218,21 @@ while IFS= read -r line; do
   if ((${#values[@]})); then
     if why="$(cause "$(hashes "$d")" "${values[@]}")"; then
       ok=0
-      echo "FAIL: $name — $why" >&2
+      echo "FAIL: $case_name — $why" >&2
     elif leaks "$out" "${values[@]}"; then
       ok=0
-      echo "FAIL: $name — the output holds a part of a value" >&2
+      echo "FAIL: $case_name — the output holds a part of a value" >&2
     fi
   fi
   if ((ok)); then
     passed=$((passed + 1))
   else
     failed=$((failed + 1))
-    echo "FAIL: $name (expected exit 0 with '$want', exit $rc)" >&2
+    echo "FAIL: $case_name (expected exit 0 with '$want', exit $rc)" >&2
     printf '    %s\n' "$out" >&2
   fi
 done < "$TABLE"
+unset case_name
 check "the table holds cases" test "$i" -gt 0
 dates="$(for c in "$work"/case-*; do
   git -C "$c" log --all --format='%ad %cd' --date=iso-strict
@@ -231,7 +246,8 @@ check "every commit of every fixture holds the fixed author and committer" \
 # The base commit, built under a TZ east of UTC, with SHA-256 as git's default, and under the
 # identity of the caller's stand-in, has the hash BASE names: neither the day, the zone, git's
 # default format, nor the identity a caller exports changes the hashes.
-built="$(export TZ=XYZ-13:45 GIT_DEFAULT_HASH=sha256; git -C "$(repo constant)" rev-parse main)"
+built="$(export TZ=XYZ-13:45 GIT_DEFAULT_HASH=sha256; d="$(repo constant)" || exit 2
+  git -C "$d" rev-parse main)" || exit 2
 check "the base commit of a fixture has the constant hash" test "$built" == "$BASE"
 check "the library's core.autocrlf reaches a fixture under the pin" \
   test "$(git -C "$work/constant" config core.autocrlf)" == false
@@ -243,6 +259,25 @@ check "the leak check finds a part of the MAC in a range of short hashes" \
 check "the hash check names a hash that holds a part of the MAC as the cause" \
   output_holds "$(cause 2e5a2c4..2e5a2c4 "$mac")" "hash 2e5a2c4..2e5a2c4 of the fixture"
 check "the hash check names no hash clear of the MAC" test -z "$(cause 9300e7c..9300e7c "$mac")"
+
+# A fixture commit that fails, here the base commit of a fixture under the caller's signing
+# config, stops the self-test with exit 2 and names the fixture, not the table.
+out="$( (export GIT_CONFIG_GLOBAL="$HOME/.gitconfig"; repo own-signed) 2>&1)"; rc=$?
+check "a fixture commit that fails exits 2" test "$rc" -eq 2
+check "a fixture commit that fails names the fixture and its commit" \
+  output_holds "$out" "fixture own-signed: its commit failed"
+check "a fixture commit that fails does not blame the table" \
+  test "${out/fixture table:/}" == "$out"
+# A subject HEAD~<n> that names no commit of the fixture stops the self-test with exit 2 and names
+# the case and the subject, before the field is read as one of the table.
+d="$(repo own-subject)" || exit 2
+out="$( (case_name="a made-up case"; expectation "$d" "" "private/list:unnamed @ HEAD~1") 2>&1)"
+rc=$?
+check "a subject that names no commit exits 2" test "$rc" -eq 2
+check "a subject that names no commit names the case and the subject" \
+  output_holds "$out" "case 'a made-up case': the subject 'HEAD~1' names no commit of its fixture"
+check "a subject that names no commit does not blame the table" \
+  test "${out/fixture table:/}" == "$out"
 
 # expect <exit code> <name> <needle> [args...] — run the sensor on the fixture $d, without a list
 # and with HOME at an empty directory; its output must contain the needle.
@@ -257,7 +292,7 @@ expect() {
   printf '    %s\n' "$out" >&2
 }
 
-d="$(repo args)"
+d="$(repo args)" || exit 2
 expect 2 "an option the sensor does not read exits 2" "unknown argument '--bogus'" --bogus
 expect 2 "a third positional argument exits 2" "unknown argument 'c'" a b c
 expect 0 "without a list, a base that names no commit is not read" "[private/list:unnamed]" no-such-ref
