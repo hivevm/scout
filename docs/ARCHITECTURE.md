@@ -542,8 +542,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   the `Parts` beside the `Config`: the collector, which it wires behind a `Gate` that the runs and
   the keyring share, and which the keyring closes while it writes a change; the clock of the
   database; what makes the core's repository of the database, so that a test hands the start
-  a derivation that fails; and the prune after each run and the log of a prune that failed, or of
-  the derivation after it that failed, which a test watches or makes fail. It passes the prune
+  a derivation that fails; the prune after each run; the log of a prune that failed, of the
+  derivation after it that failed, and of how long the prune after a run and the derivation after
+  it took, which a test watches or makes fail; and the timer the driver takes those two times by,
+  which a test replaces with readings of its own. It passes the prune
   the retention and the move retention of the `Config`, 90 days each by default, so that the prune
   ends the subjects whose last answer is older than the first, deletes the latest locations left
   longer than the first
@@ -635,14 +637,17 @@ fails there leaves its scope marked and is logged
 The server prunes at the end of each run: its driver prunes once in the run's thread, after the
 run's status reads completed, through the repository's one connection, and then derives. One
 function of `app` prunes, derives, and logs, for the driver and for `App::prune`, which only
-tests call. A prune that fails is logged to the standard error by the run and the store's error,
-derives nothing, and fails nothing of the run. The derivation after a prune derives every marked
-scope in the order of their names, also after one that fails: `derive_every_marked` of the core
-returns each failure by its scope, and `app` logs one line for each, by the scope, the run where
-there is one, and the store's error. A scope that failed stays marked; a wave of a run of it
-derives it, as do a batch that holds it and the next prune. The next start derives every marked
-scope the same way, then does not start while one of them failed, and names each that failed. The
-repository grows only through runs and corrections by hand, so no timer prunes.
+tests call. Once the prune after a run committed and the derivation after it returned, the driver
+logs one line with how long each took, by the timer of the parts; `scripts/load-test.sh` reads
+that line for its report. `App::prune` logs no such line. A prune that fails is logged to the
+standard error by the run and the store's error, derives nothing, and fails nothing of the run.
+The derivation after a prune derives every marked scope in the order of their names, also after
+one that fails: `derive_every_marked` of the core returns each failure by its scope, and `app` logs
+one line for each, by the scope, the run where there is one, and the store's error. A scope that
+failed stays marked; a wave of a run of it derives it, as do a batch that holds it and the next
+prune. The next start derives every marked scope the same way, then does not start while one of them
+failed, and names each that failed. The repository grows only through runs and corrections by hand,
+so no timer prunes.
 
 A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start ranges. The
 `Runner` of `core-app` begins it, and `app` drives it in a thread of its own, wave by wave: it asks

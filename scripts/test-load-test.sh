@@ -6,17 +6,22 @@
 # 'simulator', with stubs of 'cargo' and 'curl' first on PATH. The stub of curl answers the API as
 # the server would and logs each call; the stub census counts one observation more after the
 # second run, and grows the database by 100 bytes. So the cases decide, without building or
-# querying anything:
+# querying anything. The runs are run-1 and run-2, and the stub of scout logs the prune after each,
+# of 12.5 and 56.25 ms, and the derivation after it, of 0.034 and 78 ms:
 #
 #   - that it defines the scope over the devices' range, adds the community 'FAKE_public' to it,
 #     and starts two runs;
-#   - that the report names the duration, the devices per second, the observations stored, the
-#     size of the database, and the growth from run 1 to run 2, by kind;
+#   - that the report names the duration, the devices per second, the time of the prune after each
+#     run and of the derivation after it, the observations stored, the size of the database, and
+#     the growth from run 1 to run 2, by kind;
 #   - that it stops the processes it started, and removes its work directory unless --work names
 #     one;
 #   - that it passes --endpoints to the simulator where LOAD_TEST_ENDPOINTS is set, and only there;
-#   - that a step the API refuses, a run that does not complete within the deadline, and a limit
-#     of open files too low for the devices fail it, and an argument it does not read exits 2;
+#   - that it waits for the line of the prune after each run, where the server logs it late;
+#   - that a step the API refuses, a run that does not complete within the deadline, a prune
+#     after a run that failed or whose line does not come within the deadline, a derivation after
+#     it that failed, in one scope or as a whole, and a limit of open files too low for the devices
+#     fail it, and an argument it does not read exits 2;
 #   - that it reads --devices, --seed, and --snmp-port in base 10, and refuses with exit 2 a value
 #     beyond its range before anything starts, a value that would wrap included.
 #
@@ -61,10 +66,19 @@ case "$method $path" in
   "PUT /scopes/load") answer 200 '{"name":"load"}' ;;
   "POST /credentials") answer 201 '{"name":"load-v2c"}' ;;
   "POST /runs")
-    if [[ -n "${STUB_REFUSE_RUN:-}" ]]; then answer 409 '{"error":"refused"}'; else answer 202 '{"id":"run-7","state":"running"}'; fi ;;
-  "GET /runs/run-7")
-    if [[ -n "${STUB_RUNNING:-}" ]]; then answer 200 '{"done":[],"failed":[],"id":"run-7","open":["127.1.0.1"],"scope":"load","state":"running","credentials_not_opened":[]}'
-    else answer 200 '{"credentials_not_opened":[],"done":["127.1.0.1","127.1.0.2"],"failed":[{"fault":"target","reason":"timeout","step":"system","target":"127.1.0.3"}],"id":"run-7","open":[],"scope":"load","state":"completed"}'; fi ;;
+    n=$(($(cat "$STUB_LOG.runs" 2>/dev/null || echo 0) + 1))
+    echo "$n" > "$STUB_LOG.runs"
+    if [[ -n "${STUB_REFUSE_RUN:-}" ]]; then answer 409 '{"error":"refused"}'
+    else answer 202 "{\"id\":\"run-$n\",\"state\":\"running\"}"; fi ;;
+  "GET /runs/run-"*)
+    run="\"id\":\"${path#/runs/}\",\"scope\":\"load\",\"credentials_not_opened\":[]"
+    if [[ -n "${STUB_RUNNING:-}" ]]; then
+      answer 200 "{\"done\":[],\"failed\":[],\"open\":[\"127.1.0.1\"],$run,\"state\":\"running\"}"
+    else
+      failed='{"fault":"target","reason":"timeout","step":"system","target":"127.1.0.3"}'
+      done='"done":["127.1.0.1","127.1.0.2"]'
+      answer 200 "{$done,\"failed\":[$failed],\"open\":[],$run,\"state\":\"completed\"}"
+    fi ;;
   "GET /devices?limit=1") answer 200 '{"items":[{"id":"d1"}],"limit":1,"offset":0,"total":3}' ;;
   "GET /links?limit=1") answer 200 '{"items":[{"state":"confirmed"}],"limit":1,"offset":0,"total":6}' ;;
   *) answer 404 '{"error":"no route"}' ;;
@@ -82,7 +96,26 @@ root() {
 case "$1 $2" in
   "key create") : > "$3" ;;
   "token create") head -c 1000 /dev/zero > "$6"; echo "FAKE-token-of-the-stub" ;;
-  "serve --config") echo "listening on 127.0.0.1:1"; echo "$$" >> "$STUB_PIDS"; exec sleep 300 ;;
+  "serve --config")
+    echo "listening on 127.0.0.1:1"
+    took() {
+      echo "scout: the prune after the run run-1 took 12.500 ms, the derivation after it 0.034 ms"
+      echo "scout: the prune after the run run-2 took 56.250 ms, the derivation after it 78.000 ms"
+    }
+    after="after the prune after the run run-1 failed: store: the store is full"
+    case "${STUB_DERIVATION_FAILS:-}" in
+      scope) echo "scout: the derivation of the scope load $after" ;;
+      whole) echo "scout: the derivation $after" ;;
+    esac
+    if [[ -n "${STUB_PRUNE_FAILS:-}" ]]; then
+      echo "scout: the prune after the run run-1 failed: store: database is locked"
+    elif [[ -n "${STUB_LATE_PRUNE_LINE:-}" ]]; then
+      # Logged a second after the start, by when the load test waits for the line of the first run.
+      (sleep 1; took) &
+    elif [[ -z "${STUB_NO_PRUNE_LINE:-}" ]]; then
+      took
+    fi
+    echo "$$" >> "$STUB_PIDS"; exec sleep 300 ;;
 esac
 EOF
   cat > "$d/target/release/simulator" <<'EOF'
@@ -106,7 +139,7 @@ EOF
 run() {
   local d="$1"
   shift
-  : > "$d.log"; : > "$d.pids"; rm -f "$d.census"
+  : > "$d.log"; : > "$d.pids"; rm -f "$d.census" "$d.log.runs"
   out="$(env -u CARGO_TARGET_DIR STUB_LOG="$d.log" STUB_PIDS="$d.pids" STUB_CENSUS="$d.census" \
     PATH="$stub:$bare" TMPDIR="$work" bash "$SCRIPT" --root "$d" "$@" 2>&1)"; rc=$?
   calls="$(cat "$d.log")"
@@ -136,6 +169,10 @@ check "the community FAKE_public joins the scope" \
 check "two runs start" test "$(grep -c '^POST /runs ' <<< "$calls")" -eq 2
 check "the report names the duration" holds "duration (s)"
 check "the report names the devices per second" holds "devices per second"
+check "the report names the time of the prune after each run" \
+  test -n "$(grep -E '^prune after \(ms\) +12\.500 +56\.250$' <<< "$out")"
+check "the report names the time of the derivation after each prune" \
+  test -n "$(grep -E '^derivation after \(ms\) +0\.034 +78\.000$' <<< "$out")"
 check "the report names the observations stored of each run" \
   test -n "$(grep -E '^observations stored +15 +16$' <<< "$out")"
 check "the report names the size of the database of each run" \
@@ -187,6 +224,38 @@ STUB_REFUSE_RUN=1 run "$d" --devices 3
 check "a run the API refuses fails the load test" test "$rc" -eq 1
 check "the failure names the answer" holds "POST /runs answered 409"
 check "the processes are stopped after a failure too" stopped "$d"
+
+d="$(root prune)"
+STUB_PRUNE_FAILS=1 run "$d" --devices 3
+check "a prune after a run that failed fails the load test" test "$rc" -eq 1
+check "the failure names the prune and its error" \
+  holds "the prune after run 1: the prune after the run run-1 failed: store: database is locked"
+check "the processes are stopped after a failed prune too" stopped "$d"
+
+d="$(root late)"
+STUB_LATE_PRUNE_LINE=1 run "$d" --devices 3
+check "the load test waits for the line of the prune after each run" test "$rc" -eq 0
+check "the report names the time of the prune logged after the run" \
+  test -n "$(grep -E '^prune after \(ms\) +12\.500 +56\.250$' <<< "$out")"
+check "the report names the time of the derivation logged after the run" \
+  test -n "$(grep -E '^derivation after \(ms\) +0\.034 +78\.000$' <<< "$out")"
+
+d="$(root silent)"
+STUB_NO_PRUNE_LINE=1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
+check "a prune whose line does not come in time fails the load test" test "$rc" -eq 1
+check "the failure names the prune not logged" holds "no prune after run 1 was logged"
+check "the processes are stopped after a prune not logged too" stopped "$d"
+
+for whole in scope whole; do
+  d="$(root "derivation-$whole")"
+  STUB_DERIVATION_FAILS=$whole run "$d" --devices 3
+  check "a derivation after a run that failed ($whole) fails the load test" test "$rc" -eq 1
+  check "the failure names the derivation and its error ($whole)" \
+    holds "the derivation after run 1: the derivation"
+  check "the failure names the run of the derivation ($whole)" \
+    holds "after the prune after the run run-1 failed: store: the store is full"
+  check "the processes are stopped after a failed derivation too ($whole)" stopped "$d"
+done
 
 d="$(root running)"
 STUB_RUNNING=1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
