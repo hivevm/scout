@@ -607,24 +607,30 @@ later derivation reads them back; they cannot be derived anew from the observati
 The credentials stand sealed in the same database, and the key that opens them in the key file
 of the server alone, which must be backed up apart from it: a lost key file loses every
 credential.
-`App::prune` first ends each subject whose last answer is older than the retention. A subject's
-last answer is the stamp of the last batch that showed it answer: an observation of another kind
-than `collect.failure/1` and not a correction by hand, or a failure beside such an observation
-whose subject holds every identifier of the failure's; a subject without one counts from its
-oldest change, and one of corrections by hand alone has no end. The end deletes the subject's
-changes, but its corrections by hand, and its last answer, and marks the scope. The prune then
-deletes the changes older than the retention, keeping the lists in force of each
+The repository's prune first ends each subject whose last answer is older than the retention. A
+subject's last answer is the stamp of the last batch that showed it answer: an observation of
+another kind than `collect.failure/1` and not a correction by hand, or a failure beside such an
+observation whose subject holds every identifier of the failure's; a subject without one counts
+from its oldest change, and one of corrections by hand alone has no end. The end deletes the
+subject's changes, but its corrections by hand, and its last answer, and marks the scope. The
+prune then deletes the changes older than the retention, keeping the lists in force of each
 subject and kind in each scope: its last complete list whole and each incomplete observation
 stored after it, or, of a key without a complete list, each of its observations. After them it
 deletes each latest location left longer than the retention and each move older than the move
 retention, by the same clock, and no other result. Once the prune committed, `app` derives each
 marked scope, so the devices and links of a subject that ended go at once; a derivation that
-fails there leaves its scope marked and is logged as a prune that failed is
+fails there leaves its scope marked and is logged
 ([API-subject-data-ends-after-absence §34, §35](adr/API-subject-data-ends-after-absence.md)).
-The server prunes at the end of each run: its
-driver prunes once in the run's thread, after the run's status reads completed, through the
-repository's one connection, and then derives. A prune that fails is logged to the standard error
-by the run and the store's error, derives nothing, and fails nothing of the run. The repository
+The server prunes at the end of each run: its driver prunes once in the run's thread, after the
+run's status reads completed, through the repository's one connection, and then derives. A prune
+that fails is logged to the standard error by the run and the store's error, derives nothing,
+and fails nothing of the run; a derivation that fails after it is logged the same way.
+`App::prune`, which only tests call, prunes and derives the same, but returns a prune that failed
+and logs only a derivation that fails. The derivation after a prune derives the marked scopes in
+the order of their names and stops at the first that fails: that scope and the marked scopes
+after it stay marked. A wave of a run of such a scope derives it, as does a batch that holds it,
+or a later prune whose derivation does not stop before it. The next start derives the marked
+scopes in the same order, and the server does not start while one of them fails. The repository
 grows only through runs and corrections by hand, so no timer prunes.
 
 A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start ranges. The
