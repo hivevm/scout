@@ -7,12 +7,12 @@
 //! the device founded last of all those known by weak identifiers alone that were asked at one
 //! of its addresses; it never joins two devices. A sighting of an endpoint, known by its
 //! `learned-mac` alone, joins the device that holds that `learned-mac`, where exactly one does
-//! (API-endpoints-continued-by-their-device §6).
+//! (API-endpoints-joined-by-one-device §6).
 //! A sighting with a stronger identifier claims only a device known by weak identifiers alone that
 //! holds its address now. A merge by hand comes last and wins.
 //!
 //! A MAC address a device holds as its own names that device, by the [`MacLookup`] of
-//! `core-model` (API-endpoints-continued-by-their-device §5): the sighting of an endpoint of that
+//! `core-model` (API-endpoints-joined-by-one-device §5): the sighting of an endpoint of that
 //! MAC address
 //! founds no device and joins none, where a sighting seen before it or of its run holds it. A
 //! sighting holds a MAC address it read as its own for as long as a list in force of its subject
@@ -430,7 +430,7 @@ impl<'a> Rules<'a> {
     }
 
     /// Whether the sighting is of an endpoint whose MAC address a device holds as its own: a
-    /// sighting seen before it or of its run holds it (API-endpoints-continued-by-their-device §5).
+    /// sighting seen before it or of its run holds it (API-endpoints-joined-by-one-device §5).
     fn names_a_device(&self, sighting: usize) -> bool {
         let s = &self.sightings[sighting];
         s.subject
@@ -442,7 +442,7 @@ impl<'a> Rules<'a> {
 
     /// The device known by weak identifiers alone whose `learned-mac` an interface of a sighting
     /// lists, where exactly one device holds such a `learned-mac` and no split by hand keeps the
-    /// two apart, and that identifier (API-endpoints-continued-by-their-device §8).
+    /// two apart, and that identifier (API-endpoints-joined-by-one-device §8).
     fn endpoint_for(&self, sighting: usize) -> Option<(usize, Id)> {
         let mut found: BTreeMap<usize, Id> = BTreeMap::new();
         for mac in &self.sightings[sighting].interface_macs {

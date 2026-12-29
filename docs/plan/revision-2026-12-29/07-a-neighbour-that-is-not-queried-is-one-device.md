@@ -36,7 +36,7 @@ directory: it changes the lookup of a neighbour in `mod-topology` (`far` in
 `crates/mod-topology/src/lib.rs`), and it reads clause 22 of
 [API-devices-merge-by-identifier-strength](../../adr/API-devices-merge-by-identifier-strength.md),
 by which a report of a neighbour that no device holds finds its placeholder. Clauses 4 and 5 of
-API-endpoints-continued-by-their-device, or of the ADR that ticket 06 makes supersede it, decide
+API-endpoints-joined-by-one-device, which ticket 06 made supersede its predecessor, decide
 the endpoint. Either reading changes or adds a clause of an accepted ADR, so this ticket does not
 write that ADR: its session proposes it through the skill `propose-adr`, with the first reading as
 its decision and the second among its alternatives.

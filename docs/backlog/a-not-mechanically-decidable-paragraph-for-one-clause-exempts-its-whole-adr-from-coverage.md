@@ -8,7 +8,7 @@ marker cites. Clause 4 lets an ADR whose decision no test can decide say so in a
 paragraph names no clause, so it exempts an ADR whose other clauses tests decide as well.
 
 Scenario:
-[API-endpoints-continued-by-their-device](../adr/API-endpoints-continued-by-their-device.md) carries
+[API-endpoints-joined-by-one-device](../adr/API-endpoints-joined-by-one-device.md) carries
 such a
 paragraph for clause 3 alone, and
 [API-forwarding-and-resolution-entries](../adr/API-forwarding-and-resolution-entries.md) one for

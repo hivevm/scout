@@ -69,7 +69,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   identifier `learned-mac`, a MAC address such an entry names. Its one rule of the MAC addresses
   that name no device, the empty, the all-zero, a group address, and a virtual router's, serves
   the inventory
-  ([API-endpoints-continued-by-their-device](adr/API-endpoints-continued-by-their-device.md)). Its
+  ([API-endpoints-joined-by-one-device](adr/API-endpoints-joined-by-one-device.md)). Its
   one
   lookup by a MAC address, `MacLookup`, beside the lookup of a device by its identifiers, names the
   device that holds a MAC address as its own, as its base MAC address or chassis ID, as the MAC
@@ -205,7 +205,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   identifiers alone and no split by hand keeps the two apart. The endpoint keeps its identifier,
   within the limits below, and the join names the `learned-mac` and what does not move of the query,
   its strong and medium identifiers or else its addresses, as its sides
-  ([API-endpoints-continued-by-their-device](adr/API-endpoints-continued-by-their-device.md)). Each
+  ([API-endpoints-joined-by-one-device](adr/API-endpoints-joined-by-one-device.md)). Each
   device lists the
   addresses that the resolution entries in force resolve to its MAC addresses, each with its MAC
   address and those entries as evidence. Its MAC addresses are those it holds as its own, where no
@@ -221,7 +221,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   Of several such devices, the one whose sighting was seen first continues it. So the endpoint
   keeps its identifier also where the switch that learned it is read again in the run of the
   device's first query
-  ([API-endpoints-continued-by-their-device](adr/API-endpoints-continued-by-their-device.md)).
+  ([API-endpoints-joined-by-one-device](adr/API-endpoints-joined-by-one-device.md)).
   Known limits:
   - A device known from an earlier derivation before it lists the MAC address of an endpoint does
     not continue the endpoint, nor does one that a split by hand keeps apart from it or whose

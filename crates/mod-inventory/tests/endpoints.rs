@@ -1,9 +1,9 @@
 //! The endpoints of the inventory, through its deriver: a MAC address that a forwarding or a
 //! resolution entry names and no device holds founds a device of its own, known by its
 //! `learned-mac`, and each device lists the addresses resolved to its MAC addresses
-//! (API-endpoints-continued-by-their-device). A queried device continues the endpoint from the
+//! (API-endpoints-joined-by-one-device). A queried device continues the endpoint from the
 //! earlier
-//! results once it answers (API-endpoints-continued-by-their-device). The MAC addresses are those
+//! results once it answers (API-endpoints-joined-by-one-device). The MAC addresses are those
 //! of RFC 7042 for documentation, and the multicast, broadcast, and virtual router addresses that
 //! name no device.
 
@@ -112,7 +112,7 @@ fn learned_mac(mac: &str) -> Vec<Identifier> {
     vec![Identifier::of("learned-mac", mac)]
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_learned_mac_address_no_device_holds_founds_an_endpoint() {
     let devices = derive_after(&[], query("r1", 1_000, &["00:00:5e:00:53:01"]));
@@ -135,7 +135,7 @@ fn a_learned_mac_address_no_device_holds_founds_an_endpoint() {
     assert_eq!(devices.len(), 2, "{devices:#?}");
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn the_same_learned_mac_address_in_a_later_run_stays_one_endpoint() {
     let first = query("r1", 1_000, &["00:00:5e:00:53:01"]);
@@ -185,7 +185,7 @@ fn the_same_learned_mac_address_in_a_later_run_stays_one_endpoint() {
     );
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_group_or_virtual_router_mac_address_founds_no_endpoint() {
     let named_none = [
@@ -200,7 +200,7 @@ fn a_group_or_virtual_router_mac_address_founds_no_endpoint() {
     assert_eq!(devices.len(), 1, "{devices:#?}");
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn the_endpoints_of_the_same_entries_get_the_same_identifiers() {
     let observations = query("r1", 1_000, &["00:00:5e:00:53:02", "00:00:5e:00:53:01"]);
@@ -362,7 +362,7 @@ fn holding<'a>(devices: &'a [Device], kind: &str, value: &str) -> &'a Device {
         .unwrap_or_else(|| panic!("no device holds {kind}={value}: {devices:#?}"))
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_mac_address_a_device_holds_as_its_own_founds_no_endpoint() {
     let mac = "00:00:5e:00:53:10";
@@ -405,7 +405,7 @@ fn a_mac_address_a_device_holds_as_its_own_founds_no_endpoint() {
     assert_eq!(devices.len(), 2, "{devices:#?}");
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_mac_address_two_devices_hold_as_their_own_names_neither() {
     let mac = "00:00:5e:00:53:11";
@@ -433,7 +433,7 @@ fn an_endpoint_then_its_query() -> Vec<Vec<Observation>> {
     vec![query("r1", 1_000, &[mac]), queried.observations]
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn an_endpoint_that_answers_with_its_mac_address_keeps_its_identifier() {
     let after = derive_batches(an_endpoint_then_its_query());
@@ -463,7 +463,7 @@ fn an_endpoint_that_answers_with_its_mac_address_keeps_its_identifier() {
     assert_eq!(merge.joined, [Identifier::of("serial", "890:S1")]);
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5 G-13
+// Verifies: API-endpoints-joined-by-one-device G-5 G-13
 #[test]
 fn an_endpoint_split_by_hand_from_a_device_stays_apart() {
     let mut batches = an_endpoint_then_its_query();
@@ -483,7 +483,7 @@ fn an_endpoint_split_by_hand_from_a_device_stays_apart() {
     assert_eq!(device.id.0, "lab/serial=890:S1", "{device:#?}");
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_second_device_that_lists_a_continued_endpoints_mac_address_stays_apart() {
     let mut batches = an_endpoint_then_its_query();
@@ -504,7 +504,7 @@ fn a_second_device_that_lists_a_continued_endpoints_mac_address_stays_apart() {
     );
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_continued_endpoint_queried_again_stays_one_device() {
     let mut batches = an_endpoint_then_its_query();
@@ -543,7 +543,7 @@ fn holder_of(mac: &str, (run, at_ms): (&str, i64), by_self: bool) -> Vec<Observa
     asked.observations
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_mac_address_a_device_holds_stays_its_own_when_the_device_alone_is_queried_again() {
     let mac = "00:00:5e:00:53:13";
@@ -574,7 +574,7 @@ fn a_mac_address_a_device_holds_stays_its_own_when_the_device_alone_is_queried_a
     }
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_mac_address_a_device_no_longer_lists_founds_an_endpoint() {
     let (mac, other) = ("00:00:5e:00:53:16", "00:00:5e:00:53:17");
@@ -596,7 +596,7 @@ fn a_mac_address_a_device_no_longer_lists_founds_an_endpoint() {
     }
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_mac_address_another_device_lists_is_not_held_by_a_device_that_no_longer_lists_it() {
     let (mac, other) = ("00:00:5e:00:53:18", "00:00:5e:00:53:19");
@@ -624,7 +624,7 @@ fn a_mac_address_another_device_lists_is_not_held_by_a_device_that_no_longer_lis
     );
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_query_whose_interfaces_name_two_endpoints_joins_neither() {
     let (first, second) = ("00:00:5e:00:53:14", "00:00:5e:00:53:15");
@@ -708,7 +708,7 @@ fn assert_continued(devices: &[Device]) {
     assert_eq!(devices.len(), 3, "{devices:#?}");
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn an_endpoint_whose_device_answers_after_its_switch_in_a_new_list_keeps_its_identifier() {
     let after = an_endpoint_whose_device_answers_in_a_new_list(false);
@@ -719,7 +719,7 @@ fn an_endpoint_whose_device_answers_after_its_switch_in_a_new_list_keeps_its_ide
     assert_continued(&after[2]);
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn an_endpoint_whose_device_answers_before_its_switch_in_a_new_list_keeps_its_identifier() {
     let after = an_endpoint_whose_device_answers_in_a_new_list(true);
@@ -727,7 +727,7 @@ fn an_endpoint_whose_device_answers_before_its_switch_in_a_new_list_keeps_its_id
     assert_continued(&after[2]);
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_device_known_before_it_lists_an_endpoints_mac_address_does_not_continue_it() {
     // The device answers in run 2 without the interface, and lists it in run 3, the run of the
@@ -755,7 +755,7 @@ fn a_device_known_before_it_lists_an_endpoints_mac_address_does_not_continue_it(
     assert_continued(&after[1]);
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_query_whose_interfaces_name_two_earlier_endpoints_continues_neither() {
     let (first, second) = ("00:00:5e:00:53:14", "00:00:5e:00:53:15");
@@ -817,7 +817,7 @@ fn a_query_whose_interfaces_name_two_earlier_endpoints_continues_neither() {
     assert!(device.aliases.is_empty(), "{device:#?}");
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5 G-13
+// Verifies: API-endpoints-joined-by-one-device G-5 G-13
 #[test]
 fn an_endpoint_split_by_hand_from_its_device_is_not_continued_in_a_later_run() {
     let mut first = query("r1", 1_000, &[KEPT]);
@@ -838,7 +838,7 @@ fn an_endpoint_split_by_hand_from_its_device_is_not_continued_in_a_later_run() {
     assert!(device.aliases.is_empty(), "{device:#?}");
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5 G-13
+// Verifies: API-endpoints-joined-by-one-device G-5 G-13
 #[test]
 fn an_endpoint_split_by_hand_from_one_address_of_its_device_is_not_continued_by_another() {
     // The split keeps the endpoint apart from `192.0.2.21`. In run 2 the device of `S1` answers
@@ -877,7 +877,7 @@ fn an_endpoint_split_by_hand_from_one_address_of_its_device_is_not_continued_by_
     }
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn a_second_device_that_lists_a_continued_endpoints_mac_address_in_a_new_list_stays_apart() {
     // The endpoint joins a first device by clause 8 in run 2: the device of `S1`, or one known by
@@ -923,7 +923,7 @@ fn a_second_device_that_lists_a_continued_endpoints_mac_address_in_a_new_list_st
     }
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5
+// Verifies: API-endpoints-joined-by-one-device G-5
 #[test]
 fn two_devices_that_first_answer_in_the_run_of_a_new_list_continue_the_endpoint_once() {
     // The device of `S1` is stamped first, then the one of `S2`, and then the other way round.
@@ -951,7 +951,7 @@ fn two_devices_that_first_answer_in_the_run_of_a_new_list_continue_the_endpoint_
     }
 }
 
-// Verifies: API-endpoints-continued-by-their-device
+// Verifies: API-endpoints-joined-by-one-device
 /// A pin of what clause 8 does today, for the backlog entry
 /// `a-second-device-known-by-weak-identifiers-alone-joins-the-same-endpoint.md`: a device known by
 /// weak identifiers alone joins the endpoint whose MAC address it lists, the endpoint stays known
@@ -1025,7 +1025,7 @@ fn an_endpoint_and_its_resolution_entries() -> Vec<Observation> {
     observations
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-10
+// Verifies: API-endpoints-joined-by-one-device G-10
 #[test]
 fn a_device_lists_the_addresses_resolved_to_its_mac_address_apart_from_its_own() {
     let mac = "00:00:5e:00:53:30";
@@ -1045,7 +1045,7 @@ fn a_device_lists_the_addresses_resolved_to_its_mac_address_apart_from_its_own()
     assert_eq!(devices.len(), 3, "{devices:#?}");
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-10
+// Verifies: API-endpoints-joined-by-one-device G-10
 #[test]
 fn a_queried_device_lists_the_addresses_resolved_to_its_interfaces_mac_address() {
     let mac = "00:00:5e:00:53:32";
@@ -1070,7 +1070,7 @@ fn a_queried_device_lists_the_addresses_resolved_to_its_interfaces_mac_address()
     assert_eq!(devices.len(), 2, "{devices:#?}");
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-10 G-13
+// Verifies: API-endpoints-joined-by-one-device G-10 G-13
 #[test]
 fn an_endpoint_whose_mac_address_a_device_holds_as_its_own_lists_no_resolved_address() {
     let mac = "00:00:5e:00:53:34";
@@ -1100,7 +1100,7 @@ fn an_endpoint_whose_mac_address_a_device_holds_as_its_own_lists_no_resolved_add
     );
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-10
+// Verifies: API-endpoints-joined-by-one-device G-10
 #[test]
 fn a_resolved_address_goes_with_its_entry() {
     let mac = "00:00:5e:00:53:30";
@@ -1121,7 +1121,7 @@ fn a_resolved_address_goes_with_its_entry() {
     assert_eq!(resolved(endpoint), [], "{endpoint:#?}");
 }
 
-// Verifies: API-endpoints-continued-by-their-device API-devices-merge-by-identifier-strength G-10
+// Verifies: API-endpoints-joined-by-one-device API-devices-merge-by-identifier-strength G-10
 #[test]
 fn a_resolved_address_recognizes_no_device() {
     let mac = "00:00:5e:00:53:31";
@@ -1161,7 +1161,7 @@ fn a_resolved_address_recognizes_no_device() {
     }
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-10
+// Verifies: API-endpoints-joined-by-one-device G-10
 #[test]
 fn only_learned_forwarding_entries_and_dynamic_or_static_resolution_entries_count() {
     let mut switch = Asked::at(SWITCH, ("r1", 1_000), &[]);
@@ -1186,7 +1186,7 @@ fn only_learned_forwarding_entries_and_dynamic_or_static_resolution_entries_coun
     }
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-10
+// Verifies: API-endpoints-joined-by-one-device G-10
 #[test]
 fn a_learned_mac_address_two_devices_hold_lists_its_addresses_at_neither() {
     let mac = "00:00:5e:00:53:50";
@@ -1216,7 +1216,7 @@ fn a_learned_mac_address_two_devices_hold_lists_its_addresses_at_neither() {
     }
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-10
+// Verifies: API-endpoints-joined-by-one-device G-10
 #[test]
 fn a_mac_address_two_devices_hold_as_their_own_lists_its_addresses_at_neither() {
     let mac = "00:00:5e:00:53:51";
@@ -1236,7 +1236,7 @@ fn a_mac_address_two_devices_hold_as_their_own_lists_its_addresses_at_neither() 
     }
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-10
+// Verifies: API-endpoints-joined-by-one-device G-10
 #[test]
 fn an_entry_whose_address_is_empty_lists_no_address() {
     let mac = "00:00:5e:00:53:52";
@@ -1253,7 +1253,7 @@ fn an_entry_whose_address_is_empty_lists_no_address() {
     );
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-10
+// Verifies: API-endpoints-joined-by-one-device G-10
 #[test]
 fn an_address_two_routers_resolve_is_listed_once_with_both_entries_in_either_order() {
     let mac = "00:00:5e:00:53:53";
@@ -1316,7 +1316,7 @@ fn payloads<M: Message + Default>(observations: &[Observation], kind: (&str, u32
         .collect()
 }
 
-// Verifies: API-endpoints-continued-by-their-device G-5 G-10 Q-6
+// Verifies: API-endpoints-joined-by-one-device G-5 G-10 Q-6
 /// What the Zyxel gives. It answers Q-BRIDGE-MIB: each forwarding entry names its VLAN, which
 /// BRIDGE-MIB leaves unknown, and each is learned. Each of the 17 MAC addresses it learned founds
 /// an endpoint, the chassis MAC address of its neighbour, which is not queried, among them. Its

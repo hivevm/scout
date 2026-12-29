@@ -9,7 +9,7 @@
 ## What to build
 
 Clause 8 of
-[API-endpoints-continued-by-their-device](../../adr/API-endpoints-continued-by-their-device.md),
+API-endpoints-continued-by-their-device, superseded by API-endpoints-joined-by-one-device,
 taken over word for word from the ADR it supersedes, joins a queried device to the endpoint whose
 `learned-mac` one of its interfaces lists while that endpoint is known by weak identifiers alone.
 A device that answers with no strong or medium identifier leaves the endpoint known by weak
@@ -29,9 +29,10 @@ The maintainer decided on 2026-12-29: that join is a merge of two devices by a w
 which G-5 and clause 8 of
 [API-devices-merge-by-identifier-strength](../../adr/API-devices-merge-by-identifier-strength.md)
 forbid, and a claim in doubt, which Q-3 forbids. An ADR that supersedes
-API-endpoints-continued-by-their-device decides instead that clause 8 joins only an endpoint that
-no queried device has joined yet, so the second device founds its own. This ticket does not
-write that ADR: its session proposes it through the skill `propose-adr`.
+API-endpoints-continued-by-their-device, now API-endpoints-joined-by-one-device, decides instead
+that clause 8 joins only an endpoint that no queried device has joined yet, so the second device
+founds its own. This ticket does not write that ADR: its session proposes it through the skill
+`propose-adr`.
 
 Clause 11 does not copy the join: it continues only an earlier device known by weak identifiers
 alone, and one device once. It can move the identifier instead: where the first device joined by
@@ -52,20 +53,23 @@ This ticket is worked with the maintainer in two phases:
 ## Acceptance criteria
 
 - [ ] Given the proposal, when the maintainer reads it, then one ADR under `docs/adr/`, written
-  through `propose-adr`, supersedes API-endpoints-continued-by-their-device, its clause 8 joins
-  only an endpoint that no queried device has joined, and every other clause reads as before;
-  `nuc check` passes on it.
+  through `propose-adr`, supersedes
+  API-endpoints-continued-by-their-device, as API-endpoints-joined-by-one-device; its clause 8
+  joins only an endpoint that no queried device has joined, and every other clause reads as
+  before; `nuc check` passes on it.
 - [ ] Given the maintainer's yes, when the record is read, then the new ADR is accepted and
-  API-endpoints-continued-by-their-device is superseded by it in the same change, its citations
-  moved as section 5 of `propose-adr` says; no code changed before the yes.
+  API-endpoints-continued-by-their-device is superseded by API-endpoints-joined-by-one-device in
+  the same change, its citations moved as section 5 of `propose-adr` says; no code changed before
+  the yes.
 - [ ] Given the endpoint of a MAC address, joined by a queried device known by weak identifiers
   alone, and a second such device at another address that lists the same MAC address while the
   list that founded the endpoint is in force, when the inventory derives, then the second is a
   device of its own, and the first keeps the endpoint's identifier; the test is seen to fail
   before the code changes.
-- [ ] Given the tests that cite API-endpoints-continued-by-their-device, when they run, then each
-  passes, citing the new ADR where it decides them; a test that changes has its reason in the
-  hand-off.
+- [ ] Given the tests that cited
+  API-endpoints-continued-by-their-device, now API-endpoints-joined-by-one-device, when they run,
+  then each passes, citing the new ADR where it decides them; a test that changes has its reason
+  in the hand-off.
 - [ ] Given `docs/ARCHITECTURE.md`, when the known limits of `mod-inventory` are read, then none
   says that a second queried device joins an endpoint that a first joined.
 - [ ] Given the change, when `nuc check` and `nuc gate` run, then both pass.
@@ -77,8 +81,10 @@ This ticket is worked with the maintainer in two phases:
   names; `crates/mod-inventory/src/identity.rs`; `crates/mod-inventory/tests/endpoints.rs`; the
   citations `git grep -n API-endpoints-continued-by-their-device -- crates` lists;
   `docs/ARCHITECTURE.md`, the known limits of `mod-inventory`.
-- Read first of all: API-endpoints-continued-by-their-device whole, since this ticket supersedes
-  it; the skill `propose-adr`; `docs/adr/README.md`, the mechanics of a supersession.
+- Read first of all, whole:
+  API-endpoints-continued-by-their-device (now API-endpoints-joined-by-one-device), since this
+  ticket supersedes it; the skill `propose-adr`; `docs/adr/README.md`, the mechanics of a
+  supersession.
 - Clauses 8 and 14 of API-devices-merge-by-identifier-strength; G-5 and Q-3 of
   `docs/SPECIFICATION.md`.
 - The ADRs that bind the paths, by `nuc sense binding-adrs --sections` with a `--path` for each.
