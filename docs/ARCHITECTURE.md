@@ -64,7 +64,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   of addresses leaves out, serves the topology, discovery, and the inventory, and its one check of
   a virtual MAC address of VRRP or HSRP, which names no device either, serves the topology and the
   inventory
-  ([API-devices-merge-by-identifier-strength](adr/API-devices-merge-by-identifier-strength.md)).
+  ([API-neighbours-end-at-their-endpoint](adr/API-neighbours-end-at-their-endpoint.md)).
   It names the kind `topology.forwarding/1`, one entry of a device's forwarding table, and the weak
   identifier `learned-mac`, a MAC address such an entry names. Its one rule of the MAC addresses
   that name no device, the empty, the all-zero, a group address, and a virtual router's, serves
@@ -138,7 +138,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
 - **`mod-inventory`** — a domain module: derives devices from observations by their identifiers.
   It reads the observations of a scope into sightings, one per subject and run, in the order
   they were seen, and assigns them to devices by its identity rules
-  ([API-devices-merge-by-identifier-strength](adr/API-devices-merge-by-identifier-strength.md)):
+  ([API-neighbours-end-at-their-endpoint](adr/API-neighbours-end-at-their-endpoint.md)):
   strong and medium identifiers merge unless a strong one contradicts, a weak one never merges two
   devices, and a correction by hand wins. The sides of a correction name identifiers, or devices
   by the identifiers the inventory gave them. Each device names the merges and conflicts it rests
@@ -274,7 +274,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   then a name, and within one kind the value that sorts first as text. One whose every identifier is
   taken joins the one founded first that holds its first identifier, and no id takes a suffix, all
   by
-  [API-devices-merge-by-identifier-strength §22](adr/API-devices-merge-by-identifier-strength.md). A
+  [API-neighbours-end-at-their-endpoint §22](adr/API-neighbours-end-at-their-endpoint.md). A
   management address counts in its canonical form, so an IPv4-mapped address names the device or the
   placeholder at its IPv4 address. A device is silent where the failure list in force of each of its
   subjects, keyed by the whole subject the list names, says the target did not answer

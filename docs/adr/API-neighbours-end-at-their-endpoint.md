@@ -1,6 +1,6 @@
 # API-neighbours-end-at-their-endpoint: The inventory merges sightings into devices by the strength of their identifiers, each device keeps the identifier it got when first seen, and a report whose chassis ID is the learned MAC address of one endpoint ends at that endpoint
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-29
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/mod-inventory/`, `DeviceId`, `Device`, `Alias`, and `Merge` of `crates/core-model/`, the rating of identifiers in `crates/core-model/src/kinds.rs`, `schema/scout/inventory/correction/v1/`, the device filter by an identifier or an alias in the Repository port of `crates/core-app/` and its contract tests, the functions of `crates/core-model/` that decide what names no device and what a device's own list leaves out, their readers in `crates/mod-topology/` and `crates/mod-discovery/`, the placeholders of `crates/mod-topology/` and `Placeholder` of `crates/core-model/`, and the lookup of a neighbour's device in `crates/mod-topology/`

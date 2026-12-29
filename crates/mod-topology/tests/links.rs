@@ -1143,7 +1143,7 @@ fn placeholder_ids(topology: &Topology) -> Vec<&str> {
     ids
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn two_neighbours_announcing_one_chassis_id_that_names_no_device_are_two_placeholders() {
     for chassis_id in ["0.0.0.0", "::", "::ffff:0.0.0.0", "fe80::1"] {
@@ -1167,7 +1167,7 @@ fn two_neighbours_announcing_one_chassis_id_that_names_no_device_are_two_placeho
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8
+// Verifies: API-neighbours-end-at-their-endpoint G-8
 #[test]
 fn a_chassis_id_with_a_percent_after_no_ipv6_address_stays_as_written() {
     let mut seen = Observations::default();
@@ -1189,7 +1189,7 @@ fn a_chassis_id_with_a_percent_after_no_ipv6_address_stays_as_written() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn two_neighbours_announcing_one_zoned_link_local_chassis_id_are_two_placeholders() {
     let mut seen = Observations::default();
@@ -1219,7 +1219,7 @@ fn two_neighbours_announcing_one_zoned_link_local_chassis_id_are_two_placeholder
     assert_eq!(topology.links.len(), 2, "{topology:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn two_neighbours_announcing_one_management_address_that_names_no_device_are_two_placeholders() {
     for address in ["fe80::1", "169.254.0.1", "::ffff:0.0.0.0"] {
@@ -1242,7 +1242,7 @@ fn two_neighbours_announcing_one_management_address_that_names_no_device_are_two
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn two_neighbours_announcing_one_zoned_link_local_management_address_are_two_placeholders() {
     let mut seen = Observations::default();
@@ -1264,7 +1264,7 @@ fn two_neighbours_announcing_one_zoned_link_local_management_address_are_two_pla
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8
+// Verifies: API-neighbours-end-at-their-endpoint G-8
 #[test]
 fn a_neighbour_with_an_unspecified_chassis_id_finds_its_device_by_its_management_address() {
     let d = device("d", "192.0.2.10", &[(1, "ge1")]);
@@ -1283,7 +1283,7 @@ fn a_neighbour_with_an_unspecified_chassis_id_finds_its_device_by_its_management
     assert!(topology.placeholders.is_empty(), "{topology:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8
+// Verifies: API-neighbours-end-at-their-endpoint G-8
 #[test]
 fn a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_address() {
     let d = device("d", "192.0.2.10", &[(1, "ge1")]);
@@ -1302,7 +1302,7 @@ fn a_neighbour_announcing_an_ipv4_mapped_address_finds_its_device_at_the_ipv4_ad
     assert!(topology.placeholders.is_empty(), "{topology:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8
+// Verifies: API-neighbours-end-at-their-endpoint G-8
 #[test]
 fn a_neighbour_announcing_a_zoned_address_finds_its_device_at_the_address_without_the_zone() {
     let d = device("d", "2001:db8::10", &[(1, "ge1")]);
@@ -1321,7 +1321,7 @@ fn a_neighbour_announcing_a_zoned_address_finds_its_device_at_the_address_withou
     assert!(topology.placeholders.is_empty(), "{topology:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_neighbour_known_only_by_what_names_no_device_gives_no_link_and_no_placeholder() {
     for (chassis_id, addresses) in [("0.0.0.0", &[][..]), ("", &["fe80::1"][..])] {
@@ -1346,7 +1346,7 @@ fn port_summary(topology: &Topology) -> Vec<(&str, &str, bool)> {
         .collect()
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_neighbour_with_no_identifier_keeps_its_reporters_port_listed() {
     let mut described = a();
@@ -1364,7 +1364,7 @@ fn a_neighbour_with_no_identifier_keeps_its_reporters_port_listed() {
     assert!(topology.placeholders.is_empty(), "{topology:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_neighbour_with_no_identifier_keeps_the_description_its_report_gives() {
     let unnamed = Neighbor {
@@ -1413,13 +1413,13 @@ fn assert_no_placeholder_by_a_virtual_mac(chassis_id: &str) {
     assert_eq!(topology.links.len(), 2, "{chassis_id}: {topology:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn two_neighbours_announcing_one_virtual_mac_as_their_chassis_id_are_two_placeholders() {
     assert_no_placeholder_by_a_virtual_mac("00:00:5e:00:01:01");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn every_form_of_a_virtual_mac_as_a_chassis_id_founds_no_placeholder() {
     for chassis_id in [
@@ -1433,7 +1433,7 @@ fn every_form_of_a_virtual_mac_as_a_chassis_id_founds_no_placeholder() {
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_neighbour_known_only_by_a_virtual_mac_gives_no_link_and_keeps_its_reporters_port_listed() {
     let mut seen = Observations::default();
@@ -1452,7 +1452,7 @@ fn a_neighbour_known_only_by_a_virtual_mac_gives_no_link_and_keeps_its_reporters
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8
+// Verifies: API-neighbours-end-at-their-endpoint G-8
 #[test]
 fn a_mac_of_the_documentation_range_as_a_chassis_id_is_one_placeholder() {
     let topology = two_neighbours_announcing("00:00:5e:00:53:01");
@@ -1464,7 +1464,7 @@ fn a_mac_of_the_documentation_range_as_a_chassis_id_is_one_placeholder() {
     assert_eq!(topology.links.len(), 2, "{topology:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_neighbour_with_no_identifier_makes_no_port_shared() {
     let named_b = sees(named("ge1"), "b", named("ge2"));
@@ -1489,7 +1489,7 @@ fn a_neighbour_with_no_identifier_makes_no_port_shared() {
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_neighbour_with_no_identifier_neither_confirms_nor_contradicts_a_link() {
     let mut seen = Observations::default();
@@ -1565,7 +1565,7 @@ fn an_empty_address_beside_an_address_is_no_identifier_of_its_placeholder() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn an_empty_address_beside_one_that_names_no_device_keeps_its_reporters_port_listed() {
     let topology = derived_from("", &["", "fe80::1"]);
@@ -1578,7 +1578,7 @@ fn an_empty_address_beside_one_that_names_no_device_keeps_its_reporters_port_lis
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8
+// Verifies: API-neighbours-end-at-their-endpoint G-8
 #[test]
 fn a_neighbour_announcing_a_loopback_management_address_finds_its_device() {
     let d = device("d", "127.0.0.2", &[(1, "ge1")]);
@@ -1641,7 +1641,7 @@ fn reported_by_a(reports: &[Neighbor]) -> Topology {
     )])
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn two_neighbours_at_one_address_with_two_names_by_one_protocol_are_two_placeholders() {
     let topology = reported_by_a(&[
@@ -1668,7 +1668,7 @@ fn two_neighbours_at_one_address_with_two_names_by_one_protocol_are_two_placehol
     assert_eq!(far_end_at(&topology, "ge2"), &placeholder("name:beta"));
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn the_second_neighbour_at_a_shared_address_is_the_placeholder_of_its_name() {
     let topology = reported_by_a(&[
@@ -1690,7 +1690,7 @@ fn the_second_neighbour_at_a_shared_address_is_the_placeholder_of_its_name() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn one_neighbour_reported_by_lldp_and_by_cdp_is_one_placeholder_in_either_order() {
     let lldp = announcing("ge1", "zeta", "chassis-z", &["198.51.100.8"]);
@@ -1725,7 +1725,7 @@ fn one_neighbour_reported_by_lldp_and_by_cdp_is_one_placeholder_in_either_order(
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn names_announced_by_two_protocols_tell_no_two_placeholders_apart() {
     let topology = reported_by_a(&[
@@ -1747,7 +1747,7 @@ fn names_announced_by_two_protocols_tell_no_two_placeholders_apart() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_neighbour_whose_address_names_two_placeholders_joins_the_one_founded_first() {
     let topology = reported_by_a(&[
@@ -1766,7 +1766,7 @@ fn a_neighbour_whose_address_names_two_placeholders_joins_the_one_founded_first(
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn two_neighbours_with_two_chassis_ids_at_one_address_stay_two_placeholders() {
     let topology = reported_by_a(&[
@@ -1780,7 +1780,7 @@ fn two_neighbours_with_two_chassis_ids_at_one_address_stay_two_placeholders() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn three_neighbours_at_one_address_with_three_names_are_three_placeholders() {
     let topology = reported_by_a(&[
@@ -1796,7 +1796,7 @@ fn three_neighbours_at_one_address_with_three_names_are_three_placeholders() {
     assert_eq!(far_end_at(&topology, "ge3"), &placeholder("name:gamma"));
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn two_reports_that_share_a_chassis_id_are_one_placeholder_whatever_their_names() {
     let topology = reported_by_a(&[
@@ -1818,7 +1818,7 @@ fn two_reports_that_share_a_chassis_id_are_one_placeholder_whatever_their_names(
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_placeholder_whose_every_identifier_is_taken_joins_the_first_that_holds_its_first() {
     let at = |local: &str, name: &str| announcing(local, name, "", &["198.51.100.11"]);
@@ -1840,7 +1840,7 @@ fn a_placeholder_whose_every_identifier_is_taken_joins_the_first_that_holds_its_
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_name_finds_its_placeholder_whichever_protocol_reported_it() {
     let topology = reported_by_a(&[
@@ -1856,7 +1856,7 @@ fn a_name_finds_its_placeholder_whichever_protocol_reported_it() {
     assert_eq!(far_end_at(&topology, "ge3"), &placeholder("name:beta"));
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_neighbour_whose_two_addresses_name_two_placeholders_joins_the_one_founded_first() {
     let topology = reported_by_a(&[
@@ -1875,7 +1875,7 @@ fn a_neighbour_whose_two_addresses_name_two_placeholders_joins_the_one_founded_f
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_placeholder_with_two_addresses_takes_the_one_that_sorts_first_as_text() {
     let topology = reported_by_a(&[announcing(
@@ -1899,7 +1899,7 @@ fn a_placeholder_with_two_addresses_takes_the_one_that_sorts_first_as_text() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_chassis_id_that_names_one_placeholder_wins_over_an_address_that_names_another() {
     let topology = reported_by_a(&[
@@ -1919,7 +1919,7 @@ fn a_chassis_id_that_names_one_placeholder_wins_over_an_address_that_names_anoth
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn a_neighbour_without_a_name_does_not_contradict_a_placeholder_that_holds_names() {
     let topology = reported_by_a(&[
@@ -1946,7 +1946,7 @@ fn a_neighbour_without_a_name_does_not_contradict_a_placeholder_that_holds_names
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn identifiers_of_one_strength_that_each_name_another_placeholder_find_none() {
     let topology = reported_by_a(&[
@@ -1975,7 +1975,7 @@ fn identifiers_of_one_strength_that_each_name_another_placeholder_find_none() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-8 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-8 Q-3
 #[test]
 fn the_placeholder_joined_by_one_that_does_not_stay_holds_its_identifiers() {
     let at = |local: &str, name: &str| announcing(local, name, "", &["198.51.100.16"]);

@@ -175,7 +175,7 @@ pub mod identifier {
     }
 
     /// Whether an address names no device, as an identifier of a neighbour or as an address of a
-    /// report in a run (API-devices-merge-by-identifier-strength §21): in its canonical form, the
+    /// report in a run (API-neighbours-end-at-their-endpoint §21): in its canonical form, the
     /// unspecified address or a link-local address, in IPv4 and in IPv6, an IPv6 address read
     /// without its zone. A loopback address names its device, and so does a value that is no IP
     /// address.
@@ -193,7 +193,7 @@ pub mod identifier {
 
     /// Whether a MAC address is the virtual address of a router group, which several devices
     /// share, and so names no device as a MAC address or as a chassis ID
-    /// (API-devices-merge-by-identifier-strength §2 and §21): VRRP for IPv4 and IPv6 (RFC 5798
+    /// (API-neighbours-end-at-their-endpoint §2 and §21): VRRP for IPv4 and IPv6 (RFC 5798
     /// §7.3), HSRP version 1 (RFC 2281 §6.1), and HSRP version 2, `0000.0c9f.f000`–`ffff` for
     /// IPv4 and `0005.73a0.0000`–`0fff` for IPv6 (Cisco, *Configuring HSRP* and *HSRP for IPv6*).
     #[must_use]
@@ -238,7 +238,7 @@ pub mod identifier {
     }
 
     /// Whether a device's own list of addresses leaves an address out
-    /// (API-devices-merge-by-identifier-strength §21): the unspecified or a loopback address, in
+    /// (API-neighbours-end-at-their-endpoint §21): the unspecified or a loopback address, in
     /// IPv4 and in IPv6, an IPv4-mapped address read as its IPv4 address. It keeps a link-local
     /// address. It drops no zone, so it reads a value with a zone as no address and keeps it.
     #[must_use]

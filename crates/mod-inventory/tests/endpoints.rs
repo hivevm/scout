@@ -1020,7 +1020,7 @@ fn a_second_device_known_by_weak_identifiers_alone_founds_its_own_device() {
 /// Where the earlier results hold both devices as the one endpoint, as clause 8 joined them before
 /// this ADR, the next derivation gives the endpoint's identifier to the first device, whose
 /// sighting was seen first, and the second founds a device of its own (clause 14 of
-/// API-devices-merge-by-identifier-strength). The earlier results are built from the devices of
+/// API-neighbours-end-at-their-endpoint). The earlier results are built from the devices of
 /// this ADR, the second device's identifiers and evidence merged into the endpoint.
 #[test]
 fn two_weak_devices_earlier_held_as_one_endpoint_come_apart_with_the_first_keeping_it() {
@@ -1197,7 +1197,7 @@ fn a_resolved_address_goes_with_its_entry() {
     assert_eq!(resolved(endpoint), [], "{endpoint:#?}");
 }
 
-// Verifies: API-endpoints-joined-by-one-device API-devices-merge-by-identifier-strength G-10
+// Verifies: API-endpoints-joined-by-one-device API-neighbours-end-at-their-endpoint G-10
 #[test]
 fn a_resolved_address_recognizes_no_device() {
     let mac = "00:00:5e:00:53:31";

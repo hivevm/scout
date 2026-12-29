@@ -97,7 +97,7 @@ fn device_of<'a>(
 }
 
 /// An end resolved: at the device that holds it, else as named, a placeholder of an address in
-/// the address's canonical form, as a report names it (§4, API-devices-merge-by-identifier-strength
+/// the address's canonical form, as a report names it (§4, API-neighbours-end-at-their-endpoint
 /// §21), with its port resolved to an interface of that device by its index, else by its name
 /// (§4). `None` where it names neither a device nor a placeholder.
 ///

@@ -4,10 +4,10 @@
 T by their device identifiers. The subject of T's switch then does not answer for longer than the
 retention and ends, while the merged device stays by S's subjects. The merged device keeps T's
 identifier as an alias, by
-[API-devices-merge-by-identifier-strength §14](../adr/API-devices-merge-by-identifier-strength.md)
+[API-neighbours-end-at-their-endpoint §14](../adr/API-neighbours-end-at-their-endpoint.md)
 (`Earlier::new` and the holder in `crates/mod-inventory/src/names.rs`). When T's switch answers
 again, it finds its identifier handed out and is named `T~2` by
-[API-devices-merge-by-identifier-strength §13](../adr/API-devices-merge-by-identifier-strength.md)
+[API-neighbours-end-at-their-endpoint §13](../adr/API-neighbours-end-at-their-endpoint.md)
 (`fresh` in `names.rs`). The stored merge names T without `~2`, which the merged device holds
 alone, so `merge_by_hand` in `crates/mod-inventory/src/identity.rs` finds one device and joins
 nothing, in every later derivation. A probe of the second review of the plan, in a throwaway
@@ -19,7 +19,7 @@ operator can set the merge again, or name identifiers.
 
 The maintainer decided on 2026-12-28 that the plan states this limit in clause 38 and the
 Negative of API-subject-data-ends-after-absence and changes no rule of
-API-devices-merge-by-identifier-strength here.
+API-neighbours-end-at-their-endpoint here.
 
 Candidates, for an ADR to weigh:
 
@@ -33,6 +33,6 @@ Candidates, for an ADR to weigh:
 **Where:** `merge_by_hand` in `crates/mod-inventory/src/identity.rs`; `Earlier::new` and `fresh`
 in `crates/mod-inventory/src/names.rs`; clause 38 of
 [API-subject-data-ends-after-absence](../adr/API-subject-data-ends-after-absence.md);
-[API-devices-merge-by-identifier-strength §13](../adr/API-devices-merge-by-identifier-strength.md)
+[API-neighbours-end-at-their-endpoint §13](../adr/API-neighbours-end-at-their-endpoint.md)
 and
-[API-devices-merge-by-identifier-strength §14](../adr/API-devices-merge-by-identifier-strength.md).
+[API-neighbours-end-at-their-endpoint §14](../adr/API-neighbours-end-at-their-endpoint.md).

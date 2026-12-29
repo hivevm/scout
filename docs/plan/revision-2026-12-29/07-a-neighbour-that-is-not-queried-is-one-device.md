@@ -34,7 +34,7 @@ The two readings the backlog entry left open:
 The maintainer decided on 2026-12-29 that this is a ticket of its own, after ticket 06 of this
 directory: it changes the lookup of a neighbour in `mod-topology` (`far` in
 `crates/mod-topology/src/lib.rs`), and it reads clause 22 of
-[API-devices-merge-by-identifier-strength](../../adr/API-devices-merge-by-identifier-strength.md),
+API-devices-merge-by-identifier-strength, superseded by API-neighbours-end-at-their-endpoint,
 by which a report of a neighbour that no device holds finds its placeholder. Clauses 4 and 5 of
 API-endpoints-joined-by-one-device, which ticket 06 made supersede its predecessor, decide
 the endpoint. Either reading changes or adds a clause of an accepted ADR, so this ticket does not
@@ -78,8 +78,9 @@ This ticket is worked with the maintainer in two phases:
   README of `docs/adr/` names; `crates/mod-topology/src/lib.rs`; `crates/mod-topology/tests/`
   (`links.rs`, `forwarding.rs`); `crates/mod-inventory/tests/endpoints.rs`;
   `docs/ARCHITECTURE.md`, the known limits of `mod-inventory`.
-- Read first of all: clause 22 of API-devices-merge-by-identifier-strength; clauses 4 and 5 of
-  the ADR that decides the endpoint once ticket 06 has closed; the skill `propose-adr`;
+- Read first of all: the skill `propose-adr`; clause 22 of
+  API-devices-merge-by-identifier-strength, now API-neighbours-end-at-their-endpoint; clauses 4
+  and 5 of the ADR that decides the endpoint once ticket 06 has closed;
   `docs/adr/README.md`, the mechanics of a supersession.
 - ARC-forwarding-links-only-beyond-doubt, on the port of a neighbour report; G-5 of
   `docs/SPECIFICATION.md`.

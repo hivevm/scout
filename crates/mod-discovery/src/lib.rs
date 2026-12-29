@@ -56,7 +56,7 @@ pub struct NotQueried {
 /// Why no job queries a neighbour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
-    /// It announced no address that names a device (API-devices-merge-by-identifier-strength §21).
+    /// It announced no address that names a device (API-neighbours-end-at-their-endpoint §21).
     NoAddress,
     /// An address it announced, or that a report of the run names together with one of them, lies
     /// in an exclusion.
@@ -77,7 +77,7 @@ pub enum Reason {
 /// A device's addresses are what all the reports of the run so far say of it together, whatever
 /// their order: two reports that share an address name one device. An address that names no
 /// device joins no two reports, and an IPv4-mapped address counts as its IPv4 address
-/// (API-devices-merge-by-identifier-strength §21). No job names a device that a
+/// (API-neighbours-end-at-their-endpoint §21). No job names a device that a
 /// job of the run already names at any of its addresses, so each device is queried once per run,
 /// whatever the run's targets report or fail with. A device with any address in an exclusion gets
 /// no job. A job that went out before a report said so is not taken back.
@@ -141,7 +141,7 @@ struct Report {
     /// The management addresses as announced.
     announced: Vec<String>,
     /// Those of them that are addresses and name a device, in their canonical form
-    /// (API-devices-merge-by-identifier-strength §21).
+    /// (API-neighbours-end-at-their-endpoint §21).
     addresses: Vec<IpAddr>,
 }
 

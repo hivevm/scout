@@ -224,7 +224,7 @@ fn moved() -> Vec<Probe> {
     ]
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses() {
     let devices = derive(moved(), vec![]);
@@ -237,7 +237,7 @@ fn i1_a_serial_number_at_a_new_address_is_one_device_with_both_addresses() {
     assert_eq!(device.id.0, "lab/serial=890:S");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn i2_another_serial_number_at_the_same_address_is_a_new_device_that_takes_the_address() {
     let devices = derive(
@@ -260,7 +260,7 @@ fn i2_another_serial_number_at_the_same_address_is_a_new_device_that_takes_the_a
     assert!(old.conflicts.is_empty() && new.conflicts.is_empty());
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_later_answer_without_components_stays_with_the_device_at_its_address() {
     // The repository does not store an unchanged component again, so a later run may bring the
@@ -278,7 +278,7 @@ fn a_later_answer_without_components_stays_with_the_device_at_its_address() {
     assert_eq!(devices[0].addresses, [A]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_device_whose_own_subject_later_brings_a_serial_number_records_no_merge() {
     // The second sighting holds the serial number the first did not, so its sides differ: only
@@ -296,7 +296,7 @@ fn a_device_whose_own_subject_later_brings_a_serial_number_records_no_merge() {
     assert!(devices[0].merges.is_empty(), "{devices:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn an_address_asked_before_the_epoch_was_last_seen_then() {
     // Times before the epoch are negative, below the default of a time, so that a sighting must
@@ -318,7 +318,7 @@ fn an_address_asked_before_the_epoch_was_last_seen_then() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-5 Q-3
 #[test]
 fn i3_one_engine_id_with_two_serial_numbers_is_two_devices_and_a_conflict_naming_both() {
     let devices = derive(
@@ -359,7 +359,7 @@ fn assert_names_the_evidence_of_both(conflict: &Conflict, a: &Device, b: &Device
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-5 Q-3
 #[test]
 fn a_sighting_that_bridges_two_contradicting_devices_joins_the_first_and_both_name_a_conflict() {
     let (engine, mac, c) = ("80001f88", "00:13:49:00:00:01", "192.0.2.12");
@@ -403,7 +403,7 @@ fn a_sighting_that_bridges_two_contradicting_devices_joins_the_first_and_both_na
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-4 G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-4 G-5
 #[test]
 fn i4_a_stack_of_three_units_is_one_device_with_three_serial_numbers() {
     let devices = derive(
@@ -425,7 +425,7 @@ fn i4_a_stack_of_three_units_is_one_device_with_three_serial_numbers() {
     assert_eq!(device.firmware, ["4.80"]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn i5_devices_sharing_a_virtual_router_mac_are_not_merged() {
     for mac in [
@@ -447,7 +447,7 @@ fn i5_devices_sharing_a_virtual_router_mac_are_not_merged() {
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_shared_chassis_id_merges() {
     let chassis = "00:13:49:00:00:01";
@@ -466,7 +466,7 @@ fn a_shared_chassis_id_merges() {
     assert!(devices[0].conflicts.is_empty());
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_virtual_router_mac_as_a_chassis_id_merges_no_two_devices() {
     for mac in [
@@ -495,7 +495,7 @@ fn a_virtual_router_mac_as_a_chassis_id_merges_no_two_devices() {
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_shared_base_mac_merges() {
     let mac = "00:13:49:00:00:01";
@@ -510,7 +510,7 @@ fn a_shared_base_mac_merges() {
     assert_eq!(devices[0].addresses, [A, B]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-5 Q-3
 #[test]
 fn a_shared_base_mac_against_two_serial_numbers_is_two_devices_and_a_conflict_on_each() {
     let mac = "00:13:49:00:00:01";
@@ -540,7 +540,7 @@ fn a_shared_base_mac_against_two_serial_numbers_is_two_devices_and_a_conflict_on
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5 G-13
+// Verifies: API-neighbours-end-at-their-endpoint G-5 G-13
 #[test]
 fn i6_devices_split_by_hand_stay_split_when_a_new_run_reports_them_again() {
     let split = correction(
@@ -569,7 +569,7 @@ fn i6_devices_split_by_hand_stay_split_when_a_new_run_reports_them_again() {
     assert!(devices.iter().all(|d| d.merges.is_empty()));
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn i7_one_engine_id_at_two_addresses_is_one_device() {
     let devices = derive(
@@ -584,7 +584,7 @@ fn i7_one_engine_id_at_two_addresses_is_one_device() {
     assert_eq!(devices[0].id.0, "lab/engine-id=80001f88");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-3 G-4 G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-3 G-4 G-5
 #[test]
 fn r1_a_device_without_components_is_known_by_its_engine_id() {
     let devices = derive(
@@ -675,7 +675,7 @@ fn a_device_is_listed_with_the_vendor_and_model_its_system_names_and_a_chassis_m
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_weak_identifier_alone_merges_no_two_devices() {
     // The same name at two addresses.
@@ -711,7 +711,7 @@ fn a_weak_identifier_alone_merges_no_two_devices() {
     assert_eq!(devices.len(), 2, "{devices:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_device_with_only_an_address_is_recognized_by_address_scope_and_object_identifier() {
     let devices = derive(
@@ -726,7 +726,7 @@ fn a_device_with_only_an_address_is_recognized_by_address_scope_and_object_ident
     assert!(devices[0].merges.is_empty());
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn an_object_identifier_with_one_leading_dot_agrees_with_it_without() {
     let devices = derive(
@@ -739,7 +739,7 @@ fn an_object_identifier_with_one_leading_dot_agrees_with_it_without() {
     assert_eq!(devices.len(), 1, "{devices:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_device_first_seen_with_a_leading_dot_is_named_by_the_object_identifier_without_it() {
     // One leading dot goes, as `enterprise` reads it; several stay as they came.
@@ -756,7 +756,7 @@ fn a_device_first_seen_with_a_leading_dot_is_named_by_the_object_identifier_with
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn an_address_that_answered_becomes_the_device_queried_there() {
     let devices = derive(
@@ -770,7 +770,7 @@ fn an_address_that_answered_becomes_the_device_queried_there() {
     assert_eq!(devices[0].id.0, "lab/engine-id=80001f88");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength Q-3 G-13
+// Verifies: API-neighbours-end-at-their-endpoint Q-3 G-13
 #[test]
 fn every_merge_lists_its_evidence_and_undoing_it_restores_both_devices() {
     let merged = derive(moved(), vec![]);
@@ -801,7 +801,7 @@ fn every_merge_lists_its_evidence_and_undoing_it_restores_both_devices() {
     assert!(restored.iter().all(|d| d.serial_numbers == ["S"]));
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-13 Q-3
 #[test]
 fn a_merge_by_hand_wins_over_a_contradiction() {
     let probes = || {
@@ -826,7 +826,7 @@ fn a_merge_by_hand_wins_over_a_contradiction() {
     assert_eq!(derive(probes(), vec![merge, split]).len(), 2);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_module_moved_between_two_devices_does_not_merge_them() {
     let devices = derive(
@@ -864,7 +864,7 @@ fn a_changed_component_alone_keeps_the_last_system_answer_of_its_subject() {
     assert_eq!(holding(&devices, "S2").vendor, "890");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn an_address_a_device_lists_recognizes_no_device() {
     // Two switches of one model, without engine IDs, each listing the same address.
@@ -920,7 +920,7 @@ fn an_address_a_device_lists_recognizes_no_device() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-4 G-16
+// Verifies: API-neighbours-end-at-their-endpoint G-4 G-16
 #[test]
 fn a_device_lists_no_unspecified_or_loopback_address_but_keeps_the_address_it_was_asked_at() {
     let mut probe = Probe::new("r1", 1_000, &[("address", "127.0.0.1")]).system(ZYXEL);
@@ -943,7 +943,7 @@ fn a_device_lists_no_unspecified_or_loopback_address_but_keeps_the_address_it_wa
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_device_known_by_weak_identifiers_alone_is_named_by_the_address_asked() {
     let devices = derive(
@@ -958,7 +958,7 @@ fn a_device_known_by_weak_identifiers_alone_is_named_by_the_address_asked() {
     assert_eq!(devices[0].id.0, format!("lab/address={B}/object={ZYXEL}"));
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5
+// Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
 fn a_device_asked_at_no_address_is_named_by_the_first_identifier_of_its_subject() {
     // The first identifier is the one that sorts first, whichever order the subject is stored in.
@@ -984,7 +984,7 @@ fn a_device_asked_at_no_address_is_named_by_the_first_identifier_of_its_subject(
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-13
+// Verifies: API-neighbours-end-at-their-endpoint G-13
 #[test]
 fn a_correction_by_hand_matches_the_addresses_a_device_holds() {
     // S1 left A, S2 took A, S3 sits at B.
@@ -1087,7 +1087,7 @@ fn undoing_a_merge_by_a_strong_identifier_restores_both_devices() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-13 Q-3
 #[test]
 fn undoing_the_claim_of_an_address_that_answered_restores_both_devices() {
     assert_each_merge_undoes(
@@ -1125,7 +1125,7 @@ fn undoing_a_merge_into_a_device_with_more_identifiers_restores_both_devices() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-13 Q-3
 #[test]
 fn undoing_the_recognition_of_a_weak_sighting_restores_both_devices() {
     // The engine-ID device at A, then a probe of A that brings no stronger identifier.
@@ -1144,7 +1144,7 @@ fn undoing_the_recognition_of_a_weak_sighting_restores_both_devices() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-13 Q-3
 #[test]
 fn undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices() {
     // A device by its MAC at A and one by its serial at B; a sighting at C holds both.
@@ -1179,7 +1179,7 @@ fn undoing_a_merge_of_two_devices_a_sighting_bridges_restores_both_devices() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-13 Q-3
 #[test]
 fn undoing_a_merge_by_hand_restores_both_devices() {
     assert_each_merge_undoes(
@@ -1205,7 +1205,7 @@ fn undoing_a_merge_by_hand_restores_both_devices() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5 G-13
+// Verifies: API-neighbours-end-at-their-endpoint G-5 G-13
 #[test]
 fn an_undone_claim_stays_two_devices_run_after_run() {
     let mut probes = Vec::new();
@@ -1254,7 +1254,7 @@ fn weak_at_two_addresses(
     ]
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-5 Q-3
 #[test]
 fn a_weak_sighting_at_two_addresses_joins_the_device_founded_last_of_both() {
     let mut probes = weak_at_two_addresses((FIRST, ZYXEL), (SECOND, ZYXEL));
@@ -1280,7 +1280,7 @@ fn a_weak_sighting_at_two_addresses_joins_the_device_founded_last_of_both() {
     assert!(earlier(&before).is_some(), "{before:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-5 Q-3
 #[test]
 fn a_weak_sighting_at_two_addresses_joins_the_later_device_at_the_first_address() {
     let devices = derive(
@@ -1299,7 +1299,7 @@ fn a_weak_sighting_at_two_addresses_joins_the_later_device_at_the_first_address(
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint G-5 Q-3
 #[test]
 fn a_weak_sighting_at_two_addresses_skips_the_later_device_whose_object_disagrees() {
     let devices = derive(
@@ -1361,7 +1361,7 @@ fn assert_every_merge_has_two_sides(observations: &[Observation]) {
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-5 G-13
+// Verifies: API-neighbours-end-at-their-endpoint G-5 G-13
 #[test]
 fn an_identified_sighting_claims_no_device_that_lost_its_address() {
     // A switch without engine ID at A, a device of another model at A, then a switch of the first
@@ -1387,7 +1387,7 @@ fn an_identified_sighting_claims_no_device_that_lost_its_address() {
     assert_every_merge_has_two_sides(&observations);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-5 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-5 Q-3
 #[test]
 fn a_contradicting_sighting_is_recognized_as_the_device_known_by_its_address_alone() {
     let engine = "80001f88";
@@ -1561,7 +1561,7 @@ fn undoing_a_merge_into_a_device_that_lost_its_address_restores_both_devices() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-13
+// Verifies: API-neighbours-end-at-their-endpoint G-13
 #[test]
 fn two_devices_no_split_tells_apart_are_not_joined_without_a_merge() {
     // S at A and S at B, kept apart by hand; each loses its address to another device. A sighting
@@ -1609,7 +1609,7 @@ fn two_devices_no_split_tells_apart_are_not_joined_without_a_merge() {
     assert_every_merge_has_two_sides(&observations);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-13
+// Verifies: API-neighbours-end-at-their-endpoint G-13
 #[test]
 fn a_device_that_holds_both_sides_of_a_split_counts_for_the_stronger_one() {
     // Engine ID e1 at A, at B, then at C, and a split of {address A, address B} against
@@ -1715,7 +1715,7 @@ fn probe(probe: Probe) -> Vec<Observation> {
     probe.observations
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence Q-3
 #[test]
 fn a_device_known_by_its_address_keeps_its_identifier_when_it_answers_with_a_serial_number() {
     let after = derive_batches(vec![
@@ -1739,7 +1739,7 @@ fn a_device_known_by_its_address_keeps_its_identifier_when_it_answers_with_a_ser
     assert_eq!(after[1][0].serial_numbers, ["S"]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence Q-3
 #[test]
 fn a_stack_keeps_its_identifier_when_a_unit_with_a_smaller_serial_number_joins_it() {
     let stack = |run, at_ms| {
@@ -1785,7 +1785,7 @@ fn bridged() -> Vec<Vec<Observation>> {
     ]
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-5 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-5 Q-3
 #[test]
 fn two_devices_merged_keep_the_identifier_of_the_one_seen_first_and_the_other_as_an_alias() {
     let after = derive_batches(bridged());
@@ -1804,7 +1804,7 @@ fn two_devices_merged_keep_the_identifier_of_the_one_seen_first_and_the_other_as
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merged_device_split_by_hand_keeps_its_identifier_on_one_side_and_both_stay_apart() {
     let mut batches = bridged();
@@ -1852,7 +1852,7 @@ fn a_merged_device_split_by_hand_keeps_its_identifier_on_one_side_and_both_stay_
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence
 #[test]
 fn a_device_keeps_its_identifier_after_the_observations_it_was_founded_on_are_pruned() {
     let founding = probe(Probe::new("r1", 1_000, &[("address", A)]).reachable(A));
@@ -1880,7 +1880,7 @@ fn a_device_keeps_its_identifier_after_the_observations_it_was_founded_on_are_pr
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence
 #[test]
 fn the_same_observations_derived_twice_from_no_results_give_the_same_identifiers() {
     let mut batches = bridged();
@@ -1935,7 +1935,7 @@ const SPLIT_AFTER_X: [&str; 3] = [
     "lab/serial=890:X aka [] at [192.0.2.13]",
 ];
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-5 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-5 Q-3
 #[test]
 fn a_merge_after_a_split_keeps_the_identifier_of_the_device_seen_first() {
     let mut batches = split_after_x();
@@ -1961,7 +1961,7 @@ fn a_merge_after_a_split_keeps_the_identifier_of_the_device_seen_first() {
     assert_eq!(merged.first_seen_ms, 1_500);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_after_a_split_keeps_the_identifier_of_the_device_seen_first() {
     let mut batches = split_after_x();
@@ -1985,7 +1985,7 @@ fn a_merge_by_hand_after_a_split_keeps_the_identifier_of_the_device_seen_first()
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-5 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-5 Q-3
 #[test]
 fn a_device_seen_first_keeps_its_identifier_once_its_first_sighting_is_pruned() {
     let x = |run, at_ms| {
@@ -2037,7 +2037,7 @@ fn a_device_seen_first_keeps_its_identifier_once_its_first_sighting_is_pruned() 
     assert_eq!(first_seen(&merged, "lab/serial=890:X"), Some(1_500));
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence Q-3
 #[test]
 fn a_device_split_off_is_first_seen_at_its_own_earliest_sighting() {
     let after = derive_batches(split_after_x());
@@ -2063,7 +2063,7 @@ fn split_mac_from_serial(at_ms: i64) -> Vec<Observation> {
     )]
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn after_a_split_an_alias_goes_with_the_side_whose_evidence_it_came_with() {
     // A device of a MAC at A; a device first known by address B, which then answers with serial
@@ -2103,7 +2103,7 @@ fn after_a_split_an_alias_goes_with_the_side_whose_evidence_it_came_with() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_device_merged_twice_and_split_once_keeps_the_alias_of_the_side_that_stays() {
     // The device of the MAC takes S in by a sighting that holds both, then the device of engine ID
@@ -2161,7 +2161,7 @@ fn a_device_merged_twice_and_split_once_keeps_the_alias_of_the_side_that_stays()
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn an_alias_inherited_through_two_merges_goes_back_with_its_side() {
     // S takes in the device of engine ID e1, then the device of the MAC, seen first, takes in S;
@@ -2263,7 +2263,7 @@ fn merge_devices(id: &str, at_ms: i64, first: &[&str], second: &[&str]) -> Obser
     observation
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves() {
     let serial_at = |run, at_ms, address| {
@@ -2311,7 +2311,7 @@ fn an_undone_merge_of_one_serial_at_two_addresses_lasts_when_a_device_moves() {
     assert_eq!(named(&after[7]), split, "{:#?}", after[7]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_names_devices_by_their_identifiers() {
     let device = |run, at_ms, address, serial| {
@@ -2361,7 +2361,7 @@ fn merge_of_e1_e2_with_e3() -> Merge {
     }
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_one_side_of_which_matches_no_device_joins_the_devices_of_the_other() {
     let merge = correction(
@@ -2384,7 +2384,7 @@ fn a_merge_by_hand_one_side_of_which_matches_no_device_joins_the_devices_of_the_
     assert_eq!(merges_by_hand(&devices), [vec![sides]], "{devices:#?}");
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_stored_merge_by_hand_joins_the_device_of_its_other_side_once_it_appears() {
     let merge = correction(
@@ -2417,7 +2417,7 @@ fn a_stored_merge_by_hand_joins_the_device_of_its_other_side_once_it_appears() {
     );
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_whose_other_side_names_no_device_joins_the_devices_of_the_first() {
     let mut merge = correction("merge", 2_000, Action::Merge, &engines(&["e1", "e2"]), &[]);
@@ -2439,7 +2439,7 @@ fn a_merge_by_hand_whose_other_side_names_no_device_joins_the_devices_of_the_fir
     assert_eq!(devices[0].addresses, [A, B]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_of_one_device_with_none_leaves_it_until_the_other_appears() {
     let merge = correction(
@@ -2460,7 +2460,7 @@ fn a_merge_by_hand_of_one_device_with_none_leaves_it_until_the_other_appears() {
     assert_eq!(after[1][0].addresses, [A, B]);
 }
 
-// Verifies: API-devices-merge-by-identifier-strength API-subject-data-ends-after-absence G-13 Q-3
+// Verifies: API-neighbours-end-at-their-endpoint API-subject-data-ends-after-absence G-13 Q-3
 #[test]
 fn a_merge_by_hand_names_a_device_by_an_alias() {
     let device = |run, at_ms, address, serial| {
@@ -2583,7 +2583,7 @@ fn recorded_device_is_known_by_its_engine_id(recording: &str) -> Device {
     device.clone()
 }
 
-// Verifies: API-devices-merge-by-identifier-strength G-3 G-4 G-5 Q-6
+// Verifies: API-neighbours-end-at-their-endpoint G-3 G-4 G-5 Q-6
 /// R1 from the recording by v2c.
 #[test]
 fn r1_the_recorded_device_without_components_is_known_by_its_engine_id() {
@@ -2658,7 +2658,7 @@ fn stays(run: &str, at_ms: i64) -> Vec<Observation> {
     engine_at(run, at_ms, "192.0.2.13", "e9")
 }
 
-// Verifies: API-subject-data-ends-after-absence API-devices-merge-by-identifier-strength G-5
+// Verifies: API-subject-data-ends-after-absence API-neighbours-end-at-their-endpoint G-5
 /// The device of e1, which merged the device of S as an alias, leaves the devices at the first
 /// derivation without a stored observation of it, as when its subjects ended. Back with e1 alone,
 /// it has the identifier it had, the time first seen of its return, and no alias (clause 37).
@@ -2702,7 +2702,7 @@ fn a_device_that_left_comes_back_with_its_identifier_a_new_time_first_seen_and_n
     assert_eq!(returned.first_seen_ms, 9_000, "{returned:#?}");
 }
 
-// Verifies: API-subject-data-ends-after-absence API-devices-merge-by-identifier-strength G-5
+// Verifies: API-subject-data-ends-after-absence API-neighbours-end-at-their-endpoint G-5
 /// The device founded by the serial number S keeps that identifier when it answers with e1 and S.
 /// It leaves; back with e1 and S, it takes its identifier as a new device does: the engine ID, with
 /// the time first seen of its return and no alias (clause 37).
@@ -2745,7 +2745,7 @@ fn a_device_named_by_a_serial_number_that_comes_back_with_an_engine_id_is_named_
     assert_eq!(returned.first_seen_ms, 9_000, "{returned:#?}");
 }
 
-// Verifies: API-subject-data-ends-after-absence API-devices-merge-by-identifier-strength G-13
+// Verifies: API-subject-data-ends-after-absence API-neighbours-end-at-their-endpoint G-13
 /// A merge by hand of e1 with e3 joins both devices. The subject of e3 ends: the merge waits, and
 /// the device of e1 stands alone. When e3 answers again, the first derivation joins it (clause 38).
 #[test]
@@ -2793,7 +2793,7 @@ fn serial_at(run: &str, at_ms: i64, address: &str, serial: &str) -> Vec<Observat
     )
 }
 
-// Verifies: API-subject-data-ends-after-absence API-devices-merge-by-identifier-strength G-13
+// Verifies: API-subject-data-ends-after-absence API-neighbours-end-at-their-endpoint G-13
 /// A merge by hand of the devices of S and T joins them. Both subjects end, and both devices
 /// leave. When both answer again, the merge joins them at the latest in the second derivation
 /// (clause 38).
@@ -2827,7 +2827,7 @@ fn a_merge_by_hand_of_devices_joins_both_at_the_latest_in_the_second_derivation_
     assert_eq!(named(&second), [other.to_owned(), joined], "{first:#?}");
 }
 
-// Verifies: API-subject-data-ends-after-absence API-devices-merge-by-identifier-strength G-13
+// Verifies: API-subject-data-ends-after-absence API-neighbours-end-at-their-endpoint G-13
 /// S answers at A and at B, and a split by hand of address A from address B keeps two devices.
 /// The subject of B ends, and its device leaves. When S answers at B again, the split keeps the
 /// two sides apart in the first derivation (clause 38).
