@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use core_app::{RunError, RunStatus, Runner, Runs, StoreError};
+use core_app::{Core, RunError, RunStatus, Runner, Runs, StoreError};
 use core_model::{AddressRange, Job};
 
 /// How many jobs of a run are in flight at once. The collector keeps its rates on top.
@@ -18,9 +18,6 @@ const WORKERS: usize = 32;
 
 /// What prunes the database after a run, and returns how many rows it removed.
 pub(crate) type Pruner = Box<dyn Fn() -> Result<usize, StoreError> + Send + Sync>;
-
-/// What derives each marked scope after the prune: the core's derivation of every marked scope.
-pub(crate) type Rederive = Box<dyn Fn() -> Result<(), StoreError> + Send + Sync>;
 
 /// The runs of the server, each driven in a thread of its own.
 pub(crate) struct Driver {
@@ -30,10 +27,10 @@ pub(crate) struct Driver {
 }
 
 /// What the driver does once a run completed: it prunes, then derives each marked scope, and logs
-/// a prune or a derivation that failed.
+/// a prune or a derivation that failed, by [`prune_then_derive`].
 struct After {
     prune: Pruner,
-    derive: Rederive,
+    core: Arc<Core>,
     log: Arc<crate::Log>,
 }
 
@@ -41,12 +38,12 @@ impl Driver {
     pub(crate) fn new(
         runner: Runner,
         prune: Pruner,
-        derive: Rederive,
+        core: Arc<Core>,
         log: Arc<crate::Log>,
     ) -> Self {
         Self {
             runner: Arc::new(runner),
-            after: Arc::new(After { prune, derive, log }),
+            after: Arc::new(After { prune, core, log }),
             sequence: AtomicU64::new(0),
         }
     }
@@ -109,16 +106,38 @@ fn drive(runner: &Runner, id: &str) {
 
 impl After {
     /// Prunes once the run of the identifier completed, and once the prune committed, derives each
-    /// marked scope. A prune that failed is logged once, by the run and the error of the store, and
-    /// derives nothing; a derivation that failed is logged once the same way, and leaves its scope
-    /// marked. Neither fails anything of the run.
+    /// marked scope, by [`prune_then_derive`], with the run in each line it logs. Neither a prune
+    /// nor a derivation that failed fails anything of the run.
     fn run(&self, id: &str) {
-        if let Err(error) = (self.prune)() {
-            (self.log)(&format!("the prune after the run {id} failed: {error}"));
-        } else if let Err(error) = (self.derive)() {
-            (self.log)(&format!(
-                "the derivation after the prune after the run {id} failed: {error}"
-            ));
-        }
+        let after = format!(" after the run {id}");
+        // Logged there already; the run has nothing more to do with it.
+        let _ = prune_then_derive(&*self.prune, &self.core, &*self.log, &after);
     }
+}
+
+/// The one way `app` prunes, for the driver and for [`crate::App::prune`]: it prunes, and once the
+/// prune committed, derives each marked scope, also after one that fails
+/// (API-subject-data-ends-after-absence §35). It logs a prune that failed once, by `after` and the
+/// error of the store, and derives nothing then; it logs each derivation that failed once, by its
+/// scope, `after`, and the error, and that scope stays marked. It returns what the prune returned.
+pub(crate) fn prune_then_derive(
+    prune: &dyn Fn() -> Result<usize, StoreError>,
+    core: &Core,
+    log: &crate::Log,
+    after: &str,
+) -> Result<usize, StoreError> {
+    let pruned = prune().inspect_err(|error| log(&format!("the prune{after} failed: {error}")))?;
+    match core.derive_every_marked() {
+        Ok(failures) => {
+            for (scope, error) in failures {
+                log(&format!(
+                    "the derivation of the scope {scope} after the prune{after} failed: {error}"
+                ));
+            }
+        }
+        Err(error) => log(&format!(
+            "the derivation after the prune{after} failed: {error}"
+        )),
+    }
+    Ok(pruned)
 }

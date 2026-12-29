@@ -57,10 +57,13 @@ impl Deriver for Counting {
     }
 }
 
-/// A repository, the memory adapter by default, whose derivations fail while `fail` is set.
+/// A repository, the memory adapter by default, whose derivations fail while `fail` is set, and
+/// always in the scope `failing` names, and whose marked scopes are not read while `unread` is set.
 struct Flaky<R: ?Sized = MemoryRepository> {
     inner: Arc<R>,
     fail: AtomicBool,
+    failing: Option<&'static str>,
+    unread: Option<&'static AtomicBool>,
 }
 
 impl Default for Flaky {
@@ -74,6 +77,22 @@ impl<R: ?Sized> Flaky<R> {
         Self {
             inner,
             fail: AtomicBool::new(false),
+            failing: None,
+            unread: None,
+        }
+    }
+
+    fn unread_while(inner: Arc<R>, unread: &'static AtomicBool) -> Self {
+        Self {
+            unread: Some(unread),
+            ..Self::on(inner)
+        }
+    }
+
+    fn failing_in(inner: Arc<R>, scope: &'static str) -> Self {
+        Self {
+            failing: Some(scope),
+            ..Self::on(inner)
         }
     }
 }
@@ -95,7 +114,7 @@ impl<R: Repository + ?Sized> Repository for Flaky<R> {
 
     fn derive(&self, scope: &str, derive: &Derivation<'_>) -> Result<bool, StoreError> {
         let failing = |scope: &str, stored: &dyn Stored| {
-            if self.fail.load(Ordering::SeqCst) {
+            if self.fail.load(Ordering::SeqCst) || self.failing == Some(scope) {
                 return Err(StoreError("the store is full".into()));
             }
             derive(scope, stored)
@@ -104,6 +123,12 @@ impl<R: Repository + ?Sized> Repository for Flaky<R> {
     }
 
     fn marked(&self) -> Result<Vec<String>, StoreError> {
+        if self
+            .unread
+            .is_some_and(|unread| unread.load(Ordering::SeqCst))
+        {
+            return Err(StoreError("the marks are not read".into()));
+        }
         self.inner.marked()
     }
 
@@ -520,7 +545,7 @@ fn a_batch_outside_a_run_whose_derivation_failed_is_derived_when_it_is_sent_agai
 
 // Verifies: API-subject-data-ends-after-absence
 /// The start of the application derives each marked scope before it serves, and fails where that
-/// derivation fails, the scopes still marked.
+/// derivation fails, naming each scope that failed, the scopes still marked.
 #[test]
 fn the_start_derives_each_marked_scope_and_fails_where_it_fails() {
     let repository = Arc::new(Flaky::default());
@@ -536,7 +561,10 @@ fn the_start_derives_each_marked_scope_and_fails_where_it_fails() {
     let error = app::core_on(repository.clone())
         .err()
         .expect("the start fails");
-    assert_eq!(error, StoreError("the store is full".into()));
+    assert_eq!(
+        error,
+        StoreError("dc: the store is full; lab: the store is full".into())
+    );
     assert_eq!(repository.marked().unwrap(), ["dc", "lab"]);
 
     repository.fail.store(false, Ordering::SeqCst);
@@ -583,7 +611,7 @@ fn the_application_does_not_open_where_a_marked_scope_does_not_derive() {
     assert!(matches!(error, OpenError::Derive(_)), "{error:?}");
     assert_eq!(
         error.to_string(),
-        "a marked scope did not derive: store: the store is full"
+        "a marked scope did not derive: store: lab: the store is full"
     );
     assert_eq!(database.marked().unwrap(), ["lab"]);
 
@@ -608,10 +636,10 @@ impl Clock for LongAgo {
 
 // Verifies: API-subject-data-ends-after-absence
 /// A derivation after a prune of `app` that fails leaves the scope the prune marked marked, and is
-/// logged once, as a prune that failed is: after a run, by the run and the error of the store;
-/// after `App::prune`, by the error of the store. It fails neither prune. The run is of the scope
-/// `office`, whose wave marks `office` alone: the mark of `lab` is the one the prune set when it
-/// ended o1.
+/// logged once for each scope that failed, as a prune that failed is: after a run, by the run, the
+/// scope, and the error of the store; after `App::prune`, by the scope and the error of the store.
+/// It fails neither prune. The run is of the scope `office`, whose wave marks `office` alone: the
+/// mark of `lab` is the one the prune set when it ended o1.
 #[test]
 fn a_derivation_after_a_prune_that_fails_leaves_its_scope_marked_and_is_logged_once() {
     let dir = TempDir::new().unwrap();
@@ -651,11 +679,14 @@ fn a_derivation_after_a_prune_that_fails_leaves_its_scope_marked_and_is_logged_o
     };
     database.define_scope(&office).unwrap();
     let id = app.services().runs.start("office", None).unwrap().id;
-    let logged = logs
-        .recv_timeout(Duration::from_secs(60))
-        .expect("the failed derivation after the run was not logged");
-    assert!(logged.contains(&id), "{logged}");
-    assert!(logged.contains("the store is full"), "{logged}");
+    for scope in ["lab", "office"] {
+        let logged = logs
+            .recv_timeout(Duration::from_secs(60))
+            .expect("a failed derivation after the run was not logged");
+        assert!(logged.contains(&id), "{logged}");
+        assert!(logged.contains(&format!("scope {scope} ")), "{logged}");
+        assert!(logged.contains("the store is full"), "{logged}");
+    }
     let in_lab = ObservationQuery {
         scope: Some("lab".into()),
     };
@@ -671,10 +702,208 @@ fn a_derivation_after_a_prune_that_fails_leaves_its_scope_marked_and_is_logged_o
     assert_eq!(listed.total, 1, "the results are as they were");
 
     assert!(app.prune().is_ok());
-    let logged = logs
-        .recv_timeout(Duration::from_secs(60))
-        .expect("the failed derivation after App::prune was not logged");
-    assert!(logged.contains("the store is full"), "{logged}");
+    for scope in ["lab", "office"] {
+        let logged = logs
+            .try_recv()
+            .expect("a failed derivation after App::prune was not logged");
+        assert!(logged.contains(&format!("scope {scope} ")), "{logged}");
+        assert!(logged.contains("the store is full"), "{logged}");
+    }
     assert_eq!(database.marked().unwrap(), ["lab", "office"]);
     assert!(logs.try_recv().is_err(), "logged more than once");
+}
+
+/// A database at the configuration with an observation in the scope `dc` and one in `lab`, both
+/// stamped long ago and derived by an open, so that the next prune ends both and marks both
+/// scopes.
+fn ended_in_dc_and_lab(config: &app::Config) -> Arc<SqliteRepository> {
+    drop(App::open(config, common::idle()).unwrap());
+    let database = Arc::new(SqliteRepository::open(&config.database, Arc::new(LongAgo)).unwrap());
+    database
+        .append(&Batch {
+            observations: vec![
+                reachable_in("dc", "o1", "198.51.100.1"),
+                reachable_in("lab", "o2", "192.0.2.1"),
+            ],
+        })
+        .unwrap();
+    drop(App::open(config, common::idle()).unwrap());
+    assert!(database.marked().unwrap().is_empty());
+    database
+}
+
+/// The database whose derivations fail in the scope `dc`, the first of `dc` and `lab` by name.
+fn failing_in_dc(repository: Arc<SqliteRepository>) -> Arc<dyn Repository> {
+    Arc::new(Flaky::failing_in(repository, "dc"))
+}
+
+/// Parts whose derivations fail in `dc`, and which send each line they log.
+fn failing_in_dc_and_logged() -> (Parts, mpsc::Receiver<String>) {
+    let (sender, logs) = mpsc::channel();
+    let sender = Mutex::new(sender);
+    let parts = Parts {
+        repository: failing_in_dc,
+        log: Arc::new(move |message: &str| {
+            sender.lock().unwrap().send(message.to_owned()).unwrap();
+        }),
+        ..common::idle()
+    };
+    (parts, logs)
+}
+
+/// How many devices the application lists, in every scope.
+fn listed(app: &App) -> usize {
+    app.core()
+        .devices(&DeviceFilter::default(), Page::default())
+        .unwrap()
+        .total
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// `App::prune` derives every scope the prune marked, also after one that fails (§35): of `dc` and
+/// `lab`, `dc` fails and stays marked with its results as they were, `lab` derives without the
+/// subject that ended, and the failure of `dc` is logged once, naming it.
+#[test]
+fn a_prune_through_the_application_derives_every_marked_scope_after_one_that_fails() {
+    let dir = TempDir::new().unwrap();
+    let key = dir.path().join("scout.key");
+    app::create_key(&key).unwrap();
+    let config = app::Config::new(dir.path().join("scout.db"), key);
+    let database = ended_in_dc_and_lab(&config);
+    let (parts, logs) = failing_in_dc_and_logged();
+    let app = App::open(&config, parts).unwrap();
+    assert_eq!(listed(&app), 2);
+
+    assert!(app.prune().is_ok());
+    assert_eq!(database.marked().unwrap(), ["dc"]);
+    assert_eq!(listed(&app), 1, "lab lists nothing, dc as it was");
+    let logged = logs.try_recv().expect("the failure of dc was not logged");
+    assert!(logged.contains("scope dc "), "{logged}");
+    assert!(logged.contains("the store is full"), "{logged}");
+    assert!(
+        logs.try_recv().is_err(),
+        "logged more than the failure of dc"
+    );
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// The driver's prune after a run derives every scope the prune marked, also after one that fails
+/// (§35), as `App::prune` does: of `dc` and `lab`, `dc` fails and stays marked, `lab` derives, and
+/// the failure of `dc` is logged once, by the run and the scope. The run is of the scope `office`.
+#[test]
+fn the_prune_after_a_run_derives_every_marked_scope_after_one_that_fails() {
+    let dir = TempDir::new().unwrap();
+    let key = dir.path().join("scout.key");
+    app::create_key(&key).unwrap();
+    let config = app::Config::new(dir.path().join("scout.db"), key);
+    let database = ended_in_dc_and_lab(&config);
+    let (parts, logs) = failing_in_dc_and_logged();
+    let app = App::open(&config, parts).unwrap();
+    let address = "192.0.2.200".parse().unwrap();
+    let office = Scope {
+        ranges: vec![AddressRange::new(address, address).unwrap()],
+        ..Scope::named(Name::new("office").unwrap())
+    };
+    database.define_scope(&office).unwrap();
+
+    let id = app.services().runs.start("office", None).unwrap().id;
+    let logged = logs
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the failure of dc after the run was not logged");
+    assert!(logged.contains(&id), "{logged}");
+    assert!(logged.contains("scope dc "), "{logged}");
+    assert!(logged.contains("the store is full"), "{logged}");
+    // `app` logs the failure of `dc` once it tried every marked scope, so `lab` is derived by
+    // now. The loop holds only for an `app` that logs each failure as it happens; its deadline
+    // guards a derivation that never comes.
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while database.marked().unwrap() != ["dc"] {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{:?}",
+            database.marked().unwrap()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(listed(&app), 1, "lab lists nothing, dc as it was");
+    assert!(
+        logs.try_recv().is_err(),
+        "logged more than the failure of dc"
+    );
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// A start with a marked scope that fails derives every other marked scope first, then fails to
+/// start and names each failure (§21): of `dc` and `lab`, `lab` derives, `dc` stays marked, and the
+/// open fails naming `dc` alone.
+#[test]
+fn a_start_derives_every_other_marked_scope_then_fails_naming_each_failure() {
+    let dir = TempDir::new().unwrap();
+    let key = dir.path().join("scout.key");
+    app::create_key(&key).unwrap();
+    let config = app::Config::new(dir.path().join("scout.db"), key);
+    drop(App::open(&config, common::idle()).unwrap());
+    let database =
+        Arc::new(SqliteRepository::open(&config.database, Arc::new(SystemClock)).unwrap());
+    database
+        .append(&Batch {
+            observations: vec![
+                reachable_in("dc", "o1", "198.51.100.1"),
+                reachable_in("lab", "o2", "192.0.2.1"),
+            ],
+        })
+        .unwrap();
+    assert_eq!(database.marked().unwrap(), ["dc", "lab"]);
+
+    let Err(error) = App::open(
+        &config,
+        Parts {
+            repository: failing_in_dc,
+            ..common::idle()
+        },
+    ) else {
+        panic!("the application opened");
+    };
+    assert!(matches!(error, OpenError::Derive(_)), "{error:?}");
+    assert_eq!(
+        error.to_string(),
+        "a marked scope did not derive: store: dc: the store is full"
+    );
+    assert_eq!(database.marked().unwrap(), ["dc"]);
+}
+
+/// Set while the repository of
+/// `a_prune_whose_marked_scopes_are_not_read_is_logged_once_and_fails_nothing` reads no marked
+/// scope.
+static UNREAD: AtomicBool = AtomicBool::new(false);
+
+// Verifies: API-subject-data-ends-after-absence
+/// A prune after which the marked scopes are not read derives none, logs that once by the error of
+/// the store, and fails nothing of the prune (§35).
+#[test]
+fn a_prune_whose_marked_scopes_are_not_read_is_logged_once_and_fails_nothing() {
+    let dir = TempDir::new().unwrap();
+    let key = dir.path().join("scout.key");
+    app::create_key(&key).unwrap();
+    let config = app::Config::new(dir.path().join("scout.db"), key);
+    let database = ended_in_dc_and_lab(&config);
+    let (sender, logs) = mpsc::channel();
+    let sender = Mutex::new(sender);
+    let parts = Parts {
+        repository: |repository| Arc::new(Flaky::unread_while(repository, &UNREAD)),
+        log: Arc::new(move |message: &str| {
+            sender.lock().unwrap().send(message.to_owned()).unwrap();
+        }),
+        ..common::idle()
+    };
+    let app = App::open(&config, parts).unwrap();
+
+    UNREAD.store(true, Ordering::SeqCst);
+    let pruned = app.prune();
+    UNREAD.store(false, Ordering::SeqCst);
+    assert!(pruned.is_ok(), "{pruned:?}");
+    let logged = logs.try_recv().expect("the marks not read were not logged");
+    assert!(logged.contains("the marks are not read"), "{logged}");
+    assert!(logs.try_recv().is_err(), "logged more than once");
+    assert_eq!(database.marked().unwrap(), ["dc", "lab"]);
 }

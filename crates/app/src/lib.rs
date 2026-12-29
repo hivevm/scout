@@ -39,13 +39,23 @@ pub fn in_memory() -> Core {
 /// a batch stored without its derivation, as before a crash, is derived before the application
 /// serves a request or starts a run (API-subject-data-ends-after-absence §21).
 ///
+/// It derives every marked scope, also after one that fails.
+///
 /// # Errors
 ///
-/// Fails where a marked scope does not derive; the start then fails.
+/// Fails where a marked scope does not derive, naming each that did not, by its scope and its
+/// error, or where the marked scopes are not read; the start then fails.
 pub fn core_on(repository: Arc<dyn Repository>) -> Result<Core, StoreError> {
     let core = Core::new(repository, derivers());
-    core.derive_every_marked()?;
-    Ok(core)
+    let failures = core.derive_every_marked()?;
+    if failures.is_empty() {
+        return Ok(core);
+    }
+    let named: Vec<String> = failures
+        .iter()
+        .map(|(scope, error)| format!("{scope}: {}", error.0))
+        .collect();
+    Err(StoreError(named.join("; ")))
 }
 
 /// The repository as it is, for [`Parts::repository`].
@@ -138,7 +148,8 @@ pub enum OpenError {
     Store(StoreError),
     /// The key does not open the check value of the database (§9).
     Keyring(KeyringError),
-    /// A scope marked in the database did not derive (API-subject-data-ends-after-absence §21).
+    /// A scope marked in the database did not derive (API-subject-data-ends-after-absence §21). It
+    /// names each that did not, by its scope and its error.
     Derive(StoreError),
 }
 
@@ -204,8 +215,6 @@ impl App {
             moves: config.move_retention,
         };
         let prune = Box::new(move || (parts.prune)(&pruned, retention));
-        let derived = core.clone();
-        let derive = Box::new(move || derived.derive_every_marked());
         let runner = Runner::new(
             repository.clone(),
             core.clone(),
@@ -213,11 +222,17 @@ impl App {
             gate,
             Box::new(Discovery),
         );
+        let runs = Arc::new(run::Driver::new(
+            runner,
+            prune,
+            core.clone(),
+            parts.log.clone(),
+        ));
         Ok(Self {
             core,
             repository,
             keyring,
-            runs: Arc::new(run::Driver::new(runner, prune, derive, parts.log.clone())),
+            runs,
             retention,
             log: parts.log,
         })
@@ -239,19 +254,17 @@ impl App {
     /// the changes older than it, the latest locations left longer than it, and the moves older
     /// than the move retention, and returns how many observations, latest locations, and moves it
     /// removed. Once that prune committed, it derives each marked scope, the scopes the prune
-    /// marked among them (API-subject-data-ends-after-absence §35). A derivation that fails there
-    /// leaves its scope marked, and is logged by the log of the parts, as the driver logs a prune
-    /// that failed; it fails nothing of the prune.
+    /// marked among them, also after one that fails (API-subject-data-ends-after-absence §35). It
+    /// prunes and derives as the driver does after a run, and logs the same by the log of the
+    /// parts: a prune that failed, and each derivation that failed, which leaves its scope marked
+    /// and fails nothing of the prune.
     ///
     /// # Errors
     ///
     /// Fails when the database does in the prune.
     pub fn prune(&self) -> Result<usize, StoreError> {
-        let pruned = self.repository.prune(self.retention)?;
-        if let Err(error) = self.core.derive_every_marked() {
-            (self.log)(&format!("the derivation after the prune failed: {error}"));
-        }
-        Ok(pruned)
+        let prune = || self.repository.prune(self.retention);
+        run::prune_then_derive(&prune, &self.core, &*self.log, "")
     }
 }
 
