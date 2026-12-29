@@ -8,7 +8,9 @@ and S3 is later replaced by S4, the device lists S3 beside S4 until the subject 
 is one retention of the observations after A last answered, 90 days by default
 ([API-subject-data-ends-after-absence §34](../adr/API-subject-data-ends-after-absence.md), of the
 plan `docs/plan/subject-data-lifetime/`). An address no longer asked likewise keeps its device from
-turning silent until its subject ends.
+turning silent until its subject ends. Two tests of `crates/app/tests/sqlite.rs` hold both bounds:
+`a_renumbered_stack_lists_its_current_members_once_its_old_subject_ended` and
+`an_address_no_longer_asked_stops_keeping_its_device_from_turning_silent`.
 
 The maintainer decided on 2026-12-28 (Q6, answer 1) that absence for the bound ends a subject,
 and that the evidence rule stays in the backlog until a renumbered stack hurts. The candidate: a

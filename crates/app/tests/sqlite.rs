@@ -27,10 +27,12 @@ use tempfile::TempDir;
 use collector::{Collector, Pace, Rates, Reader};
 use core_app::{LinkFilter, LocationFilter, ScanDispatch};
 use core_model::Credential;
-use core_model::kinds::{self, forwarding_status, identifier};
+use core_model::kinds::{self, forwarding_status, identifier, port_id};
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::net::resolution::v1::Resolution;
 use core_model::schema::topology::forwarding::v1::Forwarding;
+use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
 use core_model::topology::{Location, Move, State};
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -777,4 +779,287 @@ fn a_silent_switch_ends_one_retention_after_its_last_answer_and_its_endpoints_wi
     clock.advance(90 * DAY + Duration::from_millis(1));
     run(&app);
     assert_eq!(results(&config).0, [], "left for longer than the retention");
+}
+
+/// What one query at `address` answered in `run`, observed now by the clock: each entry of its
+/// kind, read to its end where it is complete, of the subject the address asked.
+fn query(
+    clock: &TestClock,
+    run: &str,
+    address: &str,
+    entries: Vec<((&str, u32), bool, Vec<u8>)>,
+) -> Batch {
+    let observations = entries
+        .into_iter()
+        .enumerate()
+        .map(|(n, (kind, complete, payload))| Observation {
+            id: format!("{run}/{address}/{n}"),
+            source: Some(Source {
+                collector: "c1".into(),
+                adapter: "test".into(),
+                run: run.into(),
+            }),
+            observed_at_ms: now_ms(clock),
+            scope: "lab".into(),
+            subject: vec![Identifier::of(identifier::ADDRESS, address)],
+            kind: Some(Kind::of(kind.0, kind.1)),
+            complete,
+            payload,
+        })
+        .collect();
+    Batch { observations }
+}
+
+/// The system answer of a Zyxel, as an entry of [`query`].
+fn zyxel() -> ((&'static str, u32), bool, Vec<u8>) {
+    let system = System {
+        object_id: "1.3.6.1.4.1.890.1.15".into(),
+        ..System::default()
+    };
+    (kinds::SYSTEM, false, system.encode_to_vec())
+}
+
+/// A unit of a stack of the serial number, as an entry of [`query`] in a complete list.
+fn unit(serial: &str) -> ((&'static str, u32), bool, Vec<u8>) {
+    let chassis = Component {
+        name: format!("Unit {serial}"),
+        class: "chassis".into(),
+        serial_number: serial.into(),
+        ..Component::default()
+    };
+    (kinds::COMPONENT, true, chassis.encode_to_vec())
+}
+
+/// The complete failure list of a query at `target`: empty where it answered, else the failure
+/// of a target that did not answer.
+fn failures(target: &str, answered: bool) -> ((&'static str, u32), bool, Vec<u8>) {
+    let failure = if answered {
+        Failure {
+            target: target.into(),
+            answered: true,
+            ..Failure::default()
+        }
+    } else {
+        Failure {
+            target: target.into(),
+            step: "target".into(),
+            reason: "no answer".into(),
+            answered: false,
+        }
+    };
+    (kinds::FAILURE, true, failure.encode_to_vec())
+}
+
+/// Submits the batch, which the subject sent unchanged before: it stores nothing, and sets the
+/// subject's last answer (API-subject-data-ends-after-absence §33).
+fn unchanged(app: &App, batch: Batch) {
+    let receipt = app.core().submit(batch).unwrap();
+    assert_eq!(receipt.stored, Vec::<String>::new());
+}
+
+/// The serial numbers the one device holds, sorted.
+fn serials(app: &App) -> Vec<String> {
+    let found = devices(app);
+    assert_eq!(found.len(), 1, "{found:#?}");
+    let mut serials = found[0].serial_numbers.clone();
+    serials.sort();
+    serials
+}
+
+// Verifies: API-subject-data-ends-after-absence G-17
+/// A stack asked at A lists S1, S2, and S3; asked at B, it lists S1, S2, and S4, and A is no
+/// longer asked. The device lists S3 beside S4 until the subject of A ends. Once the clock passes
+/// the retention after A's last answer, while B answered within it, the prune and its derivation
+/// leave the device listing S1, S2, and S4 under the identifier it had (clauses 32 and 34).
+#[test]
+fn a_renumbered_stack_lists_its_current_members_once_its_old_subject_ended() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
+    let config = config(&dir);
+    let (app, _) = open_on(&config, &clock);
+    let (a, b) = ("192.0.2.10", "192.0.2.11");
+    let at_b = |run: &str| {
+        let entries = vec![zyxel(), unit("S1"), unit("S2"), unit("S4")];
+        query(&clock, run, b, entries)
+    };
+    let at_a = vec![zyxel(), unit("S1"), unit("S2"), unit("S3")];
+    app.core().submit(query(&clock, "r1", a, at_a)).unwrap();
+    clock.advance(DAY);
+    app.core().submit(at_b("r2")).unwrap();
+    let before = devices(&app);
+    assert_eq!(serials(&app), ["S1", "S2", "S3", "S4"]);
+
+    clock.advance(60 * DAY);
+    unchanged(&app, at_b("r3"));
+    clock.advance(30 * DAY);
+    assert!(app.prune().unwrap() > 0);
+    assert_eq!(serials(&app), ["S1", "S2", "S4"]);
+    let after = devices(&app);
+    assert_eq!(after[0].id, before[0].id);
+    assert_eq!(after[0].addresses, [b]);
+}
+
+/// The router that resolves addresses to the MAC addresses the switch learned.
+const ROUTER: &str = "192.0.2.254";
+/// The address the router resolves to E's MAC address.
+const X: &str = "192.0.2.50";
+
+/// What the router answered in `run`: its system and its resolution table, read to its end,
+/// which resolves X to E's MAC address.
+fn router(clock: &TestClock, run: &str) -> Batch {
+    let entry = Resolution {
+        address: X.into(),
+        mac: MAC_E.into(),
+        interface_index: 1,
+        r#type: "dynamic".into(),
+    };
+    let entries = vec![
+        (kinds::SYSTEM, false, System::default().encode_to_vec()),
+        (kinds::RESOLUTION, true, entry.encode_to_vec()),
+    ];
+    query(clock, run, ROUTER, entries)
+}
+
+/// The addresses the devices list as resolved.
+fn resolved(app: &App) -> Vec<String> {
+    devices(app)
+        .iter()
+        .flat_map(|d| d.resolved.iter().map(|r| r.address.clone()))
+        .collect()
+}
+
+// Verifies: API-subject-data-ends-after-absence G-17 Q-3
+/// The switch learns E, and the router resolves X to E's MAC address, so E lists X. The router
+/// then stays silent while the switch answers: asked again, it does not answer, and that failure
+/// does not keep its subject. Once the clock passes the retention after the router's last answer,
+/// the prune and its derivation leave E without X, and no device lists X (clauses 33 and 34).
+#[test]
+fn a_silent_router_loses_its_resolved_addresses_at_the_end_of_its_subject() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
+    let config = config(&dir);
+    let (app, _) = open_on(&config, &clock);
+    app.core()
+        .submit(forwarding(&clock, "r1", Some(5)))
+        .unwrap();
+    app.core().submit(router(&clock, "r1")).unwrap();
+    assert_eq!(resolved(&app), [X]);
+
+    clock.advance(60 * DAY);
+    unchanged(&app, forwarding(&clock, "r2", Some(5)));
+    let silent = vec![failures(ROUTER, false)];
+    app.core()
+        .submit(query(&clock, "r2", ROUTER, silent))
+        .unwrap();
+    clock.advance(30 * DAY + Duration::from_millis(1));
+    assert!(app.prune().unwrap() > 0);
+    let learned = Identifier::of(identifier::LEARNED_MAC, MAC_E);
+    let found = devices(&app);
+    assert!(
+        found.iter().any(|d| d.identifiers.contains(&learned)),
+        "E stays while its switch answers: {found:#?}"
+    );
+    assert_eq!(resolved(&app), Vec::<String>::new(), "{found:#?}");
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// The switch learns E at `ge5`. A day later, in a new run, it answers with a forwarding table
+/// read to its end that no longer holds E's MAC address. The derivation after it leaves E gone
+/// from the devices and the switch alone, while the switch answers (clause 37).
+#[test]
+fn an_endpoint_leaves_once_no_entry_in_force_names_it_while_its_switch_answers() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
+    let config = config(&dir);
+    let (app, _) = open_on(&config, &clock);
+    let learned = Identifier::of(identifier::LEARNED_MAC, MAC_E);
+    app.core()
+        .submit(forwarding(&clock, "r1", Some(5)))
+        .unwrap();
+    let found = devices(&app);
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(found.iter().any(|d| d.identifiers.contains(&learned)));
+
+    clock.advance(DAY);
+    app.core().submit(forwarding(&clock, "r2", None)).unwrap();
+    let left = devices(&app);
+    assert_eq!(left.len(), 1, "{left:#?}");
+    assert!(!left[0].identifiers.contains(&learned), "{left:#?}");
+    assert_eq!(left[0].addresses, [SWITCH], "{left:#?}");
+}
+
+/// The interface `ge1`, as an entry of [`query`] in a complete list.
+fn ge1() -> ((&'static str, u32), bool, Vec<u8>) {
+    let interface = Interface {
+        index: 1,
+        name: "ge1".into(),
+        ..Interface::default()
+    };
+    (kinds::INTERFACE, true, interface.encode_to_vec())
+}
+
+/// The neighbour table of a query, read to its end, that sees the device at `address` by LLDP
+/// at `ge1`, as an entry of [`query`].
+fn sees(address: &str) -> ((&'static str, u32), bool, Vec<u8>) {
+    let named = |id: &str| Port {
+        id: id.into(),
+        id_type: port_id::INTERFACE_NAME.into(),
+        ..Port::default()
+    };
+    let neighbor = Neighbor {
+        protocol: "lldp".into(),
+        local_port: Some(named("ge1")),
+        management_addresses: vec![address.into()],
+        port: Some(named("ge1")),
+        ..Neighbor::default()
+    };
+    (kinds::NEIGHBOR, true, neighbor.encode_to_vec())
+}
+
+// Verifies: API-subject-data-ends-after-absence G-17
+/// Device D of serial number S answers at A and at B, and C sees D at B by LLDP, `ge1` to `ge1`:
+/// one link. A is no longer asked, while B and C answer. Once the clock passes the retention after
+/// A's last answer, the prune ends A's subject, and B then does not answer: D counts as silent, and
+/// its link turns stale (clauses 27 and 34).
+#[test]
+fn an_address_no_longer_asked_stops_keeping_its_device_from_turning_silent() {
+    let dir = TempDir::new().unwrap();
+    let clock = Arc::new(TestClock(AtomicU64::new(1_766_400_000_000)));
+    let config = config(&dir);
+    let (app, _) = open_on(&config, &clock);
+    let (a, b, c) = ("192.0.2.10", "192.0.2.11", "192.0.2.12");
+    let d_at = |run: &str, address: &str| {
+        let entries = vec![zyxel(), unit("S"), ge1(), failures(address, true)];
+        query(&clock, run, address, entries)
+    };
+    let c_sees_b = |run: &str| query(&clock, run, c, vec![ge1(), sees(b), failures(c, true)]);
+    app.core().submit(d_at("r1", a)).unwrap();
+    app.core().submit(d_at("r1", b)).unwrap();
+    app.core().submit(c_sees_b("r1")).unwrap();
+    let links = |app: &App| {
+        app.core()
+            .links(&LinkFilter::default(), Page::default())
+            .unwrap()
+            .items
+    };
+    let linked = links(&app);
+    assert_eq!(linked.len(), 1, "{linked:#?}");
+    assert_ne!(linked[0].link.state, State::Stale, "{linked:#?}");
+
+    clock.advance(60 * DAY);
+    unchanged(&app, d_at("r2", b));
+    unchanged(&app, c_sees_b("r2"));
+    clock.advance(30 * DAY + Duration::from_millis(1));
+    assert!(app.prune().unwrap() > 0);
+    let found = devices(&app);
+    let d = found
+        .iter()
+        .find(|d| d.serial_numbers == ["S"])
+        .unwrap_or_else(|| panic!("no device of S: {found:#?}"));
+    assert_eq!(d.addresses, [b], "{d:#?}");
+    let silent = vec![failures(b, false)];
+    app.core().submit(query(&clock, "r3", b, silent)).unwrap();
+    let stale = links(&app);
+    assert_eq!(stale.len(), 1, "{stale:#?}");
+    assert_eq!(stale[0].link.state, State::Stale, "{stale:#?}");
 }

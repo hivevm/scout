@@ -169,13 +169,29 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   subject. A device's components, interfaces, and listed addresses are those of its lists in force,
   each list keyed by subject and kind within the device and ranked by the order stored: a complete
   list replaces the lists stored before it, an incomplete one only adds, and a device lists those of
-  all its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A
-  device lists no unspecified or loopback address of its own, but keeps each address it was asked
-  at. It reads the learned entries of the forwarding lists in force and the dynamic and static
-  entries of the resolution lists in force too, and makes one sighting per MAC address and run of
-  those whose MAC address names a device, known by its `learned-mac` and asked at no address. Such a
-  sighting joins the device that holds its `learned-mac`, where exactly one does, and else founds an
-  endpoint, named by its scope and its `learned-mac`. The sighting of a later run continues the
+  all its subjects together ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)).
+  So a stack renumbered from one address to another lists the units of both subjects, a unit that
+  left among them, until the subject of the old address ends, one retention after its last answer;
+  then it lists those of the new address alone and keeps its identifier. A device leaves the
+  devices at the first derivation without a stored observation that reads into a sighting of it,
+  as once its subjects ended, and its identifiers, aliases, and time first seen go with it. Back
+  again, it takes its identifier as a new device does, with the time first seen of its return and
+  no alias. So it gets the identifier it had where it comes back with the identifier it was named
+  by and that is still its best one. A device named by a serial number that comes back with an
+  engine ID is named by the engine ID. A correction by hand that names a device no longer held
+  waits. A side that names identifiers applies in the first derivation in which a device holds them
+  again. A merge by hand whose side names a device applies at the latest in the derivation after
+  the one in which a device takes that identifier again
+  ([API-subject-data-ends-after-absence §37, §38](adr/API-subject-data-ends-after-absence.md)).
+  Known limits: a merge by hand that names devices does not join a side that left while its merged
+  device stayed, and a split by hand that names devices does not keep apart a side that left; a
+  correction that names identifiers does both. A device lists no unspecified or loopback address of
+  its own, but keeps each address it was asked at. It reads the learned entries of the forwarding
+  lists in force and the dynamic and static entries of the resolution lists in force too, and
+  makes one sighting per MAC address and run of those whose MAC address names a device, known by
+  its `learned-mac` and asked at no address. Such a sighting joins the device that holds its
+  `learned-mac`, where exactly one does, and else founds an endpoint, named by its scope and its
+  `learned-mac`. The sighting of a later run continues the
   identifier of the earlier endpoint that holds its `learned-mac`, also once the list it was founded
   on is no longer in force. A MAC address that a device holds as its own names that device, by the
   lookup of `core-model`: such a sighting founds and joins nothing, where a sighting seen before it
@@ -194,7 +210,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   other device does, and its `learned-mac`, where no device holds that MAC address as its own and
   no other device holds it as its `learned-mac`. It lists them apart from the addresses it holds,
   so they recognize no device, and lists one outside the allowed ranges too; a run queries none of
-  them. A sighting of a query also continues the identifier of the earlier device whose
+  them. An address a router resolves goes from the devices once the router's subjects end, with its
+  resolution lists. A sighting of a query also continues the identifier of the earlier device whose
   `learned-mac` one of its interfaces lists, where exactly one earlier device holds such a
   `learned-mac`, that device is known by weak identifiers alone, the device of the sighting
   continues no other earlier device, and no split by hand keeps the device of the sighting and that
@@ -250,7 +267,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   management address counts in its canonical form, so an IPv4-mapped address names the device or the
   placeholder at its IPv4 address. A device is silent where the failure list in force of each of its
   subjects, keyed by the whole subject the list names, says the target did not answer
-  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). A link is confirmed,
+  ([API-lists-in-force-by-order](adr/API-lists-in-force-by-order.md)). An address no longer asked
+  keeps the last failure list of its subject in force, so it keeps its device from turning silent
+  until that subject ends, one retention after its last answer
+  ([API-subject-data-ends-after-absence §27, §34](adr/API-subject-data-ends-after-absence.md)).
+  A link is confirmed,
   one-sided, in conflict, stale, set by hand, or derived, and names its evidence; only a port that
   resolves to an interface contradicts, and a port name that does not resolve is kept as a port
   hint. Two reports that name each other's port by names that resolve to no interface confirm a link

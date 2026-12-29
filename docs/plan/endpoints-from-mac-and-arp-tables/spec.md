@@ -212,15 +212,20 @@ recommendation a unless the bullet says otherwise.
     - an endpoint at an access port of a queried switch that is also learned at such a port is at
       two access ports, and gets no link, no location, and no move;
   - a silent switch keeps its lists in force, so an endpoint that moved away from it stays at two
-    access ports, with no link and no move, until the switch answers. An endpoint last learned at
-    a switch that stays silent or is no longer asked keeps its stale link and its latest location
-    without a bound, and the addresses a silent router resolves stay listed as long (the backlog
-    entry on a latest location at a switch that stays silent);
+    access ports, with no link and no move, until the switch answers or its subjects end. An
+    endpoint last learned at a switch that stays silent or is no longer asked keeps its stale link
+    and its latest location, placed, until the switch's subjects end, one retention after its last
+    answer. Then the endpoint and its link go, and its latest location is left and goes one
+    retention later. The addresses a silent router resolves stay listed until the router's
+    subjects end likewise (the plan subject-data-lifetime, clauses 34, 37, and 39 of
+    API-subject-data-ends-after-absence);
   - an endpoint that a queried device shows to be itself by a serial number stays a second device
     until a merge by hand;
-  - an endpoint stays a device after it left every table, with its MAC address and without
-    resolved addresses, since pruning deletes no device (points 22 and 25; the backlog entry on an
-    endpoint no longer seen);
+  - an endpoint leaves the devices, with its MAC address and the time it was first seen, once no
+    entry in force names its MAC address; an entry of a switch that stays silent or is no longer
+    asked stays in force until the switch's subjects end, one retention after its last answer
+    (points 22 and 25, as the plan subject-data-lifetime bounds them; clause 37 of
+    API-subject-data-ends-after-absence);
   - an endpoint that goes from address X to Y and back to X records one move, and a latest
     location gathers every address its device held at that port while the port stays;
   - the prune runs after a run alone, so a server that runs nothing keeps a move past its
