@@ -3,7 +3,8 @@
 //! Each report of a neighbour gives a link between two ends, each a device or a placeholder and a
 //! port. The reports of one device in one run by one protocol form a list of its neighbours. The
 //! lists in force of each device and protocol count, by the order stored
-//! (API-lists-in-force-by-order §8, §9): a complete list replaces the lists stored before it, and
+//! (API-subject-data-ends-after-absence §29, §30): a complete list replaces the lists stored before
+//! it, and
 //! an incomplete list only adds to them. Reports that name the same two ends are one link, which
 //! rests on all of them.
 //!
@@ -190,7 +191,7 @@ fn read<'a>(observations: &'a [Observation], devices: &Lookup<'_>) -> Vec<Report
 }
 
 /// The reports in force: per device and protocol, its lists in force by the order stored
-/// (API-lists-in-force-by-order §9). A list of one protocol replaces none of another.
+/// (API-subject-data-ends-after-absence §30). A list of one protocol replaces none of another.
 fn current(reports: Vec<Report<'_>>) -> Vec<Report<'_>> {
     lists::in_force(reports, |r| {
         ((r.reporter, r.neighbor.protocol.clone()), r.observation)
@@ -222,16 +223,18 @@ fn reported_ports(reports: &[Report<'_>], devices: &Lookup<'_>) -> HashSet<(usiz
         .collect()
 }
 
-/// The devices silent by their failure lists (API-lists-in-force-by-order §6). Each query sends
+/// The devices silent by their failure lists (API-subject-data-ends-after-absence §27). Each query
+/// sends
 /// one complete list of failures under the asked address, empty where it failed in nothing, and
 /// each failure of the list says whether the target answered. For each subject that resolves to a
-/// device, its failure list in force counts, by the order stored (§8, §9). A device is silent where
+/// device, its failure list in force counts, by the order stored (§29, §30).
+/// A device is silent where
 /// the list in force of every one of its subjects says the target did not answer. An observation of
 /// another kind, `discovery.reachable/1` (N7) and a correction by hand (N8) among them, decides
 /// nothing.
 ///
 /// The key of a failure list is its whole subject, the asked address alone while every failure
-/// names it so (§2), as the collector guarantees; a failure taken in by another source under
+/// names it so (§23), as the collector guarantees; a failure taken in by another source under
 /// address and engine ID would count as a subject of its own. Where several lists of a subject are
 /// in force, the subject answered where any of them says so.
 fn silent(observations: &[Observation], devices: &Lookup<'_>) -> HashSet<usize> {

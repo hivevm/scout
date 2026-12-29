@@ -6,7 +6,7 @@
 //! through the keyring, and the scan dispatch queries its target with them; what it returns goes
 //! through the intake of the runs, which stores it and marks its scope. At the end of each wave,
 //! before it plans the next, the runner derives the inventory and the topology of the marked scope
-//! once (API-derive-per-wave §16, §17).
+//! once (API-subject-data-ends-after-absence §16, §17).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -337,7 +337,8 @@ impl Runner {
     ///
     /// The caller calls it once every job of the wave before has returned. It first derives the
     /// scope of the run where it is marked, and the derivation commits before it plans, so the call
-    /// that yields no job derives the last wave (API-derive-per-wave §17). A derivation that fails
+    /// that yields no job derives the last wave (API-subject-data-ends-after-absence §17). A
+    /// derivation that fails
     /// stands in the run's status as a failure of the server, and the run goes on; its scope stays
     /// marked for the next wave (§18).
     #[must_use]
@@ -448,7 +449,7 @@ impl Runner {
 
     /// Marks the run completed, and drops what it planned from: its status alone stays. The caller
     /// calls it once [`next`](Self::next) yielded no job, so after the derivation of the last wave
-    /// returned (API-derive-per-wave §18).
+    /// returned (API-subject-data-ends-after-absence §18).
     pub fn finish(&self, id: &str) {
         if let Some(state) = self.runs().get_mut(id) {
             state.completed = true;

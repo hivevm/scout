@@ -133,7 +133,8 @@ fn record(args: &[&str]) -> std::process::Output {
 // Verifies: Q-6
 /// `record` prints the recording of the database, here one that stores nothing, with the origin
 /// given. The test cannot store an observation: the simulator names neither `core-app`, whose
-/// `Repository` appends (ARC-ports-and-adapters), nor rusqlite (API-derive-per-wave §1).
+/// `Repository` appends (ARC-ports-and-adapters), nor rusqlite
+/// (API-subject-data-ends-after-absence §1).
 #[test]
 fn record_prints_the_recording_of_the_database_with_its_origin() {
     let dir = tempfile::tempdir().unwrap();

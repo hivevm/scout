@@ -165,7 +165,8 @@ fn is_port_name(name: &str) -> bool {
 }
 
 /// A kind it makes up. An observation is of one by its kind's name and version, read through
-/// `Observation::is` (API-lists-in-force-by-order §9); one of a version it does not know, whose
+/// `Observation::is` (API-subject-data-ends-after-absence §30); one of a version it does not know,
+/// whose
 /// payload may be another message (ARC-protobuf-schemas), is of none.
 #[derive(Clone, Copy)]
 enum Known {

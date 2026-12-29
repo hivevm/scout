@@ -73,7 +73,8 @@ pub(crate) fn observation(correction: Correction, id: String, at_ms: i64) -> Obs
         kind: Some(Kind::of(kinds::CORRECTION.0, kinds::CORRECTION.1)),
         // A complete list of one: the repository keeps the later correction of its sides by the
         // order stored, so that a merge set again after its split is stored
-        // (API-lists-in-force-by-order §8, §10). The reader in mod-inventory takes the latest by
+        // (API-subject-data-ends-after-absence §29, §31). The reader in mod-inventory takes the
+        // latest by
         // time observed, then by identifier.
         complete: true,
         payload: payload.encode_to_vec(),

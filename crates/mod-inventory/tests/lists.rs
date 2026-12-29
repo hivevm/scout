@@ -131,7 +131,7 @@ fn device_of(runs: Vec<Run>) -> Device {
 }
 
 /// The device derived from the runs, whose lists must be the same with the times observed reversed:
-/// the order stored decides which list is the latest (API-lists-in-force-by-order §7).
+/// the order stored decides which list is the latest (API-subject-data-ends-after-absence §28).
 fn device(runs: Vec<Run>) -> Device {
     let mut observations: Vec<Observation> =
         runs.iter().flat_map(|r| r.observations.clone()).collect();
@@ -179,7 +179,7 @@ fn stack() -> Run {
         .units(true, &["S1", "S2", "S3"])
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn a_complete_list_replaces_the_units_of_a_stack() {
     let replaced = Run::new("r2", 2_000).units(true, &["S1", "S2", "S4"]);
@@ -188,7 +188,7 @@ fn a_complete_list_replaces_the_units_of_a_stack() {
     assert_eq!(names(&device), ["Unit S1", "Unit S2", "Unit S4"]);
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn an_incomplete_list_removes_no_unit_of_a_stack() {
     let cut = Run::new("r2", 2_000)
@@ -199,7 +199,7 @@ fn an_incomplete_list_removes_no_unit_of_a_stack() {
     assert_eq!(names(&device), ["Unit S1", "Unit S2", "Unit S3"]);
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn a_module_removed_from_a_complete_list_is_gone_and_its_change_is_evidence() {
     let first = Run::new("r1", 1_000)
@@ -213,7 +213,7 @@ fn a_module_removed_from_a_complete_list_is_gone_and_its_change_is_evidence() {
     assert!(device.evidence.contains(&change), "{:?}", device.evidence);
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn a_complete_list_of_interfaces_replaces_the_earlier_one_and_an_incomplete_adds() {
     let first = Run::new("r1", 1_000).system().interfaces(true, &[1, 2, 3]);
@@ -227,7 +227,7 @@ fn a_complete_list_of_interfaces_replaces_the_earlier_one_and_an_incomplete_adds
     assert_eq!(indexes(&device(vec![first, cut])), [1, 2, 3]);
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn a_complete_list_of_addresses_replaces_the_earlier_one_and_an_incomplete_adds() {
     let x = "198.51.100.1";
@@ -248,7 +248,7 @@ fn a_complete_list_of_addresses_replaces_the_earlier_one_and_an_incomplete_adds(
     assert_eq!(listed(&device(vec![first, cut])), [x, y]);
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn a_complete_list_with_no_entries_lists_none_of_the_earlier_entries() {
     let first = Run::new("r1", 1_000)
@@ -269,7 +269,7 @@ fn a_complete_list_with_no_entries_lists_none_of_the_earlier_entries() {
     assert!(device.evidence.contains(&marker), "{:?}", device.evidence);
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn a_component_table_read_empty_removes_its_module_and_one_not_read_removes_none() {
     let first = Run::new("r1", 1_000)
@@ -285,7 +285,7 @@ fn a_component_table_read_empty_removes_its_module_and_one_not_read_removes_none
     assert_eq!(names(&device(vec![first, not_read])), ["Slot 1"]);
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn a_complete_list_replaces_only_the_list_of_its_own_subject() {
     // The same device asked at a second address lists a unit the first subject no longer does;
@@ -303,7 +303,7 @@ fn a_complete_list_replaces_only_the_list_of_its_own_subject() {
     assert_eq!(device.serial_numbers, ["S1", "S9"]);
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn a_complete_list_stored_later_replaces_the_earlier_one_though_observed_earlier() {
     let earlier = Run::new("r2", 500).units(true, &["S1"]);
@@ -311,7 +311,7 @@ fn a_complete_list_stored_later_replaces_the_earlier_one_though_observed_earlier
     assert_eq!(device.serial_numbers, ["S1"]);
 }
 
-// Verifies: API-lists-in-force-by-order G-17
+// Verifies: API-subject-data-ends-after-absence G-17
 #[test]
 fn a_list_with_one_incomplete_entry_only_adds() {
     let mixed = Run::new("r2", 2_000)

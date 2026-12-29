@@ -88,7 +88,7 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Source** — what delivers observations: an adapter of a collector, a passive source, or a
   correction by hand. Every observation names its source.
 - **Stale** — the state of a link or entry that a later run did not confirm. A stale entry is kept,
-  not deleted.
+  not deleted, until the subject that reported it ends, one retention after its last answer.
 - **Start range** — a range of addresses a run sweeps. A run's start ranges lie within the allowed
   ranges of its scope and default to them.
 - **Subject** — the identifiers by which an observation names the device it is about.

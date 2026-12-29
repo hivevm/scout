@@ -36,7 +36,7 @@ fn in_force_ids(stored: Vec<Observation>) -> Vec<String> {
         .collect()
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn a_complete_list_replaces_the_earlier_lists_of_its_key_and_an_incomplete_one_only_adds() {
     let stored = vec![
@@ -50,14 +50,14 @@ fn a_complete_list_replaces_the_earlier_lists_of_its_key_and_an_incomplete_one_o
     assert_eq!(in_force_ids(stored), ["c1", "d1", "e1"]);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn a_key_without_a_complete_list_keeps_each_of_its_incomplete_lists() {
     let stored = vec![incomplete("a1", "r1"), incomplete("b1", "r2")];
     assert_eq!(in_force_ids(stored), ["a1", "b1"]);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn a_list_replaces_only_the_lists_of_its_own_key() {
     let elsewhere = |id: &str, run: &str| entry(id, "192.0.2.11", run, true, 0);
@@ -69,7 +69,7 @@ fn a_list_replaces_only_the_lists_of_its_own_key() {
     assert_eq!(in_force_ids(stored), ["x1", "b1"]);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn two_runs_of_one_key_interleaved_take_their_places_by_their_first_observations() {
     let stored = vec![
@@ -81,7 +81,7 @@ fn two_runs_of_one_key_interleaved_take_their_places_by_their_first_observations
     assert_eq!(in_force_ids(stored), ["b1", "b2"]);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn a_list_with_one_incomplete_observation_only_adds() {
     let stored = vec![
@@ -92,7 +92,7 @@ fn a_list_with_one_incomplete_observation_only_adds() {
     assert_eq!(in_force_ids(stored), ["a1", "b1", "b2"]);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn a_list_stored_later_wins_over_one_observed_later() {
     let stored = vec![
@@ -102,7 +102,7 @@ fn a_list_stored_later_wins_over_one_observed_later() {
     assert_eq!(in_force_ids(stored), ["early"]);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn the_run_and_the_kind_are_read_from_the_observation() {
     let observation = complete("a1", "r1");

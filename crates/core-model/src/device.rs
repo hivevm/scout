@@ -6,7 +6,7 @@ use crate::schema::inventory::component::v1::Component;
 use crate::schema::inventory::interface::v1::Interface;
 
 /// The identifier of a derived device. A device gets it when it is first seen and keeps it
-/// (API-derive-per-wave): when it gains a stronger identifier, when a stack
+/// (API-subject-data-ends-after-absence): when it gains a stronger identifier, when a stack
 /// gains a unit, and when another device is merged into it, whose identifier becomes an alias.
 ///
 /// The inventory derives a new one from its scope and its best strong or medium identifier, an

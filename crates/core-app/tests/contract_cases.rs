@@ -86,7 +86,7 @@ fn the_macro_lists_every_case_of_pruning() {
         .collect();
     assert!(!cases.is_empty(), "found none; did the signature change?");
     assert_eq!(
-        listed_after("repository_contract", "(@pruning $fresh, $prune;"),
+        listed_after("repository_contract", "(@pruning $clocked, $prune;"),
         cases
     );
 }

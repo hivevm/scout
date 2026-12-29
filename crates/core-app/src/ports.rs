@@ -9,7 +9,7 @@ use crate::error::{DefineError, IntakeError, QueryError, StoreError};
 /// Inbound: a source submits observations.
 pub trait ObservationIntake {
     /// Takes a batch from outside a run in, stores what changed, and derives each scope of the
-    /// batch that is marked before it returns (API-derive-per-wave §19).
+    /// batch that is marked before it returns (API-subject-data-ends-after-absence §19).
     ///
     /// # Errors
     ///
@@ -20,7 +20,7 @@ pub trait ObservationIntake {
 }
 
 /// Inbound: the intake of a run's jobs, which stores each batch and leaves its derivation to the
-/// end of the wave (API-derive-per-wave §16, §17).
+/// end of the wave (API-subject-data-ends-after-absence §16, §17).
 pub trait RunIntake: Send + Sync {
     /// Takes the batch of a run's job in, stores what changed, and marks its scope, without a
     /// derivation.
@@ -110,7 +110,8 @@ pub trait ScanDispatch: Send + Sync {
     /// Queries the target of the job with the credentials of its scope, and returns the
     /// observations of the query. Each query returns its failures as one complete list of
     /// `collect.failure/1` under the asked target alone, the empty list where it failed in nothing;
-    /// each failure says whether the target answered (API-lists-in-force-by-order). A failure
+    /// each failure says whether the target answered (API-subject-data-ends-after-absence). A
+    /// failure
     /// proves no device gone.
     ///
     /// The dispatch must not write the credentials anywhere, log them, or return them, nor name
@@ -131,10 +132,10 @@ pub trait ScanDispatch: Send + Sync {
 /// those stored and committed.
 pub trait Repository: Stored + Send + Sync {
     /// Stores a batch alone as one unit of work, and marks each scope it stored an observation of
-    /// (API-derive-per-wave §4). It derives nothing.
+    /// (API-subject-data-ends-after-absence §4). It derives nothing.
     ///
     /// The repository stores an observation only where it changes the lists in force of its key,
-    /// the same subject and kind in the same scope (API-lists-in-force-by-order §10), as
+    /// the same subject and kind in the same scope (API-subject-data-ends-after-absence §31), as
     /// [`to_store`](crate::to_store) decides. A list is the observations of one key and run, and
     /// the lists of a batch take their places by their first observations:
     ///
@@ -156,7 +157,7 @@ pub trait Repository: Stored + Send + Sync {
     fn append(&self, batch: &Batch) -> Result<Changes, StoreError>;
 
     /// Derives the scope as one unit of work of its own where it is marked, and returns whether it
-    /// was (API-derive-per-wave §5).
+    /// was (API-subject-data-ends-after-absence §5).
     ///
     /// Where the scope is marked, it calls `derive` once, with the scope and a view of the store,
     /// replaces the results of each derive scope that `derive` returns, and removes the mark. It
@@ -175,7 +176,8 @@ pub trait Repository: Stored + Send + Sync {
     /// Fails when the store or `derive` does. The results and the mark are then as they were.
     fn derive(&self, scope: &str, derive: &Derivation<'_>) -> Result<bool, StoreError>;
 
-    /// The scopes marked, each once, ordered by their name (API-derive-per-wave §21).
+    /// The scopes marked, each once, ordered by their name
+    /// (API-subject-data-ends-after-absence §21).
     ///
     /// # Errors
     ///
@@ -244,7 +246,7 @@ pub trait Stored {
     fn observations(&self, query: &ObservationQuery) -> Result<Vec<Observation>, StoreError>;
 
     /// Returns the results of a derive scope as they were last committed, empty where none were
-    /// (API-derive-per-wave §12).
+    /// (API-subject-data-ends-after-absence §12).
     ///
     /// # Errors
     ///
@@ -328,7 +330,7 @@ pub struct LocationFilter {
 }
 
 /// Where a repository takes the time from that it stamps with: a stored observation
-/// (API-derive-per-wave §7) and a latest location first stored as left
+/// (API-subject-data-ends-after-absence §7) and a latest location first stored as left
 /// (ARC-moves-kept-by-the-topology §2). The caller of the adapter supplies it.
 pub trait Clock: Send + Sync {
     /// The time now.

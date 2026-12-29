@@ -1,5 +1,5 @@
 //! The identifiers of the devices: each device keeps the one it got when it was first seen
-//! (API-derive-per-wave).
+//! (API-subject-data-ends-after-absence).
 //!
 //! Each earlier device holds names: its identifier and its aliases. Each name rests on the
 //! evidence it came with: an alias on the evidence of the side merged in with it, the identifier

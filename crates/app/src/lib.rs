@@ -37,7 +37,7 @@ pub fn in_memory() -> Core {
 
 /// The core on the repository, with every domain module, once it derived each scope marked there:
 /// a batch stored without its derivation, as before a crash, is derived before the application
-/// serves a request or starts a run (API-derive-per-wave §21).
+/// serves a request or starts a run (API-subject-data-ends-after-absence §21).
 ///
 /// # Errors
 ///
@@ -53,9 +53,10 @@ fn as_is(repository: Arc<SqliteRepository>) -> Arc<dyn Repository> {
     repository
 }
 
-/// How the database prunes the changes older than a retention, and the latest locations left and
-/// the moves past theirs: through the repository's one connection, for [`Parts::prune`]
-/// (API-derive-per-wave §3, §8; ARC-moves-kept-by-the-topology §2, §6).
+/// How the database ends each subject whose last answer is older than a retention, and prunes the
+/// changes older than it, and the latest locations left and the moves past theirs: through the
+/// repository's one connection, for [`Parts::prune`] (API-subject-data-ends-after-absence §3, §8,
+/// §34; ARC-moves-kept-by-the-topology §2, §6).
 pub type Prune = dyn Fn(&SqliteRepository, Retention) -> Result<usize, StoreError> + Send + Sync;
 
 /// The move retention of a configuration that sets none: 90 days
@@ -71,15 +72,17 @@ pub struct Parts {
     /// The collector through which the runs dispatch their jobs. It sits behind a [`Gate`] that
     /// the runs and the keyring share (SEC-credentials-sealed-in-sqlite §13).
     pub collector: Arc<dyn ScanDispatch>,
-    /// The clock the database stamps each stored observation by (API-derive-per-wave §7).
+    /// The clock the database stamps each stored observation by
+    /// (API-subject-data-ends-after-absence §7).
     pub clock: Arc<dyn Clock>,
     /// What the core stands on, made of the database: the database as it is. A test of the failing
-    /// start hands a repository whose derivation fails (API-derive-per-wave §21).
+    /// start hands a repository whose derivation fails (API-subject-data-ends-after-absence §21).
     pub repository: fn(Arc<SqliteRepository>) -> Arc<dyn Repository>,
     /// How the driver prunes the database once each time a run completes: the database's own
     /// prune. A test wraps it to see it run, or replaces it with one that fails.
     pub prune: Arc<Prune>,
-    /// Where a prune that failed is logged: the standard error. A test counts what it logs.
+    /// Where a prune that failed is logged, and a derivation after a prune that failed: the
+    /// standard error. A test counts what it logs.
     pub log: Arc<Log>,
 }
 
@@ -135,7 +138,7 @@ pub enum OpenError {
     Store(StoreError),
     /// The key does not open the check value of the database (§9).
     Keyring(KeyringError),
-    /// A scope marked in the database did not derive (API-derive-per-wave §21).
+    /// A scope marked in the database did not derive (API-subject-data-ends-after-absence §21).
     Derive(StoreError),
 }
 
@@ -159,6 +162,7 @@ pub struct App {
     keyring: Arc<Keyring>,
     runs: Arc<dyn Runs>,
     retention: Retention,
+    log: Arc<Log>,
 }
 
 impl App {
@@ -171,16 +175,18 @@ impl App {
     /// then stands. The collector sits behind a [`Gate`] that the runs and the keyring share: the
     /// keyring closes it while it writes a replacement or a deletion of a credential, and discards
     /// before it opens it again (§13). The runs are the core's runner, planned by `mod-discovery`,
-    /// driven in threads of their own; once each time a run completes, its driver prunes the
-    /// changes older than the configured retention, the latest locations left longer than it, and
-    /// the moves older than the configured move retention by the prune of the parts, and logs a
-    /// prune that failed by the log of the parts.
+    /// driven in threads of their own; once each time a run completes, its driver prunes by the
+    /// prune of the parts: it ends each subject whose last answer is older than the configured
+    /// retention, and removes the changes older than it, the latest locations left longer than
+    /// it, and the moves older than the configured move retention. Once that prune committed, the
+    /// driver derives each marked scope (API-subject-data-ends-after-absence §35). It logs a prune
+    /// that failed, and a derivation after it that failed, by the log of the parts.
     ///
     /// # Errors
     ///
     /// Refuses a key file the group or others have a right on, or not of 32 bytes, and a key that
     /// does not open the database's check value; fails when the database does not open, and where a
-    /// scope marked in it does not derive (API-derive-per-wave §21).
+    /// scope marked in it does not derive (API-subject-data-ends-after-absence §21).
     pub fn open(config: &Config, parts: Parts) -> Result<Self, OpenError> {
         let sealer = Arc::new(FileSealer::open(&config.key).map_err(OpenError::Key)?);
         let repository = Arc::new(
@@ -198,6 +204,8 @@ impl App {
             moves: config.move_retention,
         };
         let prune = Box::new(move || (parts.prune)(&pruned, retention));
+        let derived = core.clone();
+        let derive = Box::new(move || derived.derive_every_marked());
         let runner = Runner::new(
             repository.clone(),
             core.clone(),
@@ -209,8 +217,9 @@ impl App {
             core,
             repository,
             keyring,
-            runs: Arc::new(run::Driver::new(runner, prune, parts.log)),
+            runs: Arc::new(run::Driver::new(runner, prune, derive, parts.log.clone())),
             retention,
+            log: parts.log,
         })
     }
 
@@ -226,14 +235,23 @@ impl App {
         &self.keyring
     }
 
-    /// Removes the changes older than the configured retention, the latest locations left longer
-    /// than it, and the moves older than the move retention, and returns how many.
+    /// Ends each subject whose last answer is older than the configured retention, and removes
+    /// the changes older than it, the latest locations left longer than it, and the moves older
+    /// than the move retention, and returns how many observations, latest locations, and moves it
+    /// removed. Once that prune committed, it derives each marked scope, the scopes the prune
+    /// marked among them (API-subject-data-ends-after-absence §35). A derivation that fails there
+    /// leaves its scope marked, and is logged by the log of the parts, as the driver logs a prune
+    /// that failed; it fails nothing of the prune.
     ///
     /// # Errors
     ///
-    /// Fails when the database does.
+    /// Fails when the database does in the prune.
     pub fn prune(&self) -> Result<usize, StoreError> {
-        self.repository.prune(self.retention)
+        let pruned = self.repository.prune(self.retention)?;
+        if let Err(error) = self.core.derive_every_marked() {
+            (self.log)(&format!("the derivation after the prune failed: {error}"));
+        }
+        Ok(pruned)
     }
 }
 

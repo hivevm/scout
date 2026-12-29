@@ -1,6 +1,6 @@
 # A run of one key spread over several batches has two places
 
-**Observed:** API-lists-in-force-by-order places a list by its first observation. The domain
+**Observed:** API-subject-data-ends-after-absence places a list by its first observation. The domain
 (`core_model::lists::in_force`) groups by key and run across all stored observations, so a run
 spread over several batches has its place at its first batch. The repository (`to_store` in
 `crates/core-app/src/lists.rs`, and the condition of `in_force` and `prune` in

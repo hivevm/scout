@@ -15,6 +15,10 @@ use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::topology::correction::v1::{
+    Correction as LinkCorrection, End as LinkEnd, Port as LinkPort,
+    correction::Action as LinkAction,
+};
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::topology::{
     End, EndDevice, Link, Location, Loop, Move, Place, Placeholder, Port, PortHint, PortRef, State,
@@ -38,10 +42,12 @@ use crate::{
 /// and must give something that dereferences to an empty repository. A case missing from the
 /// list fails `tests/contract_cases.rs` of this crate.
 ///
-/// An adapter that prunes adds `prune:` and a closure that prunes what it is given by a retention,
-/// which runs the cases of pruning too. Pruning is a method of the adapter, not of the port
-/// (API-derive-per-wave §8). The memory adapter keeps nothing beyond its process, so
-/// it has no pruning and runs none of them.
+/// An adapter that prunes adds `clocked:`, a closure that takes a [`SetClock`] and gives an empty
+/// repository that takes the time from it, and `prune:`, a closure that prunes what it is given by
+/// a retention, which runs the cases of pruning too. Pruning, and with it the end of a subject, is
+/// a method of the adapter, not of the port (API-subject-data-ends-after-absence §8, §34). The
+/// memory adapter keeps nothing beyond its process, so it has no pruning, keeps no last answer, and
+/// runs none of them.
 #[macro_export]
 macro_rules! repository_contract {
     ($fresh:expr) => {
@@ -77,11 +83,17 @@ macro_rules! repository_contract {
             scopes_are_kept_by_name,
         );
     };
-    ($fresh:expr, prune: $prune:expr) => {
+    ($fresh:expr, clocked: $clocked:expr, prune: $prune:expr) => {
         $crate::repository_contract!($fresh);
-        $crate::repository_contract!(@pruning $fresh, $prune;
+        $crate::repository_contract!(@pruning $clocked, $prune;
             pruning_keeps_the_lists_in_force,
             pruning_keeps_a_merge_by_hand_that_waits_for_its_other_side,
+            a_batch_that_shows_an_answer_sets_the_last_answer_also_where_it_stores_nothing,
+            failures_show_an_answer_only_beside_an_answer_of_their_subject,
+            a_prune_past_the_retention_after_the_last_answer_ends_the_subject,
+            a_correction_by_hand_alone_outlasts_the_prune_and_marks_nothing,
+            a_link_set_by_hand_alone_outlasts_the_prune_and_marks_nothing,
+            a_correction_by_hand_shows_no_answer_of_the_subject_it_is_stored_under,
         );
     };
     (@cases $fresh:expr; $($case:ident),* $(,)?) => {
@@ -93,13 +105,15 @@ macro_rules! repository_contract {
             }
         )*
     };
-    (@pruning $fresh:expr, $prune:expr; $($case:ident),* $(,)?) => {
+    (@pruning $clocked:expr, $prune:expr; $($case:ident),* $(,)?) => {
         $(
             #[test]
             fn $case() {
-                let fresh = $fresh;
+                let clock = ::std::sync::Arc::new($crate::contract::SetClock::default());
+                let shared: ::std::sync::Arc<dyn $crate::Clock> = clock.clone();
+                let fresh = ($clocked)(shared);
                 let prune = $prune;
-                $crate::contract::$case(&*fresh, &|retention| prune(&*fresh, retention));
+                $crate::contract::$case(&*fresh, &clock, &|retention| prune(&*fresh, retention));
             }
         )*
     };
@@ -361,7 +375,7 @@ fn mark_lab(repository: &dyn Repository, id: &str) {
     assert_eq!(changes.stored, [id]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// An append stores its batch, marks the scopes it stored in, each once, and leaves the results as
 /// they were; an append that stores nothing marks no scope.
 pub fn an_append_marks_its_scope_and_derives_nothing(repository: &dyn Repository) {
@@ -400,7 +414,7 @@ pub fn an_append_marks_its_scope_and_derives_nothing(repository: &dyn Repository
     assert!(repository.marked().unwrap().is_empty(), "an empty batch");
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A derivation of a marked scope replaces its results and removes its mark; a scope not marked
 /// calls no derivation and keeps its results.
 pub fn a_derivation_replaces_the_results_and_removes_the_mark(repository: &dyn Repository) {
@@ -510,7 +524,7 @@ pub fn a_query_returns_only_its_scope(repository: &dyn Repository) {
     assert_eq!(ids, ["o1", "o3"]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// New results of a derive scope replace its earlier ones and leave the other scopes untouched.
 pub fn derived_results_replace_only_their_derive_scope(repository: &dyn Repository) {
     let derived = |devices| Derived {
@@ -601,7 +615,7 @@ pub fn a_device_comes_back_with_every_field(repository: &dyn Repository) {
     assert_eq!(listed.items, [full, bare]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// The derivation is given the marked scope and reads every observation stored of it, those of
 /// each append since the last derivation included.
 pub fn the_derivation_reads_every_observation_of_its_scope(repository: &dyn Repository) {
@@ -631,7 +645,7 @@ pub fn the_derivation_reads_every_observation_of_its_scope(repository: &dyn Repo
     assert_eq!(repository.marked().unwrap(), ["office"]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A derivation that fails leaves the results and the mark as they were, and what the append
 /// stored stays stored; the next derivation of the scope then replaces them.
 pub fn a_failed_derivation_leaves_the_results_and_the_mark(repository: &dyn Repository) {
@@ -658,7 +672,7 @@ pub fn a_failed_derivation_leaves_the_results_and_the_mark(repository: &dyn Repo
     assert!(repository.marked().unwrap().is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// An append that commits while a derivation of its scope runs leaves its scope marked after it:
 /// the adapter holds the mark from reading it to the commit of the derivation. The append runs on
 /// a second thread while the derivation waits for it; an adapter that holds the mark makes the
@@ -683,7 +697,7 @@ pub fn an_append_while_a_derivation_runs_leaves_its_scope_marked(repository: &dy
     assert_eq!(repository.marked().unwrap(), ["lab"]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A derivation that panics leaves the results and the mark as they were and the repository
 /// usable: one bad derivation does not fail every later call, and the next one replaces them.
 pub fn a_panicking_derivation_leaves_the_repository_usable(repository: &dyn Repository) {
@@ -725,7 +739,7 @@ fn earlier_of(repository: &dyn Repository, targets: Vec<DeriveScope>) -> Vec<Der
     read.into_inner()
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A derivation reads the results the same module last committed for the same derive scope, every
 /// field and the order of its devices, and nothing for a derive scope without results.
 pub fn the_derivation_reads_the_results_last_committed(repository: &dyn Repository) {
@@ -771,7 +785,7 @@ pub fn the_derivation_reads_the_results_last_committed(repository: &dyn Reposito
     );
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A unit of work that fails, or whose derivation panics, leaves the earlier results as they were
 /// for the next derivation.
 pub fn a_failed_unit_of_work_leaves_the_earlier_results_as_they_were(repository: &dyn Repository) {
@@ -934,7 +948,7 @@ fn unlisted(id: &str, run: &str, serial: &str) -> Observation {
 }
 
 /// The observations stored in force, each list keyed by the repository's key: scope, subject,
-/// and kind (API-lists-in-force-by-order §7, §8).
+/// and kind (API-subject-data-ends-after-absence §28, §29).
 fn in_force(repository: &dyn Repository) -> Vec<String> {
     let stored = repository
         .observations(&ObservationQuery::default())
@@ -960,7 +974,7 @@ fn in_force(repository: &dyn Repository) -> Vec<String> {
     .collect()
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// Two runs of one key whose complete lists interleave in one batch take their places by their
 /// first entries. The later list, equal to the earlier in another order, is not stored; of two
 /// that differ, only the later is stored, as the earlier is not in force after the batch.
@@ -988,7 +1002,7 @@ pub fn two_interleaved_runs_of_one_key_keep_the_lists_in_force(repository: &dyn 
     assert_eq!(in_force(repository), ["o7"]);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// An incomplete list sent again unchanged after the last complete list of its key stores
 /// nothing, nor does an incomplete entry equal to an entry of that complete list; a new entry is
 /// stored alone.
@@ -1010,7 +1024,7 @@ pub fn an_incomplete_list_sent_again_unchanged_stores_nothing(repository: &dyn R
     assert_eq!(in_force(repository), ["o1", "o2", "o3", "o7"]);
 }
 
-// Verifies: API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// A list with a complete and an incomplete entry is incomplete. It is stored whole where it adds
 /// an entry, so that it stays incomplete, and not at all where it adds none.
 pub fn a_list_with_one_incomplete_entry_is_stored_whole_or_not_at_all(repository: &dyn Repository) {
@@ -1031,19 +1045,53 @@ pub fn a_list_with_one_incomplete_entry_is_stored_whole_or_not_at_all(repository
     );
 }
 
-// Verifies: API-lists-in-force-by-order
-/// Pruning everything older than now keeps the lists in force of each key: the last complete list
-/// whole, an incomplete entry stored after it, every list of a key with no complete list, and the
-/// later of two complete lists interleaved in one batch, of which the repository stored the later
-/// alone.
+/// The time a case of pruning sets its clock to first, in milliseconds since the Unix epoch.
+const T0: i64 = 1_766_400_000_000;
+
+/// A day, in milliseconds as the clock of a case takes it.
+const DAY_MS: i64 = 86_400_000;
+
+/// A day, as a prune takes a retention.
+const DAY: Duration = Duration::from_secs(86_400);
+
+/// Derives `scope` by a derivation that returns no result, which removes its mark.
+fn unmark(repository: &dyn Repository, scope: &str) {
+    let nothing = |_: &str, _: &dyn Stored| Ok(Vec::new());
+    repository.derive(scope, &nothing).unwrap();
+}
+
+/// The failure list of one query of `address` in `run`, under the address alone: a complete list
+/// of one `collect.failure/1`, whose payload the repository does not read.
+fn failure_of(id: &str, run: &str, address: &str) -> Observation {
+    let (name, version) = core_model::kinds::FAILURE;
+    Observation {
+        source: Some(Source {
+            run: run.into(),
+            ..Source::default()
+        }),
+        subject: vec![Identifier::of("address", address)],
+        complete: true,
+        ..observation(id, Kind::of(name, version), Vec::new())
+    }
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// A prune within the retention after the last answer of each subject keeps the lists in force of
+/// each key, however old: the last complete list whole, an incomplete entry stored after it, every
+/// list of a key with no complete list, and the later of two complete lists interleaved in one
+/// batch, of which the repository stored the later alone. Each subject answers again a day after
+/// its lists, in entries unchanged, which store nothing; the prune a day later, at a retention of
+/// a day, finds the lists older than the retention, keeps them, and marks no scope.
 pub fn pruning_keeps_the_lists_in_force(
     repository: &dyn Repository,
+    clock: &SetClock,
     prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
 ) {
     let kept = |subject: &str, mut observation: Observation| {
         observation.subject = vec![Identifier::of("address", subject)];
         observation
     };
+    clock.set(T0);
     let lists = vec![
         listed("o1", "r1", "X"),
         kept("192.0.2.20", listed("o2", "r1", "A")),
@@ -1068,9 +1116,22 @@ pub fn pruning_keeps_the_lists_in_force(
     }
     let before = in_force(repository);
     assert_eq!(before, ["o3", "o4", "o6", "o8", "o9", "o10"]);
-    let pruned = prune(Duration::ZERO).unwrap();
+    clock.set(T0 + DAY_MS);
+    let again = vec![
+        unlisted("a1", "r7", "X"),
+        kept("192.0.2.20", listed("a2", "r7", "C")),
+        kept("192.0.2.30", unlisted("a3", "r7", "P")),
+    ];
+    assert_eq!(
+        repository.append(&batch(again)).unwrap(),
+        Changes::default()
+    );
+    unmark(repository, "lab");
+    clock.set(T0 + 2 * DAY_MS);
+    let pruned = prune(DAY).unwrap();
     assert_eq!(in_force(repository), before);
     assert_eq!(all(repository), before, "{pruned} pruned");
+    assert!(repository.marked().unwrap().is_empty(), "{pruned} pruned");
 }
 
 /// The merge by hand `c1` of the address `192.0.2.10` with `192.0.2.99`, stored as the REST
@@ -1099,20 +1160,29 @@ fn merge_by_hand() -> Observation {
     }
 }
 
-// Verifies: API-derive-per-wave API-lists-in-force-by-order
+// Verifies: API-subject-data-ends-after-absence
 /// A merge by hand whose other side nothing holds yet outlasts pruning past the retention: it is
-/// the latest state of its subject and kind (API-derive-per-wave §8), so the derivation reads it
-/// once a sighting of the other side is stored.
+/// the latest state of its subject and kind (API-subject-data-ends-after-absence §8), so the
+/// derivation reads it
+/// once a sighting of the other side is stored. The side it holds answers again, unchanged,
+/// within the retention, so that its subject does not end.
 pub fn pruning_keeps_a_merge_by_hand_that_waits_for_its_other_side(
     repository: &dyn Repository,
+    clock: &SetClock,
     prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
 ) {
+    clock.set(T0);
     let held = reachable("o1", "192.0.2.10");
     let merge = merge_by_hand();
     repository
         .append(&batch(vec![held, merge.clone()]))
         .unwrap();
-    let pruned = prune(Duration::ZERO).unwrap();
+    clock.set(T0 + 2 * DAY_MS);
+    let again = repository
+        .append(&batch(vec![reachable("a1", "192.0.2.10")]))
+        .unwrap();
+    assert_eq!(again, Changes::default());
+    let pruned = prune(DAY).unwrap();
     let mut other = reachable("o2", "192.0.2.99");
     other.subject = vec![Identifier::of("address", "192.0.2.99")];
     repository.append(&batch(vec![other])).unwrap();
@@ -1125,6 +1195,229 @@ pub fn pruning_keeps_a_merge_by_hand_that_waits_for_its_other_side(
         Ok(Vec::new())
     };
     assert!(repository.derive("lab", &derive).unwrap());
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// A batch that holds an answer of a subject sets the subject's last answer to the batch's stamp,
+/// also where it stores nothing, as its state is unchanged: a prune at exactly the retention after
+/// that stamp keeps the subject, and one a millisecond later ends it, though its observation is
+/// older than the retention at both.
+pub fn a_batch_that_shows_an_answer_sets_the_last_answer_also_where_it_stores_nothing(
+    repository: &dyn Repository,
+    clock: &SetClock,
+    prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
+) {
+    clock.set(T0);
+    repository
+        .append(&batch(vec![reachable("o1", "192.0.2.10")]))
+        .unwrap();
+    unmark(repository, "lab");
+    clock.set(T0 + 10 * DAY_MS);
+    let again = repository
+        .append(&batch(vec![reachable("o2", "192.0.2.10")]))
+        .unwrap();
+    assert_eq!(again, Changes::default());
+
+    clock.set(T0 + 15 * DAY_MS);
+    prune(5 * DAY).unwrap();
+    assert_eq!(
+        all(repository),
+        ["o1"],
+        "the last answer is older than the batch"
+    );
+    assert!(repository.marked().unwrap().is_empty());
+    clock.set(T0 + 15 * DAY_MS + 1);
+    prune(5 * DAY).unwrap();
+    assert!(
+        all(repository).is_empty(),
+        "the last answer is later than the batch"
+    );
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// A batch that holds the failures of a subject alone leaves its last answer as it was, so the
+/// subject ends by its earlier answer, its failure list with it. A failure list beside an answer
+/// whose subject holds every identifier of the list's subject, as a query that answered sends it,
+/// moves the last answer of the list's subject, also where the batch stores nothing.
+pub fn failures_show_an_answer_only_beside_an_answer_of_their_subject(
+    repository: &dyn Repository,
+    clock: &SetClock,
+    prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
+) {
+    let answered = |id: &str| Observation {
+        subject: vec![
+            Identifier::of("address", "192.0.2.11"),
+            Identifier::of("engine", "engine-1"),
+        ],
+        ..reachable(id, "192.0.2.11")
+    };
+    clock.set(T0);
+    let first = vec![
+        reachable("o1", "192.0.2.10"),
+        answered("o2"),
+        failure_of("f1", "r1", "192.0.2.11"),
+    ];
+    repository.append(&batch(first)).unwrap();
+    clock.set(T0 + 10 * DAY_MS);
+    let second = vec![
+        failure_of("f2", "r2", "192.0.2.10"),
+        answered("o3"),
+        failure_of("f3", "r2", "192.0.2.11"),
+    ];
+    let stored = repository.append(&batch(second)).unwrap();
+    assert_eq!(stored.stored, ["f2"]);
+    unmark(repository, "lab");
+
+    clock.set(T0 + 15 * DAY_MS);
+    prune(5 * DAY).unwrap();
+    assert_eq!(all(repository), ["o2", "f1"]);
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// A prune past the retention after a subject's last answer deletes every observation of the
+/// subject in its scope, of every kind, and marks that scope alone; the same subject in another
+/// scope, which answered within the retention, stays. Its last answer goes too: a failure list of
+/// it stored after the end counts from its own stamp, and outlasts a prune past the retention
+/// after the last answer that went.
+pub fn a_prune_past_the_retention_after_the_last_answer_ends_the_subject(
+    repository: &dyn Repository,
+    clock: &SetClock,
+    prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
+) {
+    let office = |id: &str| Observation {
+        scope: "office".into(),
+        ..reachable(id, "192.0.2.10")
+    };
+    clock.set(T0);
+    let lab = vec![
+        reachable("o1", "192.0.2.10"),
+        listed("o2", "r1", "X"),
+        listed("o3", "r1", "M"),
+        office("o4"),
+    ];
+    repository.append(&batch(lab)).unwrap();
+    clock.set(T0 + 3 * DAY_MS);
+    let again = repository.append(&batch(vec![office("o5")])).unwrap();
+    assert_eq!(again, Changes::default());
+    unmark(repository, "lab");
+    unmark(repository, "office");
+
+    clock.set(T0 + 5 * DAY_MS + 1);
+    let pruned = prune(5 * DAY).unwrap();
+    assert_eq!(all(repository), ["o4"], "{pruned} pruned");
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
+    unmark(repository, "lab");
+
+    clock.set(T0 + 6 * DAY_MS);
+    let failed = vec![failure_of("f1", "r2", "192.0.2.10")];
+    assert_eq!(repository.append(&batch(failed)).unwrap().stored, ["f1"]);
+    unmark(repository, "lab");
+    clock.set(T0 + 8 * DAY_MS);
+    prune(5 * DAY).unwrap();
+    assert_eq!(all(repository), ["o4", "f1"]);
+    assert!(repository.marked().unwrap().is_empty());
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// A correction by hand stored longer ago than the retention, the only observation of its
+/// subject, outlasts the prune, and the prune marks no scope: a subject of corrections by hand
+/// alone has no end.
+pub fn a_correction_by_hand_alone_outlasts_the_prune_and_marks_nothing(
+    repository: &dyn Repository,
+    clock: &SetClock,
+    prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
+) {
+    clock.set(T0);
+    repository.append(&batch(vec![merge_by_hand()])).unwrap();
+    unmark(repository, "lab");
+    clock.set(T0 + 100 * DAY_MS);
+    prune(5 * DAY).unwrap();
+    assert_eq!(all(repository), ["c1"]);
+    assert!(repository.marked().unwrap().is_empty());
+}
+
+/// The link `l1` set by hand between interface 1 of `device-a` and interface 2 of `device-b`,
+/// stored as the REST adapter stores it: one observation of `topology.correction/1`, a complete
+/// list of one, whose subject holds both ends, each as its device and its interface.
+fn link_by_hand() -> Observation {
+    let id = "l1";
+    let end = |device: &str, interface: u32| LinkEnd {
+        device: device.into(),
+        port: Some(LinkPort {
+            interface,
+            ..LinkPort::default()
+        }),
+        ..LinkEnd::default()
+    };
+    let payload = LinkCorrection {
+        action: LinkAction::Set.into(),
+        first: Some(end("device-a", 1)),
+        second: Some(end("device-b", 2)),
+    };
+    let (name, version) = core_model::kinds::LINK_CORRECTION;
+    Observation {
+        source: Some(Source {
+            adapter: "rest".into(),
+            run: id.into(),
+            ..Source::default()
+        }),
+        subject: vec![
+            Identifier::of("device", "device-a"),
+            Identifier::of("interface", "1"),
+            Identifier::of("device", "device-b"),
+            Identifier::of("interface", "2"),
+        ],
+        complete: true,
+        ..observation(id, Kind::of(name, version), payload.encode_to_vec())
+    }
+}
+
+// Verifies: API-subject-data-ends-after-absence ARC-hand-set-links-are-corrections
+/// A link set by hand is a correction by hand: stored longer ago than the retention, the only
+/// observation of its subject, it outlasts the prune, and the prune marks no scope. It is stored
+/// as a correction by hand, which no end deletes.
+pub fn a_link_set_by_hand_alone_outlasts_the_prune_and_marks_nothing(
+    repository: &dyn Repository,
+    clock: &SetClock,
+    prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
+) {
+    clock.set(T0);
+    repository.append(&batch(vec![link_by_hand()])).unwrap();
+    unmark(repository, "lab");
+    clock.set(T0 + 100 * DAY_MS);
+    let pruned = prune(5 * DAY).unwrap();
+    assert_eq!(all(repository), ["l1"], "{pruned} pruned");
+    assert!(repository.marked().unwrap().is_empty());
+}
+
+// Verifies: API-subject-data-ends-after-absence ARC-hand-set-links-are-corrections
+/// A correction by hand shows no answer, also under the key of a subject that answered: a merge
+/// and a link set by hand, each stored within the retention under the subject of o1, leave its
+/// last answer as it was. The prune past the retention after that answer ends o1 alone.
+pub fn a_correction_by_hand_shows_no_answer_of_the_subject_it_is_stored_under(
+    repository: &dyn Repository,
+    clock: &SetClock,
+    prune: &dyn Fn(Duration) -> Result<usize, StoreError>,
+) {
+    let under_o1 = |by_hand: Observation| Observation {
+        subject: vec![Identifier::of("address", "192.0.2.10")],
+        ..by_hand
+    };
+    clock.set(T0);
+    let o1 = reachable("o1", "192.0.2.10");
+    repository.append(&batch(vec![o1])).unwrap();
+    clock.set(T0 + 3 * DAY_MS);
+    let merge = under_o1(merge_by_hand());
+    repository.append(&batch(vec![merge])).unwrap();
+    let link = under_o1(link_by_hand());
+    repository.append(&batch(vec![link])).unwrap();
+    unmark(repository, "lab");
+    clock.set(T0 + 5 * DAY_MS + 1);
+    let pruned = prune(5 * DAY).unwrap();
+    assert_eq!(all(repository), ["c1", "l1"], "{pruned} pruned");
+    assert_eq!(repository.marked().unwrap(), ["lab"]);
 }
 
 fn topology_of(scope: &str) -> DeriveScope {
@@ -1266,7 +1559,7 @@ fn scopes_of(repository: &dyn Repository, filter: &LinkFilter) -> Vec<String> {
         .collect()
 }
 
-// Verifies: ARC-topology-derives-after-the-inventory API-derive-per-wave
+// Verifies: ARC-topology-derives-after-the-inventory API-subject-data-ends-after-absence
 // Verifies: ARC-hand-set-links-are-corrections
 /// A derived topology comes back as it was derived, every field and the order of every list, read
 /// by the next derivation and listed by the port; a derivation that replaces it leaves only its

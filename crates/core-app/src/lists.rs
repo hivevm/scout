@@ -1,5 +1,6 @@
 //! What the repository stores of a batch: an observation only where it changes the lists in force
-//! of its key (API-lists-in-force-by-order §10). Each adapter keeps its own storage and finds the
+//! of its key (API-subject-data-ends-after-absence §31). Each adapter keeps its own storage and
+//! finds the
 //! lists in force of a key there; this decides, for both, what of a batch changes them.
 
 use std::collections::BTreeMap;
@@ -53,7 +54,8 @@ struct List<K> {
     members: Vec<usize>,
 }
 
-/// Decides what of a batch the repository stores (API-lists-in-force-by-order §10). `key` gives
+/// Decides what of a batch the repository stores (API-subject-data-ends-after-absence §31). `key`
+/// gives
 /// the repository's key of an observation, and `in_force` the lists in force of a key as stored
 /// before the batch.
 ///

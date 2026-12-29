@@ -69,7 +69,8 @@ pub(crate) fn observation(link: LinkByHand, id: String, at_ms: i64) -> Observati
         subject,
         kind: Some(Kind::of(kinds::LINK_CORRECTION.0, kinds::LINK_CORRECTION.1)),
         // A complete list of one: the repository keeps the later correction of its two ends by
-        // the order stored (API-lists-in-force-by-order §8, §10). The reader in mod-topology takes
+        // the order stored (API-subject-data-ends-after-absence §29, §31). The reader in
+        // mod-topology takes
         // the latest by time observed, then by identifier.
         complete: true,
         payload: payload.encode_to_vec(),

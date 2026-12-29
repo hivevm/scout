@@ -1,14 +1,16 @@
 //! When a run derives its scope: once at the end of each wave, through the core's runner on the
-//! memory adapter, with a deriver that counts its calls (API-derive-per-wave §16 to §20).
+//! memory adapter, with a deriver that counts its calls (API-subject-data-ends-after-absence §16
+//! to §20).
 
 mod common;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, SystemTime};
 
 use adapter_memory::MemoryRepository;
 use adapter_secrets_file::FileSealer;
-use adapter_sqlite::{SqliteRepository, SystemClock};
+use adapter_sqlite::{Clock, SqliteRepository, SystemClock};
 use app::{App, OpenError, Parts};
 use core_app::{
     Changes, Core, Derivation, DeriveInput, DeriveScope, Derived, Deriver, DeviceFilter, Fault,
@@ -317,7 +319,7 @@ const ONE_WAVE: [&str; 5] = [
     "192.0.2.5",
 ];
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A run of many jobs in one wave stores each job's batch without a derivation, and derives its
 /// scope once, when the call after the wave yields no job.
 #[test]
@@ -337,7 +339,7 @@ fn a_wave_of_many_jobs_derives_its_scope_once_at_its_end() {
     assert!(wired.repository.marked().unwrap().is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A run of three waves derives at most three times, and each derivation is committed before the
 /// next wave is planned.
 #[test]
@@ -357,7 +359,7 @@ fn three_waves_derive_at_most_three_times_each_before_the_next_plan() {
     );
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A second run that stores nothing derives nothing.
 #[test]
 fn a_second_run_that_stores_nothing_derives_nothing() {
@@ -370,7 +372,7 @@ fn a_second_run_that_stores_nothing_derives_nothing() {
     assert!(wired.runner.status("r2").unwrap().failed.is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A derivation that failed stands in the run's status as a failure of the server and leaves the
 /// scope marked; the next wave derives it though that wave stored nothing new.
 #[test]
@@ -420,7 +422,7 @@ fn a_failed_derivation_is_a_server_failure_and_the_next_wave_derives() {
     assert!(wired.devices().contains(&"192.0.2.9".to_owned()));
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// When a run reports itself completed, the devices hold every observation of the run.
 #[test]
 fn a_completed_run_lists_every_device_it_observed() {
@@ -440,7 +442,7 @@ fn a_completed_run_lists_every_device_it_observed() {
     );
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A query of devices or links while the scope is marked returns the results last committed, and
 /// no derivation runs.
 #[test]
@@ -466,7 +468,7 @@ fn a_query_of_a_marked_scope_returns_what_was_committed_and_derives_nothing() {
     assert_eq!(wired.repository.marked().unwrap(), ["lab"]);
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A batch submitted outside a run is listed when its intake returns, and its derivation covers
 /// what a running wave stored in the scope before it.
 #[test]
@@ -489,7 +491,7 @@ fn a_batch_outside_a_run_is_listed_when_its_intake_returns() {
     assert!(wired.repository.marked().unwrap().is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// A batch outside a run whose derivation fails stays stored, its scope marked, and the intake
 /// fails; the same batch sent again stores nothing, and its intake derives the scope, so the batch
 /// is listed when it returns.
@@ -516,7 +518,7 @@ fn a_batch_outside_a_run_whose_derivation_failed_is_derived_when_it_is_sent_agai
     assert!(wired.repository.marked().unwrap().is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// The start of the application derives each marked scope before it serves, and fails where that
 /// derivation fails, the scopes still marked.
 #[test]
@@ -546,7 +548,7 @@ fn the_start_derives_each_marked_scope_and_fails_where_it_fails() {
     assert!(repository.marked().unwrap().is_empty());
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 /// `scout serve` does not start on a database with a marked scope that does not derive: the
 /// application's open fails and says why, the scope stays marked, and the next open derives it.
 #[test]
@@ -592,4 +594,87 @@ fn the_application_does_not_open_where_a_marked_scope_does_not_derive() {
         .unwrap();
     assert_eq!(listed.total, 1);
     assert!(database.marked().unwrap().is_empty());
+}
+
+/// A clock that reads a day after the Unix epoch: what it stamps is long past the retention by the
+/// clock of the system.
+struct LongAgo;
+
+impl Clock for LongAgo {
+    fn now(&self) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(24 * 60 * 60)
+    }
+}
+
+// Verifies: API-subject-data-ends-after-absence
+/// A derivation after a prune of `app` that fails leaves the scope the prune marked marked, and is
+/// logged once, as a prune that failed is: after a run, by the run and the error of the store;
+/// after `App::prune`, by the error of the store. It fails neither prune. The run is of the scope
+/// `office`, whose wave marks `office` alone: the mark of `lab` is the one the prune set when it
+/// ended o1.
+#[test]
+fn a_derivation_after_a_prune_that_fails_leaves_its_scope_marked_and_is_logged_once() {
+    let dir = TempDir::new().unwrap();
+    let key = dir.path().join("scout.key");
+    app::create_key(&key).unwrap();
+    let config = app::Config::new(dir.path().join("scout.db"), key);
+    drop(App::open(&config, common::idle()).unwrap());
+    let database = Arc::new(SqliteRepository::open(&config.database, Arc::new(LongAgo)).unwrap());
+    database
+        .append(&Batch {
+            observations: vec![reachable("o1", "192.0.2.1")],
+        })
+        .unwrap();
+    // Derived when the application opens, so that only the prune marks `lab` again.
+    drop(App::open(&config, common::idle()).unwrap());
+    assert!(database.marked().unwrap().is_empty());
+
+    let failing = |repository: Arc<SqliteRepository>| -> Arc<dyn Repository> {
+        let flaky = Flaky::on(repository);
+        flaky.fail.store(true, Ordering::SeqCst);
+        Arc::new(flaky)
+    };
+    let (sender, logs) = mpsc::channel();
+    let sender = Mutex::new(sender);
+    let parts = Parts {
+        repository: failing,
+        log: Arc::new(move |message: &str| {
+            sender.lock().unwrap().send(message.to_owned()).unwrap();
+        }),
+        ..common::idle()
+    };
+    let app = App::open(&config, parts).unwrap();
+    let address = "192.0.2.200".parse().unwrap();
+    let office = Scope {
+        ranges: vec![AddressRange::new(address, address).unwrap()],
+        ..Scope::named(Name::new("office").unwrap())
+    };
+    database.define_scope(&office).unwrap();
+    let id = app.services().runs.start("office", None).unwrap().id;
+    let logged = logs
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the failed derivation after the run was not logged");
+    assert!(logged.contains(&id), "{logged}");
+    assert!(logged.contains("the store is full"), "{logged}");
+    let in_lab = ObservationQuery {
+        scope: Some("lab".into()),
+    };
+    assert!(
+        database.observations(&in_lab).unwrap().is_empty(),
+        "o1 ended"
+    );
+    assert_eq!(database.marked().unwrap(), ["lab", "office"]);
+    let listed = app
+        .core()
+        .devices(&DeviceFilter::default(), Page::default())
+        .unwrap();
+    assert_eq!(listed.total, 1, "the results are as they were");
+
+    assert!(app.prune().is_ok());
+    let logged = logs
+        .recv_timeout(Duration::from_secs(60))
+        .expect("the failed derivation after App::prune was not logged");
+    assert!(logged.contains("the store is full"), "{logged}");
+    assert_eq!(database.marked().unwrap(), ["lab", "office"]);
+    assert!(logs.try_recv().is_err(), "logged more than once");
 }

@@ -156,7 +156,7 @@ fn dependency_violations(crates: &[Krate], allowlist: &BTreeSet<String>) -> Vec<
 }
 
 /// Each crate but `adapter-sqlite` that depends on rusqlite, and rusqlite without SQLite bundled
-/// (API-derive-per-wave §1).
+/// (API-subject-data-ends-after-absence §1).
 fn sqlite_violations(crates: &[Krate]) -> Vec<String> {
     let mut found = Vec::new();
     for krate in crates {
@@ -634,7 +634,7 @@ fn files_with(dir: &Path, extension: &str, found: &mut Vec<PathBuf>) {
 }
 
 // Verifies: ARC-ports-and-adapters ARC-collector-between-core-and-protocols Q-4
-// Verifies: OPS-rust-toolchain-gated-by-nuc API-derive-per-wave
+// Verifies: OPS-rust-toolchain-gated-by-nuc API-subject-data-ends-after-absence
 #[test]
 fn the_workspace_keeps_the_dependency_rules() {
     let crates = workspace();
@@ -1141,7 +1141,7 @@ fn a_vendor_of_the_snmp_adapter_that_the_names_of_the_core_lack_fails() {
     );
 }
 
-// Verifies: API-derive-per-wave
+// Verifies: API-subject-data-ends-after-absence
 #[test]
 fn rusqlite_outside_adapter_sqlite_or_without_bundled_fails() {
     let rusqlite = |name: &str, features: &[&str]| {
