@@ -68,3 +68,20 @@ maintainer hands it the two recordings under `.scratch/`; it does not run `scout
 real device. Stop: the session hands off where a recording still holds a real value after the
 anonymizer, where an existing test of the recordings has to change, or where `nuc gate` is still
 red after three attempts at one cause.
+
+By the maintainer's instruction of 2026-12-29, four existing
+tests of the recordings change under this ticket, and no other:
+
+- `the_recording_holds_nothing_that_looks_like_real_data` (`crates/simulator/tests/recording.rs`):
+  the counts of `RECORDINGS` become 60 each.
+- `r1_the_recorded_device_without_components_is_known_by_its_engine_id` and
+  `r1_the_recording_by_v3_gives_the_result_of_v2c_with_vendor_and_model`
+  (`crates/mod-inventory/tests/identity.rs`): a helper picks the switch among the derived devices
+  by its identifier `lab/engine-id=…`; every assertion stays but `vendor == "890"`, since the
+  recording by v2c now names its vendor. The rule stays pinned by
+  `an_identifier_with_one_leading_dot_…`, and the devices learned per MAC are pinned in the new
+  test of the second criterion.
+- `r4_the_recorded_neighbour_that_is_not_queried_is_a_placeholder_at_a_one_sided_link`
+  (`crates/mod-topology/tests/links.rs`): the pin of the second made-up IPv4 address goes, and the
+  test asserts that the neighbour's link-local address is not among the placeholder's
+  identifiers.
