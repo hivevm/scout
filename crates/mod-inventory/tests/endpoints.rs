@@ -951,35 +951,111 @@ fn two_devices_that_first_answer_in_the_run_of_a_new_list_continue_the_endpoint_
     }
 }
 
-// Verifies: API-endpoints-joined-by-one-device
-/// A pin of what clause 8 does today, for the backlog entry
-/// `a-second-device-known-by-weak-identifiers-alone-joins-the-same-endpoint.md`: a device known by
-/// weak identifiers alone joins the endpoint whose MAC address it lists, the endpoint stays known
-/// by weak identifiers alone, and a second such device that lists the MAC address joins it too.
-#[test]
-fn a_second_device_known_by_weak_identifiers_alone_joins_the_same_endpoint() {
+/// The endpoint of [`KEPT`] in run 1, a device known by weak identifiers alone at
+/// `192.0.2.20` that lists it in run 2, and a second such device at `192.0.2.21` that lists it in
+/// run 3, stamped at the time given, while the list of run 1 is in force. Returns the devices
+/// after each run.
+fn two_weak_devices_list_an_endpoints_mac_address(second_at_ms: i64) -> Vec<Vec<Device>> {
     let first = Asked::at("192.0.2.20", ("r2", 2_000), &[]).interface(2, KEPT);
-    let second = Asked::at("192.0.2.21", ("r3", 3_000), &[]).interface(2, KEPT);
-    let after = derive_batches(vec![
+    let second = Asked::at("192.0.2.21", ("r3", second_at_ms), &[]).interface(2, KEPT);
+    derive_batches(vec![
         query("r1", 1_000, &[KEPT]),
         first.observations,
         second.observations,
-    ]);
-    let devices = &after[2];
-    let joined = holding(devices, "address", "192.0.2.20");
+    ])
+}
+
+// Verifies: API-endpoints-joined-by-one-device G-5 Q-3
+/// Clause 8 joins only an endpoint that no sighting of a query has joined yet: the first device
+/// known by weak identifiers alone that lists the endpoint's MAC address joins it, and a second
+/// such device at another address founds a device of its own. The order is the order seen: where
+/// a clock that runs behind stamps the second device's sighting before the first's, the second
+/// joins the endpoint and the first founds a device of its own.
+#[test]
+fn a_second_device_known_by_weak_identifiers_alone_founds_its_own_device() {
+    // Stamped after the first device's query, and before it.
+    for (second_at_ms, joining, apart) in [
+        (3_000, "192.0.2.20", "192.0.2.21"),
+        (1_900, "192.0.2.21", "192.0.2.20"),
+    ] {
+        let after = two_weak_devices_list_an_endpoints_mac_address(second_at_ms);
+        let joined = holding(&after[1], "address", "192.0.2.20");
+        assert_eq!(
+            joined.id.0,
+            format!("lab/learned-mac={KEPT}"),
+            "{:#?}",
+            after[1]
+        );
+        let devices = &after[2];
+        // The switch, the endpoint joined by one device, and the other device.
+        assert_eq!(devices.len(), 3, "at {second_at_ms}: {devices:#?}");
+        let joined = holding(devices, "address", joining);
+        assert_eq!(
+            joined.id.0,
+            format!("lab/learned-mac={KEPT}"),
+            "at {second_at_ms}: {devices:#?}"
+        );
+        assert!(
+            !joined
+                .identifiers
+                .contains(&Identifier::of("address", apart)),
+            "at {second_at_ms}: {devices:#?}"
+        );
+        let other = holding(devices, "address", apart);
+        assert_eq!(
+            other.id.0,
+            format!("lab/address={apart}"),
+            "at {second_at_ms}: {devices:#?}"
+        );
+        assert!(
+            !other.identifiers.iter().any(|i| i.kind == "learned-mac"),
+            "at {second_at_ms}: {other:#?}"
+        );
+        assert!(other.aliases.is_empty(), "at {second_at_ms}: {other:#?}");
+        assert!(other.merges.is_empty(), "at {second_at_ms}: {other:#?}");
+    }
+}
+
+// Verifies: API-endpoints-joined-by-one-device G-5
+/// Where the earlier results hold both devices as the one endpoint, as clause 8 joined them before
+/// this ADR, the next derivation gives the endpoint's identifier to the first device, whose
+/// sighting was seen first, and the second founds a device of its own (clause 14 of
+/// API-devices-merge-by-identifier-strength). The earlier results are built from the devices of
+/// this ADR, the second device's identifiers and evidence merged into the endpoint.
+#[test]
+fn two_weak_devices_earlier_held_as_one_endpoint_come_apart_with_the_first_keeping_it() {
+    let after = two_weak_devices_list_an_endpoints_mac_address(3_000);
+    let mut earlier = after[2].clone();
+    let at = |devices: &[Device], address: &str| {
+        devices
+            .iter()
+            .position(|d| d.identifiers.contains(&Identifier::of("address", address)))
+            .expect("a device at the address")
+    };
+    let second = earlier.remove(at(&earlier, "192.0.2.21"));
+    let joined = at(&earlier, "192.0.2.20");
+    earlier[joined].identifiers.extend(second.identifiers);
+    earlier[joined].evidence.extend(second.evidence);
+    earlier[joined].evidence.sort();
+    let first = Asked::at("192.0.2.20", ("r2", 2_000), &[]).interface(2, KEPT);
+    let second = Asked::at("192.0.2.21", ("r3", 3_000), &[]).interface(2, KEPT);
+    let observations = query("r1", 1_000, &[KEPT])
+        .into_iter()
+        .chain(first.observations)
+        .chain(second.observations)
+        .collect();
+    let devices = derive_after(&earlier, observations);
+    let joined = holding(&devices, "address", "192.0.2.20");
     assert_eq!(
         joined.id.0,
         format!("lab/learned-mac={KEPT}"),
         "{devices:#?}"
     );
-    assert!(
-        joined
-            .identifiers
-            .contains(&Identifier::of("address", "192.0.2.21")),
-        "{devices:#?}"
-    );
-    // The switch and the one device.
-    assert_eq!(devices.len(), 2, "{devices:#?}");
+    let second = holding(&devices, "address", "192.0.2.21");
+    assert_eq!(second.id.0, "lab/address=192.0.2.21", "{devices:#?}");
+    assert!(second.aliases.is_empty(), "{second:#?}");
+    // The same devices as a derivation without those earlier results.
+    assert_eq!(devices, after[2]);
 }
 
 const ROUTER: &str = "192.0.2.1";
