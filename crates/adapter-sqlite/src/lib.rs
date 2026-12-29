@@ -26,7 +26,7 @@ use core_app::{
     ScopedMove, SealedCredential, Store, StoreError, Stored, Token, TokenChange, TokenHash, Tokens,
     to_store,
 };
-use core_model::kinds::{CORRECTION, FAILURE, LINK_CORRECTION};
+use core_model::kinds::FAILURE;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::{
@@ -466,13 +466,6 @@ fn encoded(observation: &Observation, kind: Option<Kind>) -> Vec<u8> {
     .encode_to_vec()
 }
 
-/// Whether the observation is a correction by hand: a merge or a split of devices set by hand, or
-/// a link set by hand (ARC-hand-set-links-are-corrections). It shows no answer and does not end
-/// (API-subject-data-ends-after-absence §33, §34).
-fn by_hand(observation: &Observation) -> bool {
-    observation.is(CORRECTION) || observation.is(LINK_CORRECTION)
-}
-
 /// The subjects of the batch that answered, by [`subject_key`]
 /// (API-subject-data-ends-after-absence §33): the subject of each observation that shows an
 /// answer, of another kind than `collect.failure/1` and not a correction by hand, and the subject
@@ -480,7 +473,7 @@ fn by_hand(observation: &Observation) -> bool {
 /// identifier of the failure's. It reads the kind and the subject alone, no payload
 /// (ARC-protobuf-schemas §5).
 fn answered(batch: &Batch) -> BTreeSet<Vec<u8>> {
-    let shows = |o: &Observation| !o.is(FAILURE) && !by_hand(o);
+    let shows = |o: &Observation| !o.is(FAILURE) && !o.is_by_hand();
     let answers: Vec<&Observation> = batch.observations.iter().filter(|o| shows(o)).collect();
     let beside_an_answer = |failure: &Observation| {
         answers.iter().any(|answer| {
@@ -576,7 +569,7 @@ fn answers_step(tx: &Transaction<'_>, now_ms: i64) -> Result<(), StoreError> {
         let observation = Observation::decode(envelope.as_slice()).map_err(failed)?;
         set.execute(params![
             subject_key(&observation),
-            by_hand(&observation),
+            observation.is_by_hand(),
             seq
         ])
         .map_err(failed)?;
@@ -699,7 +692,7 @@ fn store(tx: &Transaction<'_>, batch: &Batch, now_ms: i64) -> Result<Changes, St
                 envelope,
                 list,
                 subject_key(observation),
-                by_hand(observation)
+                observation.is_by_hand()
             ])
             .map_err(failed)?;
         if store == Store::Complete && list.is_none() {

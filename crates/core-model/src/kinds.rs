@@ -86,6 +86,12 @@ pub mod resolution_type {
 /// (ARC-hand-set-links-are-corrections). Its subject holds both ends.
 pub const LINK_CORRECTION: (&str, u32) = ("topology.correction", 1);
 
+/// The kinds of a correction by hand: a merge or a split of devices, and a link
+/// (ARC-hand-set-links-are-corrections). An observation of one shows no answer, and no end of its
+/// subject deletes it (API-subject-data-ends-after-absence §33, §34, §36). Each kind here whose
+/// name ends in `.correction` is in it; a test holds that.
+pub const BY_HAND: [(&str, u32); 2] = [CORRECTION, LINK_CORRECTION];
+
 /// One failure of a query of a target: the target, the step, the reason, and whether the target
 /// answered. The failures of one query are one complete list under the asked address. It is no
 /// proof that a device is gone.
