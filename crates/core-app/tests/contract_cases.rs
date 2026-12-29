@@ -6,12 +6,40 @@ const CONTRACT: &str = include_str!("../src/contract.rs");
 
 /// The names of the `pub fn`s that take a `&dyn <port>`, in the order written.
 fn cases(port: &str) -> Vec<&'static str> {
-    let parameter = format!(": &dyn {port})");
-    CONTRACT
-        .lines()
-        .filter_map(|line| line.strip_prefix("pub fn "))
-        .filter(|rest| rest.contains(&parameter))
-        .filter_map(|rest| rest.split('(').next())
+    cases_taking(&format!(": &dyn {port})"))
+}
+
+/// The names of the `pub fn`s whose signatures contain `parameter`, in the order written.
+fn cases_taking(parameter: &str) -> Vec<&'static str> {
+    cases_in(CONTRACT, parameter)
+}
+
+/// The names of the `pub fn`s of `text` whose signatures contain `parameter`, in the order
+/// written.
+fn cases_in<'a>(text: &'a str, parameter: &str) -> Vec<&'a str> {
+    signatures(text)
+        .into_iter()
+        .filter(|(_, signature)| signature.contains(parameter))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// Each `pub fn` of `text`, by its name and its signature joined over its lines up to the `{`
+/// that opens its body, as one line: `name(a: A, b: B) -> R {`, with the trailing comma rustfmt
+/// writes after the last parameter of a broken signature left out.
+fn signatures(text: &str) -> Vec<(&str, String)> {
+    let lines: Vec<&str> = text.lines().collect();
+    lines
+        .iter()
+        .enumerate()
+        .filter_map(|(n, line)| Some((n, line.strip_prefix("pub fn ")?)))
+        .filter_map(|(n, rest)| {
+            let name = rest.split('(').next()?;
+            let end = n + lines[n..].iter().position(|line| line.ends_with('{'))?;
+            let joined: Vec<&str> = lines[n..=end].iter().map(|line| line.trim()).collect();
+            let signature = joined.join(" ").replace("( ", "(").replace(", )", ")");
+            Some((name, signature))
+        })
         .collect()
 }
 
@@ -55,12 +83,7 @@ fn the_macro_lists_every_case_of_the_tokens_contract() {
 
 #[test]
 fn the_macro_lists_every_case_of_the_credentials_contract() {
-    let cases: Vec<_> = CONTRACT
-        .lines()
-        .filter_map(|line| line.strip_prefix("pub fn "))
-        .filter(|rest| rest.contains("(store: Store)"))
-        .filter_map(|rest| rest.split('(').next())
-        .collect();
+    let cases = cases_taking("(store: Store)");
     assert!(
         cases.len() >= 3,
         "found only {cases:?}; did the signature change?"
@@ -71,19 +94,7 @@ fn the_macro_lists_every_case_of_the_credentials_contract() {
 #[test]
 fn the_macro_lists_every_case_of_pruning() {
     // A case of pruning takes the repository and a closure that prunes, on lines of their own.
-    let lines: Vec<&str> = CONTRACT.lines().collect();
-    let cases: Vec<_> = lines
-        .iter()
-        .enumerate()
-        .filter_map(|(n, line)| Some((n, line.strip_prefix("pub fn ")?)))
-        .filter(|(n, _)| {
-            lines[*n..]
-                .iter()
-                .take_while(|line| !line.ends_with('{'))
-                .any(|line| line.contains("prune: &dyn Fn(Duration)"))
-        })
-        .filter_map(|(_, rest)| rest.split('(').next())
-        .collect();
+    let cases = cases_taking("prune: &dyn Fn(Duration)");
     assert!(!cases.is_empty(), "found none; did the signature change?");
     assert_eq!(
         listed_after("repository_contract", "(@pruning $clocked, $prune;"),
@@ -98,12 +109,16 @@ fn the_macro_lists_every_case_of_the_clock_contract() {
     assert_eq!(listed("clock_contract"), cases);
 }
 
-/// The names of the `pub fn`s whose parameters end with `parameter`, in the order written.
-fn cases_taking(parameter: &str) -> Vec<&'static str> {
-    CONTRACT
-        .lines()
-        .filter_map(|line| line.strip_prefix("pub fn "))
-        .filter(|rest| rest.contains(parameter))
-        .filter_map(|rest| rest.split('(').next())
-        .collect()
+#[test]
+fn the_reader_finds_a_case_whose_signature_rustfmt_broke_over_lines() {
+    let text = "\
+pub fn a_case_with_a_name_long_enough_for_rustfmt_to_break_its_signature_over_lines(
+    repository: &dyn Repository,
+) {
+}
+";
+    assert_eq!(
+        cases_in(text, ": &dyn Repository)"),
+        ["a_case_with_a_name_long_enough_for_rustfmt_to_break_its_signature_over_lines"]
+    );
 }
