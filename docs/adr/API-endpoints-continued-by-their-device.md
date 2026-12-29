@@ -1,6 +1,6 @@
 # API-endpoints-continued-by-their-device: The inventory founds an endpoint from each MAC address the forwarding and resolution entries name that no device holds, and continues it from its earlier results once its device answers
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by API-endpoints-joined-by-one-device
 - **Date:** 2026-12-28
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `crates/mod-inventory/`, the identifier kinds and the rule of what names no device in `crates/core-model/src/kinds.rs`, the lookup of a device by its identifiers in `crates/core-model/`, `Device` of `crates/core-model/`, the device fields of `crates/adapter-sqlite/`, `crates/adapter-memory/`, and `crates/adapter-rest/`

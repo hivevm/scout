@@ -69,7 +69,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   identifier `learned-mac`, a MAC address such an entry names. Its one rule of the MAC addresses
   that name no device, the empty, the all-zero, a group address, and a virtual router's, serves
   the inventory
-  ([API-endpoints-continued-by-their-device](adr/API-endpoints-continued-by-their-device.md)). Its
+  ([API-endpoints-joined-by-one-device](adr/API-endpoints-joined-by-one-device.md)). Its
   one
   lookup by a MAC address, `MacLookup`, beside the lookup of a device by its identifiers, names the
   device that holds a MAC address as its own, as its base MAC address or chassis ID, as the MAC
@@ -202,10 +202,12 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   lists it, so a later query of the device does not take it away. The times within one run do not
   say which device came first. A sighting of a query that no rule above joins, and whose interface
   lists the `learned-mac` of exactly one device, joins that endpoint, while it is known by weak
-  identifiers alone and no split by hand keeps the two apart. The endpoint keeps its identifier,
+  identifiers alone, no split by hand keeps the two apart, and no sighting of a query has joined
+  it yet, in the order seen. A merge by hand comes after every sighting, so it counts as no such
+  join. The endpoint keeps its identifier,
   within the limits below, and the join names the `learned-mac` and what does not move of the query,
   its strong and medium identifiers or else its addresses, as its sides
-  ([API-endpoints-continued-by-their-device](adr/API-endpoints-continued-by-their-device.md)). Each
+  ([API-endpoints-joined-by-one-device](adr/API-endpoints-joined-by-one-device.md)). Each
   device lists the
   addresses that the resolution entries in force resolve to its MAC addresses, each with its MAC
   address and those entries as evidence. Its MAC addresses are those it holds as its own, where no
@@ -221,7 +223,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   Of several such devices, the one whose sighting was seen first continues it. So the endpoint
   keeps its identifier also where the switch that learned it is read again in the run of the
   device's first query
-  ([API-endpoints-continued-by-their-device](adr/API-endpoints-continued-by-their-device.md)).
+  ([API-endpoints-joined-by-one-device](adr/API-endpoints-joined-by-one-device.md)).
   Known limits:
   - A device known from an earlier derivation before it lists the MAC address of an endpoint does
     not continue the endpoint, nor does one that a split by hand keeps apart from it or whose
@@ -236,9 +238,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   - An endpoint that a queried device shows to be itself by a serial number, where the endpoint
     already joined another device or the device lists no interface of that MAC address, stays a
     second device until a merge by hand. So does a second queried device that lists the MAC
-    address of an endpoint that joined a first, where the joined device is known by a strong or
-    medium identifier. Where it is known by weak identifiers alone, the second device joins the
-    same endpoint while the list that founded it is in force, and the two are one device.
+    address of an endpoint that a first joined, whether the joined device is known by a strong or
+    medium identifier or by weak identifiers alone. Where a clock that runs behind stamps the
+    second device's sighting before every sighting of the first, the second joins the endpoint and
+    the first founds a device of its own.
   - A neighbour that a report names by its chassis ID, that no run queries, and whose MAC address
     a switch learned is two things: an endpoint, which holds that MAC address as its
     `learned-mac`, and the placeholder at the end of the report's link, which holds it as its

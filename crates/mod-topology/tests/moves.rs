@@ -300,7 +300,7 @@ fn an_endpoint_at_another_port_records_a_move_with_the_time_of_its_entry() {
 /// hands the device on under E's identifier, holding E's MAC address at an interface and no longer
 /// as its `learned-mac`: one latest location at port 6, and one move from port 5 to port 6. A pin
 /// of what the topology does with an identifier that stays; clause 11 of
-/// API-endpoints-continued-by-their-device gives it the identifier.
+/// API-endpoints-joined-by-one-device gives it the identifier.
 #[test]
 fn an_endpoint_kept_across_its_devices_first_query_records_its_move() {
     let mut network = Network::default();

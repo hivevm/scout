@@ -7,20 +7,21 @@
 //! the device founded last of all those known by weak identifiers alone that were asked at one
 //! of its addresses; it never joins two devices. A sighting of an endpoint, known by its
 //! `learned-mac` alone, joins the device that holds that `learned-mac`, where exactly one does
-//! (API-endpoints-continued-by-their-device §6).
+//! (API-endpoints-joined-by-one-device §6).
 //! A sighting with a stronger identifier claims only a device known by weak identifiers alone that
 //! holds its address now. A merge by hand comes last and wins.
 //!
 //! A MAC address a device holds as its own names that device, by the [`MacLookup`] of
-//! `core-model` (API-endpoints-continued-by-their-device §5): the sighting of an endpoint of that
+//! `core-model` (API-endpoints-joined-by-one-device §5): the sighting of an endpoint of that
 //! MAC address
 //! founds no device and joins none, where a sighting seen before it or of its run holds it. A
 //! sighting holds a MAC address it read as its own for as long as a list in force of its subject
 //! still lists it, so a later query of the device does not take it away. The times within one run
 //! are those of its queries, which say nothing of which device came first. A
 //! sighting of a query that no rule above joins, and whose interface lists the `learned-mac` of
-//! exactly one device, joins that device while it is known by weak identifiers alone and no split
-//! by hand keeps the two apart (§8); the device keeps its identifier.
+//! exactly one device, joins that device while it is known by weak identifiers alone, no split
+//! by hand keeps the two apart, and no sighting of a query has joined it yet (§8); the device
+//! keeps its identifier.
 //!
 //! A merge records as its sides what does not move with an address, so that a split of one
 //! against the other keeps the two devices apart in later runs, also where they move: the strong
@@ -430,7 +431,7 @@ impl<'a> Rules<'a> {
     }
 
     /// Whether the sighting is of an endpoint whose MAC address a device holds as its own: a
-    /// sighting seen before it or of its run holds it (API-endpoints-continued-by-their-device §5).
+    /// sighting seen before it or of its run holds it (API-endpoints-joined-by-one-device §5).
     fn names_a_device(&self, sighting: usize) -> bool {
         let s = &self.sightings[sighting];
         s.subject
@@ -441,8 +442,10 @@ impl<'a> Rules<'a> {
     }
 
     /// The device known by weak identifiers alone whose `learned-mac` an interface of a sighting
-    /// lists, where exactly one device holds such a `learned-mac` and no split by hand keeps the
-    /// two apart, and that identifier (API-endpoints-continued-by-their-device §8).
+    /// lists, where exactly one device holds such a `learned-mac`, no split by hand keeps the two
+    /// apart, and no sighting of a query has joined it yet, and that identifier
+    /// (API-endpoints-joined-by-one-device §8). A merge by hand comes after every sighting, so it
+    /// joins no sighting of a query to the endpoint here.
     fn endpoint_for(&self, sighting: usize) -> Option<(usize, Id)> {
         let mut found: BTreeMap<usize, Id> = BTreeMap::new();
         for mac in &self.sightings[sighting].interface_macs {
@@ -457,8 +460,19 @@ impl<'a> Rules<'a> {
         let (endpoint, by) = found.next()?;
         let may = found.next().is_none()
             && !self.groups[endpoint].is_identified()
+            && !self.joined_by_a_query(endpoint)
             && !self.split_forbids(&self.holds(endpoint), &self.holds_of(sighting));
         may.then_some((endpoint, by))
+    }
+
+    /// Whether a sighting of a query, one whose subject is not a `learned-mac`, is of the device.
+    fn joined_by_a_query(&self, group: usize) -> bool {
+        self.groups[group].sightings.iter().any(|&s| {
+            !self.sightings[s]
+                .subject
+                .iter()
+                .any(|(kind, _)| kind == identifier::LEARNED_MAC)
+        })
     }
 
     fn place(&mut self, sighting: usize) {

@@ -6,7 +6,7 @@
 //! on the rest of the device's evidence. A sighting continues the names whose evidence holds one
 //! of its observations; the evidence outlives pruning, which keeps the latest state of each
 //! subject. A sighting of an endpoint also continues the identifier of the earlier device that
-//! holds its `learned-mac`, where exactly one does (API-endpoints-continued-by-their-device §6):
+//! holds its `learned-mac`, where exactly one does (API-endpoints-joined-by-one-device §6):
 //! the list
 //! of a later run replaces the entries the endpoint was founded on, so its evidence is no longer
 //! in force.
@@ -15,7 +15,7 @@
 //! its interfaces lists, where exactly one earlier device holds such a `learned-mac`, that device
 //! is known by weak identifiers alone, no split by hand keeps the device of the sighting and that
 //! device apart, and the group of the sighting continues no other earlier device
-//! (API-endpoints-continued-by-their-device §11). So an endpoint keeps its identifier once its
+//! (API-endpoints-joined-by-one-device §11). So an endpoint keeps its identifier once its
 //! device answers, also where the list the endpoint was founded on is no longer in force.
 //!
 //! - Each name goes to the group whose sighting seen first continues it. A name that no sighting
@@ -164,7 +164,7 @@ impl<'a> Earlier<'a> {
     }
 
     /// The identifier of the earlier endpoint a sighting of a query continues by its interfaces,
-    /// as far as the sighting decides it (API-endpoints-continued-by-their-device §11): one of its
+    /// as far as the sighting decides it (API-endpoints-joined-by-one-device §11): one of its
     /// interfaces lists the `learned-mac` of exactly one earlier device, and that device is known
     /// by weak identifiers alone. Whether the group of the sighting continues no other earlier
     /// device, and whether a split by hand keeps the group and that device apart, [`name`]
@@ -231,7 +231,7 @@ pub(crate) fn name(
 
     // A sighting of a query continues the earlier endpoint its interfaces name, where its group
     // continues no other earlier device and no split by hand keeps what the group's sightings
-    // hold together and that endpoint apart (API-endpoints-continued-by-their-device §11).
+    // hold together and that endpoint apart (API-endpoints-joined-by-one-device §11).
     for (g, group) in groups.iter().enumerate() {
         let holds = holds_of(group, sightings);
         let by_interfaces: Vec<(usize, usize)> = group

@@ -1102,7 +1102,7 @@ fn a_switch_link_at_a_silent_switch_is_stale() {
     );
 }
 
-// Verifies: API-endpoints-continued-by-their-device ARC-forwarding-links-only-beyond-doubt G-10
+// Verifies: API-endpoints-joined-by-one-device ARC-forwarding-links-only-beyond-doubt G-10
 #[test]
 fn a_resolution_entry_makes_no_link() {
     let mut seen = Observations::default();
