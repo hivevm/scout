@@ -622,16 +622,17 @@ marked scope, so the devices and links of a subject that ended go at once; a der
 fails there leaves its scope marked and is logged
 ([API-subject-data-ends-after-absence §34, §35](adr/API-subject-data-ends-after-absence.md)).
 The server prunes at the end of each run: its driver prunes once in the run's thread, after the
-run's status reads completed, through the repository's one connection, and then derives. A prune
-that fails is logged to the standard error by the run and the store's error, derives nothing,
-and fails nothing of the run; a derivation that fails after it is logged the same way.
-`App::prune`, which only tests call, prunes and derives the same, but returns a prune that failed
-and logs only a derivation that fails. The derivation after a prune derives the marked scopes in
-the order of their names and stops at the first that fails: that scope and the marked scopes
-after it stay marked. A wave of a run of such a scope derives it, as does a batch that holds it,
-or a later prune whose derivation does not stop before it. The next start derives the marked
-scopes in the same order, and the server does not start while one of them fails. The repository
-grows only through runs and corrections by hand, so no timer prunes.
+run's status reads completed, through the repository's one connection, and then derives. One
+function of `app` prunes, derives, and logs, for the driver and for `App::prune`, which only
+tests call. A prune that fails is logged to the standard
+error by the run and the store's error, derives nothing, and fails nothing of the run. The
+derivation after a prune derives every marked scope in the order of their names, also after one
+that fails: `derive_every_marked` of the core returns each failure by its scope, and `app` logs
+one line for each, by the run, the scope, and the store's error. A scope that failed stays
+marked; a wave of a run of it derives it, as do a batch that holds it and the next prune. The
+next start derives every marked scope the same way, then does not start while one of them
+failed, and names each that failed. The repository grows only through runs and corrections by
+hand, so no timer prunes.
 
 A run starts at `POST /api/v1/runs` with a scope and, where it gives them, start ranges. The
 `Runner` of `core-app` begins it, and `app` drives it in a thread of its own, wave by wave: it asks

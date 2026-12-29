@@ -28,19 +28,22 @@ impl Core {
         }
     }
 
-    /// Derives each marked scope, in the order of their names
-    /// (API-subject-data-ends-after-absence §21).
-    /// `scout serve` calls it once it opened the repository, before it serves a request or starts
-    /// a run.
+    /// Derives each marked scope, in the order of their names, also after one that fails, and
+    /// returns each derivation that failed, by its scope; each such scope stays marked
+    /// (API-subject-data-ends-after-absence §21, §35). The core keeps no log: the caller logs or
+    /// reports what it returns. `scout serve` calls it once it opened the repository, before it
+    /// serves a request or starts a run, and after each prune.
     ///
     /// # Errors
     ///
-    /// Fails with the first derivation that fails; that scope and those after it stay marked.
-    pub fn derive_every_marked(&self) -> Result<(), StoreError> {
-        for scope in &self.repository.marked()? {
-            self.derive_marked(scope)?;
-        }
-        Ok(())
+    /// Fails where the marked scopes are not read; it then derives none.
+    pub fn derive_every_marked(&self) -> Result<Vec<(String, StoreError)>, StoreError> {
+        Ok(self
+            .repository
+            .marked()?
+            .into_iter()
+            .filter_map(|scope| self.derive_marked(&scope).err().map(|error| (scope, error)))
+            .collect())
     }
 
     /// The results of every domain module for the scope, derived from its observations and each
