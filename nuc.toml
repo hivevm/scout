@@ -67,10 +67,17 @@ not_gates = [".github/workflows/fuzz.yml"]
 # The lanes of a change by its paths (NUC-changes-take-three-lanes §1): a change of routine paths
 # alone gets no review, and one that touches a risky path gets a review of its design note first.
 # The template names no risky path, since its releases change its own files and a take-up is
-# normal; a project names its own risky paths.
+# normal; a project names its own risky paths. This project names its credential code: the key
+# file and the cipher, the credential routes, and the store of the sealed credentials
+# (SEC-credentials-sealed-in-sqlite). That code stays with the human and is never worked
+# unattended (DEV-agent-harness-of-three), so a change of it gets the review of its design first.
 [lanes]
 routine = [".devcontainer/devcontainer-lock.json"]
-risky = []
+risky = [
+  "crates/adapter-secrets-file/",
+  "crates/adapter-rest/src/credential.rs",
+  "crates/adapter-sqlite/src/credentials.rs",
+]
 
 # The checks the list does not carry, which nuc gate runs beside it: the self-tests of the scripts
 # under .agents/ and .github/scripts/, and ShellCheck on those scripts.
