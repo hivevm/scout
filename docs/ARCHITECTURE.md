@@ -266,10 +266,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   weak identifiers alone, and no sighting of a query has joined it, and founds no placeholder
   ([API-neighbours-end-at-their-endpoint §23](adr/API-neighbours-end-at-their-endpoint.md)). The
   topology reads the last two from what the inventory lists: the endpoint holds no identifier but
-  its `learned-mac`, and was asked at no address. So a neighbour that no run queries, whose MAC
-  address a switch learned, shows once; a report of it that names no chassis ID, such as one by
-  CDP, still founds a placeholder beside the endpoint. Any other report of a neighbour that no
-  device holds finds its placeholder by its strongest
+  its `learned-mac`, and was asked at no address. A sighting of a query whose subject names no
+  address and no identifier that recognizes a device, such as a virtual router MAC address alone,
+  leaves neither, so a report still ends at an endpoint that such a sighting joined. The collector
+  names each subject by the address asked, so no run sends one. So a neighbour that no run
+  queries, whose MAC address a switch learned, shows once; a report of it that names no chassis
+  ID, such as one by CDP, still founds a placeholder beside the endpoint. Any other report of a
+  neighbour that no device holds finds its placeholder by its strongest
   identifier that names exactly one placeholder, unless the two contradict, else joins the one
   founded first of those its identifiers name and it does not contradict, else founds one. A chassis
   ID both hold decides whether they contradict; else names that one protocol reported do, and names

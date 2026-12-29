@@ -177,8 +177,10 @@ fn far<'a>(report: &Report<'_>, devices: &Lookup<'a>, placeholders: &mut Placeho
 ///
 /// A device does not keep its sightings, so the endpoint reads both conditions from what the
 /// inventory lists: it holds no identifier but a `learned-mac`, and it was asked at no address. A
-/// sighting of a query, joined by a clause or by hand, brings the identifiers of its subject and of
-/// its answer, or the address it was asked at, which the device's history of addresses keeps.
+/// sighting of a query that the collector sends names the address it was asked at, which the
+/// device's history of addresses keeps. A sighting of a query whose subject names no address and
+/// no identifier that recognizes a device leaves neither, so a report still ends at an endpoint
+/// that such a sighting joined.
 fn endpoint<'a>(ids: &[Identifier], devices: &Lookup<'a>) -> Option<&'a Device> {
     let chassis_id = ids.iter().find(|id| id.kind == identifier::CHASSIS_ID)?;
     let learned = Identifier::of(identifier::LEARNED_MAC, &chassis_id.value);
