@@ -28,8 +28,8 @@ Candidates, for an ADR to weigh:
 
 - a split by hand of an endpoint from a device makes clause 5 skip that device for that MAC
   address, so the learned entries keep feeding the endpoint;
-- the endpoint keeps its identifier as a device no longer seen. The plan
-  `docs/plan/subject-data-lifetime/` decides against such a device: a device of which no
+- the endpoint keeps its identifier as a device no longer seen.
+  API-subject-data-ends-after-absence decides against such a device: a device of which no
   observation read into a sighting is stored leaves the inventory;
 - such a split is refused, and the operator corrects the device's interface instead.
 

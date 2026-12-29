@@ -1,7 +1,7 @@
 # A device that answers again before a derivation without it is told apart
 
-**Observed:** Under the plan `docs/plan/subject-data-lifetime/`, the subjects of a device end, so
-no stored observation reads into a sighting of it. Clause 37 of
+**Observed:** Under API-subject-data-ends-after-absence, the subjects of a device end, so no
+stored observation reads into a sighting of it. Clause 37 of
 [API-subject-data-ends-after-absence](../adr/API-subject-data-ends-after-absence.md) has it leave
 the devices at the first derivation without such an observation. Where the derivation after the
 prune fails, clause 35 leaves the scope marked, and the device stays in the inventory. When the

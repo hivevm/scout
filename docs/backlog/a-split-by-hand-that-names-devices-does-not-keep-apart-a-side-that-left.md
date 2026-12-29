@@ -1,6 +1,6 @@
 # A split by hand that names devices does not keep apart a side that left
 
-**Observed:** Under the plan `docs/plan/subject-data-lifetime/`, the operator splits two devices
+**Observed:** Under API-subject-data-ends-after-absence, the operator splits two devices
 by their device identifiers, such as `lab/serial=890:S` and `lab/serial=890:S~2`: one serial
 number at two addresses. The subject of one side then does not answer for longer than the
 retention and ends, so its device leaves the inventory. When that side answers again, its

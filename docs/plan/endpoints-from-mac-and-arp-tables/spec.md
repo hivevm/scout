@@ -218,15 +218,13 @@ recommendation a unless the bullet says otherwise.
     and its latest location, placed, until the switch's subjects end, one retention after its last
     answer. Then the endpoint and its link go, and its latest location is left and goes one
     retention later. The addresses a silent router resolves stay listed until the router's
-    subjects end likewise (the plan subject-data-lifetime, clauses 34, 37, and 39 of
-    API-subject-data-ends-after-absence);
+    subjects end likewise (clauses 34, 37, and 39 of API-subject-data-ends-after-absence);
   - an endpoint that a queried device shows to be itself by a serial number stays a second device
     until a merge by hand;
   - an endpoint leaves the devices, with its MAC address and the time it was first seen, once no
     entry in force names its MAC address; an entry of a switch that stays silent or is no longer
     asked stays in force until the switch's subjects end, one retention after its last answer
-    (points 22 and 25, as the plan subject-data-lifetime bounds them; clause 37 of
-    API-subject-data-ends-after-absence);
+    (points 22 and 25, as clauses 34 and 37 of API-subject-data-ends-after-absence bound them);
   - an endpoint that goes from address X to Y and back to X records one move, and a latest
     location gathers every address its device held at that port while the port stays;
   - the prune runs after a run alone, so a server that runs nothing keeps a move past its
