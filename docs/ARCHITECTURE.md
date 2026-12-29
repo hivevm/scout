@@ -455,7 +455,12 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   hold.
   The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex` and
-  `crates/simulator/recorded/zyxel-gs1915-26hpv2.v3.hex`.
+  `crates/simulator/recorded/zyxel-gs1915-26hpv2.v3.hex`. Each holds the switch's system, its
+  interfaces and addresses, its LLDP report of one neighbour that is not queried, its forwarding
+  table by Q-BRIDGE-MIB (learned entries in one VLAN), and its resolution table (entries of the
+  types `dynamic` and `other`). `recorded_zyxel_forwarding_table_gives_its_endpoints`, in
+  `crates/mod-inventory/tests/endpoints.rs` and in `crates/mod-topology/tests/forwarding.rs`,
+  pins the endpoints, the resolved addresses, and the links in the state derived they give.
 - **`fuzz`** — the cargo-fuzz targets of the parsers of device data, one per path of the seam of
   `adapter-snmp`, built and linted on stable with the workspace and run weekly on a pinned nightly
   by `.github/workflows/fuzz.yml`

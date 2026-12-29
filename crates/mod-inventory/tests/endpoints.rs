@@ -1278,3 +1278,116 @@ fn an_address_two_routers_resolve_is_listed_once_with_both_entries_in_either_ord
         assert_eq!(resolved(endpoint), expected, "order {n}: {endpoint:#?}");
     }
 }
+
+/// The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3, each by its file name.
+const RECORDINGS: [(&str, &str); 2] = [
+    (
+        "zyxel-gs1915-26hpv2.v2c.hex",
+        include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex"),
+    ),
+    (
+        "zyxel-gs1915-26hpv2.v3.hex",
+        include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v3.hex"),
+    ),
+];
+
+/// The observations of a recording, as `simulator record` wrote them, anonymized, in the order
+/// stored: each line that is no comment is one envelope in hex.
+fn recorded(recording: &str) -> Vec<Observation> {
+    recording
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let bytes: Vec<u8> = (0..line.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&line[i..i + 2], 16).unwrap())
+                .collect();
+            Observation::decode(bytes.as_slice()).unwrap()
+        })
+        .collect()
+}
+
+/// The payloads of the kind among the observations.
+fn payloads<M: Message + Default>(observations: &[Observation], kind: (&str, u32)) -> Vec<M> {
+    observations
+        .iter()
+        .filter(|o| o.kind == Some(Kind::of(kind.0, kind.1)))
+        .map(|o| M::decode(o.payload.as_slice()).unwrap())
+        .collect()
+}
+
+// Verifies: API-endpoints-continued-by-their-device G-5 G-10 Q-6
+/// What the Zyxel gives. It answers Q-BRIDGE-MIB: each forwarding entry names its VLAN, which
+/// BRIDGE-MIB leaves unknown, and each is learned. Each of the 17 MAC addresses it learned founds
+/// an endpoint, the chassis MAC address of its neighbour, which is not queried, among them. Its
+/// resolution table holds two entries of the type `dynamic`, each listed at its endpoint, and
+/// three of the type `other`, two of them without an address, which list nothing.
+#[test]
+fn recorded_zyxel_forwarding_table_gives_its_endpoints() {
+    let learned: Vec<String> = (0x02..=0x12)
+        .map(|n| format!("02:00:00:00:00:{n:02x}"))
+        .collect();
+    for (file, recording) in RECORDINGS {
+        let observations = recorded(recording);
+        let entries: Vec<Forwarding> = payloads(&observations, ("topology.forwarding", 1));
+        assert_eq!(entries.len(), 17, "{file}");
+        assert!(
+            entries.iter().all(|e| e.vlan == 1 && e.status == "learned"),
+            "{file}: {entries:#?}"
+        );
+        let table: Vec<Resolution> = payloads(&observations, ("net.resolution", 1));
+        assert_eq!(
+            table
+                .iter()
+                .map(|r| (r.r#type.as_str(), r.address.is_empty()))
+                .collect::<Vec<_>>(),
+            [
+                ("dynamic", false),
+                ("dynamic", false),
+                ("other", false),
+                ("other", true),
+                ("other", true),
+            ],
+            "{file}"
+        );
+
+        let devices = derive_after(&[], observations);
+        assert_eq!(
+            endpoints(&devices)
+                .into_iter()
+                .map(|(id, identifiers, _)| (id, identifiers))
+                .collect::<Vec<_>>(),
+            learned
+                .iter()
+                .map(|mac| (format!("lab/learned-mac={mac}"), learned_mac(mac)))
+                .collect::<Vec<_>>(),
+            "{file}"
+        );
+        // The switch and its endpoints.
+        assert_eq!(devices.len(), 18, "{file}: {devices:#?}");
+        let listed: Vec<(&str, &str, &str)> = devices
+            .iter()
+            .flat_map(|d| {
+                d.resolved
+                    .iter()
+                    .map(|r| (d.id.0.as_str(), r.address.as_str(), r.mac.as_str()))
+            })
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (
+                    "lab/learned-mac=02:00:00:00:00:0d",
+                    "192.0.2.4",
+                    "02:00:00:00:00:0d"
+                ),
+                (
+                    "lab/learned-mac=02:00:00:00:00:0f",
+                    "192.0.2.3",
+                    "02:00:00:00:00:0f"
+                ),
+            ],
+            "{file}"
+        );
+    }
+}

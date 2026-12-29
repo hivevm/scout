@@ -1127,3 +1127,85 @@ fn a_resolution_entry_makes_no_link() {
     let topology = seen.derive(&[a(), e, f()]);
     assert_eq!(topology.links, [], "{topology:#?}");
 }
+
+/// The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3, each by its file name.
+const RECORDINGS: [(&str, &str); 2] = [
+    (
+        "zyxel-gs1915-26hpv2.v2c.hex",
+        include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex"),
+    ),
+    (
+        "zyxel-gs1915-26hpv2.v3.hex",
+        include_str!("../../simulator/recorded/zyxel-gs1915-26hpv2.v3.hex"),
+    ),
+];
+
+/// The identifier the inventory gives the recorded switch, by its engine ID.
+const RECORDED: &str = "lab/engine-id=8000037a03020000000001";
+
+/// The observations of a recording, as `simulator record` wrote them, anonymized, in the order
+/// stored, and the devices the inventory lists from them: the switch, known by the identifiers its
+/// observations name, with the interfaces it recorded, and an endpoint of each MAC address it
+/// learned, `02:00:00:00:00:02` to `02:00:00:00:00:12`, as the twin of
+/// `recorded_zyxel_forwarding_table_gives_its_endpoints` in `crates/mod-inventory/tests/` pins
+/// them. A domain module derives no other's devices, so the test builds them.
+fn recorded(recording: &str) -> (Observations, Vec<Device>) {
+    let observations: Vec<Observation> = recording
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let bytes: Vec<u8> = (0..line.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&line[i..i + 2], 16).unwrap())
+                .collect();
+            Observation::decode(bytes.as_slice()).unwrap()
+        })
+        .collect();
+    let interface = Some(Kind::of(kinds::INTERFACE.0, kinds::INTERFACE.1));
+    let switch = Device {
+        id: DeviceId(RECORDED.into()),
+        scope: "lab".into(),
+        identifiers: observations[0].subject.clone(),
+        interfaces: observations
+            .iter()
+            .filter(|o| o.kind == interface)
+            .map(|o| Interface::decode(o.payload.as_slice()).unwrap())
+            .collect(),
+        ..Device::default()
+    };
+    let endpoints = (0x02..=0x12).map(|n| {
+        let mac = format!("02:00:00:00:00:{n:02x}");
+        endpoint(&format!("lab/learned-mac={mac}"), &mac)
+    });
+    let devices = std::iter::once(switch).chain(endpoints).collect();
+    (Observations(observations), devices)
+}
+
+// Verifies: ARC-forwarding-links-only-beyond-doubt G-9 Q-3 Q-6
+/// What the Zyxel's forwarding table gives: at each of its ports 1 and 2 a link in the state
+/// derived to the endpoint learned there. Its port 23, where it reports its neighbour, is an
+/// uplink and gives none, though it learned 15 MAC addresses, the neighbour's chassis MAC address
+/// among them. The neighbour stays the placeholder of the report, beside its endpoint.
+#[test]
+fn recorded_zyxel_forwarding_table_gives_its_endpoints() {
+    let learned = |n: u8| known(&format!("lab/learned-mac=02:00:00:00:00:{n:02x}"));
+    for (file, recording) in RECORDINGS {
+        let (seen, devices) = recorded(recording);
+        let topology = seen.derive(&devices);
+        assert_eq!(
+            links_in_the_state_derived(&topology),
+            [
+                (known(RECORDED), Some(1), learned(0x10), State::Derived),
+                (known(RECORDED), Some(2), learned(0x11), State::Derived),
+            ],
+            "{file}: {topology:#?}"
+        );
+        assert_eq!(topology.links.len(), 3, "{file}: {topology:#?}");
+        assert_eq!(topology.links[0].state, State::OneSided, "{file}");
+        assert_eq!(
+            topology.links[0].ends[1].device,
+            EndDevice::Placeholder("chassis-id:02:00:00:00:00:02".into()),
+            "{file}"
+        );
+    }
+}
