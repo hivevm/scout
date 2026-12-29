@@ -91,8 +91,9 @@ pub struct Parts {
     /// What the core stands on, made of the database: the database as it is. A test of the failing
     /// start hands a repository whose derivation fails (API-subject-data-ends-after-absence §21).
     pub repository: fn(Arc<SqliteRepository>) -> Arc<dyn Repository>,
-    /// How the driver prunes the database once each time a run completes: the database's own
-    /// prune. A test wraps it to see it run, or replaces it with one that fails.
+    /// How the driver prunes the database once each time a run completes, and [`App::prune`] each
+    /// time it is called: the database's own prune. A test wraps it to see it run, or replaces it
+    /// with one that fails.
     pub prune: Arc<Prune>,
     /// Where a prune that failed is logged, a derivation after a prune that failed, and how long
     /// the prune after a run and the derivation after it took: the standard error. A test counts
@@ -180,6 +181,7 @@ pub struct App {
     repository: Arc<SqliteRepository>,
     keyring: Arc<Keyring>,
     runs: Arc<dyn Runs>,
+    prune: Arc<Prune>,
     retention: Retention,
     log: Arc<Log>,
 }
@@ -223,7 +225,8 @@ impl App {
             observations: config.retention,
             moves: config.move_retention,
         };
-        let prune = Box::new(move || (parts.prune)(&pruned, retention));
+        let of_the_parts = parts.prune.clone();
+        let prune = Box::new(move || of_the_parts(&pruned, retention));
         let runner = Runner::new(
             repository.clone(),
             core.clone(),
@@ -243,6 +246,7 @@ impl App {
             repository,
             keyring,
             runs,
+            prune: parts.prune,
             retention,
             log: parts.log,
         })
@@ -265,15 +269,16 @@ impl App {
     /// than the move retention, and returns how many observations, latest locations, and moves it
     /// removed. Once that prune committed, it derives each marked scope, the scopes the prune
     /// marked among them, also after one that fails (API-subject-data-ends-after-absence §35). It
-    /// prunes and derives as the driver does after a run, and logs the same by the log of the
-    /// parts: a prune that failed, and each derivation that failed, which leaves its scope marked
-    /// and fails nothing of the prune.
+    /// prunes by the prune of the parts and derives as the driver does after a run, and logs the
+    /// same by the log of the parts: a prune that failed, after which it derives nothing and
+    /// returns its error, and each derivation that failed, which leaves its scope marked and fails
+    /// nothing of the prune.
     ///
     /// # Errors
     ///
-    /// Fails when the database does in the prune.
+    /// Fails when the prune of the parts does: when the database does in the prune.
     pub fn prune(&self) -> Result<usize, StoreError> {
-        let prune = || self.repository.prune(self.retention);
+        let prune = || (self.prune)(&self.repository, self.retention);
         run::prune_then_derive(&prune, &self.core, &*self.log, "", &Instant::now)
             .map(|(pruned, _)| pruned)
     }
