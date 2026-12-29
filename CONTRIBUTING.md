@@ -61,8 +61,9 @@ docs/adr/             # Architecture Decision Records (+ template): the template
 docs/plan/            # open work: feature specs and their tickets, deleted as they land
 .githooks/            # git hooks, the pinned shims of nuc: nothing lands on main locally; checks
                       # before a commit, a merge, and a push; their blob list nuc.blobs
-nuc.toml              # the minimum nuc the hooks need, the rules it runs: the hook/ rules and
-                      # the list of the template release; and the checks the list does not carry
+nuc.toml              # the minimum nuc the hooks need, the rules it runs: the hook/ rules, the
+                      # list of the template release, shell/sed-in-place, and
+                      # shell/grep-q-pipefail; and the checks the list does not carry
 Cargo.toml            # the Cargo workspace: its members, shared dependencies, and lints
 Cargo.lock            # the resolved versions of every crate, used with --locked
 crates/               # the crates: core-model, core-app, mod-*, adapter-*, app
@@ -113,9 +114,12 @@ its own repository, or another one only as `--root <dir>`, and a script other th
 refuses an argument it does not read; `enter_root` and `rest_args` of `.agents/lib/root.sh` do
 both for a script that takes `--root`. The declared ShellCheck lints each, and the review holds
 the rest. The rule `shell/mode` fails on a tracked script `scripts/*.sh` or
-`.agents/skills/<name>/*.sh` whose mode in the index is not 100755. A project's own scripts
-outside the paths of the clause are not bound by it, as its Latitude says; `shell/mode` and
-`boundary/core` still hold those under `scripts/`.
+`.agents/skills/<name>/*.sh` whose mode in the index is not 100755. The rule
+`shell/sed-in-place` fails on a `sed -i` without a suffix, and the rule `shell/grep-q-pipefail`
+on a pipe into `grep -q` under `pipefail`; both read the `.sh` files git lists and the files under
+`.githooks/` but its blob lists. A project's own scripts outside the paths of the clause are not
+bound by it, as its Latitude says; `shell/mode` and `boundary/core` still hold those under
+`scripts/`, and the two shell rules hold each one git lists as a `.sh` file.
 
 ## Dev Container
 
@@ -254,7 +258,9 @@ It runs the list `nuc` carries for the template release and the checks `nuc.toml
 `hooks/pin` fails on a hook that differs from its blob.
 Where `nuc` is installed, a hook needs one no older than the `minimum` of [`nuc.toml`](nuc.toml).
 Its `rules` turn on every `hook/` rule, none of which a project removes. They also turn on each
-rule of the list `nuc` carries for the template release, which `nuc gate` runs itself. Its
+rule of the list `nuc` carries for the template release, which `nuc gate` runs itself. They
+name `shell/sed-in-place` and `shell/grep-q-pipefail` as well, each of them off until the `rules`
+of `nuc.toml` name it. Its
 `[[check]]` tables declare the checks the list does not carry: ShellCheck on the scripts under
 `.agents/` and `.github/scripts/`, and their self-tests. The Dev Container installs
 `nuc` by its Feature, and CI by the Action of `hivevm/nuc-tools`; a project that pins actions by
