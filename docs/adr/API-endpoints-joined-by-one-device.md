@@ -77,7 +77,7 @@ promise the opposite: "an endpoint that is later queried keeps its identifier an
 
 Rounds 1 and 2 of the review of ticket 02 of the spec endpoints-from-mac-and-arp-tables found
 this limit, and the review of its ticket 07 found the move lost across the same change.
-`docs/ARCHITECTURE.md` names both as known limits. The design revision of 2026-12-28 put three
+`docs/ARCHITECTURE.md` named both as known limits. The design revision of 2026-12-28 put three
 options to the maintainer, and the maintainer chose (b) on 2026-12-28: the inventory continues the
 endpoint from its earlier results.
 
@@ -316,7 +316,9 @@ The alternatives of clauses 1 to 10, as API-endpoints-by-learned-mac weighed the
 - Negative: a device known by weak identifiers alone that joined an endpoint by clause 8, and
   answers later at an address it held not before, founds a second device while the list that
   founded the endpoint is in force. Every device known by weak identifiers alone does so at a new
-  address (G-5), and the operator merges the two by hand (G-13).
+  address (G-5), and the operator merges the two by hand (G-13). Where a clock that runs behind
+  stamps a second device's sighting before every sighting of the first, the second joins the
+  endpoint and the first founds a device of its own.
 - Negative: an endpoint is a device, and pruning deletes no device (API-derive-per-wave §8). Its
   MAC address stays listed after the endpoint left every table. Its resolved addresses go with their
   entries. The resolution list of a router that is silent or no longer asked stays in force, so
@@ -376,7 +378,7 @@ ADR (clause 10).
 The test `an_endpoint_kept_across_its_devices_first_query_records_its_move` of
 `crates/mod-topology/tests/moves.rs` cites ARC-moves-kept-by-the-topology. It pins that the
 topology keeps the latest location and records the move of an identifier that stays, which
-clause 11 gives it. It passes before clause 11 is implemented, since `mod-topology` reads the
+clause 11 gives it. It passed before clause 11 was implemented, since `mod-topology` reads the
 devices it is handed.
 
 **Not mechanically decidable:** that the inventory reads the entries through the function that
