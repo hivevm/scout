@@ -121,4 +121,8 @@ pub fn a_case_with_a_name_long_enough_for_rustfmt_to_break_its_signature_over_li
         cases_in(text, ": &dyn Repository)"),
         ["a_case_with_a_name_long_enough_for_rustfmt_to_break_its_signature_over_lines"]
     );
+    assert_eq!(
+        cases_in(text, "(repository: &dyn Repository)"),
+        ["a_case_with_a_name_long_enough_for_rustfmt_to_break_its_signature_over_lines"]
+    );
 }
