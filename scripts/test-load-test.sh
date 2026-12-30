@@ -13,13 +13,14 @@
 #     and starts two runs;
 #   - that the report names the duration, the devices per second, the time of the prune after each
 #     run and of the derivation after it, the observations stored, the size of the database, and
-#     the growth from run 1 to run 2, by kind;
+#     the growth from run 1 to run 2, by kind, each row of its table aligned;
 #   - that it stops the processes it started, and removes its work directory unless --work names
 #     one;
 #   - that it passes --endpoints to the simulator where LOAD_TEST_ENDPOINTS is set, and only there;
 #   - that it waits for the line of the prune after each run, where the server logs it late;
 #   - that a run whose API does not answer fails it at the deadline, as curl gives up on each call,
 #     and that a list of the devices or the links that gets no answer fails it;
+#   - that a run whose 'scout serve' ended fails it at once, not at the deadline;
 #   - that a step the API refuses, a run that does not complete within the deadline, a prune
 #     after a run that failed or whose line does not come within the deadline, a derivation after
 #     it that failed, in one scope or as a whole, and a limit of open files too low for the devices
@@ -108,6 +109,8 @@ case "$1 $2" in
   "token create") head -c 1000 /dev/zero > "$6"; echo "FAKE-token-of-the-stub" ;;
   "serve --config")
     echo "listening on 127.0.0.1:1"
+    # Ends once it logged that it listens, as a server that crashed.
+    [[ -n "${STUB_SCOUT_ENDS:-}" ]] && { echo "scout: the stub ends"; exit 0; }
     took() {
       echo "scout: the prune after the run run-1 took 12.500 ms, the derivation after it 0.034 ms"
       echo "scout: the prune after the run run-2 took 56.250 ms, the derivation after it 78.000 ms"
@@ -184,7 +187,12 @@ check "the report names the devices per second" holds "devices per second"
 check "the report names the time of the prune after each run" \
   test -n "$(grep -E '^prune after \(ms\) +12\.500 +56\.250$' <<< "$out")"
 check "the report names the time of the derivation after each prune" \
-  test -n "$(grep -E '^derivation after \(ms\) +0\.034 +78\.000$' <<< "$out")"
+  test -n "$(grep -E '^derivation after the prune \(ms\) +0\.034 +78\.000$' <<< "$out")"
+check "the line of the derivation is named by the prune, not by the run" \
+  test -z "$(grep -E '^derivation after \(ms\)' <<< "$out")"
+check "every row of the report's table has the same width of the label column" \
+  test "$(sed -n '/^Load test:/,/^$/{/^Load test:/d;/^$/d;p}' <<< "$out" |
+    awk '{ print length }' | sort -u | wc -l)" -eq 1
 check "the report names the observations stored of each run" \
   test -n "$(grep -E '^observations stored +15 +16$' <<< "$out")"
 check "the report names the size of the database of each run" \
@@ -250,7 +258,7 @@ check "the load test waits for the line of the prune after each run" test "$rc" 
 check "the report names the time of the prune logged after the run" \
   test -n "$(grep -E '^prune after \(ms\) +12\.500 +56\.250$' <<< "$out")"
 check "the report names the time of the derivation logged after the run" \
-  test -n "$(grep -E '^derivation after \(ms\) +0\.034 +78\.000$' <<< "$out")"
+  test -n "$(grep -E '^derivation after the prune \(ms\) +0\.034 +78\.000$' <<< "$out")"
 
 d="$(root silent)"
 STUB_NO_PRUNE_LINE=1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
@@ -274,6 +282,15 @@ STUB_RUNNING=1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
 check "a run that does not complete in time fails the load test" test "$rc" -eq 1
 check "the failure names the deadline" holds "run 1 did not complete within 1 s"
 check "the processes are stopped after the deadline too" stopped "$d"
+
+d="$(root ended)"
+STUB_SCOUT_ENDS=1 STUB_RUNNING=1 LOAD_TEST_RUN_DEADLINE_S=60 run "$d" --devices 3
+check "a run whose scout ended fails the load test" test "$rc" -eq 1
+check "the failure names the run and that scout ended" holds "scout ended before run 1 completed"
+check "the failure gives the tail of the log of scout" holds "scout: the stub ends"
+check "a run whose scout ended fails before its deadline" \
+  test -z "$(grep -F 'did not complete within' <<< "$out")"
+check "the processes are stopped after scout ended too" stopped "$d"
 
 d="$(root unanswered)"
 STUB_NO_ANSWER=/runs/run-1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3

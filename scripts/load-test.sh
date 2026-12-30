@@ -17,7 +17,9 @@
 # The report gives per run the duration, the devices per second, the time of the prune and of the
 # derivation after it, the targets done and failed, the devices and links the API lists, the
 # observations stored, and the size of the database, and then the growth from run 1 to run 2, by
-# kind. The run of 50,000 devices passes Q-5 where its first run takes at most four hours.
+# kind. Run 1's derivation, that of its last wave, lies inside its duration, before its status
+# reads completed, so the line "derivation after the prune (ms)" gives the derivation after the
+# prune alone. The run of 50,000 devices passes Q-5 where its first run takes at most four hours.
 #
 # It runs on a human's instruction, not in nuc gate or CI, since one run costs far more than a full
 # run of the checks: no table of nuc.toml declares it, which the Latitude of NUC-checks-run-by-nuc
@@ -38,7 +40,8 @@
 # the server has not logged within that time after the run, or a derivation after it that failed,
 # in one scope or as a whole. Each call of the API gives up after 60 s, by curl's --max-time: one
 # outside the wait for a run fails it then, and one in that wait is tried again until the run's
-# deadline, whose failure names the last call that failed. The duration of a run ends where its
+# deadline, whose failure names the last call that failed. Where 'scout serve' ended during that
+# wait, the load test fails at once, with the tail of its log. The duration of a run ends where its
 # status reads completed, and so leaves the prune out. LOAD_TEST_ENDPOINTS, from 0 to 255, is
 # passed to the simulator as --endpoints, which gives each device that many endpoints and the
 # tables that learn and resolve them; where it is not set, the simulator is started without the
@@ -258,8 +261,9 @@ run() {
   body="$(call POST /runs '{"scope":"load"}')"
   id="$(field "$body" id)"
   [[ -n "$id" ]] || fail "the run did not start: $body"
-  # A call that failed is tried again. Where the deadline fires, it names the last that failed by
-  # the last line of its error, the one of fail, which follows the one curl prints.
+  # A call that failed is tried again while scout runs. Where the deadline fires, it names the
+  # last that failed by the last line of its error, the one of fail, which follows the one curl
+  # prints.
   while :; do
     if ! status="$(call GET "/runs/$id" 2>&1)"; then
       echo "$status" >&2
@@ -267,6 +271,8 @@ run() {
       last=", the last call that failed: ${status#load-test.sh: }" status=""
     fi
     [[ "$(field "$status" state)" == completed ]] && break
+    kill -0 "$scout_pid" 2>/dev/null ||
+      fail "scout ended before run $n completed: $(tail -n 5 "$work/scout.log")"
     (($(now_ms) - started < RUN_DEADLINE_MS)) ||
       fail "run $n did not complete within $((RUN_DEADLINE_MS / 1000)) s$last"
     sleep 0.5
@@ -309,21 +315,24 @@ rate() { local r=$(($1 * 100000 / ($2 > 0 ? $2 : 1))); printf '%d.%02d' $((r / 1
 # seconds <ms> — the milliseconds as seconds, to one place.
 seconds() { printf '%d.%d' $(($1 / 1000)) $(($1 % 1000 / 100)); }
 
+# row <label> <run 1> <run 2> — a row of the report's table, its label as wide as the widest.
+row() { printf '%-31s %16s %16s\n' "$@"; }
+
 # shellcheck disable=SC2154 # run1_* and run2_* are set by run through printf -v
 {
   echo
   echo "Load test: $devices devices, seed $seed$each"
-  printf '%-22s %16s %16s\n' "" "run 1" "run 2"
-  printf '%-22s %16s %16s\n' "duration (s)" "$(seconds "$run1_ms")" "$(seconds "$run2_ms")"
-  printf '%-22s %16s %16s\n' "devices per second" "$(rate "$devices" "$run1_ms")" "$(rate "$devices" "$run2_ms")"
-  printf '%-22s %16s %16s\n' "prune after (ms)" "$run1_prune_ms" "$run2_prune_ms"
-  printf '%-22s %16s %16s\n' "derivation after (ms)" "$run1_derive_ms" "$run2_derive_ms"
-  printf '%-22s %16s %16s\n' "targets done" "$run1_done" "$run2_done"
-  printf '%-22s %16s %16s\n' "targets failed" "$run1_failed" "$run2_failed"
-  printf '%-22s %16s %16s\n' "devices listed" "$run1_devices" "$run2_devices"
-  printf '%-22s %16s %16s\n' "links listed" "$run1_links" "$run2_links"
-  printf '%-22s %16s %16s\n' "observations stored" "$run1_observations" "$run2_observations"
-  printf '%-22s %16s %16s\n' "database (bytes)" "$run1_bytes" "$run2_bytes"
+  row "" "run 1" "run 2"
+  row "duration (s)" "$(seconds "$run1_ms")" "$(seconds "$run2_ms")"
+  row "devices per second" "$(rate "$devices" "$run1_ms")" "$(rate "$devices" "$run2_ms")"
+  row "prune after (ms)" "$run1_prune_ms" "$run2_prune_ms"
+  row "derivation after the prune (ms)" "$run1_derive_ms" "$run2_derive_ms"
+  row "targets done" "$run1_done" "$run2_done"
+  row "targets failed" "$run1_failed" "$run2_failed"
+  row "devices listed" "$run1_devices" "$run2_devices"
+  row "links listed" "$run1_links" "$run2_links"
+  row "observations stored" "$run1_observations" "$run2_observations"
+  row "database (bytes)" "$run1_bytes" "$run2_bytes"
   echo
   echo "Growth from run 1 to run 2: $((run2_observations - run1_observations)) observations, $((run2_bytes - run1_bytes)) bytes"
   join -a2 -1 2 -2 2 -e 0 -o 0,1.1,2.1 \
