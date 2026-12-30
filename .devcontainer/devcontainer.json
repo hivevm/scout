@@ -37,17 +37,20 @@
     "index": "git config merge.adr-index.driver 'nuc hook merge-adr-index %O %A %B %S %X %Y'"
   },
 
-  // Runs inside the container once it is created. ShellCheck is installed from the base image's
-  // signed Debian archive, since nuc gate runs it on the shell scripts, locally as in CI; a gate
-  // without it fails. cargo-deny is built from crates.io at a pinned version
+  // Runs inside the container once it is created. ShellCheck comes from its release, since nuc
+  // gate runs it on the shell scripts, locally as in CI, and a gate without it fails; the release
+  // publishes no checksum file, so the SHA-256 is GitHub's digest of the asset, read on 2026-12-30
+  // and confirmed by sha256sum of one download. Debian's package would lag the release CI runs.
+  // cargo-deny is built from crates.io at a pinned version
   // (OPS-dev-container-with-nuc);
   // run in the workspace, cargo first installs the toolchain rust-toolchain.toml pins.
   // cargo-mutants, which the mutants sensor runs, is built after it in the same entry, since the
   // entries run side by side and the toolchain is installed once (OPS-mutants-as-declared-sensor).
   // gitleaks comes from its release, verified by the SHA-256 its checksum file publishes
-  // (SEC-secret-scan-as-declared-check). The CI job installs the same versions.
+  // (SEC-secret-scan-as-declared-check). The CI job installs the same versions, and
+  // .github/scripts/check-pins.sh holds them equal.
   "postCreateCommand": {
-    "shellcheck": "sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck",
+    "shellcheck": "set -e; d=$(mktemp -d); f=shellcheck-v0.11.0.linux.x86_64.tar.xz; curl -sSfL -o \"$d/$f\" https://github.com/koalaman/shellcheck/releases/download/v0.11.0/$f; echo \"8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  $d/$f\" | sha256sum -c -; tar -xJf \"$d/$f\" -C \"$d\" --strip-components=1 --wildcards '*/shellcheck'; sudo install -m 0755 \"$d/shellcheck\" /usr/local/bin/shellcheck; rm -rf \"$d\"",
     "cargo-tools": "cargo install --locked cargo-deny --version 0.22.3 && cargo install --locked cargo-mutants --version 27.1.0",
     "gitleaks": "set -e; d=$(mktemp -d); f=gitleaks_8.30.1_linux_x64.tar.gz; curl -sSfL -o \"$d/$f\" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$f; echo \"551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $d/$f\" | sha256sum -c -; tar -xzf \"$d/$f\" -C \"$d\" gitleaks; sudo install -m 0755 \"$d/gitleaks\" /usr/local/bin/gitleaks; rm -rf \"$d\""
   },

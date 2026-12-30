@@ -5,11 +5,13 @@
 # Each case copies the pins of this repository, rust-toolchain.toml, the Dev Container definition,
 # and the CI workflow, into a fixture directory, changes one pin, and runs the check against it.
 # The copy as it stands passes; a Rust version, a cargo-deny version, a cargo-mutants version, a
-# gitleaks version, or a gitleaks checksum that differs fails, and so does a pin that is missing.
+# gitleaks version, a gitleaks checksum, a ShellCheck version, or a ShellCheck checksum that
+# differs fails, and so does a pin that is missing.
 # A version of cargo-deny or cargo-mutants in a cache key or in a restore key of CI's cargo cache
 # that differs from CI's install line fails, a second key or a restore key after a blank line too,
 # and so does a cache key that names none or a cargo cache without restore-keys. A line beside or
-# after the restore-keys is no restore key. A checksum outside the gitleaks install is not read.
+# after the restore-keys is no restore key. A checksum outside the gitleaks install is not read as
+# gitleaks's.
 # A directory without rust-toolchain.toml or without a Dev Container definition passes with
 # nothing to compare. An argument it does not read exits 2.
 #
@@ -85,9 +87,39 @@ d="$(copy gitleaks)"
 change "$d" .devcontainer/devcontainer.json 's#download/v[0-9.]+/#download/v0.0.1/#'
 check "a gitleaks version that differs in the Dev Container fails" fails "$d"
 
+zeros=0000000000000000000000000000000000000000000000000000000000000000
+gitleaks_step='/- name: Install gitleaks/,/- name:/'
+shellcheck_step='/- name: Install ShellCheck/,/- name:/'
+
 d="$(copy sum)"
-change "$d" .github/workflows/checks.yml 's/[0-9a-f]{64}/0000000000000000000000000000000000000000000000000000000000000000/'
-check "a gitleaks checksum that differs in CI fails" fails "$d"
+change "$d" .github/workflows/checks.yml "${gitleaks_step}s/[0-9a-f]{64}/$zeros/"
+check "a gitleaks checksum that differs in CI fails" fails_naming "$d" "gitleaks checksum" "$zeros"
+
+d="$(copy shellcheck)"
+change "$d" .devcontainer/devcontainer.json \
+  's#shellcheck/releases/download/v[0-9.]+/#shellcheck/releases/download/v0.0.1/#'
+check "a ShellCheck version that differs in the Dev Container fails" \
+  fails_naming "$d" "ShellCheck version" "0.0.1"
+
+d="$(copy shellcheck-sum)"
+change "$d" .github/workflows/checks.yml "${shellcheck_step}s/[0-9a-f]{64}/$zeros/"
+check "a ShellCheck checksum that differs in CI fails" \
+  fails_naming "$d" "ShellCheck checksum" "$zeros"
+
+d="$(copy shellcheck-sum-container)"
+change "$d" .devcontainer/devcontainer.json "/^[[:space:]]*\"shellcheck\":/s/[0-9a-f]{64}/$zeros/"
+check "a ShellCheck checksum that differs in the Dev Container fails" \
+  fails_naming "$d" "ShellCheck checksum" "$zeros"
+
+d="$(copy shellcheck-missing-ci)"
+change "$d" .github/workflows/checks.yml \
+  "${shellcheck_step}{/- name: Install ShellCheck/!{/- name:/!d;};}"
+check "a ShellCheck pin missing from CI fails" fails_naming "$d" "ShellCheck version" "no pin"
+
+d="$(copy shellcheck-missing-container)"
+change "$d" .devcontainer/devcontainer.json '/^[[:space:]]*"shellcheck":/d'
+check "a ShellCheck pin missing from the Dev Container fails" \
+  fails_naming "$d" "ShellCheck checksum" "no pin"
 
 d="$(copy missing)"
 change "$d" .github/workflows/checks.yml '/cargo-deny --version/d'

@@ -2,7 +2,7 @@
 #
 # Pin check: the tool versions the Dev Container and CI install agree
 # (OPS-rust-toolchain-gated-by-nuc, OPS-dev-container-with-nuc, SEC-secret-scan-as-declared-check,
-# OPS-mutants-as-declared-sensor).
+# OPS-mutants-as-declared-sensor), and ShellCheck, which no ADR decides.
 #
 # The versions stand in several places by hand, since the CI job runs no script of its own and
 # the Dev Container installs at its creation. This check reads each and fails where two differ:
@@ -18,7 +18,10 @@
 #             and the install skips a tool the cache brought, so a stale key keeps the old binary;
 #   gitleaks  the release version and the SHA-256 of the gitleaks archive in
 #             .devcontainer/devcontainer.json and in .github/workflows/checks.yml, the SHA-256
-#             read in the "gitleaks" entry of the one and the gitleaks step of the other.
+#             read in the "gitleaks" entry of the one and the gitleaks step of the other;
+#   ShellCheck the release version and the SHA-256 of the ShellCheck archive in the same two, the
+#             SHA-256 read in the "shellcheck" entry of the one and the step "Install ShellCheck"
+#             of the other. Neither side takes ShellCheck from a package of its image.
 #
 # A pin it cannot find fails too, since a check that reads nothing passes on anything. Without
 # rust-toolchain.toml or without a Dev Container definition, the check has nothing to compare and
@@ -114,8 +117,16 @@ same "gitleaks checksum" \
   "$container" "$(within '/^[[:space:]]*"gitleaks":/' "$sum_re" "$container")" \
   "$workflow" "$(within '/- name: Install gitleaks/,/- name:/' "$sum_re" "$workflow")"
 
+version_re='.*koalaman\/shellcheck\/releases\/download\/v([0-9][0-9.]*)\/.*'
+same "ShellCheck version" "$container" "$(first "$version_re" "$container")" \
+  "$workflow" "$(first "$version_re" "$workflow")"
+same "ShellCheck checksum" \
+  "$container" "$(within '/^[[:space:]]*"shellcheck":/' "$sum_re" "$container")" \
+  "$workflow" "$(within '/- name: Install ShellCheck/,/- name:/' "$sum_re" "$workflow")"
+
 if ((errors)); then
   echo "Pin check FAILED ($errors finding(s))." >&2
   exit 1
 fi
-echo "Pin check passed: Rust $toolchain, cargo-deny, cargo-mutants, and gitleaks agree between the Dev Container and CI."
+echo "Pin check passed: Rust $toolchain, cargo-deny, cargo-mutants, gitleaks, and ShellCheck" \
+  "agree between the Dev Container and CI."
