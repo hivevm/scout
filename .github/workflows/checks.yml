@@ -10,8 +10,10 @@ name: Checks
 # (NUC-checks-run-by-nuc §2). With --verbose, nuc gate shows all each check and sensor printed,
 # for the reviewer. Each rule's 'nuc explain' text, or each script's header, says what it checks.
 #
-# Pure bash + coreutils — nothing is installed but nuc. ShellCheck, which a check of nuc.toml needs,
-# ships preinstalled on the GitHub-hosted runner image. The git hooks hand their work to nuc, and
+# The template's job installs nothing but nuc; this project's toolchain steps below add its tools.
+# ShellCheck, which the checks "ShellCheck" and "Own ShellCheck" of nuc.toml need, is one of them:
+# its step installs the release and checksum the Dev Container installs, not the package of the
+# runner image, whose release moves with the image. The git hooks hand their work to nuc, and
 # nuc gate runs the checks, so the job installs nuc first by the Action of hivevm/nuc-tools, which
 # verifies it against the checksums of its release and puts it on the PATH
 # (NUC-hooks-and-index-run-nuc §4).
@@ -36,8 +38,9 @@ name: Checks
 # declares its build, test, and lint commands as [[check]] tables, which the gate step runs. Where
 # it needs one, a gate job becomes a matrix, whose entries CONTRIBUTING.md then names as required
 # checks, such as 'checks (ubuntu-latest)'. A matrix runs every check of its job once per
-# entry, so its entries stay on Linux runners, where bash and ShellCheck are at hand, or the
-# project accepts the cost. The catalogue entry Toolchain of the propose-adr skill says how.
+# entry, so its entries stay on Linux x86_64 runners, where bash is at hand and the ShellCheck
+# step's archive runs, or the project accepts the cost. The catalogue entry Toolchain of the
+# propose-adr skill says how.
 #
 # The job is bounded by a timeout — a hung step would otherwise occupy a runner until the
 # platform's own six-hour limit — and the checkout runs with 'persist-credentials: false': the
@@ -95,8 +98,9 @@ jobs:
       # A project's toolchain is set up here, as steps before the gate step.
       # The Rust toolchain rust-toolchain.toml pins, cargo-deny and cargo-mutants at the versions
       # the Dev Container builds (OPS-rust-toolchain-gated-by-nuc, OPS-dev-container-with-nuc,
-      # OPS-mutants-as-declared-sensor), and gitleaks at the version and checksum the Dev Container
-      # installs (SEC-secret-scan-as-declared-check).
+      # OPS-mutants-as-declared-sensor), gitleaks at the version and checksum the Dev Container
+      # installs (SEC-secret-scan-as-declared-check), and ShellCheck the same way; no ADR decides
+      # it. .github/scripts/check-pins.sh holds the two sides equal.
       # The cache holds Cargo's registry, the built cargo-deny and
       # cargo-mutants, and the target directory, keyed by what decides their content.
       - name: Cache Cargo and the build
@@ -129,6 +133,21 @@ jobs:
             sha256sum -c -
           tar -xzf "$d/$f" -C "$d" gitleaks
           sudo install -m 0755 "$d/gitleaks" /usr/local/bin/gitleaks
+      # The step fails where the PATH finds another ShellCheck first, such as the image's package.
+      - name: Install ShellCheck
+        run: |
+          set -euo pipefail
+          d="$(mktemp -d)"
+          f=shellcheck-v0.11.0.linux.x86_64.tar.xz
+          curl -sSfL -o "$d/$f" \
+            "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/$f"
+          echo "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  $d/$f" |
+            sha256sum -c -
+          tar -xJf "$d/$f" -C "$d" --strip-components=1 --wildcards '*/shellcheck'
+          sudo install -m 0755 "$d/shellcheck" /usr/local/bin/shellcheck
+          command -v shellcheck
+          test "$(command -v shellcheck)" = /usr/local/bin/shellcheck
+          shellcheck --version
       # The checkout of a pull request is the merge of its head into the target, which the
       # sensors read as their head; the review binding sensor and the fixups check read the
       # pull request's own head.
