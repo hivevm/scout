@@ -97,6 +97,27 @@ use by_hand::ByHand;
 use placeholder::Placeholders;
 use port::{PortKey, key, resolve};
 
+/// The links each step examined, or the lookups of an index in their place, counted in the tests
+/// alone, which see by them that the work of a derivation grows linearly with the devices (Q-5).
+#[cfg(test)]
+pub(crate) mod probes {
+    use std::cell::Cell;
+    use std::thread::LocalKey;
+
+    thread_local! {
+        /// The links `Built::add_placed` examined for a link of the reports between the same two
+        /// devices.
+        pub(crate) static ADD_PLACED: Cell<usize> = const { Cell::new(0) };
+        /// The links `moves::listed` examined for the one whose evidence places an endpoint.
+        pub(crate) static LISTED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// Counts one link examined, or one lookup of an index.
+    pub(crate) fn count(counter: &'static LocalKey<Cell<usize>>) {
+        counter.with(|c| c.set(c.get() + 1));
+    }
+}
+
 /// The topology module.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Links;
@@ -435,6 +456,8 @@ struct Built {
     by_ends: HashMap<[EndKey; 2], usize>,
     ports: Vec<PortBuilding>,
     by_port: HashMap<EndKey, usize>,
+    /// The devices at the two ends of each link that reports give, in either order.
+    between: HashSet<[EndDevice; 2]>,
     /// The devices that report any neighbour.
     reporting: HashSet<EndDevice>,
     /// The links of endpoints that forwarding entries derive, in the order of their first entry.
@@ -502,11 +525,12 @@ impl Built {
         let interface = &placed.interface;
         let local = at(placed.switch, Some(interface));
         let remote = at(placed.far, placed.far_interface);
-        let reported = self.links.iter().any(|link| {
-            link.ends.iter().any(|e| e.device == local.device)
-                && link.ends.iter().any(|e| e.device == remote.device)
-        });
-        if reported {
+        #[cfg(test)]
+        probes::count(&probes::ADD_PLACED);
+        if self
+            .between
+            .contains(&[local.device.clone(), remote.device.clone()])
+        {
             return;
         }
         self.port(&local, &interface.description, Some(&remote.device));
@@ -555,6 +579,10 @@ impl Built {
         let remote_key = (remote.device.clone(), key(&remote.port));
         let mut ends = [local_key.clone(), remote_key.clone()];
         ends.sort();
+        self.between
+            .insert([local.device.clone(), remote.device.clone()]);
+        self.between
+            .insert([remote.device.clone(), local.device.clone()]);
         let index = *self.by_ends.entry(ends).or_insert_with(|| {
             self.links.push(Building {
                 ends: [local, remote],
@@ -798,4 +826,149 @@ impl Built {
 /// Whether two links join the same two ends, in either order.
 fn same_ends(one: &[EndKey; 2], other: &[EndKey; 2]) -> bool {
     (one[0] == other[0] && one[1] == other[1]) || (one[0] == other[1] && one[1] == other[0])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core_model::kinds::{forwarding_status, port_id};
+    use core_model::schema::topology::forwarding::v1::Forwarding;
+    use core_model::schema::topology::neighbor::v1::Port as Reported;
+    use core_model::{Kind, Source};
+
+    const ENDPOINTS: usize = 10;
+
+    fn address(i: usize) -> String {
+        format!("2001:db8::{:x}", i + 1)
+    }
+
+    /// The MAC address `e` of switch `i`: its own at 0, else that of its endpoint `e`, each
+    /// locally administered.
+    fn mac(i: usize, e: usize) -> String {
+        format!("02:00:00:{:02x}:{:02x}:{e:02x}", i >> 8, i & 0xff)
+    }
+
+    /// The switches, each with its address, its own MAC address, and the interfaces `ge1` to
+    /// `ge3`, and the endpoints the inventory founded from what they learned.
+    fn devices(count: usize) -> Vec<Device> {
+        let mut devices = Vec::new();
+        for i in 0..count {
+            devices.push(Device {
+                id: DeviceId(format!("s{i}")),
+                scope: "load".into(),
+                identifiers: vec![
+                    Identifier::of(identifier::ADDRESS, &address(i)),
+                    Identifier::of(identifier::MAC, &mac(i, 0)),
+                ],
+                interfaces: (1..=3)
+                    .map(|index| Interface {
+                        index,
+                        name: format!("ge{index}"),
+                        ..Interface::default()
+                    })
+                    .collect(),
+                ..Device::default()
+            });
+            devices.extend((1..=ENDPOINTS).map(|e| Device {
+                id: DeviceId(format!("s{i}e{e}")),
+                scope: "load".into(),
+                identifiers: vec![Identifier::of(identifier::LEARNED_MAC, &mac(i, e))],
+                ..Device::default()
+            }));
+        }
+        devices
+    }
+
+    /// One run over `count` switches: each but the first reports the one before it as its
+    /// neighbour, at its own `ge1` and that one's `ge2`, and each learned its endpoints at `ge3`.
+    fn observations(count: usize) -> Vec<Observation> {
+        let mut observations = Vec::new();
+        let mut add = |i: usize, kind: (&str, u32), payload: Vec<u8>| {
+            let n = observations.len();
+            observations.push(Observation {
+                id: format!("o{n}"),
+                source: Some(Source {
+                    collector: "c1".into(),
+                    adapter: "test".into(),
+                    run: "r1".into(),
+                }),
+                observed_at_ms: 1_000,
+                scope: "load".into(),
+                subject: vec![Identifier::of(identifier::ADDRESS, &address(i))],
+                kind: Some(Kind::of(kind.0, kind.1)),
+                complete: true,
+                payload,
+            });
+        };
+        let named = |id: &str| Reported {
+            id: id.into(),
+            id_type: port_id::INTERFACE_NAME.into(),
+            ..Reported::default()
+        };
+        for i in 0..count {
+            if i > 0 {
+                let neighbor = Neighbor {
+                    protocol: "p1".into(),
+                    local_port: Some(named("ge1")),
+                    management_addresses: vec![address(i - 1)],
+                    port: Some(named("ge2")),
+                    ..Neighbor::default()
+                };
+                add(i, kinds::NEIGHBOR, neighbor.encode_to_vec());
+            }
+            for e in 1..=ENDPOINTS {
+                let entry = Forwarding {
+                    mac: mac(i, e),
+                    interface_index: 3,
+                    bridge_port: 3,
+                    vlan: 0,
+                    status: forwarding_status::LEARNED.into(),
+                };
+                add(i, kinds::FORWARDING, entry.encode_to_vec());
+            }
+        }
+        observations
+    }
+
+    /// The links `Built::add_placed` and `moves::listed` examined in one derivation over `count`
+    /// switches, after asserting what it derived: a link of the reports between each two
+    /// neighbouring switches, and a link of forwarding entries and a location for each endpoint.
+    fn examined(count: usize) -> (usize, usize) {
+        probes::ADD_PLACED.set(0);
+        probes::LISTED.set(0);
+        let topology = links(&observations(count), &devices(count), &Topology::default());
+        let derived = topology
+            .links
+            .iter()
+            .filter(|l| l.state == State::Derived)
+            .count();
+        assert_eq!(
+            (topology.links.len() - derived, derived),
+            (count - 1, count * ENDPOINTS)
+        );
+        assert_eq!(topology.locations.len(), count * ENDPOINTS);
+        (probes::ADD_PLACED.get(), probes::LISTED.get())
+    }
+
+    // Verifies: Q-5
+    #[test]
+    fn placing_twice_the_endpoints_examines_at_most_two_and_a_half_times_the_links() {
+        let (small, _) = examined(50);
+        let (large, _) = examined(100);
+        assert!(
+            small > 0 && large * 2 <= small * 5,
+            "{small} links examined for 50 switches, {large} for 100"
+        );
+    }
+
+    // Verifies: Q-5
+    #[test]
+    fn locating_twice_the_endpoints_examines_at_most_two_and_a_half_times_the_links() {
+        let (_, small) = examined(50);
+        let (_, large) = examined(100);
+        assert!(
+            small > 0 && large * 2 <= small * 5,
+            "{small} links examined for 50 switches, {large} for 100"
+        );
+    }
 }
