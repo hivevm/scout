@@ -1297,6 +1297,43 @@ fn the_check_finds_a_mac_beside_a_made_up_mapped_address() {
 }
 
 // Verifies: Q-6
+/// An IPv6 address not made up that ends in `::`, as one whose last groups are zero is written, is
+/// found as the IPv6 address it is.
+#[test]
+fn the_check_finds_an_address_that_ends_in_a_double_colon() {
+    let found = suspicious(&of_addresses(&[], &["fe80:1::"])).join("\n");
+    assert!(
+        found.contains("the IPv6 address fe80:1::"),
+        "fe80:1:: is not found as an address in:\n{found}"
+    );
+}
+
+// Verifies: Q-6
+/// An address not made up is found after a made-up one in the same value, IPv4 and IPv6 alike.
+#[test]
+fn the_check_finds_an_address_after_a_made_up_one() {
+    for (value, shape) in [
+        ("192.0.2.1 198.51.100.1", "the IPv4 address 198.51.100.1"),
+        ("2001:db8::1 fe80::5:7", "the IPv6 address fe80::5:7"),
+    ] {
+        let found = suspicious(&of_addresses(&[], &[value])).join("\n");
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+}
+
+// Verifies: Q-6
+/// The made-up forms of an address that ends in `::` are found as nothing: the check finds what it
+/// finds of the same observations without them.
+#[test]
+fn the_check_finds_nothing_in_a_made_up_address_that_ends_in_a_double_colon() {
+    let without = suspicious(&of_addresses(&[], &[]));
+    for value in ["2001:db8::", "::", "fe80::", "2001:db8:: 192.0.2.1"] {
+        let found = suspicious(&of_addresses(&[], &[value]));
+        assert_eq!(found, without, "{value} is found");
+    }
+}
+
+// Verifies: Q-6
 /// The made-up virtual MACs are `00:00:5e:00:01:01` to `00:00:5e:00:01:ff`, the 255 virtual MACs
 /// that VRRP for IPv4 has; one more is refused, not wrapped.
 #[test]

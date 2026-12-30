@@ -930,10 +930,20 @@ fn real_looking(raw: &str) -> Option<String> {
             return Some(format!("hex digits {piece} not of a made-up MAC"));
         }
     }
-    // A leading `::` is part of an IPv6 address, such as `::1` or `::ffff:192.0.2.1`.
-    let words = raw.split(' ').map(|word| match word.strip_prefix("::") {
-        Some(_) => word.trim_end_matches(|c: char| ":.-".contains(c)),
-        None => word.trim_matches(|c: char| ":.-".contains(c)),
+    // A leading or a trailing `::` is part of an IPv6 address, such as `::1`, `::ffff:192.0.2.1`,
+    // or `2001:db8::`.
+    let words = raw.split(' ').map(|word| {
+        let punctuation = |c: char| ":.-".contains(c);
+        let word = if word.starts_with("::") {
+            word
+        } else {
+            word.trim_start_matches(punctuation)
+        };
+        if word.ends_with("::") {
+            word
+        } else {
+            word.trim_end_matches(punctuation)
+        }
     });
     // An IPv4-mapped address written in hex, such as `::ffff:c633:6407`, is no MAC: the MAC
     // shapes are read in the other words of the token.
@@ -958,9 +968,12 @@ fn real_looking(raw: &str) -> Option<String> {
         let [a, b, c, _] = v4.octets();
         v4.is_unspecified() || [[192, 0, 2], [169, 254, 0], [127, 0, 0]].contains(&[a, b, c])
     };
+    // Every word is read: an address not made up may follow a made-up one in the same token.
     for word in words {
-        if let Ok(v4) = word.parse::<Ipv4Addr>() {
-            return (!made_v4(v4)).then(|| format!("the IPv4 address {word}"));
+        if let Ok(v4) = word.parse::<Ipv4Addr>()
+            && !made_v4(v4)
+        {
+            return Some(format!("the IPv4 address {word}"));
         }
         if word.matches(':').count() >= 2
             && let Ok(v6) = word.parse::<Ipv6Addr>()
@@ -975,7 +988,9 @@ fn real_looking(raw: &str) -> Option<String> {
                         || v6.segments()[..7] == [0xfe80, 0, 0, 0, 0, 0, 0]
                 }
             };
-            return (!made).then(|| format!("the IPv6 address {word}"));
+            if !made {
+                return Some(format!("the IPv6 address {word}"));
+            }
         }
     }
     None
