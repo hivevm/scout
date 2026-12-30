@@ -933,7 +933,8 @@ fn real_looking(raw: &str) -> Option<String> {
     // A leading `::` is part of an IPv6 address, such as `::1` or `::ffff:192.0.2.1`. A trailing
     // `::` is too, such as `fe80:1::`, but the trimmed word may be an address or the piece of a
     // MAC, such as `198.51.100.1::`: each word is read trimmed, and one that ends in `::` is read
-    // with it as well.
+    // with it as well. The `.` and `-` after a trailing `::`, as at the end of a sentence, such as
+    // `fe80:1::.`, are trimmed off the word read with it.
     let words = raw.split(' ').map(|word| {
         let punctuation = |c: char| ":.-".contains(c);
         let word = if word.starts_with("::") {
@@ -941,9 +942,10 @@ fn real_looking(raw: &str) -> Option<String> {
         } else {
             word.trim_start_matches(punctuation)
         };
+        let kept = word.trim_end_matches(['.', '-']);
         (
             word.trim_end_matches(punctuation),
-            word.ends_with("::").then_some(word),
+            kept.ends_with("::").then_some(kept),
         )
     });
     // An IPv4-mapped address written in hex, such as `::ffff:c633:6407`, is no MAC: the MAC
