@@ -36,7 +36,9 @@
 # the simulator opens a socket per device. A run that does not complete within five hours, or
 # LOAD_TEST_RUN_DEADLINE_S, fails it, and so does a prune after a run that failed, or whose line
 # the server has not logged within that time after the run, or a derivation after it that failed,
-# in one scope or as a whole. The duration of a run ends where its
+# in one scope or as a whole. Each call of the API gives up after 60 s, by curl's --max-time: one
+# outside the wait for a run fails it then, and one in that wait is tried again until the run's
+# deadline, whose failure names the last call that failed. The duration of a run ends where its
 # status reads completed, and so leaves the prune out. LOAD_TEST_ENDPOINTS, from 0 to 255, is
 # passed to the simulator as --endpoints, which gives each device that many endpoints and the
 # tables that learn and resolve them; where it is not set, the simulator is started without the
@@ -204,12 +206,22 @@ listening="$(wait_line "$work/scout.log" "$scout_pid" '^listening on ' 60)" ||
 api="http://${listening#listening on }/api/v1"
 echo "==> scout serves $api"
 
-# call <method> <path> [body] — the body of the API's answer; fails on a status of 300 or more.
+# The seconds a call of the API may take before curl gives up on it.
+CALL_LIMIT_S=60
+
+# call <method> <path> [body] — the body of the API's answer; fails on a status of 300 or more,
+# and on an answer that does not come within CALL_LIMIT_S.
 call() {
   local args=(-sS -X "$1" -H "Authorization: Bearer $token" -w '\n%{http_code}')
+  args+=(--max-time "$CALL_LIMIT_S")
   [[ -n "${3:-}" ]] && args+=(-H 'Content-Type: application/json' --data-binary "$3")
   local out code
-  out="$(curl "${args[@]}" "$api$2")" || fail "$1 $2 did not reach the API"
+  out="$(curl "${args[@]}" "$api$2")"
+  case $? in
+    0) ;;
+    28) fail "$1 $2 got no answer within $CALL_LIMIT_S s" ;;
+    *) fail "$1 $2 did not reach the API" ;;
+  esac
   code="${out##*$'\n'}"
   ((code < 300)) || fail "$1 $2 answered $code: ${out%$'\n'*}"
   printf '%s\n' "${out%$'\n'*}"
@@ -240,16 +252,21 @@ size_of() {
 
 # run <n> — starts a run, waits for it and the prune after it, and keeps its numbers as run<n>_*.
 run() {
-  local n="$1" started body id status ended pruned ms failed
+  local n="$1" started body id status ended pruned ms failed last=""
   echo "==> run $n"
   started="$(now_ms)"
   body="$(call POST /runs '{"scope":"load"}')"
   id="$(field "$body" id)"
   [[ -n "$id" ]] || fail "the run did not start: $body"
+  # A call that failed is tried again, and the last one is named where the deadline fires.
   while :; do
-    status="$(call GET "/runs/$id")"
+    if ! status="$(call GET "/runs/$id" 2>&1)"; then
+      echo "$status" >&2
+      last=", the last call: ${status#load-test.sh: }" status=""
+    fi
     [[ "$(field "$status" state)" == completed ]] && break
-    (($(now_ms) - started < RUN_DEADLINE_MS)) || fail "run $n did not complete within $((RUN_DEADLINE_MS / 1000)) s"
+    (($(now_ms) - started < RUN_DEADLINE_MS)) ||
+      fail "run $n did not complete within $((RUN_DEADLINE_MS / 1000)) s$last"
     sleep 0.5
   done
   ended="$(now_ms)"

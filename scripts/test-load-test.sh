@@ -18,6 +18,7 @@
 #     one;
 #   - that it passes --endpoints to the simulator where LOAD_TEST_ENDPOINTS is set, and only there;
 #   - that it waits for the line of the prune after each run, where the server logs it late;
+#   - that a run whose API does not answer fails it at the deadline, as curl gives up on each call;
 #   - that a step the API refuses, a run that does not complete within the deadline, a prune
 #     after a run that failed or whose line does not come within the deadline, a derivation after
 #     it that failed, in one scope or as a whole, and a limit of open files too low for the devices
@@ -49,10 +50,11 @@ exit 0
 EOF
 cat > "$stub/curl" <<'EOF'
 #!/usr/bin/env bash
-method="" body="" url=""
+method="" body="" url="" limit=""
 while (($#)); do
   case "$1" in
     -X) method="$2"; shift 2 ;;
+    --max-time) limit="$2"; shift 2 ;;
     --data-binary) body="$2"; shift 2 ;;
     -H | -w) shift 2 ;;
     -*) shift ;;
@@ -71,6 +73,11 @@ case "$method $path" in
     if [[ -n "${STUB_REFUSE_RUN:-}" ]]; then answer 409 '{"error":"refused"}'
     else answer 202 "{\"id\":\"run-$n\",\"state\":\"running\"}"; fi ;;
   "GET /runs/run-"*)
+    # No answer: curl gives up at the limit the call sets, with its exit code 28, or never.
+    if [[ -n "${STUB_NO_ANSWER:-}" ]]; then
+      [[ -n "$limit" ]] && exit 28
+      exec sleep 600
+    fi
     run="\"id\":\"${path#/runs/}\",\"scope\":\"load\",\"credentials_not_opened\":[]"
     if [[ -n "${STUB_RUNNING:-}" ]]; then
       answer 200 "{\"done\":[],\"failed\":[],\"open\":[\"127.1.0.1\"],$run,\"state\":\"running\"}"
@@ -135,12 +142,13 @@ EOF
   echo "$d"
 }
 
-# run <root> [args...] — the load test on the root with the stubs; sets out, rc, and calls.
+# run <root> [args...] — the load test on the root with the stubs; sets out, rc, and calls. The
+# bound of 120 s only ends a run that hangs, which exits 124 then.
 run() {
   local d="$1"
   shift
   : > "$d.log"; : > "$d.pids"; rm -f "$d.census" "$d.log.runs"
-  out="$(env -u CARGO_TARGET_DIR STUB_LOG="$d.log" STUB_PIDS="$d.pids" STUB_CENSUS="$d.census" \
+  out="$(timeout 120 env -u CARGO_TARGET_DIR STUB_LOG="$d.log" STUB_PIDS="$d.pids" STUB_CENSUS="$d.census" \
     PATH="$stub:$bare" TMPDIR="$work" bash "$SCRIPT" --root "$d" "$@" 2>&1)"; rc=$?
   calls="$(cat "$d.log")"
 }
@@ -262,6 +270,15 @@ STUB_RUNNING=1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
 check "a run that does not complete in time fails the load test" test "$rc" -eq 1
 check "the failure names the deadline" holds "run 1 did not complete within 1 s"
 check "the processes are stopped after the deadline too" stopped "$d"
+
+d="$(root unanswered)"
+STUB_NO_ANSWER=1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
+check "a run whose API does not answer fails the load test at its deadline" test "$rc" -eq 1
+check "the failure names the run and the call that got no answer" \
+  holds "run 1 did not complete within 1 s, the last call: GET /runs/run-1 got no answer"
+check "a call that got no answer is tried again" \
+  test "$(grep -c '^GET /runs/run-1 ' <<< "$calls")" -gt 1
+check "the processes are stopped after a call without an answer too" stopped "$d"
 
 d="$(root nofiles)"
 out="$( (ulimit -n 1000 && env -u CARGO_TARGET_DIR PATH="$stub:$bare" STUB_LOG="$d.log" bash "$SCRIPT" --root "$d" --devices 1000) 2>&1)"; rc=$?
