@@ -109,8 +109,11 @@ case "$1 $2" in
   "token create") head -c 1000 /dev/zero > "$6"; echo "FAKE-token-of-the-stub" ;;
   "serve --config")
     echo "listening on 127.0.0.1:1"
-    # Ends once it logged that it listens, as a server that crashed.
-    [[ -n "${STUB_SCOUT_ENDS:-}" ]] && { echo "scout: the stub ends"; exit 0; }
+    # Ends once the run was started, as a server that crashed during the run.
+    if [[ -n "${STUB_SCOUT_ENDS:-}" ]]; then
+      until grep -q '^POST /runs ' "$STUB_LOG"; do sleep 0.1; done
+      echo "scout: the stub ends"; exit 0
+    fi
     took() {
       echo "scout: the prune after the run run-1 took 12.500 ms, the derivation after it 0.034 ms"
       echo "scout: the prune after the run run-2 took 56.250 ms, the derivation after it 78.000 ms"
