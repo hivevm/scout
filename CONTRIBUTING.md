@@ -30,7 +30,8 @@ Authority runs **specification → accepted ADRs → task**
    ([Git hooks](#git-hooks)). Its declared self-tests need bash 4.4 or later and coreutils, already
    in the Dev Container. The checks `ShellCheck` and `Own ShellCheck` of
    [`nuc.toml`](nuc.toml) additionally need [ShellCheck](https://www.shellcheck.net), which the
-   Dev Container installs and CI's runner ships; elsewhere they fail until it is installed.
+   Dev Container and CI install from its release, at the version and checksum
+   `.github/scripts/check-pins.sh` holds equal; elsewhere they fail until it is installed.
    On macOS, whose bash is 3.2, install a current one, such as Homebrew's. On Windows the
    template's scripts and `nuc` run under Git Bash in a clone made with
    `git clone -c core.symlinks=true`, so that `.claude/skills/` holds links and not copies; links
