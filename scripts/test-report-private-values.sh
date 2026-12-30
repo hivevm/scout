@@ -337,7 +337,7 @@ out="$(build "config nodot x" 2>&1)"; rc=$?
 fault "a step config whose config fails" \
   "fixture own-config of the case 'a made-up case': its 'git config nodot x' failed" "$out" "$rc"
 d="$(repo own-merge)" || exit 2
-out="$(broken '* merge *' build "merge m.txt x")"; rc=$?
+out="$(broken '* merge -q *' build "merge m.txt x")"; rc=$?
 fault "a step merge whose merge fails" "fixture own-merge of the case 'a made-up case': its \
 'git merge -q --no-ff --no-commit side' failed" "$out" "$rc"
 # The merge of the step conflict that stops on its conflict is no fault; one that does not is.
@@ -347,7 +347,7 @@ check "a step conflict whose merge stops on the conflict goes on${out:+: $out}" 
 check "a step conflict whose merge stops on the conflict writes base.txt" \
   test "$(cat "$d/base.txt")" == settled
 d="$(repo own-unmerged)" || exit 2
-out="$(broken '* merge *' build "conflict settled")"; rc=$?
+out="$(broken '* merge -q *' build "conflict settled")"; rc=$?
 fault "a step conflict whose merge fails otherwise" "fixture own-unmerged of the case \
 'a made-up case': its 'git merge -q side' did not stop on the conflict in base.txt" "$out" "$rc"
 unset case_name
