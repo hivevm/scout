@@ -113,14 +113,14 @@ bash floor `.agents/lib/bash.sh` first, a self-test through `.agents/lib/selftes
 its own repository, or another one only as `--root <dir>`, and a script other than a self-test
 refuses an argument it does not read; `enter_root` and `rest_args` of `.agents/lib/root.sh` do
 both for a script that takes `--root`. The declared ShellCheck lints each, and the review holds
-the rest. The rule `shell/mode` fails on a tracked script `scripts/*.sh` or
-`.agents/skills/<name>/*.sh` whose mode in the index is not 100755. The rule
-`shell/sed-in-place` fails on a `sed -i` without a suffix, and the rule `shell/grep-q-pipefail`
-on a pipe into `grep -q` under `pipefail`; both read the `.sh` files git lists and the files under
-`.githooks/` but its blob lists. A project's own scripts outside the paths of the clause are not
-bound by it, as its Latitude says; `shell/mode` and `boundary/core` still hold those under
-`scripts/`, and `shell/sed-in-place` and `shell/grep-q-pipefail` hold each one git lists as a
-`.sh` file.
+the rest. The rule `shell/mode` fails on a tracked script `scripts/*.sh`,
+`.agents/skills/<name>/*.sh`, or `.github/scripts/*.sh` whose mode in the index is not 100755.
+The rule `shell/sed-in-place` fails on a `sed -i` without a suffix, and the rule
+`shell/grep-q-pipefail` on a pipe into `grep -q` under `pipefail`; both read the `.sh` files git
+lists and the files under `.githooks/` but its blob lists. A project's own scripts outside the
+paths of the clause are not bound by it, as its Latitude says; `shell/mode` and `boundary/core`
+still hold those under `scripts/`, and `shell/sed-in-place` and `shell/grep-q-pipefail` hold
+each one git lists as a `.sh` file.
 
 ## Dev Container
 
