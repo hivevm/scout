@@ -1,7 +1,8 @@
 # The nuc the git hooks hand their work to (NUC-hooks-and-index-run-nuc §3): the minimum release,
 # at least the one the shims under .githooks/ come from, and the rules it runs: every hook/ rule of
-# it, none of which a project removes, and each rule of the list nuc carries for the template
-# release.
+# it, none of which a project removes; each rule of the list nuc carries for the template release;
+# and shell/sed-in-place and shell/grep-q-pipefail, which that list does not carry, each off until
+# the rules below name it.
 minimum = "0.16.2"
 rules = [
   "boundary/core",
