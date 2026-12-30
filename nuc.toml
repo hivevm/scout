@@ -3,7 +3,7 @@
 # it, none of which a project removes; each rule of the list nuc carries for the template release;
 # and shell/sed-in-place and shell/grep-q-pipefail, which that list does not carry, each off until
 # the rules below name it.
-minimum = "0.16.2"
+minimum = "0.16.7"
 rules = [
   "boundary/core",
   "budget/list",
