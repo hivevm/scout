@@ -212,8 +212,8 @@ CALL_LIMIT_S=60
 # call <method> <path> [body] — the body of the API's answer; fails on a status of 300 or more,
 # and on an answer that does not come within CALL_LIMIT_S.
 call() {
-  local args=(-sS -X "$1" -H "Authorization: Bearer $token" -w '\n%{http_code}')
-  args+=(--max-time "$CALL_LIMIT_S")
+  local args=(-sS -X "$1" -H "Authorization: Bearer $token" -w '\n%{http_code}'
+    --max-time "$CALL_LIMIT_S")
   [[ -n "${3:-}" ]] && args+=(-H 'Content-Type: application/json' --data-binary "$3")
   local out code
   out="$(curl "${args[@]}" "$api$2")"
@@ -252,17 +252,19 @@ size_of() {
 
 # run <n> — starts a run, waits for it and the prune after it, and keeps its numbers as run<n>_*.
 run() {
-  local n="$1" started body id status ended pruned ms failed last=""
+  local n="$1" started body id status ended pruned ms failed device_page link_page last=""
   echo "==> run $n"
   started="$(now_ms)"
   body="$(call POST /runs '{"scope":"load"}')"
   id="$(field "$body" id)"
   [[ -n "$id" ]] || fail "the run did not start: $body"
-  # A call that failed is tried again, and the last one is named where the deadline fires.
+  # A call that failed is tried again. Where the deadline fires, it names the last that failed by
+  # the last line of its error, the one of fail, which follows the one curl prints.
   while :; do
     if ! status="$(call GET "/runs/$id" 2>&1)"; then
       echo "$status" >&2
-      last=", the last call: ${status#load-test.sh: }" status=""
+      status="${status##*$'\n'}"
+      last=", the last call that failed: ${status#load-test.sh: }" status=""
     fi
     [[ "$(field "$status" state)" == completed ]] && break
     (($(now_ms) - started < RUN_DEADLINE_MS)) ||
@@ -287,8 +289,12 @@ run() {
     fail "the derivation after run $n: ${failed#scout: }"
   printf -v "run${n}_done" '%s' "$(count_list "$status" "done")"
   printf -v "run${n}_failed" '%s' "$(grep -o '"target":' <<<"$status" | wc -l)"
-  printf -v "run${n}_devices" '%s' "$(field "$(call GET '/devices?limit=1')" total)"
-  printf -v "run${n}_links" '%s' "$(field "$(call GET '/links?limit=1')" total)"
+  # A call in a command substitution fails only its subshell, so its failure ends the load test
+  # here.
+  device_page="$(call GET '/devices?limit=1')" || exit 1
+  link_page="$(call GET '/links?limit=1')" || exit 1
+  printf -v "run${n}_devices" '%s' "$(field "$device_page" total)"
+  printf -v "run${n}_links" '%s' "$(field "$link_page" total)"
   "$bin/simulator" census --database "$db" >"$work/census-$n.txt" || fail "the census failed"
   printf -v "run${n}_observations" '%s' "$(sed -n 's/^\([0-9]*\) total$/\1/p' "$work/census-$n.txt")"
   printf -v "run${n}_bytes" '%s' "$(size_of "$db")"
