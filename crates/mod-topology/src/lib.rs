@@ -97,8 +97,9 @@ use by_hand::ByHand;
 use placeholder::Placeholders;
 use port::{PortKey, key, resolve};
 
-/// The links each step examined, or the lookups of an index in their place, counted in the tests
-/// alone, which see by them that the work of a derivation grows linearly with the devices (Q-5).
+/// The links each step examined, or one per lookup of an index in their place, counted in the
+/// tests alone (Q-5). The tests see by them the scans that count each link; a scan that counts
+/// nothing passes them.
 #[cfg(test)]
 pub(crate) mod probes {
     use std::cell::Cell;
