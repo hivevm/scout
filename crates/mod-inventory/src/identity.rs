@@ -32,7 +32,8 @@
 //! sighting holds the identifiers and aliases of the earlier devices it continues, and a device
 //! those of its sightings, so such a side outlasts a move to another address.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use core_model::MacLookup;
 use core_model::kinds::identifier::{self, Strength, strength};
@@ -88,6 +89,9 @@ impl Group {
 pub(crate) struct Assigned {
     pub groups: Vec<Group>,
     pub holders: BTreeMap<String, usize>,
+    /// The groups the rules examined to place the sightings.
+    #[cfg(test)]
+    pub probes: usize,
 }
 
 struct Rules<'a> {
@@ -97,6 +101,11 @@ struct Rules<'a> {
     splits: Vec<&'a Correction>,
     groups: Vec<Group>,
     holders: BTreeMap<String, usize>,
+    /// For each identifier, the groups whose identifiers held it, so that a sighting examines
+    /// only the groups that share one of its identifiers. A group merged into another stays.
+    holding: HashMap<Id, BTreeSet<usize>>,
+    /// The groups examined to place the sightings, which a test counts.
+    probes: Cell<usize>,
 }
 
 /// Whether two sets of identifiers hold disjoint values of one strong kind.
@@ -216,6 +225,27 @@ fn touches(holds: &Holds, side: &Side) -> bool {
 }
 
 impl<'a> Rules<'a> {
+    /// Counts a group examined to place a sighting.
+    fn probe(&self) {
+        self.probes.set(self.probes.get() + 1);
+    }
+
+    /// Lists the group as holding each of the identifiers.
+    fn index<'i>(&mut self, group: usize, ids: impl IntoIterator<Item = &'i Id>) {
+        for id in ids {
+            self.holding.entry(id.clone()).or_default().insert(group);
+        }
+    }
+
+    /// The groups not merged into another that hold any of the identifiers, in the order founded.
+    fn holding<'i>(&self, ids: impl IntoIterator<Item = &'i Id>) -> BTreeSet<usize> {
+        ids.into_iter()
+            .flat_map(|id| self.holding.get(id).into_iter().flatten().copied())
+            .inspect(|_| self.probe())
+            .filter(|&g| self.groups[g].merged_into.is_none())
+            .collect()
+    }
+
     fn find(&self, mut group: usize) -> usize {
         while let Some(next) = self.groups[group].merged_into {
             group = next;
@@ -300,6 +330,7 @@ impl<'a> Rules<'a> {
             ..Group::default()
         });
         let group = self.groups.len() - 1;
+        self.index(group, &s.all_ids());
         self.take_addresses(group, sighting);
         group
     }
@@ -322,6 +353,7 @@ impl<'a> Rules<'a> {
             };
             self.groups[group].merges.push(merge);
         }
+        self.index(group, &ids);
         let g = &mut self.groups[group];
         g.sightings.push(sighting);
         g.ids.extend(ids);
@@ -346,6 +378,7 @@ impl<'a> Rules<'a> {
     fn absorb(&mut self, into: usize, from: usize, merge: Merge) {
         let taken = std::mem::take(&mut self.groups[from]);
         self.groups[from].merged_into = Some(into);
+        self.index(into, &taken.ids);
         let g = &mut self.groups[into];
         g.merges.push(merge);
         g.sightings.extend(taken.sightings);
@@ -405,14 +438,21 @@ impl<'a> Rules<'a> {
         if holder.is_some() || !weak_sighting {
             return holder;
         }
+        let asked: Vec<Id> = s
+            .asked
+            .iter()
+            .map(|a| crate::sighting::address_id(a))
+            .collect();
         let asked_at = |g: usize| {
             s.asked
                 .iter()
-                .find(|a| self.groups[g].ids.contains(&crate::sighting::address_id(a)))
+                .zip(&asked)
+                .find(|(_, id)| self.groups[g].ids.contains(id))
+                .map(|(address, _)| address)
         };
-        (0..self.groups.len())
+        self.holding(&asked)
+            .into_iter()
             .rev()
-            .filter(|&g| self.groups[g].merged_into.is_none())
             .filter(|&g| !self.groups[g].is_identified() && may(g))
             .find_map(|g| asked_at(g).map(|address| (g, address.clone())))
     }
@@ -424,8 +464,7 @@ impl<'a> Rules<'a> {
             .identifiers
             .iter()
             .find(|(kind, _)| kind == identifier::LEARNED_MAC)?;
-        let mut holding = (0..self.groups.len())
-            .filter(|&g| self.groups[g].merged_into.is_none() && self.groups[g].ids.contains(id));
+        let mut holding = self.holding([id]).into_iter();
         let holder = holding.next()?;
         holding.next().is_none().then(|| (holder, id.clone()))
     }
@@ -450,10 +489,8 @@ impl<'a> Rules<'a> {
         let mut found: BTreeMap<usize, Id> = BTreeMap::new();
         for mac in &self.sightings[sighting].interface_macs {
             let id = (identifier::LEARNED_MAC.to_owned(), mac.clone());
-            for (g, group) in self.groups.iter().enumerate() {
-                if group.merged_into.is_none() && group.ids.contains(&id) {
-                    found.entry(g).or_insert_with(|| id.clone());
-                }
+            for g in self.holding([&id]) {
+                found.entry(g).or_insert_with(|| id.clone());
             }
         }
         let mut found = found.into_iter();
@@ -483,10 +520,10 @@ impl<'a> Rules<'a> {
         let ids = s.all_ids();
         let mut candidates: Vec<usize> = Vec::new();
         let mut contradicting: Vec<(usize, Id)> = Vec::new();
-        for g in 0..self.groups.len() {
-            if self.groups[g].merged_into.is_some() {
-                continue;
-            }
+        let identifying = ids
+            .iter()
+            .filter(|(kind, _)| strength(kind) >= Strength::Medium);
+        for g in self.holding(identifying) {
             let Some(by) = shared(&self.groups[g].ids, &ids) else {
                 continue;
             };
@@ -584,6 +621,8 @@ pub(crate) fn assign(sightings: &[Sighting], corrections: &[Correction]) -> Assi
         splits: corrections.iter().filter(|c| c.split).collect(),
         groups: Vec::new(),
         holders: BTreeMap::new(),
+        holding: HashMap::new(),
+        probes: Cell::new(0),
     };
     for sighting in 0..sightings.len() {
         rules.place(sighting);
@@ -606,7 +645,12 @@ pub(crate) fn assign(sightings: &[Sighting], corrections: &[Correction]) -> Assi
             .filter(|(id, other, _)| *other != g && seen.insert((id.clone(), *other)))
             .collect();
     }
-    Assigned { groups, holders }
+    Assigned {
+        groups,
+        holders,
+        #[cfg(test)]
+        probes: rules.probes.get(),
+    }
 }
 
 impl Assigned {
@@ -616,5 +660,121 @@ impl Assigned {
             .iter()
             .enumerate()
             .filter(|(_, g)| g.merged_into.is_none())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use core_model::schema::discovery::reachable::v1::Reachable;
+    use core_model::schema::inventory::interface::v1::Interface;
+    use core_model::schema::topology::forwarding::v1::Forwarding;
+    use core_model::{Identifier, Kind, Observation, Source};
+    use prost::Message;
+
+    use super::assign;
+    use crate::sighting;
+
+    /// An observation of the device `i` in the run at the time, the `n`th of its query. The device
+    /// answers at an address of RFC 3849 for documentation, by an engine ID made up of `i`.
+    fn of(
+        (run, at_ms): (&str, i64),
+        i: usize,
+        n: usize,
+        kind: &str,
+        payload: Vec<u8>,
+    ) -> Observation {
+        Observation {
+            id: format!("{run}/{i}/{n}"),
+            source: Some(Source {
+                collector: "c1".into(),
+                adapter: "test".into(),
+                run: run.into(),
+            }),
+            observed_at_ms: at_ms,
+            scope: "lab".into(),
+            subject: vec![
+                Identifier::of("address", &address(i)),
+                Identifier::of("engine-id", &format!("80000000{i:08x}")),
+            ],
+            kind: Some(Kind::of(kind, 1)),
+            complete: true,
+            payload,
+        }
+    }
+
+    fn address(i: usize) -> String {
+        format!("2001:db8::{i:x}")
+    }
+
+    /// A run over `count` devices of the shape of the load test with ten endpoints: each answers,
+    /// has an interface of its own MAC address, and its forwarding table learned ten MAC addresses
+    /// of endpoints no device holds, each locally administered.
+    fn run(count: usize, run: (&str, i64)) -> Vec<Observation> {
+        let mac = |i: usize, e: usize| format!("02:00:00:{:02x}:{:02x}:{e:02x}", i >> 8, i & 0xff);
+        let mut observations = Vec::new();
+        for i in 0..count {
+            let reachable = Reachable {
+                address: address(i),
+            };
+            observations.push(of(
+                run,
+                i,
+                0,
+                "discovery.reachable",
+                reachable.encode_to_vec(),
+            ));
+            let interface = Interface {
+                index: 1,
+                name: "port1".into(),
+                mac: mac(i, 0),
+                ..Interface::default()
+            };
+            observations.push(of(
+                run,
+                i,
+                1,
+                "inventory.interface",
+                interface.encode_to_vec(),
+            ));
+            for e in 1..=10 {
+                let entry = Forwarding {
+                    mac: mac(i, e),
+                    interface_index: 1,
+                    bridge_port: 1,
+                    vlan: 0,
+                    status: "learned".into(),
+                };
+                observations.push(of(
+                    run,
+                    i,
+                    1 + e,
+                    "topology.forwarding",
+                    entry.encode_to_vec(),
+                ));
+            }
+        }
+        observations
+    }
+
+    /// The groups examined, and the devices, over `count` devices: the first run founds them, and
+    /// a second recognizes each.
+    fn placed(count: usize) -> (usize, usize) {
+        let mut observations = run(count, ("r1", 1_000));
+        observations.extend(run(count, ("r2", 2_000)));
+        let read = sighting::read(&observations);
+        let assigned = assign(&read.sightings, &read.corrections);
+        (assigned.probes, assigned.devices().count())
+    }
+
+    // Verifies: Q-5
+    #[test]
+    fn twice_the_devices_founded_examine_at_most_two_and_a_half_times_the_groups() {
+        let (small, founded) = placed(50);
+        let (large, founded_twice) = placed(100);
+        assert_eq!((founded, founded_twice), (50 * 11, 100 * 11));
+        assert!(
+            small > 0 && large * 2 <= small * 5,
+            "{small} groups examined for 50 devices, {large} for 100"
+        );
     }
 }
