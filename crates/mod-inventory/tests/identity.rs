@@ -468,6 +468,30 @@ fn a_shared_chassis_id_merges() {
 
 // Verifies: API-neighbours-end-at-their-endpoint G-5
 #[test]
+fn a_device_that_took_in_another_is_recognized_by_an_identifier_only_the_other_held() {
+    let (c, d) = ("192.0.2.12", "192.0.2.13");
+    let (m1, m2) = ("00:13:49:00:00:01", "00:13:49:00:00:02");
+    let devices = derive(
+        vec![
+            Probe::new("r1", 1_000, &[("address", A), ("mac", m1)]).system(ZYXEL),
+            Probe::new("r1", 1_001, &[("address", B), ("mac", m2)])
+                .system(ZYXEL)
+                .chassis("S"),
+            Probe::new("r2", 2_000, &[("address", c), ("mac", m1)])
+                .system(ZYXEL)
+                .chassis("S"),
+            Probe::new("r3", 3_000, &[("address", d), ("mac", m2)]).system(ZYXEL),
+        ],
+        vec![],
+    );
+    assert_eq!(devices.len(), 1, "{devices:#?}");
+    let mut addresses = devices[0].addresses.clone();
+    addresses.sort();
+    assert_eq!(addresses, [A, B, c, d], "{devices:#?}");
+}
+
+// Verifies: API-neighbours-end-at-their-endpoint G-5
+#[test]
 fn a_virtual_router_mac_as_a_chassis_id_merges_no_two_devices() {
     for mac in [
         "00:00:5e:00:01:07",
