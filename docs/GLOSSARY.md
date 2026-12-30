@@ -10,9 +10,14 @@ List each synonym under _Avoid:_ as one to three words, without prose around the
 inside a longer term of this glossary, such as "shape" in **Node shape**, is no synonym there.
 
 - **Adapter** — the part that translates between one technology and the core.
+- **Aggregate** — several ports of a device bundled into one logical port toward one partner,
+  known by the interface of the aggregate. Some vendors call an aggregate a trunk. A trunk of this
+  glossary is another thing. _Avoid:_ port channel.
 - **Alias** — the identifier the inventory gave a device that was later merged into another. A
   query by it finds the merged device. A split by hand hands it back to the side whose evidence
   it came with.
+- **Bridge port** — a port of a device's bridge, by the number its bridge tables name it with. It
+  maps to an interface where the device names one.
 - **Collector** — the program near a network segment that queries devices and delivers
   observations, and nothing more.
   _Avoid:_ poller.
@@ -56,6 +61,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Move** — the record that an endpoint's location differs from its latest location in its port,
   in its VLAN where both are known, or in an address the latest location did not hold, with its
   time and its evidence.
+- **Native VLAN** — the VLAN a bridge port gives the untagged frames it receives: its PVID, as
+  the bridge's tables name it.
 - **Network device** — a device that forwards or filters traffic, such as a switch, a router, a
   firewall, or a wireless controller, as opposed to a host or an endpoint.
 - **Observation** — one fact a source reports about a subject at a time: its source, time, scope,
@@ -87,6 +94,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   device. The identity rules assign sightings, not single observations, to devices.
 - **Source** — what delivers observations: an adapter of a collector, a passive source, or a
   correction by hand. Every observation names its source.
+- **Spanning tree** — the tree a bridge computes to keep its forwarding free of loops: its root
+  and the state of each bridge port in it. The core names none of its protocols.
 - **Stale** — the state of a link or entry that a later run did not confirm. A stale entry is kept,
   not deleted, until the subject that reported it ends, one retention after its last answer.
 - **Start range** — a range of addresses a run sweeps. A run's start ranges lie within the allowed
@@ -94,6 +103,8 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
 - **Subject** — the identifiers by which an observation names the device it is about.
 - **Target** — an address a job queries. Only an address in the allowed ranges of a scope becomes
   a target, and only while no address of its device lies in an exclusion.
+- **Trunk** — a bridge port that is a tagged member of at least one VLAN. Its untagged frames
+  belong to its native VLAN.
 - **Uplink** — a port of a device whose forwarding table holds entries, at which a neighbour report
   of the device is in force, at which the device learned the MAC address of another such device,
   or that a neighbour report in force of another device names as the port of its neighbour where
