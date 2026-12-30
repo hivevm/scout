@@ -14,11 +14,11 @@
 //!   which are its evidence (§3, §4).
 //! - A device without a location now records no move, and no move is dropped (§5, §6).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use core_model::kinds;
 use core_model::schema::topology::forwarding::v1::Forwarding;
-use core_model::topology::{Link, Location, Move, Place, PortRef, Topology};
+use core_model::topology::{Location, Move, Place, PortRef, Topology};
 use core_model::{DeviceId, Lookup, Observation};
 use prost::Message;
 
@@ -57,11 +57,16 @@ pub(crate) fn record(
         .enumerate()
         .map(|(order, o)| (o.id.as_str(), (order, o)))
         .collect();
+    let evidence: HashSet<&[String]> = topology
+        .links
+        .iter()
+        .map(|link| link.evidence.as_slice())
+        .collect();
     let now: Vec<Now<'_>> = placed
         .iter()
         .filter(|p| p.far_interface.is_none())
         .map(|p| here(p, observations, devices, &by_id))
-        .filter(|now| listed(&topology.links, now))
+        .filter(|now| listed(&evidence, now))
         .collect();
     let mut latest: BTreeMap<DeviceId, Location> = earlier
         .locations
@@ -205,12 +210,13 @@ fn here<'a>(
 }
 
 /// Whether the topology lists the link in the state derived of `now`, the one link whose evidence
-/// is the forwarding entries that place it. A link that reports give between the switch and the
-/// device stands instead of it, and a link set by hand at its port hides it; then no link places
-/// the device (§1).
-fn listed(links: &[Link], now: &Now<'_>) -> bool {
-    let entries = ids(now.entries());
-    links.iter().any(|link| link.evidence == entries)
+/// is the forwarding entries that place it, by `evidence`, the evidence of each link it lists. A
+/// link that reports give between the switch and the device stands instead of it, and a link set
+/// by hand at its port hides it; then no link places the device (§1).
+fn listed(evidence: &HashSet<&[String]>, now: &Now<'_>) -> bool {
+    #[cfg(test)]
+    crate::probes::count(&crate::probes::LISTED);
+    evidence.contains(ids(now.entries()).as_slice())
 }
 
 /// The earliest `observed_at_ms` of the observations.
