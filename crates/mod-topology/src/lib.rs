@@ -119,6 +119,13 @@ pub(crate) mod probes {
     }
 }
 
+/// The devices at the two ends of a link, sorted, so that either order names the same pair.
+fn pair(a: &EndDevice, b: &EndDevice) -> [EndDevice; 2] {
+    let mut ends = [a.clone(), b.clone()];
+    ends.sort();
+    ends
+}
+
 /// The topology module.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Links;
@@ -457,7 +464,7 @@ struct Built {
     by_ends: HashMap<[EndKey; 2], usize>,
     ports: Vec<PortBuilding>,
     by_port: HashMap<EndKey, usize>,
-    /// The devices at the two ends of each link that reports give, in either order.
+    /// The devices at the two ends of each link that reports give, sorted by `pair`.
     between: HashSet<[EndDevice; 2]>,
     /// The devices that report any neighbour.
     reporting: HashSet<EndDevice>,
@@ -528,10 +535,7 @@ impl Built {
         let remote = at(placed.far, placed.far_interface);
         #[cfg(test)]
         probes::count(&probes::ADD_PLACED);
-        if self
-            .between
-            .contains(&[local.device.clone(), remote.device.clone()])
-        {
+        if self.between.contains(&pair(&local.device, &remote.device)) {
             return;
         }
         self.port(&local, &interface.description, Some(&remote.device));
@@ -580,10 +584,7 @@ impl Built {
         let remote_key = (remote.device.clone(), key(&remote.port));
         let mut ends = [local_key.clone(), remote_key.clone()];
         ends.sort();
-        self.between
-            .insert([local.device.clone(), remote.device.clone()]);
-        self.between
-            .insert([remote.device.clone(), local.device.clone()]);
+        self.between.insert(pair(&local.device, &remote.device));
         let index = *self.by_ends.entry(ends).or_insert_with(|| {
             self.links.push(Building {
                 ends: [local, remote],
