@@ -930,8 +930,10 @@ fn real_looking(raw: &str) -> Option<String> {
             return Some(format!("hex digits {piece} not of a made-up MAC"));
         }
     }
-    // A leading or a trailing `::` is part of an IPv6 address, such as `::1`, `::ffff:192.0.2.1`,
-    // or `2001:db8::`.
+    // A leading `::` is part of an IPv6 address, such as `::1` or `::ffff:192.0.2.1`. A trailing
+    // `::` is too, such as `fe80:1::`, but the trimmed word may be an address or the piece of a
+    // MAC, such as `198.51.100.1::`: each word is read trimmed, and one that ends in `::` is read
+    // with it as well.
     let words = raw.split(' ').map(|word| {
         let punctuation = |c: char| ":.-".contains(c);
         let word = if word.starts_with("::") {
@@ -939,11 +941,10 @@ fn real_looking(raw: &str) -> Option<String> {
         } else {
             word.trim_start_matches(punctuation)
         };
-        if word.ends_with("::") {
-            word
-        } else {
-            word.trim_end_matches(punctuation)
-        }
+        (
+            word.trim_end_matches(punctuation),
+            word.ends_with("::").then_some(word),
+        )
     });
     // An IPv4-mapped address written in hex, such as `::ffff:c633:6407`, is no MAC: the MAC
     // shapes are read in the other words of the token.
@@ -953,6 +954,7 @@ fn real_looking(raw: &str) -> Option<String> {
     };
     let pieces: Vec<&str> = words
         .clone()
+        .map(|(trimmed, _)| trimmed)
         .filter(|word| !mapped(word))
         .flat_map(|word| word.split([':', '.', '-']))
         .collect();
@@ -969,7 +971,7 @@ fn real_looking(raw: &str) -> Option<String> {
         v4.is_unspecified() || [[192, 0, 2], [169, 254, 0], [127, 0, 0]].contains(&[a, b, c])
     };
     // Every word is read: an address not made up may follow a made-up one in the same token.
-    for word in words {
+    for word in words.flat_map(|(trimmed, kept)| [Some(trimmed), kept].into_iter().flatten()) {
         if let Ok(v4) = word.parse::<Ipv4Addr>()
             && !made_v4(v4)
         {

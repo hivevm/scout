@@ -1334,6 +1334,25 @@ fn the_check_finds_nothing_in_a_made_up_address_that_ends_in_a_double_colon() {
 }
 
 // Verifies: Q-6
+/// A word that `::` follows is still found as what it is without it: an IPv4 address, a full IPv6
+/// address, or the piece of a MAC.
+#[test]
+fn the_check_finds_an_address_that_a_double_colon_follows() {
+    for (value, shape) in [
+        ("198.51.100.1::", "the IPv4 address 198.51.100.1"),
+        ("198.51.100.1:: 192.0.2.1", "the IPv4 address 198.51.100.1"),
+        (
+            "fe80:1:2:3:4:5:6:7::",
+            "the IPv6 address fe80:1:2:3:4:5:6:7",
+        ),
+        ("aa.bb.cc:: dd.ee.ff", "the MAC aa.bb.cc:: dd.ee.ff"),
+    ] {
+        let found = suspicious(&of_addresses(&[], &[value])).join("\n");
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+}
+
+// Verifies: Q-6
 /// The made-up virtual MACs are `00:00:5e:00:01:01` to `00:00:5e:00:01:ff`, the 255 virtual MACs
 /// that VRRP for IPv4 has; one more is refused, not wrapped.
 #[test]
