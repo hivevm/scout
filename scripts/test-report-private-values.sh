@@ -14,8 +14,8 @@
 #
 # Usage:
 #     scripts/test-report-private-values.sh
-# Exit code 0 when every case passes, 1 otherwise, and 2 where a line of the table, a fixture
-# commit, or a subject of a case is at fault.
+# Exit code 0 when every case passes, 1 otherwise, and 2 where a line of the table, a git command
+# that builds a fixture, or a subject of a case is at fault.
 
 set -uo pipefail
 
@@ -56,19 +56,30 @@ export HOME="$work/home-caller" GIT_CONFIG_SYSTEM="$work/home-caller/.gitconfig"
 mkdir -p "$HOME"
 printf '[commit]\n\tgpgSign = true\n[gpg]\n\tprogram = %s\n' "$work/no-gpg" > "$HOME/.gitconfig"
 
+# fixture_fault <dir> <what> — stop the self-test with exit 2, naming the fixture, the case of the
+# table that builds it, and what failed: a case would read another tree than its row names.
+fixture_fault() {
+  local of=""
+  [[ -z "${case_name-}" ]] || of=" of the case '$case_name'"
+  echo "fixture ${1##*/}$of: its $2" >&2
+  exit 2
+}
+
+# git_in <dir> <args...> — a git command that builds the fixture; one that fails is a fault.
+git_in() {
+  local dir="$1"
+  shift
+  git -C "$dir" "$@" || fixture_fault "$dir" "'git $*' failed"
+}
+
 # commit_in <dir> <args...> — git commit in the fixture, quiet, as the fixed author and committer.
-# A commit that fails stops the self-test with exit 2 and names the fixture, and the case of the
-# table that builds it: a subject would read another commit, or none.
+# A commit that fails is a fault of the fixture: a subject would read another commit, or none.
 commit_in() {
   local dir="$1"
   shift
   GIT_AUTHOR_NAME="$FIXED_NAME" GIT_AUTHOR_EMAIL="$FIXED_EMAIL" \
     GIT_COMMITTER_NAME="$FIXED_NAME" GIT_COMMITTER_EMAIL="$FIXED_EMAIL" \
-    git -C "$dir" commit -q "$@" && return
-  local of=""
-  [[ -z "${case_name-}" ]] || of=" of the case '$case_name'"
-  echo "fixture ${dir##*/}$of: its commit failed" >&2
-  exit 2
+    git -C "$dir" commit -q "$@" || fixture_fault "$dir" "commit failed"
 }
 
 # repo <name> — a git repository with the branch main of one commit, which holds base.txt, and
@@ -76,11 +87,11 @@ commit_in() {
 repo() {
   local dir="$work/$1"
   mkdir -p "$dir"
-  git -C "${dir:?}" init -q -b main --object-format=sha1
+  git_in "${dir:?}" init -q -b main --object-format=sha1
   echo base > "$dir/base.txt"
-  git -C "$dir" add base.txt
+  git_in "$dir" add base.txt
   commit_in "$dir" -m base
-  git -C "$dir" switch -q -c work
+  git_in "$dir" switch -q -c work
   echo "$dir"
 }
 
@@ -167,6 +178,45 @@ expectation() {
   table_holds "$out" "$field"
 }
 
+# build <step> — one step of the tree of the case case_name, the line $line of the table, on its
+# fixture $d: the list, the variables, the values, and the fixture's git commands. The merge of
+# the step conflict fails by design; it stops on the conflict, which leaves base.txt unmerged.
+build() {
+  local verb="${1%% *}" arg="${1#* }"
+  case "$verb" in
+    list) printf '%s\n' "$arg" >> "$list"; values+=("$arg"); env=("SCOUT_PRIVATE_VALUES=$list") ;;
+    comment) printf '%s\n' "${arg//\\s/ }" >> "$list"; env=("SCOUT_PRIVATE_VALUES=$list") ;;
+    empty) env=("SCOUT_PRIVATE_VALUES=") ;;
+    missing) env=("SCOUT_PRIVATE_VALUES=$work/lists/case-$i/none") ;;
+    homelist)
+      mkdir -p "$home/.config/scout"
+      printf '%s\n' "$arg" >> "$home/.config/scout/private-values"; values+=("$arg") ;;
+    stage) write "$d" "${arg%% *}" "${arg#* }"; git_in "$d" add -- "${arg%% *}" ;;
+    commit)
+      write "$d" "${arg%% *}" "${arg#* }"; git_in "$d" add -- "${arg%% *}"
+      commit_in "$d" -m work ;;
+    edit) write "$d" "${arg%% *}" "${arg#* }" ;;
+    message) commit_in "$d" --allow-empty -m "$(printf '%b' "$arg")" ;;
+    config) git_in "$d" config "${arg%% *}" "${arg#* }" ;;
+    touch) : > "$d/$arg"; git_in "$d" add -- "$arg" ;;
+    merge)
+      git_in "$d" switch -q -c side main; write "$d" side.txt side; git_in "$d" add side.txt
+      commit_in "$d" -m side; git_in "$d" switch -q work
+      git -C "$d" merge -q --no-ff --no-commit side > /dev/null 2>&1 \
+        || fixture_fault "$d" "'git merge -q --no-ff --no-commit side' failed"
+      write "$d" "${arg%% *}" "${arg#* }"; git_in "$d" add -- "${arg%% *}"
+      commit_in "$d" -m merge ;;
+    conflict)
+      git_in "$d" switch -q -c side; write "$d" base.txt theirs; commit_in "$d" -am side
+      git_in "$d" switch -q work; write "$d" base.txt ours; commit_in "$d" -am ours
+      git -C "$d" merge -q side > /dev/null 2>&1
+      [[ -n "$(git -C "$d" ls-files -u -- base.txt)" ]] \
+        || fixture_fault "$d" "'git merge -q side' did not stop on the conflict in base.txt"
+      write "$d" base.txt "$arg" ;;
+    *) echo "fixture table: unknown step '$1' in: $line" >&2; exit 2 ;;
+  esac
+}
+
 # The cases of the table.
 i=0
 while IFS= read -r line; do
@@ -178,38 +228,7 @@ while IFS= read -r line; do
   list="$work/lists/case-$i/values" home="$work/homes/case-$i"
   mkdir -p "${list%/*}" "$home"
   env=(-u SCOUT_PRIVATE_VALUES) values=()
-  while IFS= read -r step; do
-    verb="${step%% *}" arg="${step#* }"
-    case "$verb" in
-      list) printf '%s\n' "$arg" >> "$list"; values+=("$arg"); env=("SCOUT_PRIVATE_VALUES=$list") ;;
-      comment) printf '%s\n' "${arg//\\s/ }" >> "$list"; env=("SCOUT_PRIVATE_VALUES=$list") ;;
-      empty) env=("SCOUT_PRIVATE_VALUES=") ;;
-      missing) env=("SCOUT_PRIVATE_VALUES=$work/lists/case-$i/none") ;;
-      homelist)
-        mkdir -p "$home/.config/scout"
-        printf '%s\n' "$arg" >> "$home/.config/scout/private-values"; values+=("$arg") ;;
-      stage) write "$d" "${arg%% *}" "${arg#* }"; git -C "$d" add -- "${arg%% *}" ;;
-      commit)
-        write "$d" "${arg%% *}" "${arg#* }"; git -C "$d" add -- "${arg%% *}"
-        commit_in "$d" -m work ;;
-      edit) write "$d" "${arg%% *}" "${arg#* }" ;;
-      message) commit_in "$d" --allow-empty -m "$(printf '%b' "$arg")" ;;
-      config) git -C "$d" config "${arg%% *}" "${arg#* }" ;;
-      touch) : > "$d/$arg"; git -C "$d" add -- "$arg" ;;
-      merge)
-        git -C "$d" switch -q -c side main; write "$d" side.txt side; git -C "$d" add side.txt
-        commit_in "$d" -m side; git -C "$d" switch -q work
-        git -C "$d" merge -q --no-ff --no-commit side > /dev/null 2>&1
-        write "$d" "${arg%% *}" "${arg#* }"; git -C "$d" add -- "${arg%% *}"
-        commit_in "$d" -m merge ;;
-      conflict)
-        git -C "$d" switch -q -c side; write "$d" base.txt theirs; commit_in "$d" -am side
-        git -C "$d" switch -q work; write "$d" base.txt ours; commit_in "$d" -am ours
-        git -C "$d" merge -q side > /dev/null 2>&1
-        write "$d" base.txt "$arg" ;;
-      *) echo "fixture table: unknown step '$step' in: $line" >&2; exit 2 ;;
-    esac
-  done <<< "${tree//; /$'\n'}"
+  while IFS= read -r step; do build "$step"; done <<< "${tree//; /$'\n'}"
   out="$(cd "$d" && env "${env[@]}" HOME="$home" bash "$SENSOR" --root "$d" 2>&1)"; rc=$?
   ok=1
   [[ "$rc" == 0 ]] || ok=0
@@ -279,6 +298,60 @@ check "a subject that names no commit names the case and the subject" \
 check "a subject that names no commit does not blame the table" \
   test "${out/fixture table:/}" == "$out"
 
+# broken <pattern> <command...> — the command, in a subshell where each git command whose
+# arguments, with a space on either side, match the glob pattern fails and does nothing; its
+# output and its errors.
+broken() {
+  local pattern="$1"
+  shift
+  # shellcheck disable=SC2053,SC2317,SC2329 # the pattern is a glob; the command calls git
+  ( git() { [[ " $* " != $pattern ]] || return 1; command git "$@"; }; "$@" ) 2>&1
+}
+
+# fault <name> <message> <output> <exit code> — a fixture command that failed exits 2, its output
+# holds the message, which names the fixture, the case, and the command, and blames no table.
+fault() {
+  check "$1 exits 2" test "$4" -eq 2
+  check "$1 names the fixture and the command" output_holds "$3" "$2"
+  check "$1 does not blame the table" test "${3/fixture table:/}" == "$3"
+}
+
+# A git command that builds a fixture, other than its commit, that fails stops the self-test with
+# exit 2, and names the fixture, the case of the table that builds it, and the command.
+out="$(broken '* switch *' repo own-switch)"; rc=$?
+fault "a fixture whose switch fails" "fixture own-switch: its 'git switch -q -c work' failed" \
+  "$out" "$rc"
+out="$(broken '* init *' repo own-init)"; rc=$?
+fault "a fixture whose init fails" \
+  "fixture own-init: its 'git init -q -b main --object-format=sha1' failed" "$out" "$rc"
+case_name="a made-up case"
+d="$(repo own-stage)" || exit 2
+mkdir -p "$d/.git/info"
+echo ignored.txt >> "$d/.git/info/exclude"
+out="$(build "stage ignored.txt x" 2>&1)"; rc=$?
+fault "a step stage whose add fails" \
+  "fixture own-stage of the case 'a made-up case': its 'git add -- ignored.txt' failed" \
+  "$out" "$rc"
+d="$(repo own-config)" || exit 2
+out="$(build "config nodot x" 2>&1)"; rc=$?
+fault "a step config whose config fails" \
+  "fixture own-config of the case 'a made-up case': its 'git config nodot x' failed" "$out" "$rc"
+d="$(repo own-merge)" || exit 2
+out="$(broken '* merge -q *' build "merge m.txt x")"; rc=$?
+fault "a step merge whose merge fails" "fixture own-merge of the case 'a made-up case': its \
+'git merge -q --no-ff --no-commit side' failed" "$out" "$rc"
+# The merge of the step conflict that stops on its conflict is no fault; one that does not is.
+d="$(repo own-conflict)" || exit 2
+out="$(build "conflict settled" 2>&1)"; rc=$?
+check "a step conflict whose merge stops on the conflict goes on${out:+: $out}" test "$rc" -eq 0
+check "a step conflict whose merge stops on the conflict writes base.txt" \
+  test "$(cat "$d/base.txt")" == settled
+d="$(repo own-unmerged)" || exit 2
+out="$(broken '* merge -q *' build "conflict settled")"; rc=$?
+fault "a step conflict whose merge fails otherwise" "fixture own-unmerged of the case \
+'a made-up case': its 'git merge -q side' did not stop on the conflict in base.txt" "$out" "$rc"
+unset case_name
+
 # expect <exit code> <name> <needle> [args...] — run the sensor on the fixture $d, without a list
 # and with HOME at an empty directory; its output must contain the needle.
 expect() {
@@ -336,11 +409,19 @@ assigners() {
 found="$(assigners "$ROOT")"
 searched="nuc.toml nor a file under scripts/, .github/, .claude/, .agents/, or docs/plan/"
 check "neither $searched sets the variable${found:+: $found}" test -z "$found"
+# search_copy <dir> — a git repository at the dir with the files of those paths as this one
+# tracks them. A git init that fails stops the self-test with exit 2 and names the copy.
+search_copy() {
+  mkdir -p "$1"
+  git_in "$1" init -q -b main
+  (cd "$ROOT" && git ls-files -z -- nuc.toml scripts .github .claude .agents docs/plan \
+    | tar --null -T - -cf -) | tar -xf - -C "$1"
+}
+out="$(broken '* init *' search_copy "$work/own-copy")"; rc=$?
+fault "a copy of the search whose init fails" "fixture own-copy: its 'git init -q -b main' failed" \
+  "$out" "$rc"
 copy="$work/copy"
-mkdir -p "$copy"
-git -C "$copy" init -q -b main
-(cd "$ROOT" && git ls-files -z -- nuc.toml scripts .github .claude .agents docs/plan \
-  | tar --null -T - -cf -) | tar -xf - -C "$copy"
+search_copy "$copy"
 name="SCOUT_PRIVATE""_VALUES"
 for planted in \
   "scripts/planted.sh|export $name=/tmp/x" \
