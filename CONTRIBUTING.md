@@ -61,9 +61,8 @@ docs/adr/             # Architecture Decision Records (+ template): the template
 docs/plan/            # open work: feature specs and their tickets, deleted as they land
 .githooks/            # git hooks, the pinned shims of nuc: nothing lands on main locally; checks
                       # before a commit, a merge, and a push; their blob list nuc.blobs
-nuc.toml              # the minimum nuc the hooks need, the rules it runs: the hook/ rules, the
-                      # list of the template release, shell/sed-in-place, and
-                      # shell/grep-q-pipefail; and the checks the list does not carry
+nuc.toml              # the minimum nuc the hooks need, the rules it runs: the hook/ rules and
+                      # the list of the template release; and the checks the list does not carry
 Cargo.toml            # the Cargo workspace: its members, shared dependencies, and lints
 Cargo.lock            # the resolved versions of every crate, used with --locked
 crates/               # the crates: core-model, core-app, mod-*, adapter-*, app
@@ -259,11 +258,10 @@ It runs the list `nuc` carries for the template release and the checks `nuc.toml
 `hooks/pin` fails on a hook that differs from its blob.
 Where `nuc` is installed, a hook needs one no older than the `minimum` of [`nuc.toml`](nuc.toml).
 Its `rules` turn on every `hook/` rule, none of which a project removes. They also turn on each
-rule of the list `nuc` carries for the template release, which `nuc gate` runs itself. They
-name `shell/sed-in-place` and `shell/grep-q-pipefail` as well, each of them off until the `rules` of
-`nuc.toml` name it. Its `[[check]]` tables declare the checks the list does not carry: ShellCheck on
-the scripts under `.agents/` and `.github/scripts/`, and their self-tests. The Dev Container
-installs `nuc` by its Feature, and CI by the Action of `hivevm/nuc-tools`; a project that pins
+rule of the list `nuc` carries for the template release, which `nuc gate` runs itself. Its
+`[[check]]` tables declare the checks the list does not carry: ShellCheck on the scripts under
+`.agents/` and `.github/scripts/`, and their self-tests. The Dev Container installs
+`nuc` by its Feature, and CI by the Action of `hivevm/nuc-tools`; a project that pins
 actions by commit SHA pins that Action at the release the `minimum` of `nuc.toml` names, or later,
 as the ADR's latitude says. Outside the Dev Container, install it from the
 [releases](https://github.com/hivevm/nuc-tools/releases).
