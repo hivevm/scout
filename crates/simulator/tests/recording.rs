@@ -1412,6 +1412,18 @@ fn the_check_finds_an_address_that_a_double_colon_and_a_sign_follow() {
 }
 
 // Verifies: Q-6
+/// A word with a third `:` after its `::`, such as `fe80:1:::` or `fe80:1::.:`, is found as
+/// nothing: the check finds what it finds of the same observations without it.
+#[test]
+fn the_check_finds_nothing_in_a_word_whose_double_colon_a_third_colon_follows() {
+    let without = suspicious(&of_addresses(&[], &[]));
+    for value in ["fe80:1:::", "fe80:1::.:"] {
+        let found = suspicious(&of_addresses(&[], &[value]));
+        assert_eq!(found, without, "{value} is found");
+    }
+}
+
+// Verifies: Q-6
 /// The made-up virtual MACs are `00:00:5e:00:01:01` to `00:00:5e:00:01:ff`, the 255 virtual MACs
 /// that VRRP for IPv4 has; one more is refused, not wrapped.
 #[test]
