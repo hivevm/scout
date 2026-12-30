@@ -111,6 +111,9 @@ pub(crate) mod probes {
         pub(crate) static ADD_PLACED: Cell<usize> = const { Cell::new(0) };
         /// The links `moves::listed` examined for the one whose evidence places an endpoint.
         pub(crate) static LISTED: Cell<usize> = const { Cell::new(0) };
+        /// The links `Built::target` examined for the one a link with a port that resolves to no
+        /// interface folds into.
+        pub(crate) static TARGET: Cell<usize> = const { Cell::new(0) };
     }
 
     /// Counts one link examined, or one lookup of an index.
@@ -602,10 +605,29 @@ impl Built {
         building.reported_from.insert(local_key);
     }
 
+    /// The links, by the device and the key of the port at each of their ends.
+    fn at_ports(&self) -> HashMap<(&EndDevice, PortKey), Vec<usize>> {
+        let mut at_ports: HashMap<(&EndDevice, PortKey), Vec<usize>> = HashMap::new();
+        for (j, link) in self.links.iter().enumerate() {
+            for end in &link.ends {
+                at_ports
+                    .entry((&end.device, key(&end.port)))
+                    .or_default()
+                    .push(j);
+            }
+        }
+        at_ports
+    }
+
     /// The link a link with a port that does not resolve folds into: the one compatible link that
-    /// resolves that port, at the same port of its reporter. A link with every port resolved folds
-    /// into none, nor does one whose own report names a port that resolves to no interface.
-    fn target(&self, index: usize) -> Option<usize> {
+    /// resolves that port, at the same port of its reporter, found through `at_ports`, the index
+    /// `Built::at_ports` builds once per fold. A link with every port resolved folds into none, nor
+    /// does one whose own report names a port that resolves to no interface.
+    fn target(
+        &self,
+        index: usize,
+        at_ports: &HashMap<(&EndDevice, PortKey), Vec<usize>>,
+    ) -> Option<usize> {
         let link = &self.links[index];
         if !link.may_fold() || link.resolved() {
             return None;
@@ -615,19 +637,20 @@ impl Built {
         } else {
             [&link.ends[1], &link.ends[0]]
         };
-        let at_port: Vec<usize> = (0..self.links.len())
+        let at_port: Vec<usize> = at_ports
+            .get(&(&at.device, key(&at.port)))
+            .into_iter()
+            .flatten()
+            .copied()
             .filter(|&j| {
+                #[cfg(test)]
+                probes::count(&probes::TARGET);
                 let other = &self.links[j];
                 j != index
                     && other.compatible(link)
                     && other
                         .port_at(&open.device)
                         .is_some_and(|p| p.interface.is_some())
-            })
-            .filter(|&j| {
-                self.links[j]
-                    .port_at(&at.device)
-                    .is_some_and(|p| key(p) == key(&at.port))
             })
             .collect();
         match at_port.as_slice() {
@@ -642,7 +665,12 @@ impl Built {
     /// with the ports that resolve, the evidence of all, and a port hint for each port name that
     /// does not resolve.
     fn fold(&mut self) {
-        let targets: Vec<Option<usize>> = (0..self.links.len()).map(|i| self.target(i)).collect();
+        let targets: Vec<Option<usize>> = {
+            let at_ports = self.at_ports();
+            (0..self.links.len())
+                .map(|i| self.target(i, &at_ports))
+                .collect()
+        };
         let mut groups: Vec<Vec<Building>> = Vec::new();
         let mut by_root: HashMap<usize, usize> = HashMap::new();
         for (index, link) in std::mem::take(&mut self.links).into_iter().enumerate() {
@@ -968,6 +996,88 @@ mod tests {
     fn locating_twice_the_endpoints_examines_at_most_two_and_a_half_times_the_links() {
         let (_, small) = examined(50);
         let (_, large) = examined(100);
+        assert!(
+            small > 0 && large * 2 <= small * 5,
+            "{small} links examined for 50 switches, {large} for 100"
+        );
+    }
+
+    /// One run over `count` switches, each of which reports at its `ge1` a neighbour that does not
+    /// report, at a port named `eth0` that resolves to no interface.
+    fn unreported(count: usize) -> Vec<Observation> {
+        (0..count)
+            .map(|i| {
+                let named = |id: &str| Reported {
+                    id: id.into(),
+                    id_type: port_id::INTERFACE_NAME.into(),
+                    ..Reported::default()
+                };
+                let neighbor = Neighbor {
+                    protocol: "p1".into(),
+                    local_port: Some(named("ge1")),
+                    management_addresses: vec![format!("2001:db8:1::{:x}", i + 1)],
+                    port: Some(named("eth0")),
+                    ..Neighbor::default()
+                };
+                Observation {
+                    id: format!("o{i}"),
+                    source: Some(Source {
+                        collector: "c1".into(),
+                        adapter: "test".into(),
+                        run: "r1".into(),
+                    }),
+                    observed_at_ms: 1_000,
+                    scope: "load".into(),
+                    subject: vec![Identifier::of(identifier::ADDRESS, &address(i))],
+                    kind: Some(Kind::of(kinds::NEIGHBOR.0, kinds::NEIGHBOR.1)),
+                    complete: true,
+                    payload: neighbor.encode_to_vec(),
+                }
+            })
+            .collect()
+    }
+
+    /// The links `Built::target` examined in one derivation over `count` switches, after
+    /// asserting what it derived: a link from each switch's `ge1` to a placeholder at `eth0`.
+    fn targeted(count: usize) -> usize {
+        probes::TARGET.set(0);
+        let topology = links(&unreported(count), &devices(count), &Topology::default());
+        assert_eq!(topology.placeholders.len(), count);
+        let mut ends: Vec<(EndDevice, Option<u32>, String, Option<u32>)> = topology
+            .links
+            .iter()
+            .map(|l| {
+                let [at, open] = &l.ends;
+                assert!(matches!(open.device, EndDevice::Placeholder(_)));
+                (
+                    at.device.clone(),
+                    at.port.interface,
+                    open.port.name.clone(),
+                    open.port.interface,
+                )
+            })
+            .collect();
+        ends.sort();
+        let mut expected: Vec<_> = (0..count)
+            .map(|i| {
+                (
+                    EndDevice::Known(DeviceId(format!("s{i}"))),
+                    Some(1),
+                    "eth0".to_owned(),
+                    None,
+                )
+            })
+            .collect();
+        expected.sort();
+        assert_eq!(ends, expected);
+        probes::TARGET.get()
+    }
+
+    // Verifies: Q-5
+    #[test]
+    fn folding_twice_the_open_links_examines_at_most_two_and_a_half_times_the_links() {
+        let small = targeted(50);
+        let large = targeted(100);
         assert!(
             small > 0 && large * 2 <= small * 5,
             "{small} links examined for 50 switches, {large} for 100"
