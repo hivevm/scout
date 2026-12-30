@@ -18,6 +18,8 @@
 #     one;
 #   - that it passes --endpoints to the simulator where LOAD_TEST_ENDPOINTS is set, and only there;
 #   - that it waits for the line of the prune after each run, where the server logs it late;
+#   - that a run whose API does not answer fails it at the deadline, as curl gives up on each call,
+#     and that a list of the devices or the links that gets no answer fails it;
 #   - that a step the API refuses, a run that does not complete within the deadline, a prune
 #     after a run that failed or whose line does not come within the deadline, a derivation after
 #     it that failed, in one scope or as a whole, and a limit of open files too low for the devices
@@ -49,10 +51,11 @@ exit 0
 EOF
 cat > "$stub/curl" <<'EOF'
 #!/usr/bin/env bash
-method="" body="" url=""
+method="" body="" url="" limit=""
 while (($#)); do
   case "$1" in
     -X) method="$2"; shift 2 ;;
+    --max-time) limit="$2"; shift 2 ;;
     --data-binary) body="$2"; shift 2 ;;
     -H | -w) shift 2 ;;
     -*) shift ;;
@@ -62,6 +65,13 @@ done
 path="/${url#*/api/v1/}"
 echo "$method $path $body" >> "$STUB_LOG"
 answer() { printf '%s\n%s' "$2" "$1"; }
+# No answer to the path STUB_NO_ANSWER names: curl gives up at the limit the call sets, with its
+# line and its exit code 28, or never.
+if [[ -n "${STUB_NO_ANSWER:-}" && "$path" == "$STUB_NO_ANSWER" ]]; then
+  [[ -n "$limit" ]] || exec sleep 600
+  echo "curl: (28) Operation timed out after ${limit}000 milliseconds with 0 bytes received" >&2
+  exit 28
+fi
 case "$method $path" in
   "PUT /scopes/load") answer 200 '{"name":"load"}' ;;
   "POST /credentials") answer 201 '{"name":"load-v2c"}' ;;
@@ -135,13 +145,15 @@ EOF
   echo "$d"
 }
 
-# run <root> [args...] — the load test on the root with the stubs; sets out, rc, and calls.
+# run <root> [args...] — the load test on the root with the stubs; sets out, rc, and calls. The
+# bound of 120 s only ends a run that hangs, which exits 124 then.
 run() {
   local d="$1"
   shift
   : > "$d.log"; : > "$d.pids"; rm -f "$d.census" "$d.log.runs"
-  out="$(env -u CARGO_TARGET_DIR STUB_LOG="$d.log" STUB_PIDS="$d.pids" STUB_CENSUS="$d.census" \
-    PATH="$stub:$bare" TMPDIR="$work" bash "$SCRIPT" --root "$d" "$@" 2>&1)"; rc=$?
+  out="$(timeout 120 env -u CARGO_TARGET_DIR STUB_LOG="$d.log" STUB_PIDS="$d.pids" \
+    STUB_CENSUS="$d.census" PATH="$stub:$bare" TMPDIR="$work" bash "$SCRIPT" --root "$d" "$@" 2>&1)"
+  rc=$?
   calls="$(cat "$d.log")"
 }
 
@@ -262,6 +274,27 @@ STUB_RUNNING=1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
 check "a run that does not complete in time fails the load test" test "$rc" -eq 1
 check "the failure names the deadline" holds "run 1 did not complete within 1 s"
 check "the processes are stopped after the deadline too" stopped "$d"
+
+d="$(root unanswered)"
+STUB_NO_ANSWER=/runs/run-1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
+check "a run whose API does not answer fails the load test at its deadline" test "$rc" -eq 1
+unanswered="the last call that failed: GET /runs/run-1 got no answer within 60 s"
+check "the failure names the run and the call that got no answer" \
+  holds "run 1 did not complete within 1 s, $unanswered"
+check "a call that got no answer is tried again" \
+  test "$(grep -c '^GET /runs/run-1 ' <<< "$calls")" -gt 1
+check "the processes are stopped after a call without an answer too" stopped "$d"
+
+for list in devices links; do
+  d="$(root "unanswered-$list")"
+  STUB_NO_ANSWER="/$list?limit=1" run "$d" --devices 3
+  check "a list of the $list without an answer fails the load test" test "$rc" -eq 1
+  check "the failure names the list of the $list" \
+    holds "GET /$list?limit=1 got no answer within 60 s"
+  check "no report follows a list of the $list without an answer" \
+    test -z "$(grep -F 'Load test:' <<< "$out")"
+  check "the processes are stopped after a list of the $list without an answer too" stopped "$d"
+done
 
 d="$(root nofiles)"
 out="$( (ulimit -n 1000 && env -u CARGO_TARGET_DIR PATH="$stub:$bare" STUB_LOG="$d.log" bash "$SCRIPT" --root "$d" --devices 1000) 2>&1)"; rc=$?
