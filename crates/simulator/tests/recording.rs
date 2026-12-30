@@ -1353,6 +1353,77 @@ fn the_check_finds_an_address_that_a_double_colon_follows() {
 }
 
 // Verifies: Q-6
+/// An IPv6 address not made up that ends in `::` and one or more of `.` and `-`, as at the end of a
+/// sentence, is found as the IPv6 address that ends in `::`.
+#[test]
+fn the_check_finds_an_address_whose_double_colon_a_sign_follows() {
+    for value in [
+        "fe80:1::.",
+        "fe80:1::-",
+        "fe80:1::.-",
+        "fe80:1::-. 192.0.2.1",
+    ] {
+        let found = suspicious(&of_addresses(&[], &[value])).join("\n");
+        assert!(
+            found.contains("the IPv6 address fe80:1::"),
+            "fe80:1:: of {value} is not found as an address in:\n{found}"
+        );
+    }
+}
+
+// Verifies: Q-6
+/// The made-up forms of an address whose `::` one or more of `.` and `-` follow are found as
+/// nothing: the check finds what it finds of the same observations without them.
+#[test]
+fn the_check_finds_nothing_in_a_made_up_address_whose_double_colon_a_sign_follows() {
+    let without = suspicious(&of_addresses(&[], &[]));
+    for value in [
+        "2001:db8::.",
+        "fe80::-",
+        "::.",
+        "::-.",
+        "2001:db8::.- 192.0.2.1",
+    ] {
+        let found = suspicious(&of_addresses(&[], &[value]));
+        assert_eq!(found, without, "{value} is found");
+    }
+}
+
+// Verifies: Q-6
+/// A word that `::` and one or more of `.` and `-` follow is still found as what it is without
+/// them: an IPv4 address, a full IPv6 address, or the piece of a MAC.
+#[test]
+fn the_check_finds_an_address_that_a_double_colon_and_a_sign_follow() {
+    for (value, shape) in [
+        ("198.51.100.1::.", "the IPv4 address 198.51.100.1"),
+        (
+            "198.51.100.1::-. 192.0.2.1",
+            "the IPv4 address 198.51.100.1",
+        ),
+        (
+            "fe80:1:2:3:4:5:6:7::-",
+            "the IPv6 address fe80:1:2:3:4:5:6:7",
+        ),
+        ("aa.bb.cc::. dd.ee.ff", "the MAC aa.bb.cc::. dd.ee.ff"),
+    ] {
+        let found = suspicious(&of_addresses(&[], &[value])).join("\n");
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+}
+
+// Verifies: Q-6
+/// A word with a third `:` after its `::`, such as `fe80:1:::` or `fe80:1::.:`, is found as
+/// nothing: the check finds what it finds of the same observations without it.
+#[test]
+fn the_check_finds_nothing_in_a_word_whose_double_colon_a_third_colon_follows() {
+    let without = suspicious(&of_addresses(&[], &[]));
+    for value in ["fe80:1:::", "fe80:1::.:"] {
+        let found = suspicious(&of_addresses(&[], &[value]));
+        assert_eq!(found, without, "{value} is found");
+    }
+}
+
+// Verifies: Q-6
 /// The made-up virtual MACs are `00:00:5e:00:01:01` to `00:00:5e:00:01:ff`, the 255 virtual MACs
 /// that VRRP for IPv4 has; one more is refused, not wrapped.
 #[test]
