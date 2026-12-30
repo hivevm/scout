@@ -169,13 +169,17 @@ bin="${CARGO_TARGET_DIR:-$ROOT/target}/release"
 [[ "$bin" == /* ]] || bin="$ROOT/$bin"
 
 # wait_line <file> <pid> <pattern> <seconds> — the first line of the file that matches, once the
-# process wrote it; fails when the process ended or the time ran out first.
+# process wrote it; fails when the process ended without it or the time ran out first.
 wait_line() {
   local file="$1" pid="$2" pattern="$3" deadline=$(($(date +%s) + $4)) line
   while (($(date +%s) <= deadline)); do
     line="$(grep -m1 -e "$pattern" "$file" 2>/dev/null)"
     [[ -n "$line" ]] && { echo "$line"; return 0; }
-    kill -0 "$pid" 2>/dev/null || return 1
+    if ! kill -0 "$pid" 2>/dev/null; then
+      # The process may have written the line and ended after the read: the log is read once more.
+      grep -m1 -e "$pattern" "$file" 2>/dev/null && return 0
+      return 1
+    fi
     sleep 0.2
   done
   return 1

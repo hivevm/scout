@@ -3,9 +3,9 @@
 # Self-test of scripts/load-test.sh.
 #
 # The cases run the load test on a fixture root whose target/release/ holds stubs of 'scout' and
-# 'simulator', with stubs of 'cargo' and 'curl' first on PATH. The stub of curl answers the API as
-# the server would and logs each call; the stub census counts one observation more after the
-# second run, and grows the database by 100 bytes. So the cases decide, without building or
+# 'simulator', with stubs of 'cargo', 'curl', and 'grep' first on PATH. The stub of curl answers
+# the API as the server would and logs each call; the stub census counts one observation more after
+# the second run, and grows the database by 100 bytes. So the cases decide, without building or
 # querying anything. The runs are run-1 and run-2, and the stub of scout logs the prune after each,
 # of 12.5 and 56.25 ms, and the derivation after it, of 0.034 and 78 ms:
 #
@@ -21,6 +21,9 @@
 #   - that a run whose API does not answer fails it at the deadline, as curl gives up on each call,
 #     and that a list of the devices or the links that gets no answer fails it;
 #   - that a run whose 'scout serve' ended fails it at once, not at the deadline;
+#   - that a simulator or a 'scout serve' that wrote its line and ended between the read of its
+#     log and the look at it counts as started, where a stub of grep forces that order;
+#   - that a simulator that ended without its line fails it at once, not at the bound of a case;
 #   - that a step the API refuses, a run that does not complete within the deadline, a prune
 #     after a run that failed or whose line does not come within the deadline, a derivation after
 #     it that failed, in one scope or as a whole, and a limit of open files too low for the devices
@@ -95,7 +98,22 @@ case "$method $path" in
   *) answer 404 '{"error":"no route"}' ;;
 esac
 EOF
-chmod +x "$stub/cargo" "$stub/curl"
+# The first read of a log for the pattern STUB_MISSES names is answered as empty, and only once
+# the process whose pid STUB_ENDED holds wrote its line and ended: the order of a process that
+# ends between the read of its log and the look at it. Every other call goes to the real grep.
+cat > "$stub/grep" <<'EOF'
+#!/usr/bin/env bash
+real=/usr/bin/grep
+[[ -x "$real" ]] || real=/bin/grep
+if [[ -n "${STUB_MISSES:-}" && "$1" == -m1 && "$2" == -e && "$3" == "$STUB_MISSES" &&
+  ! -e "$STUB_ENDED.missed" ]]; then
+  : > "$STUB_ENDED.missed"
+  until [[ -s "$STUB_ENDED" ]] && ! kill -0 "$(cat "$STUB_ENDED")" 2>/dev/null; do sleep 0.05; done
+  exit 1
+fi
+exec "$real" "$@"
+EOF
+chmod +x "$stub/cargo" "$stub/curl" "$stub/grep"
 bare="/usr/bin:/bin"
 
 # root <name> — a fixture root with the stub binaries under target/release/, printed as its path.
@@ -108,6 +126,10 @@ case "$1 $2" in
   "key create") : > "$3" ;;
   "token create") head -c 1000 /dev/zero > "$6"; echo "FAKE-token-of-the-stub" ;;
   "serve --config")
+    # Ends once it wrote its line, as a server that crashed at once.
+    if [[ -n "${STUB_SCOUT_QUITS:-}" ]]; then
+      echo "$$" > "$STUB_ENDED"; echo "listening on 127.0.0.1:1"; exit 0
+    fi
     echo "listening on 127.0.0.1:1"
     # Ends once the run was started, as a server that crashed during the run.
     if [[ -n "${STUB_SCOUT_ENDS:-}" ]]; then
@@ -139,6 +161,11 @@ EOF
 case "$1" in
   serve)
     echo "simulator $*" >> "$STUB_LOG"
+    # Ends without its line, or once it wrote it.
+    [[ -n "${STUB_SIMULATOR_SILENT:-}" ]] && exit 1
+    if [[ -n "${STUB_SIMULATOR_QUITS:-}" ]]; then
+      echo "$$" > "$STUB_ENDED"; echo "serving $3 devices"; exit 0
+    fi
     echo "serving $3 devices"; echo "$$" >> "$STUB_PIDS"; exec sleep 300 ;;
   census)
     n=$(($(cat "$STUB_CENSUS" 2>/dev/null || echo 0) + 1))
@@ -156,9 +183,10 @@ EOF
 run() {
   local d="$1"
   shift
-  : > "$d.log"; : > "$d.pids"; rm -f "$d.census" "$d.log.runs"
+  : > "$d.log"; : > "$d.pids"; rm -f "$d.census" "$d.log.runs" "$d.ended" "$d.ended.missed"
   out="$(timeout 120 env -u CARGO_TARGET_DIR STUB_LOG="$d.log" STUB_PIDS="$d.pids" \
-    STUB_CENSUS="$d.census" PATH="$stub:$bare" TMPDIR="$work" bash "$SCRIPT" --root "$d" "$@" 2>&1)"
+    STUB_CENSUS="$d.census" STUB_ENDED="$d.ended" PATH="$stub:$bare" TMPDIR="$work" \
+    bash "$SCRIPT" --root "$d" "$@" 2>&1)"
   rc=$?
   calls="$(cat "$d.log")"
 }
@@ -294,6 +322,29 @@ check "the failure gives the tail of the log of scout" holds "scout: the stub en
 check "a run whose scout ended fails before its deadline" \
   test -z "$(grep -F 'did not complete within' <<< "$out")"
 check "the processes are stopped after scout ended too" stopped "$d"
+
+d="$(root quits-simulator)"
+STUB_SIMULATOR_QUITS=1 STUB_MISSES='^serving ' run "$d" --devices 3
+check "a simulator that wrote its line and ended at once counts as started" \
+  test "$rc" -eq 0 -a -n "$(grep -E '^    serving 3 devices$' <<< "$out")"
+check "a simulator that wrote its line and ended is not named as not started" \
+  test -z "$(grep -F 'did not start' <<< "$out")"
+check "the stub of grep answered the first read for the simulator's line as empty" \
+  test -e "$d.ended.missed"
+
+d="$(root quits-scout)"
+STUB_SCOUT_QUITS=1 STUB_MISSES='^listening on ' LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
+check "a scout that wrote its line and ended at once counts as started" \
+  holds "==> scout serves http://127.0.0.1:1/api/v1"
+check "a scout that wrote its line and ended is not named as not started" \
+  test -z "$(grep -F 'did not start' <<< "$out")"
+check "the stub of grep answered the first read for scout's line as empty" \
+  test -e "$d.ended.missed"
+
+d="$(root silent-simulator)"
+STUB_SIMULATOR_SILENT=1 run "$d" --devices 3
+check "a simulator that ended without its line fails the load test at once" test "$rc" -eq 1
+check "the failure names the simulator not started" holds "the simulator did not start"
 
 d="$(root unanswered)"
 STUB_NO_ANSWER=/runs/run-1 LOAD_TEST_RUN_DEADLINE_S=1 run "$d" --devices 3
