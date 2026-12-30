@@ -1,7 +1,7 @@
 # DEV-agents-merge-bound-green-branches: Once a release of the template admits it, the dispatching session may push, open, merge, and delete a ticket's branch whose hand-off binds the head and whose checks are green, without an instruction per action
 
-- **Status:** 🟡 proposed
-- **Date:** 2026-12-26
+- **Status:** 🔴 rejected
+- **Date:** 2026-12-30
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** every push, pull request, merge, and deletion of a remote branch by a coding agent, the dispatching session of the harness ADR, the hand-off commit of a ticket's branch, `nuc sense review-binding`
 - **Extends:** NUC-main-only-via-pr §2
