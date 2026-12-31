@@ -167,8 +167,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   while each device stays at its address. A second correction that names both devices then makes the
   split outlast a move. The operator writes both, and both stay in force. A merge by hand that names
   devices records no sides. The operator undoes it by a split of the same devices under the same
-  subject. A device's components, interfaces, VLANs, bridge ports, aggregate ports, and listed
-  addresses are those of its lists in
+  subject. A device's components, interfaces, VLANs, bridge ports, aggregate ports, spanning tree,
+  and listed addresses are those of its lists in
   force, each list keyed by subject and kind within the device and ranked by the order stored: a
   complete list replaces the lists stored before it, an incomplete one only adds, and a device
   lists those of all its subjects together
@@ -177,7 +177,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   is a tagged member of a VLAN, with its PVID as its native VLAN
   ([API-bridge-and-resolution-entries](adr/API-bridge-and-resolution-entries.md)). Its aggregates
   are listed by the aggregate's interface index, each with its member ports and the partner
-  systems they name; a port attached to the aggregate 0 belongs to none.
+  systems they name; a port attached to the aggregate 0 belongs to none. Its spanning tree is the
+  one entry in force of its spanning tree lists, and each bridge port carries its spanning tree
+  state.
   So a stack renumbered from one address to another lists the units of both subjects, a unit that
   left among them, until the subject of the old address ends, one retention after its last answer;
   then it lists those of the new address alone and keeps its identifier. A device leaves the
@@ -394,12 +396,14 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   exactly one VLAN to it, a VLAN counted once across its time marks, and 0 otherwise, every entry
   0 where the map was cut off. An entry of BRIDGE-MIB carries VLAN 0
   ([API-forwarding-and-resolution-entries](adr/API-forwarding-and-resolution-entries.md)). Beside
-  the forwarding table it reads `dot1qVlanStaticName` of `dot1qVlanStaticTable` on every device.
-  It reads the map of the bridge ports and `dot1qVlanCurrentTable`, its filtering databases and
-  `dot1qVlanStatus`, only where a table of the bridge has a row: either forwarding table, or the
-  static VLAN table. It sends each VLAN of both tables once as one `inventory.vlan/1`, with its
-  name from the static table, and its status permanent(2) as `permanent`, dynamicGvrp(3) as
-  `dynamic`, every other value as `other`, and `inactive` where the current table lacks it
+  the forwarding table it reads `dot1qVlanStaticName` of `dot1qVlanStaticTable` and
+  `dot1dStpPortState` of `dot1dStpPortTable` of BRIDGE-MIB on every device. It reads the map of
+  the bridge ports and `dot1qVlanCurrentTable`, its filtering databases and `dot1qVlanStatus`,
+  only where a table of the bridge has a row: either forwarding table, the static VLAN table, or
+  the spanning tree port table. It sends each VLAN of both tables once as one
+  `inventory.vlan/1`, with its name from the static table, and its status permanent(2) as
+  `permanent`, dynamicGvrp(3) as `dynamic`, every other value as `other`, and `inactive` where the
+  current table lacks it
   ([API-bridge-and-resolution-entries](adr/API-bridge-and-resolution-entries.md)). The
   VLANs are complete where both tables were read to their end; a cut of the static table is a
   failure of the step `vlans`, and a cut of the current table is a failure of `vlans` too, and
@@ -411,14 +415,26 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   its filtering databases and statuses were read to their end, the port lists
   `dot1qVlanStaticEgressPorts` and `dot1qVlanStaticUntaggedPorts` of the static table, where its
   names were read to their end, and `dot1qPvid` of `dot1qPortVlanTable`. It sends each bridge port
-  that the map, an egress list, or the PVIDs name once as one `inventory.bridge-port/1`: its
+  that the map, an egress list, the PVIDs, or the spanning tree port table name once as one
+  `inventory.bridge-port/1`: its
   interface by the map, 0 where the map names it not, a VLAN's members from the current table, or
   from the static table where the current table gives the VLAN no egress list, a port in the
   egress list alone a tagged member and one in both lists an untagged member, by the bit order of
-  a `PortList`, and its PVID as its native VLAN. The bridge ports are complete where the map, the
-  PVIDs, and both VLAN tables were read to their end; a cut of any of them is a failure of the step
-  `bridge-ports`. A cut of a VLAN table sends no bridge port, and a cut of the map or the PVIDs
-  sends only the ports whose row of it was read. Then it reads `dot3adAggPortAttachedAggID` of
+  a `PortList`, its PVID as its native VLAN, and its `dot1dStpPortState` as its state, disabled(1)
+  to broken(6) by their names, every other value as `other`, and empty where the port table lists
+  it not. The bridge ports are complete where the map, the PVIDs, both VLAN tables, and the port
+  table were read to their end; a cut of any of them is a failure of the step `bridge-ports`. A cut
+  of a VLAN table sends no bridge port, and a cut of the map, the PVIDs, or the port table sends
+  only the ports whose row of it was read. Where the port table has a row, it reads the group
+  `dot1dStp`, its priority, designated root, root cost, and root port, with `dot1dStpVersion` of
+  RSTP-MIB in one Get, and sends the bridge's spanning tree as one `inventory.spanning-tree/1`:
+  stpCompatible(0) as `compatible`, rstp(2) as `rapid`, every other version as `other`, and none
+  as empty; the root's priority and MAC address from a designated root of eight octets, 0 and
+  empty from one of another length; and the root port's interface by the map. Where the port table
+  has no row, the spanning tree is one complete observation that sets nothing. A failed Get of the
+  group, a cut of the port table before its first row, and a cut of the map are each a failure of
+  the step `spanning-tree`; the spanning tree is then sent only where the group was read and the
+  map's row of its root port, if it has one, too. Then it reads `dot3adAggPortAttachedAggID` of
   `dot3adAggPortTable` of IEEE8023-LAG-MIB on every device, and
   `dot3adAggPortPartnerOperSystemID` where that column has a row and was read to its end, and
   sends each row, whatever its aggregate, as one `inventory.aggregate-port/1`: the port's
@@ -439,8 +455,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   row of the physical table whose index holds fewer than three arcs is skipped. A row of the
   physical table counts as an IPv4 row once its address reads as one. A device that
   gives no forwarding and no resolution table costs eight requests for them, one per column read,
-  one more for the static VLAN table, one more for the aggregate port table, and none for a map,
-  the current VLAN table, the port lists, the PVIDs, or the stack table. A known
+  one more for the static VLAN table, one more for the spanning tree port table, one more for the
+  aggregate port table, and none for a map, the current VLAN table, the port lists, the PVIDs, the
+  group `dot1dStp`, or the stack table. A known
   limit: a switch that gives its forwarding table per VLAN alone, by a community or a v3 context
   per VLAN, gives the reader the table of its default VLAN only, so its endpoints in other VLANs
   stay unknown; the backlog holds that reading. Further known limits: a device that gives its
@@ -449,6 +466,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   reads no map and no current VLAN table, so it lists no VLAN and no bridge port. A static
   aggregate that neither IEEE8023-LAG-MIB nor the stack table shows, but only a vendor's table,
   stays unknown; the Zyxel switch of the walk of G-11 is such a device, and lists no aggregate.
+  A device under MSTP or PVST+ lists the one instance the group `dot1dStp` shows, the common one
+  or that of its default VLAN, and its other instances stay unknown; no port role is read; and
+  RSTP's discarding state shows as whichever state the device sends for it, since BRIDGE-MIB names
+  none. A device that gives no `dot1dStpVersion` lists its spanning tree with the version empty;
+  the Zyxel switch of the walk of G-11 is such a device.
   Its system answer names the vendor of an enterprise number in its own short table of the IANA
   registry, and the model where a vendor's devices give it as their description, so that no
   vendor name stands in the core. A table read to its end is a complete list, and its component
@@ -475,7 +497,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   VLANs of the static and the current VLAN table, `snmp_bridge_ports` for the bridge ports of the
   map, the port lists, and the PVIDs, `snmp_aggregates` for the aggregate port table of
   IEEE8023-LAG-MIB, `snmp_stacked_aggregates` for the interface types and the stack table read
-  where that table has no row, and `snmp_resolution`
+  where that table has no row, `snmp_spanning_tree_ports` for the states of the spanning tree port
+  table with the map, `snmp_spanning_tree` for the group `dot1dStp` and its version, and
+  `snmp_resolution`
   and `snmp_media_resolution` for the two resolution tables of IP-MIB;
   `fuzz` enables it, so a build of the workspace compiles it, and a build of `app` alone leaves it
   out. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
@@ -484,7 +508,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   own MAC address as `self` by `objects_owning`) or by Q-BRIDGE-MIB with its
   VLAN map (`VlanBridge`), of the VLANs of Q-BRIDGE-MIB (`Vlans`), of their port lists and the
   PVIDs of the bridge ports (`Members`), of the aggregate port table of IEEE8023-LAG-MIB and the
-  stack table of IF-MIB with the aggregates' interfaces (`Aggregates`), and of the two resolution
+  stack table of IF-MIB with the aggregates' interfaces (`Aggregates`), of the group `dot1dStp`,
+  its version, and its port table (`SpanningTree`), and of the two resolution
   tables of IP-MIB (`Resolver`), and its
   function `respond`, which answers a message as
   such an agent does.
