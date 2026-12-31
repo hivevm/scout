@@ -333,3 +333,69 @@ fn a_port_list_column_cut_off_sends_no_bridge_port_and_a_failure() {
         assert_eq!(failure.step, "bridge-ports");
     }
 }
+
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn a_vlan_table_cut_off_before_its_port_lists_sends_no_bridge_port_and_a_failure_of_each_list() {
+    // `dot1qVlanStaticName`, and `dot1qVlanStatus`, the column of the current table read last
+    // before its port lists. Each cut leaves the port lists of its table unread.
+    for column in [
+        [&VLAN_STATIC[..], &[1]].concat(),
+        [&VLAN_CURRENT[..], &[6]].concat(),
+    ] {
+        let stalled = column.clone();
+        let batch = dispatch_stalling(switch(), move |oid| past_the_first_row_of(&stalled, oid));
+        assert_eq!(bridge_ports(&batch), [], "{column:?} {batch:?}");
+        let mut steps: Vec<String> = failures(&batch).into_iter().map(|f| f.step).collect();
+        steps.sort();
+        assert_eq!(steps, ["bridge-ports", "vlans"], "{column:?}");
+    }
+}
+
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn a_vlan_under_several_time_marks_takes_the_lists_of_its_last_row_with_an_egress_list() {
+    let mut objects = device();
+    with_static(&mut objects, 10, "alpha");
+    with_current(&mut objects, 10);
+    objects.insert(oid(&VLAN_CURRENT, &[6, 7, 10]), Value::Integer(PERMANENT));
+    with_current_ports(&mut objects, 10, &[1], &[1]);
+    objects.insert(oid(&VLAN_CURRENT, &[4, 7, 10]), port_list(&[2]));
+    objects.insert(oid(&VLAN_CURRENT, &[5, 7, 10]), port_list(&[]));
+    let batch = dispatch(&Agent::start(objects));
+    assert_eq!(failures(&batch), []);
+    // The VLAN is pushed once, by its row under the time mark 7.
+    assert_eq!(bridge_ports(&batch), [(port(2, 0, &[10], &[]), true)]);
+}
+
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn a_port_in_an_untagged_list_and_not_in_the_egress_list_is_no_member() {
+    let mut objects = device();
+    with_static(&mut objects, 10, "alpha");
+    with_current(&mut objects, 10);
+    with_current_ports(&mut objects, 10, &[1], &[1, 2]);
+    let batch = dispatch(&Agent::start(objects));
+    assert_eq!(failures(&batch), []);
+    assert_eq!(bridge_ports(&batch), [(port(1, 0, &[], &[10]), true)]);
+}
+
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn an_egress_list_without_an_untagged_list_makes_each_member_tagged_and_reads_no_static_list() {
+    let mut objects = device();
+    with_static(&mut objects, 10, "alpha");
+    with_current(&mut objects, 10);
+    objects.insert(oid(&VLAN_CURRENT, &[4, 0, 10]), port_list(&[1, 2]));
+    // The static table's untagged list of the VLAN does not stand beside the current egress list.
+    with_static_ports(&mut objects, 10, &[1, 2], &[1]);
+    let batch = dispatch(&Agent::start(objects));
+    assert_eq!(failures(&batch), []);
+    assert_eq!(
+        bridge_ports(&batch),
+        [
+            (port(1, 0, &[10], &[]), true),
+            (port(2, 0, &[10], &[]), true),
+        ]
+    );
+}

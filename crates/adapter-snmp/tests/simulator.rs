@@ -235,15 +235,16 @@ fn the_agents_serve_the_port_lists_of_both_vlan_tables_and_the_pvids() {
             port(9, 0, &[20], &[], 0),
         ]
     );
-    // A list is as long as its last port needs: bridge port 17 is the first bit of the third
-    // octet of `dot1qVlanCurrentEgressPorts` (`{ dot1qVlanCurrentEntry 4 }`).
+    // A list is as long as its last port needs, and grows across octets: bridge port 1 is the
+    // first bit of the first octet of `dot1qVlanCurrentEgressPorts`
+    // (`{ dot1qVlanCurrentEntry 4 }`), and bridge port 17 the first bit of the third.
     let members = Members {
-        current: vec![(40, vec![17], Vec::new())],
+        current: vec![(40, vec![1, 17], Vec::new())],
         ..Members::default()
     };
     let egress = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 4, 0, 40];
     assert_eq!(
         members.objects().get(egress.as_slice()),
-        Some(&Value::Octets(vec![0, 0, 0x80]))
+        Some(&Value::Octets(vec![0x80, 0, 0x80]))
     );
 }
