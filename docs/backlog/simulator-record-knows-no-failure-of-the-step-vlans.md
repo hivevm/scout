@@ -15,8 +15,9 @@ least one `inventory.bridge-port/1`. `STEPS` lacks `bridge-ports` too. Ticket 02
 reading the code; it was not run.
 
 From ticket 03 on, the reader also sends a failure of the step `aggregates` where
-`dot3adAggPortTable` or `ifStackTable` is cut off, and each queried device whose tables were
-read to their end sends at least one `inventory.aggregate-port/1`. `STEPS` lacks `aggregates`
+`dot3adAggPortTable` or `ifStackTable` is cut off, or the interface table where the first has no
+row, and each queried device whose tables were read to their end sends at least one
+`inventory.aggregate-port/1`. `STEPS` lacks `aggregates`
 too. Ticket 03 found it by reading the code; it was not run.
 
 **Where:** `STEPS` and the check of a failure's step in `crates/simulator/src/recording.rs`;
