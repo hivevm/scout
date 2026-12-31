@@ -206,7 +206,7 @@ const Q_FDB: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1];
 
 // Verifies: API-bridge-and-resolution-entries
 #[test]
-fn a_current_vlan_table_cut_off_makes_the_vlans_incomplete_with_one_failure_per_cut() {
+fn a_current_vlan_table_cut_off_makes_the_vlans_incomplete_with_a_failure_of_each_list() {
     let mut objects = device();
     with_static(&mut objects, 10, "alpha");
     with_current(&mut objects, 0, 10, PERMANENT);
@@ -232,8 +232,8 @@ fn a_current_vlan_table_cut_off_makes_the_vlans_incomplete_with_one_failure_per_
     let [failure] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "vlans");
     assert!(failure.answered, "{failure:?}");
-    // A forwarding table of Q-BRIDGE-MIB reads the same cut for its VLANs: its failure names it,
-    // once.
+    // A forwarding table of Q-BRIDGE-MIB reads the same cut for its VLANs: each list the cut
+    // leaves incomplete sends a failure of its own step.
     objects.insert(
         oid(&Q_FDB, &[2, 1, 0, 0, 0x5e, 0, 0x53, 1]),
         Value::Integer(1),
@@ -246,8 +246,9 @@ fn a_current_vlan_table_cut_off_makes_the_vlans_incomplete_with_one_failure_per_
     let listed = vlans(&batch);
     assert!(!listed.is_empty(), "{batch:?}");
     assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "forwarding");
+    let mut steps: Vec<_> = failures(&batch).into_iter().map(|f| f.step).collect();
+    steps.sort();
+    assert_eq!(steps, ["forwarding", "vlans"], "{batch:?}");
 }
 
 /// The batch of a query of an agent that stalls after each object the `stall` names, one row per

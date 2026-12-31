@@ -37,6 +37,22 @@ pre-approval does not hold. The session then stops before it changes the store, 
 found here, and hands off. This ticket and every later ticket that touches the store then run
 with the maintainer.
 
+**The failures of a cut (approved by the maintainer, point 25 of the decisions of 2026-12-31).** A
+cut of a VLAN table or of the bridge port map leaves the bridge ports incomplete too, so its batch
+gains the failure of their step (clauses 6 and 21). Eight tests of `crates/adapter-snmp/tests/`
+assert every failure of such a batch. In each of them this ticket adds the failure of the bridge
+ports' step to the failures the test expects, and changes nothing else of it:
+
+- in `forwarding.rs`: `a_map_of_the_bridge_ports_cut_off_makes_every_entry_incomplete` and
+  `a_vlan_map_cut_off_makes_every_entry_incomplete`;
+- in `vlans.rs`:
+  `a_static_vlan_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answered`,
+  `a_current_vlan_table_cut_off_makes_the_vlans_incomplete_with_a_failure_of_each_list`,
+  `a_vlan_the_cut_status_column_did_not_reach_is_not_sent_inactive`,
+  `a_row_of_the_current_table_whose_status_was_not_read_is_not_sent_other`,
+  `a_vlan_the_cut_static_table_did_not_reach_is_not_sent_without_its_name`, and
+  `a_current_vlan_table_cut_off_beside_bridge_mib_alone_is_a_failure_of_the_vlans`.
+
 ## Acceptance criteria
 
 - [ ] Given an agent whose current table gives VLAN 10 the egress ports 1 to 4 and the untagged
@@ -60,6 +76,10 @@ with the maintainer.
       count test of ticket 01 (clauses 21, 24).
 - [ ] Given an agent that stops answering inside `dot1qPortVlanTable`, when read, then the bridge
       ports are incomplete with a failure that says the target answered (clauses 6, 21).
+- [ ] Given an agent that stops answering inside `dot1qPortVlanTable` or the bridge port map,
+      when read, then only the ports whose row of that table was read are sent. Given an agent
+      that stops answering inside a port list column of a VLAN table, when read, then no bridge
+      port is sent, and the list is incomplete with a failure (clause 21).
 - [ ] Given a bridge port tagged in VLAN 20, when the model's function decides, then it is a
       trunk with the native VLAN of its PVID. Given a port untagged in VLAN 10 alone, then it is
       none (clause 33).
@@ -77,7 +97,8 @@ with the maintainer.
       target (clause 31, Q-8).
 - [ ] Given the change, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md` shows
       nothing, `git diff <base>...HEAD -- crates/*/tests/` removes no line but the one each added
-      prefix of the request count test needs, and `nuc gate` passes.
+      prefix of the request count test needs and the lines that assert the failures in the
+      eight tests of *The failures of a cut*, and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from: the head of the branch it starts from,
 not `origin/main`.
@@ -107,7 +128,7 @@ not `origin/main`.
 
 unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 11, a diff and `nuc gate` the last.
+- Tests decide criteria 1 to 12, a diff and `nuc gate` the last.
 - The scope is one reading of one adapter, its agents and fuzz target, one kind, one field of the
   device through the inventory, the store, and the API. A wrong result costs one revert.
 - It changes no ADR and not the specification, and touches no credential code (clauses 1 and 11
@@ -115,11 +136,13 @@ unattended. The conditions of NUC-large-work-is-planned §10, each answered:
   approved in advance, point 6; its fallback stops the session. One open ticket, worked in
   sequence on the spec's `feat/` branch.
 - A wrong result shows as a wrong member, PVID, or trunk in the tests, or as a body that does not
-  read back. The review reads the diff. Criteria 1, 2, and 7, seen to fail before the change,
+  read back. The review reads the diff. Criteria 1, 2, and 8, seen to fail before the change,
   prove it right.
 - Stop: the session writes what it found into this ticket and hands off where the maintainer sent
   API-bridge-and-resolution-entries back or superseded it, or its text changed since the plan
-  landed on `main` other than by its flip to accepted, where the RFC text names an object
+  landed on `main` other than by its flip to accepted and the sentence clause 21 gained on
+  2026-12-31 by the maintainer's decision, where the RFC text names an object
   differently from the ADR, where the fallback of *The store* applies, where an existing test must
-  change beyond the cases and prefixes named above and the line the store criterion names, or where
+  change beyond the cases and prefixes named above, the eight tests of *The failures of a cut*, and
+  the line the store criterion names, or where
   `nuc gate` is still red after three attempts at one cause.

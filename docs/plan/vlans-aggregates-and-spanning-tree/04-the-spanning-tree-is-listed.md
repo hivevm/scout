@@ -127,7 +127,8 @@ unattended. The conditions of NUC-large-work-is-planned §10, each answered:
   prove it right.
 - Stop: the session writes what it found into this ticket and hands off where the maintainer sent
   API-bridge-and-resolution-entries back or superseded it, or its text changed since the plan
-  landed on `main` other than by its flip to accepted, where the RFC text names an object
+  landed on `main` other than by its flip to accepted and the sentence clause 21 gained on
+  2026-12-31 by the maintainer's decision, where the RFC text names an object
   differently from the ADR, where the fallback of *The store* applies, where an existing test must
   change beyond the cases and prefixes named above and the line the store criterion names, or where
   `nuc gate` is still red after three attempts at one cause.

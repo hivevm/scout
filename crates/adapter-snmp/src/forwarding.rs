@@ -85,21 +85,17 @@ impl Query<'_> {
             .collect();
         let empty = Some(Forwarding::default());
         self.close(kinds::FORWARDING, STEP, &found, empty, cut);
-        // A VLAN list cut off in the current table that the forwarding list read too is
-        // incomplete by the failure that list already sent for that cut.
+        // Each list a cut leaves incomplete sends a failure of its own step, a cut of the current
+        // table that the forwarding list read too included (§6, §21).
         let vlans = vlans::vlans(
             &names.rows,
             names.cut.is_some(),
             &current.rows,
             current.cut.is_some(),
         );
-        if names.cut.is_none() && current.cut.is_some() && by_vlans {
-            self.close_reported(kinds::VLAN, &vlans);
-        } else {
-            let empty = Some(Vlan::default());
-            let cut = names.cut.or(current.cut);
-            self.close(kinds::VLAN, vlans::STEP, &vlans, empty, cut);
-        }
+        let empty = Some(Vlan::default());
+        let cut = names.cut.or(current.cut);
+        self.close(kinds::VLAN, vlans::STEP, &vlans, empty, cut);
     }
 
     /// The rows of `dot1qTpFdbTable`, each indexed by its filtering database and its MAC address,

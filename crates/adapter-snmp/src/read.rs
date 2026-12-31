@@ -302,14 +302,6 @@ impl<'a> Query<'a> {
             (None, _) => {}
         }
     }
-
-    /// Closes a list cut off by a cut that the failure of another list of the query already
-    /// names: each entry incomplete, and no failure of its own, so that one cut is one failure.
-    pub(crate) fn close_reported<M: Message>(&mut self, kind: (&str, u32), entries: &[M]) {
-        for entry in entries {
-            self.push(kind, false, entry);
-        }
-    }
 }
 
 /// The rows of a table by their index, each with one value per column, and why it was cut off,
