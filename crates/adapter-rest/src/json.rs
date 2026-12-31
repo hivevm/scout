@@ -33,6 +33,7 @@ pub(crate) fn device(device: &Device) -> Value {
         vlans,
         bridge_ports,
         aggregates,
+        spanning_tree: _,
         addresses,
         resolved,
         address_history,

@@ -8,6 +8,7 @@ use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::{
     AddressSeen, Aggregate, Conflict, Device, DeviceId, Identifier, MacLookup, Merge, Observation,
@@ -276,6 +277,7 @@ fn device(
         vlans: lists.vlans.into_values().map(|(_, v)| v).collect(),
         bridge_ports: lists.bridge_ports.into_values().map(|(_, p)| p).collect(),
         aggregates: aggregates(lists.aggregate_ports.into_values().map(|(_, p)| p)),
+        spanning_tree: lists.spanning_tree.map(|(_, t)| t),
         components,
         addresses,
         resolved: Vec::new(),
@@ -322,8 +324,8 @@ fn in_force<'a>(seen: &[&'a Sighting], observations: &'a [Observation]) -> Vec<(
 
 /// The entries in force of the lists of a device, those of its subjects together
 /// (API-subject-data-ends-after-absence §29): each component, interface, VLAN, bridge port, and
-/// aggregate port by its key, as the entry of the latest place in the order stored named it, and
-/// the addresses it lists.
+/// aggregate port by its key, and the spanning tree, as the entry of the latest place in the order
+/// stored named it, and the addresses it lists.
 #[derive(Default)]
 struct Lists {
     components: BTreeMap<(String, String, String), (usize, Component)>,
@@ -331,6 +333,7 @@ struct Lists {
     vlans: BTreeMap<u32, (usize, Vlan)>,
     bridge_ports: BTreeMap<u32, (usize, BridgePort)>,
     aggregate_ports: BTreeMap<u32, (usize, AggregatePort)>,
+    spanning_tree: Option<(usize, SpanningTree)>,
     listed: BTreeSet<String>,
 }
 
@@ -356,6 +359,11 @@ impl Lists {
             Entry::BridgePort(p) => later(&mut self.bridge_ports, p.bridge_port, place, p),
             Entry::AggregatePort(p) => {
                 later(&mut self.aggregate_ports, p.interface_index, place, p);
+            }
+            Entry::SpanningTree(t) => {
+                if self.spanning_tree.as_ref().is_none_or(|(p, _)| *p < place) {
+                    self.spanning_tree = Some((place, t.clone()));
+                }
             }
             Entry::Address(address) => {
                 self.listed.insert(address.clone());

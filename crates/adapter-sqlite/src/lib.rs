@@ -31,6 +31,7 @@ use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::{
     AddressSeen, Aggregate, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge,
@@ -903,6 +904,9 @@ struct StoredDevice {
     /// Empty in a body of a version before it (API-bridge-and-resolution-entries §35).
     #[prost(message, repeated, tag = "18")]
     aggregates: Vec<StoredAggregate>,
+    /// None in a body of a version before it (API-bridge-and-resolution-entries §35).
+    #[prost(message, optional, tag = "19")]
+    spanning_tree: Option<SpanningTree>,
 }
 
 /// An [`Alias`] besides its identifier, the `body` of its row in `device_aliases`.
@@ -1003,6 +1007,7 @@ impl From<Device> for StoredDevice {
             vlans,
             bridge_ports,
             aggregates,
+            spanning_tree,
             addresses,
             resolved,
             address_history,
@@ -1029,6 +1034,7 @@ impl From<Device> for StoredDevice {
             vlans,
             bridge_ports,
             aggregates: aggregates.into_iter().map(Into::into).collect(),
+            spanning_tree,
         }
     }
 }
@@ -1130,6 +1136,7 @@ impl StoredDevice {
                     ports: aggregate.ports,
                 })
                 .collect(),
+            spanning_tree: self.spanning_tree,
             addresses: self.addresses,
             resolved: self
                 .resolved
