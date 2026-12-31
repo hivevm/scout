@@ -14,5 +14,10 @@ bridge ports, a VLAN table, or `dot1qPortVlanTable` is cut off, and each queried
 least one `inventory.bridge-port/1`. `STEPS` lacks `bridge-ports` too. Ticket 02 found it by
 reading the code; it was not run.
 
+From ticket 03 on, the reader also sends a failure of the step `aggregates` where
+`dot3adAggPortTable` or `ifStackTable` is cut off, and each queried device sends at least one
+`inventory.aggregate-port/1`. `STEPS` lacks `aggregates` too. Ticket 03 found it by reading the
+code; it was not run.
+
 **Where:** `STEPS` and the check of a failure's step in `crates/simulator/src/recording.rs`;
 `docs/plan/vlans-aggregates-and-spanning-tree/06-a-recording-anonymizes-the-bridge-entries.md`.
