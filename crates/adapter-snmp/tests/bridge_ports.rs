@@ -362,6 +362,7 @@ fn a_vlan_under_several_time_marks_takes_the_lists_of_its_last_row_with_an_egres
     with_current_ports(&mut objects, 10, &[1], &[1]);
     objects.insert(oid(&VLAN_CURRENT, &[4, 7, 10]), port_list(&[2]));
     objects.insert(oid(&VLAN_CURRENT, &[5, 7, 10]), port_list(&[]));
+    objects.insert(oid(&VLAN_CURRENT, &[5, 9, 10]), port_list(&[2]));
     let batch = dispatch(&Agent::start(objects));
     assert_eq!(failures(&batch), []);
     // The VLAN is pushed once, by its row under the time mark 7.
@@ -382,7 +383,7 @@ fn a_port_in_an_untagged_list_and_not_in_the_egress_list_is_no_member() {
 
 // Verifies: API-bridge-and-resolution-entries
 #[test]
-fn an_egress_list_without_an_untagged_list_makes_each_member_tagged_and_reads_no_static_list() {
+fn an_egress_list_without_an_untagged_list_makes_each_member_tagged_and_takes_no_static_list() {
     let mut objects = device();
     with_static(&mut objects, 10, "alpha");
     with_current(&mut objects, 10);
