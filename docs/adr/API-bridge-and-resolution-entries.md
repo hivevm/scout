@@ -206,6 +206,9 @@ device.
       to its end. One table cut off makes the list incomplete.
     - Where a table of a list was cut off, the reader must send only the entries whose row of
       that table it read.
+    - For each list a cut leaves incomplete, the reader must send a `collect.failure/1` of that
+      list's step. It must send it also where it reads the table cut off for another step.
+    - Where a VLAN table was cut off, the reader must send no bridge port.
     - A table that clauses 9, 10, 24, 26, or 28 leave unread counts as read to its end with no
       entry.
 
@@ -216,6 +219,8 @@ device.
       where that column has a row.
     - The VLANs of a device must be those of `dot1qVlanCurrentTable` and of
       `dot1qVlanStaticTable`.
+    - It must read the port lists of `dot1qVlanCurrentTable` only where its column
+      `dot1qVlanFdbId` or `dot1qVlanStatus` has a row.
     - The reader must take a VLAN's `name` from `dot1qVlanStaticName`.
     - The reader must map `dot1qVlanStatus` to `status`: other(1) to `other`, permanent(2) to
       `permanent`, dynamicGvrp(3) to `dynamic`, and every other value to `other`.
@@ -226,6 +231,8 @@ device.
     - Where the current table gives no egress list for the VLAN, the reader must take them from
       `dot1qVlanStaticEgressPorts` and `dot1qVlanStaticUntaggedPorts`.
     - A port in the egress list and not in the untagged list is a tagged member of the VLAN.
+    - Where the current table gives an egress list and no untagged list for the VLAN, each member
+      is a tagged member. The reader must not take the static untagged list for that VLAN.
     - A port in both lists is an untagged member.
     - The reader must read a list by the bit order of the MIB: the most significant bit of the
       first octet is bridge port 1.
@@ -483,7 +490,8 @@ The tests cite this ADR with `Verifies: API-bridge-and-resolution-entries`:
 - The architecture test fails on each name of clause 34 in a core crate.
 - A test of `adapter-sqlite` reads a device body stored without the new fields and finds each
   empty (clause 35).
-- A test of `adapter-rest` lists the fields with the device (clause 36).
+- Tests of `crates/app/tests/run.rs` list each field with the device through the REST API
+  (clause 36).
 - The replay test `crates/adapter-snmp/tests/fuzz_replay.rs` replays the seeds of each target and
   cites this ADR and Q-8 (clauses 16, 31).
 
