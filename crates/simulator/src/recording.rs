@@ -17,7 +17,8 @@
 //!   group or the all-zero) by `03:00:00:00:00:01` on, whose group bit is set; so each names no
 //!   device either, and the virtual one stays virtual; and an engine ID of the MAC format by the
 //!   same enterprise and that MAC; so the MAC of a forwarding or a resolution entry is made up as
-//!   that of the interface or the endpoint it names, and an empty one stays;
+//!   that of the interface or the endpoint it names, a spanning tree's designated root and an
+//!   aggregate's partner system as that of the device it names, and an empty one stays;
 //! - an IP address within the class its readers ask (`kinds::identifier::names_no_device` and
 //!   `left_out_of_own`), a resolution entry's too: a link-local one by `169.254.0.1` on, in the
 //!   first `/24` that RFC 3927 keeps from hosts, or by `fe80::1` on; an IPv4 loopback one by
@@ -28,7 +29,7 @@
 //!   embeds, so `::ffff:169.254.0.7` by `::ffff:169.254.0.1` where it comes first, while
 //!   `::ffff:0.0.0.0` stays;
 //! - the name of the scope by `lab`, the system name by `switch-1` on, a neighbour's name by
-//!   `neighbour-1` on, and a serial number by `SERIAL-1` on;
+//!   `neighbour-1` on, a serial number by `SERIAL-1` on, and a VLAN's name by `vlan-1` on;
 //! - the name of an interface that has a MAC by `eth` and the number it ends in, so that the index
 //!   and the number of a port stay as the device numbers them;
 //! - an interface's description by `Uplink` where a neighbour is seen at it, by `Port 1` on
@@ -36,8 +37,10 @@
 //!
 //! The rest stays as the device answered it: the numbers, the states, the system's description
 //! and object identifier, a component's names, the names of interfaces without a MAC, a neighbour's
-//! port where it is a number and its description, and an entry's bridge port, interface index,
-//! VLAN, status, and type. It fails on what it cannot make up:
+//! port where it is a number and its description, an entry's bridge port, interface index, VLAN,
+//! status, and type, a VLAN's number and status, a bridge port's number, interface index, member
+//! lists, native VLAN, and state, an aggregate port's interface and aggregate, and a spanning
+//! tree's version, priorities, cost, port, and interface index. It fails on what it cannot make up:
 //!
 //! - a kind it does not know, read by its name and its version, so a later version of a kind
 //!   it knows too;
@@ -58,9 +61,13 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
+use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
 use core_model::schema::inventory::system::v1::System;
+use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::address::v1::Address;
 use core_model::schema::net::resolution::v1::Resolution;
 use core_model::schema::topology::forwarding::v1::Forwarding;
@@ -102,6 +109,7 @@ struct Made {
     systems: BTreeMap<String, String>,
     neighbours: BTreeMap<String, String>,
     serials: BTreeMap<String, String>,
+    vlans: BTreeMap<String, String>,
     descriptions: BTreeMap<String, String>,
     ports: usize,
 }
@@ -181,6 +189,10 @@ enum Known {
     Neighbor,
     Forwarding,
     Resolution,
+    Vlan,
+    BridgePort,
+    AggregatePort,
+    SpanningTree,
     Failure,
 }
 
@@ -197,6 +209,10 @@ impl Known {
             (Self::Neighbor, kinds::NEIGHBOR),
             (Self::Forwarding, kinds::FORWARDING),
             (Self::Resolution, kinds::RESOLUTION),
+            (Self::Vlan, kinds::VLAN),
+            (Self::BridgePort, kinds::BRIDGE_PORT),
+            (Self::AggregatePort, kinds::AGGREGATE_PORT),
+            (Self::SpanningTree, kinds::SPANNING_TREE),
             (Self::Failure, kinds::FAILURE),
         ]
         .into_iter()
@@ -218,6 +234,10 @@ const STEPS: &[&str] = &[
     "cdp",
     "forwarding",
     "resolution",
+    "vlans",
+    "bridge-ports",
+    "aggregates",
+    "spanning-tree",
 ];
 
 /// The protocols a neighbour may be seen by.
@@ -565,6 +585,49 @@ impl Made {
         })
     }
 
+    fn vlan(&mut self, vlan: Vlan) -> Vlan {
+        let Vlan { vlan, name, status } = vlan;
+        Vlan {
+            vlan,
+            name: Self::named(&mut self.vlans, &name, "vlan-"),
+            status,
+        }
+    }
+
+    fn aggregate_port(&mut self, port: AggregatePort) -> Result<AggregatePort, RecordingError> {
+        let AggregatePort {
+            interface_index,
+            aggregate_index,
+            partner_system,
+        } = port;
+        Ok(AggregatePort {
+            interface_index,
+            aggregate_index,
+            partner_system: self.mac_unless_empty(&partner_system)?,
+        })
+    }
+
+    fn spanning_tree(&mut self, tree: SpanningTree) -> Result<SpanningTree, RecordingError> {
+        let SpanningTree {
+            version,
+            priority,
+            root_priority,
+            root_mac,
+            root_cost,
+            root_port,
+            root_interface_index,
+        } = tree;
+        Ok(SpanningTree {
+            version,
+            priority,
+            root_priority,
+            root_mac: self.mac_unless_empty(&root_mac)?,
+            root_cost,
+            root_port,
+            root_interface_index,
+        })
+    }
+
     fn failure(&mut self, failure: Failure) -> Result<Failure, RecordingError> {
         let Failure {
             target,
@@ -660,6 +723,13 @@ impl Made {
             Known::Neighbor => self.neighbor(decoded(kind, payload)?)?.encode_to_vec(),
             Known::Forwarding => self.forwarding(decoded(kind, payload)?)?.encode_to_vec(),
             Known::Resolution => self.resolution(decoded(kind, payload)?)?.encode_to_vec(),
+            Known::Vlan => self.vlan(decoded(kind, payload)?).encode_to_vec(),
+            // Every field of a bridge port is a number, a list of numbers, or a state.
+            Known::BridgePort => decoded::<BridgePort>(kind, payload)?.encode_to_vec(),
+            Known::AggregatePort => self
+                .aggregate_port(decoded(kind, payload)?)?
+                .encode_to_vec(),
+            Known::SpanningTree => self.spanning_tree(decoded(kind, payload)?)?.encode_to_vec(),
             Known::Failure => self.failure(decoded(kind, payload)?)?.encode_to_vec(),
         })
     }
@@ -785,6 +855,10 @@ fn decoded(observation: &Observation) -> String {
         Some(Known::Neighbor) => Neighbor::decode(payload).map(|p| format!("{p:?}")),
         Some(Known::Forwarding) => Forwarding::decode(payload).map(|p| format!("{p:?}")),
         Some(Known::Resolution) => Resolution::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::Vlan) => Vlan::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::BridgePort) => BridgePort::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::AggregatePort) => AggregatePort::decode(payload).map(|p| format!("{p:?}")),
+        Some(Known::SpanningTree) => SpanningTree::decode(payload).map(|p| format!("{p:?}")),
         Some(Known::Failure) => Failure::decode(payload).map(|p| format!("{p:?}")),
         None => Ok(format!("{payload:?}")),
     };
@@ -870,8 +944,9 @@ fn is_made(name: &str, prefix: &str) -> bool {
 ///   an IPv6 address `::`, `::1`, or in `2001:db8::/32` or `fe80::/112`; an IPv4-mapped address
 ///   is read in its canonical form, as the IPv4 address it embeds;
 /// - the scope is `lab`, a system name `switch-<n>`, a neighbour's name `neighbour-<n>`, a serial
-///   number `SERIAL-<n>`, an interface with a MAC is named `eth<n>`, and an interface's or a local
-///   port's description is `Uplink`, `Uplink <n>`, or `Port <n>`, each where set;
+///   number `SERIAL-<n>`, a VLAN's name `vlan-<n>`, an interface with a MAC is named `eth<n>`, and
+///   an interface's or a local port's description is `Uplink`, `Uplink <n>`, or `Port <n>`, each
+///   where set;
 /// - the text it keeps is of these shapes, each where set:
 ///   - a segment of an observation's ID that is no address is a word of lowercase letters (the
 ///     collector), `run-` and one or two numbers apart by `-`, or one or two such numbers;
@@ -887,10 +962,14 @@ fn is_made(name: &str, prefix: &str) -> bool {
 ///   - a neighbour's port description is letters followed by numbers, each after one of `:`, `/`,
 ///     `.`, or `-` but the first, such as `LAN:3`;
 ///   - a forwarding entry's status and a resolution entry's type are words of lowercase letters;
+///   - a VLAN's status, a bridge port's state, and a spanning tree's version are words of
+///     lowercase letters;
 ///   - a failure names a step of `adapter-snmp` or of the collector, or none, and no reason.
 ///
 /// What it keeps unread are the numbers: the indexes, types, speeds, uptime, services, prefix
-/// lengths, port numbers, bridge ports, VLANs, and the time an observation was made.
+/// lengths, port numbers, bridge ports, VLANs, member lists, aggregates, priorities, costs, and
+/// the time an observation was made. A designated root and a partner system are MACs, read as
+/// such.
 #[must_use]
 pub fn suspicious(observations: &[Observation]) -> Vec<String> {
     let mut found = Vec::new();
@@ -1155,6 +1234,88 @@ fn unmade_entry(
     check(word.is_empty() || is_word(&word), what, &word);
 }
 
+/// What [`unmade`] finds in an interface: its name is of its shape, its states are words, and its
+/// description is made up.
+fn unmade_interface(kind: &str, payload: &[u8], check: &mut impl FnMut(bool, &str, &str)) {
+    let Interface {
+        index: _,
+        name,
+        r#type: _,
+        mac,
+        speed_bps: _,
+        admin_state,
+        oper_state,
+        description,
+    } = decoded_or::<Interface>(kind, payload, check);
+    if mac.is_empty() {
+        check(is_letters_then_digits(&name), "interface name", &name);
+    } else {
+        check(is_port_name(&name), "port name", &name);
+    }
+    for state in [&admin_state, &oper_state] {
+        check(state.is_empty() || is_word(state), "state", state);
+    }
+    check(
+        is_made_description(&description),
+        "description",
+        &description,
+    );
+}
+
+/// What [`unmade`] finds in a bridge's entry: a VLAN's name is made up, and its status, a bridge
+/// port's state, and a spanning tree's version are words.
+fn unmade_bridge(
+    known: Option<Known>,
+    kind: &str,
+    payload: &[u8],
+    check: &mut impl FnMut(bool, &str, &str),
+) {
+    // The designated root and the partner system are read by `real_looking`, the rest are numbers.
+    let (what, word) = match known {
+        Some(Known::Vlan) => {
+            let Vlan {
+                vlan: _,
+                name,
+                status,
+            } = decoded_or::<Vlan>(kind, payload, check);
+            check(is_made(&name, "vlan-"), "VLAN name", &name);
+            ("VLAN status", status)
+        }
+        Some(Known::BridgePort) => {
+            let BridgePort {
+                bridge_port: _,
+                interface_index: _,
+                tagged: _,
+                untagged: _,
+                native_vlan: _,
+                state,
+            } = decoded_or::<BridgePort>(kind, payload, check);
+            ("bridge port state", state)
+        }
+        Some(Known::SpanningTree) => {
+            let SpanningTree {
+                version,
+                priority: _,
+                root_priority: _,
+                root_mac: _,
+                root_cost: _,
+                root_port: _,
+                root_interface_index: _,
+            } = decoded_or::<SpanningTree>(kind, payload, check);
+            ("spanning tree version", version)
+        }
+        _ => {
+            let AggregatePort {
+                interface_index: _,
+                aggregate_index: _,
+                partner_system: _,
+            } = decoded_or::<AggregatePort>(kind, payload, check);
+            return;
+        }
+    };
+    check(word.is_empty() || is_word(&word), what, &word);
+}
+
 /// What [`unmade`] finds in the payload of an observation of the kind it makes up given, or that
 /// it is of none, by the kind named.
 fn unmade_payload(
@@ -1203,31 +1364,7 @@ fn unmade_payload(
             );
             check(is_model_name(&firmware), "firmware", &firmware);
         }
-        Some(Known::Interface) => {
-            let Interface {
-                index: _,
-                name,
-                r#type: _,
-                mac,
-                speed_bps: _,
-                admin_state,
-                oper_state,
-                description,
-            } = decoded_or::<Interface>(kind, payload, check);
-            if mac.is_empty() {
-                check(is_letters_then_digits(&name), "interface name", &name);
-            } else {
-                check(is_port_name(&name), "port name", &name);
-            }
-            for state in [&admin_state, &oper_state] {
-                check(state.is_empty() || is_word(state), "state", state);
-            }
-            check(
-                is_made_description(&description),
-                "description",
-                &description,
-            );
-        }
+        Some(Known::Interface) => unmade_interface(kind, payload, check),
         Some(Known::Neighbor) => {
             let Neighbor {
                 management_addresses: _,
@@ -1248,6 +1385,9 @@ fn unmade_payload(
             check(is_made(&name, "neighbour-"), "neighbour's name", &name);
         }
         Some(Known::Forwarding | Known::Resolution) => unmade_entry(known, kind, payload, check),
+        Some(Known::Vlan | Known::BridgePort | Known::AggregatePort | Known::SpanningTree) => {
+            unmade_bridge(known, kind, payload, check);
+        }
         Some(Known::Failure) => {
             let Failure {
                 target: _,

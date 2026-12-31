@@ -542,12 +542,14 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   like real data. Of a `topology.forwarding/1` and a `net.resolution/1` entry it makes up the
   MAC address and the IP address, the same as those of the interfaces and the addresses, a MAC
   address that names no device as one that names none either, and keeps the port, the interface
-  index, the VLAN, the status, and the type. It makes up each value within the class its readers
-  ask: a router group's virtual MAC address as a VRRP one, another MAC address that names no
-  device as a group one, a link-local address as a link-local one, and a loopback address as a
-  loopback one. A recording read back derives the devices, the identifiers, and the links of
-  every state of the stored observations, which the tests of `crates/app/tests/recording.rs`
-  hold.
+  index, the VLAN, the status, and the type. Of the kinds of a bridge it makes up a VLAN's
+  name, and the MAC address of a designated root and of a partner system as every MAC address of
+  the recording, and keeps every number, status, state, and version. It makes up each value
+  within the class its readers ask: a router group's virtual MAC address as a VRRP one, another
+  MAC address that names no device as a group one, a link-local address as a link-local one, and
+  a loopback address as a loopback one. A recording read back derives the devices, the
+  identifiers, and the links of every state of the stored observations, which the tests of
+  `crates/app/tests/recording.rs` hold.
   The recordings of the Zyxel GS1915-26HPv2, by SNMPv2c and by SNMPv3, are
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v2c.hex` and
   `crates/simulator/recorded/zyxel-gs1915-26hpv2.v3.hex`. Each holds the switch's system, its
