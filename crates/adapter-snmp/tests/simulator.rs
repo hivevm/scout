@@ -300,7 +300,7 @@ fn the_agents_serve_the_spanning_tree_group_its_version_and_its_port_table() {
         states: vec![(1, 2), (2, 5)],
     };
     let bridge = Bridge {
-        ports: vec![(1, 1), (2, 2)],
+        ports: vec![(1, 101), (2, 102)],
         learned: Vec::new(),
     };
     let mut objects = device().objects();
@@ -319,7 +319,7 @@ fn the_agents_serve_the_spanning_tree_group_its_version_and_its_port_table() {
             root_mac: "00:00:5e:00:53:01".into(),
             root_cost: 4,
             root_port: 2,
-            root_interface_index: 2,
+            root_interface_index: 102,
         }]
     );
     let ports: Vec<BridgePort> = of_kind(&batch, kinds::BRIDGE_PORT);
