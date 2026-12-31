@@ -542,23 +542,33 @@ fn a_table_cut_off_by_a_timeout_is_marked_incomplete() {
             .iter()
             .all(|o| o.complete)
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "interfaces");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    // The cut leaves the aggregate list incomplete too, read by the stack table from the types.
+    let mut failures = failures(&batch);
+    failures.sort_by(|a, b| a.step.cmp(&b.step));
+    let steps: Vec<_> = failures.iter().map(|f| f.step.as_str()).collect();
+    assert_eq!(steps, ["aggregates", "interfaces"], "{failures:?}");
+    for failure in &failures {
+        assert!(failure.reason.contains("timeout"), "{failure:?}");
+    }
 }
 
 // Verifies: API-subject-data-ends-after-absence
-/// The failure of a table cut off in a query that answered names the asked address alone, as
+/// Each failure of a table cut off in a query that answered names the asked address alone, as
 /// every failure of the list does, and says that the target answered.
 #[test]
 fn a_table_cut_off_in_a_query_that_answered_is_a_failure_of_a_target_that_answered() {
     let batch = cut_off_interfaces();
-    let [observation] = of_kind(&batch, "collect.failure").try_into().unwrap();
-    assert_eq!(observation.subject, [Identifier::of("address", TARGET)]);
-    assert!(observation.complete);
-    let failure = Failure::decode(observation.payload.as_slice()).unwrap();
-    assert_eq!(failure.step, "interfaces");
-    assert!(failure.answered, "{failure:?}");
+    let observations = of_kind(&batch, "collect.failure");
+    let mut steps = Vec::new();
+    for observation in observations {
+        assert_eq!(observation.subject, [Identifier::of("address", TARGET)]);
+        assert!(observation.complete);
+        let failure = Failure::decode(observation.payload.as_slice()).unwrap();
+        assert!(failure.answered, "{failure:?}");
+        steps.push(failure.step);
+    }
+    steps.sort();
+    assert_eq!(steps, ["aggregates", "interfaces"]);
 }
 
 // Verifies: G-17

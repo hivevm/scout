@@ -6,7 +6,7 @@ use std::net::IpAddr;
 use core_app::{Fault, RunStatus, ScopedLink, ScopedLocation, ScopedMove, Token};
 use core_model::bridge::trunk;
 use core_model::topology::{End, EndDevice, Place, PortRef, State};
-use core_model::{AddressRange, Device, Identifier, Name, Scope};
+use core_model::{AddressRange, Aggregate, Device, Identifier, Name, Scope};
 use serde_json::{Map, Value, json};
 
 fn identifiers(ids: &[Identifier]) -> Value {
@@ -32,6 +32,7 @@ pub(crate) fn device(device: &Device) -> Value {
         interfaces,
         vlans,
         bridge_ports,
+        aggregates,
         addresses,
         resolved,
         address_history,
@@ -85,6 +86,7 @@ pub(crate) fn device(device: &Device) -> Value {
             "state": p.state,
             "trunk": trunk(p).is_some(),
         })).collect::<Vec<_>>(),
+        "aggregates": aggregates.iter().map(aggregate).collect::<Vec<_>>(),
         "addresses": addresses,
         "resolved": resolved.iter().map(|r| json!({
             "address": r.address,
@@ -108,6 +110,18 @@ pub(crate) fn device(device: &Device) -> Value {
             "identifier": { "kind": c.identifier.kind, "value": c.identifier.value },
             "other": c.other.0,
             "evidence": c.evidence,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// An aggregate of a device, by its interface index, with its member ports and their partner
+/// systems (API-bridge-and-resolution-entries §36).
+fn aggregate(aggregate: &Aggregate) -> Value {
+    json!({
+        "index": aggregate.index,
+        "ports": aggregate.ports.iter().map(|p| json!({
+            "interface_index": p.interface_index,
+            "partner_system": p.partner_system,
         })).collect::<Vec<_>>(),
     })
 }

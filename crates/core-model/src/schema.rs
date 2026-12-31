@@ -54,6 +54,16 @@ pub mod inventory {
             ));
         }
     }
+    /// `inventory.aggregate-port`: one port of a device and the aggregate it is attached to.
+    pub mod aggregate_port {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(
+                env!("OUT_DIR"),
+                "/scout.inventory.aggregate_port.v1.rs"
+            ));
+        }
+    }
     /// `inventory.vlan`: one VLAN of a device.
     pub mod vlan {
         /// Version 1.

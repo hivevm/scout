@@ -3,8 +3,10 @@
 //! complete list with no entries is one complete observation of its kind with an empty payload.
 
 use core_app::{DeriveInput, Deriver};
+use core_model::Aggregate;
 use core_model::bridge::trunk;
 use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
@@ -117,6 +119,12 @@ impl Run {
     fn bridge_ports(self, complete: bool, ports: &[BridgePort]) -> Self {
         ports.iter().fold(self, |run, port| {
             run.with(kinds::BRIDGE_PORT, complete, port.encode_to_vec())
+        })
+    }
+
+    fn aggregate_ports(self, complete: bool, ports: &[AggregatePort]) -> Self {
+        ports.iter().fold(self, |run, port| {
+            run.with(kinds::AGGREGATE_PORT, complete, port.encode_to_vec())
         })
     }
 
@@ -427,4 +435,73 @@ fn a_device_lists_its_bridge_ports_in_force_and_port_4_is_a_trunk_with_native_vl
         .bridge_ports(true, &switch_ports());
     let empty = Run::new("r2", 2_000).none(kinds::BRIDGE_PORT);
     assert!(device(vec![first, empty]).bridge_ports.is_empty());
+}
+
+fn aggregate_port(interface_index: u32, aggregate_index: u32, partner: &str) -> AggregatePort {
+    AggregatePort {
+        interface_index,
+        aggregate_index,
+        partner_system: partner.into(),
+    }
+}
+
+/// The ports of ticket 03: interfaces 1 and 2 attached to the aggregate 100 with the partner
+/// system `00:00:5e:00:53:01`, and interface 3 to the aggregate 0.
+fn aggregated_ports() -> Vec<AggregatePort> {
+    let partner = "00:00:5e:00:53:01";
+    vec![
+        aggregate_port(1, 100, partner),
+        aggregate_port(2, 100, partner),
+        aggregate_port(3, 0, ""),
+    ]
+}
+
+// Verifies: API-bridge-and-resolution-entries G-11
+#[test]
+fn a_device_lists_each_aggregate_by_its_interface_with_its_ports_and_their_partner() {
+    let listed = device(vec![
+        Run::new("r1", 1_000)
+            .system()
+            .aggregate_ports(true, &aggregated_ports()),
+    ]);
+    let partner = "00:00:5e:00:53:01";
+    assert_eq!(
+        listed.aggregates,
+        [Aggregate {
+            index: 100,
+            ports: vec![
+                aggregate_port(1, 100, partner),
+                aggregate_port(2, 100, partner),
+            ],
+        }]
+    );
+
+    // A later complete list replaces the earlier one; an incomplete one only adds.
+    let first = Run::new("r1", 1_000)
+        .system()
+        .aggregate_ports(true, &aggregated_ports());
+    let complete = Run::new("r2", 2_000).aggregate_ports(true, &[aggregate_port(2, 200, "")]);
+    let cut = Run::new("r3", 3_000)
+        .aggregate_ports(false, &[aggregate_port(7, 100, "")])
+        .failure("aggregates");
+    assert_eq!(
+        device(vec![first, complete, cut]).aggregates,
+        [
+            Aggregate {
+                index: 100,
+                ports: vec![aggregate_port(7, 100, "")],
+            },
+            Aggregate {
+                index: 200,
+                ports: vec![aggregate_port(2, 200, "")],
+            },
+        ]
+    );
+
+    // A complete list with no entries lists none.
+    let first = Run::new("r1", 1_000)
+        .system()
+        .aggregate_ports(true, &aggregated_ports());
+    let empty = Run::new("r2", 2_000).none(kinds::AGGREGATE_PORT);
+    assert!(device(vec![first, empty]).aggregates.is_empty());
 }

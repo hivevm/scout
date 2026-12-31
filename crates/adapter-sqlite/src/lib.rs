@@ -27,13 +27,14 @@ use core_app::{
     to_store,
 };
 use core_model::kinds::FAILURE;
+use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::{
-    AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge, Name,
-    Observation, Resolved, Scope,
+    AddressSeen, Aggregate, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge,
+    Name, Observation, Resolved, Scope,
 };
 use prost::Message;
 use rusqlite::types::Value;
@@ -899,6 +900,9 @@ struct StoredDevice {
     /// Empty in a body of a version before it (API-bridge-and-resolution-entries §35).
     #[prost(message, repeated, tag = "17")]
     bridge_ports: Vec<BridgePort>,
+    /// Empty in a body of a version before it (API-bridge-and-resolution-entries §35).
+    #[prost(message, repeated, tag = "18")]
+    aggregates: Vec<StoredAggregate>,
 }
 
 /// An [`Alias`] besides its identifier, the `body` of its row in `device_aliases`.
@@ -933,6 +937,15 @@ struct StoredAddressSeen {
     first_seen_ms: i64,
     #[prost(int64, tag = "3")]
     last_seen_ms: i64,
+}
+
+/// An [`Aggregate`] in a [`StoredDevice`].
+#[derive(Clone, PartialEq, Message)]
+struct StoredAggregate {
+    #[prost(uint32, tag = "1")]
+    index: u32,
+    #[prost(message, repeated, tag = "2")]
+    ports: Vec<AggregatePort>,
 }
 
 /// A [`Resolved`] in a [`StoredDevice`].
@@ -989,6 +1002,7 @@ impl From<Device> for StoredDevice {
             interfaces,
             vlans,
             bridge_ports,
+            aggregates,
             addresses,
             resolved,
             address_history,
@@ -1014,7 +1028,15 @@ impl From<Device> for StoredDevice {
             resolved: resolved.into_iter().map(Into::into).collect(),
             vlans,
             bridge_ports,
+            aggregates: aggregates.into_iter().map(Into::into).collect(),
         }
+    }
+}
+
+impl From<Aggregate> for StoredAggregate {
+    fn from(aggregate: Aggregate) -> Self {
+        let Aggregate { index, ports } = aggregate;
+        Self { index, ports }
     }
 }
 
@@ -1100,6 +1122,14 @@ impl StoredDevice {
             interfaces: self.interfaces,
             vlans: self.vlans,
             bridge_ports: self.bridge_ports,
+            aggregates: self
+                .aggregates
+                .into_iter()
+                .map(|aggregate| Aggregate {
+                    index: aggregate.index,
+                    ports: aggregate.ports,
+                })
+                .collect(),
             addresses: self.addresses,
             resolved: self
                 .resolved

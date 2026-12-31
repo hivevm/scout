@@ -4,13 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use core_model::kinds::identifier::{self, Strength, strength};
 use core_model::object_id::enterprise;
+use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::{
-    AddressSeen, Conflict, Device, DeviceId, Identifier, MacLookup, Merge, Observation, Resolved,
-    lists,
+    AddressSeen, Aggregate, Conflict, Device, DeviceId, Identifier, MacLookup, Merge, Observation,
+    Resolved, lists,
 };
 
 use crate::identity::{self, Assigned, Group};
@@ -274,6 +275,7 @@ fn device(
         interfaces: lists.interfaces.into_values().map(|(_, i)| i).collect(),
         vlans: lists.vlans.into_values().map(|(_, v)| v).collect(),
         bridge_ports: lists.bridge_ports.into_values().map(|(_, p)| p).collect(),
+        aggregates: aggregates(lists.aggregate_ports.into_values().map(|(_, p)| p)),
         components,
         addresses,
         resolved: Vec::new(),
@@ -319,15 +321,16 @@ fn in_force<'a>(seen: &[&'a Sighting], observations: &'a [Observation]) -> Vec<(
 }
 
 /// The entries in force of the lists of a device, those of its subjects together
-/// (API-subject-data-ends-after-absence §29): each component, interface, VLAN, and bridge port by
-/// its key, as the entry of the latest place in the order stored named it, and the addresses it
-/// lists.
+/// (API-subject-data-ends-after-absence §29): each component, interface, VLAN, bridge port, and
+/// aggregate port by its key, as the entry of the latest place in the order stored named it, and
+/// the addresses it lists.
 #[derive(Default)]
 struct Lists {
     components: BTreeMap<(String, String, String), (usize, Component)>,
     interfaces: BTreeMap<u32, (usize, Interface)>,
     vlans: BTreeMap<u32, (usize, Vlan)>,
     bridge_ports: BTreeMap<u32, (usize, BridgePort)>,
+    aggregate_ports: BTreeMap<u32, (usize, AggregatePort)>,
     listed: BTreeSet<String>,
 }
 
@@ -351,11 +354,31 @@ impl Lists {
             Entry::Interface(i) => later(&mut self.interfaces, i.index, place, i),
             Entry::Vlan(v) => later(&mut self.vlans, v.vlan, place, v),
             Entry::BridgePort(p) => later(&mut self.bridge_ports, p.bridge_port, place, p),
+            Entry::AggregatePort(p) => {
+                later(&mut self.aggregate_ports, p.interface_index, place, p);
+            }
             Entry::Address(address) => {
                 self.listed.insert(address.clone());
             }
         }
     }
+}
+
+/// The aggregates of the ports in force, each by the aggregate's interface index with its ports in
+/// the order given. A port attached to the aggregate 0 belongs to none
+/// (API-bridge-and-resolution-entries §32).
+fn aggregates(ports: impl Iterator<Item = AggregatePort>) -> Vec<Aggregate> {
+    let mut aggregates: BTreeMap<u32, Vec<AggregatePort>> = BTreeMap::new();
+    for port in ports.filter(|p| p.aggregate_index != 0) {
+        aggregates
+            .entry(port.aggregate_index)
+            .or_default()
+            .push(port);
+    }
+    aggregates
+        .into_iter()
+        .map(|(index, ports)| Aggregate { index, ports })
+        .collect()
 }
 
 fn merge(merge: &identity::Merge) -> Merge {

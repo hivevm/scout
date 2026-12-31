@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
@@ -27,8 +28,8 @@ use core_model::topology::{
     Topology,
 };
 use core_model::{
-    AddressRange, AddressSeen, Alias, Batch, Conflict, Credential, Device, DeviceId, Identifier,
-    Kind, Merge, Name, Observation, Resolved, Scope, Secret, Source,
+    AddressRange, AddressSeen, Aggregate, Alias, Batch, Conflict, Credential, Device, DeviceId,
+    Identifier, Kind, Merge, Name, Observation, Resolved, Scope, Secret, Source,
 };
 use prost::Message;
 use zeroize::Zeroizing;
@@ -267,6 +268,28 @@ fn bridge_ports() -> Vec<BridgePort> {
     ]
 }
 
+/// Two aggregates: one of two ports with a partner system, and one of a port without.
+fn aggregates() -> Vec<Aggregate> {
+    let port = |interface_index: u32, aggregate_index: u32, partner: &str| AggregatePort {
+        interface_index,
+        aggregate_index,
+        partner_system: partner.into(),
+    };
+    vec![
+        Aggregate {
+            index: 100,
+            ports: vec![
+                port(1, 100, "00:00:5e:00:53:01"),
+                port(2, 100, "00:00:5e:00:53:01"),
+            ],
+        },
+        Aggregate {
+            index: 101,
+            ports: vec![port(3, 101, "")],
+        },
+    ]
+}
+
 /// A device of the given identifier and scope with every field set, each list with more than one
 /// item where order could be lost, and a merge with and one without the identifier that decided
 /// it. An adapter's own tests may store it too.
@@ -329,6 +352,7 @@ pub fn device(id: &str, scope: &str) -> Device {
         ],
         vlans: vec![vlan(10, "alpha", "permanent"), vlan(4_094, "", "inactive")],
         bridge_ports: bridge_ports(),
+        aggregates: aggregates(),
         addresses: vec!["192.0.2.10".into(), "198.51.100.1".into()],
         resolved: vec![
             resolved("192.0.2.40", &["o4", "o5"]),

@@ -15,6 +15,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use adapter_rest::Listen;
+use adapter_snmp::simulator::Aggregates;
 use adapter_snmp::simulator::Bridge;
 use adapter_snmp::simulator::Members;
 use adapter_snmp::simulator::Resolver;
@@ -455,6 +456,51 @@ fn a_run_over_a_switch_lists_its_trunk_with_its_native_vlan() {
                 "trunk": true,
             },
         ]),
+        "{switch}"
+    );
+}
+
+// Verifies: G-11 G-16 API-bridge-and-resolution-entries
+/// A switch at 127.0.0.1 whose aggregate port table attaches its interfaces 1 and 2 to the
+/// aggregate 100 with the partner system `00:00:5e:00:53:01`, and its interface 3 to none: the API
+/// lists the switch with the aggregate 100 of its two ports.
+#[test]
+fn a_run_over_a_switch_lists_its_aggregate_with_its_ports() {
+    let partner = [0x00, 0x00, 0x5e, 0x00, 0x53, 0x01];
+    let aggregates = Aggregates {
+        ports: vec![(1, 100, partner), (2, 100, partner), (3, 0, [0; 6])],
+        interfaces: Vec::new(),
+        stack: Vec::new(),
+    };
+    let mut objects = switch(1, &[]).objects();
+    objects.extend(aggregates.objects());
+    let address = "127.0.0.1:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let lab = Lab {
+        port: agent.address().port(),
+        agents: vec![agent],
+    };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.1/32"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]), ["127.0.0.1"], "{status}");
+    let devices = api.list("devices");
+    let [switch] = devices.as_slice() else {
+        panic!("{devices:?}");
+    };
+    let member = |port: u32| {
+        json!({
+            "interface_index": port,
+            "partner_system": "00:00:5e:00:53:01",
+        })
+    };
+    assert_eq!(
+        switch["aggregates"],
+        json!([{ "index": 100, "ports": [member(1), member(2)] }]),
         "{switch}"
     );
 }

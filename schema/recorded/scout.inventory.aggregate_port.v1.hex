@@ -1,0 +1,5 @@
+# inventory.aggregate-port/1 as version 1 encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+08 01                                                     # interface_index = 1
+10 64                                                     # aggregate_index = 100
+1a 11 30 30 3a 30 30 3a 35 65 3a 30 30 3a 35 33 3a 30 31  # partner_system = "00:00:5e:00:53:01"

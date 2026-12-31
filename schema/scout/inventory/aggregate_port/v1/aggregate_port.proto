@@ -1,0 +1,17 @@
+// inventory.aggregate-port/1: one port of a device that may be attached to an aggregate
+// (ARC-protobuf-schemas, API-bridge-and-resolution-entries §19). The subject names the reporting
+// device, as every observation of its query does.
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.inventory.aggregate_port.v1;
+
+message AggregatePort {
+  // The interface index of the port.
+  uint32 interface_index = 1;
+  // The interface index of the aggregate the port is attached to, 0 for none.
+  uint32 aggregate_index = 2;
+  // The MAC address of the partner's system, six lowercase hexadecimal pairs separated by
+  // colons; empty where it is not known.
+  string partner_system = 3;
+}

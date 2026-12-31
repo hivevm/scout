@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
@@ -284,6 +285,21 @@ fn recorded_inventory_bridge_port_v1_still_decodes() {
             untagged: vec![10],
             native_vlan: 10,
             state: "forwarding".into(),
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas API-bridge-and-resolution-entries G-11
+#[test]
+fn recorded_inventory_aggregate_port_v1_still_decodes() {
+    let bytes = recorded("scout.inventory.aggregate_port.v1");
+    let port = AggregatePort::decode(bytes.as_slice()).unwrap();
+    assert_eq!(
+        port,
+        AggregatePort {
+            interface_index: 1,
+            aggregate_index: 100,
+            partner_system: "00:00:5e:00:53:01".into(),
         }
     );
 }
