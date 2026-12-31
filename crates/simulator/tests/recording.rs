@@ -263,21 +263,21 @@ fn the_check_finds_real_looking_data_and_anonymizing_leaves_none() {
 #[test]
 fn anonymizing_refuses_what_it_does_not_know() {
     let mut unknown = real_looking().remove(0);
-    unknown.kind = Some(Kind::of("inventory.vlan", 1));
+    unknown.kind = Some(Kind::of("inventory.rack", 1));
     let refused = |o: Observation| anonymize(&[o]).unwrap_err();
     assert_eq!(
         refused(unknown.clone()),
-        RecordingError("a kind not anonymized: inventory.vlan/1".into())
+        RecordingError("a kind not anonymized: inventory.rack/1".into())
     );
     // The message is what `simulator record` prints when it refuses.
     assert_eq!(
         refused(unknown.clone()).to_string(),
-        "a kind not anonymized: inventory.vlan/1"
+        "a kind not anonymized: inventory.rack/1"
     );
     unknown.payload = Vec::new();
     assert_eq!(
         refused(unknown.clone()),
-        RecordingError("a kind not anonymized: inventory.vlan/1".into())
+        RecordingError("a kind not anonymized: inventory.rack/1".into())
     );
     let mut text_engine = real_looking().remove(0);
     text_engine.subject[1] = Identifier::of("engine-id", "80001f8804736f6d65");
@@ -330,8 +330,8 @@ fn anonymizing_refuses_free_text() {
         "a failure with its reason, at step \"interfaces\""
     );
     assert_eq!(
-        refused(with(kinds::FAILURE, failure("vlans", "").encode_to_vec())),
-        "a failure of a step not known: \"vlans\""
+        refused(with(kinds::FAILURE, failure("racks", "").encode_to_vec())),
+        "a failure of a step not known: \"racks\""
     );
     let neighbour = Neighbor {
         port: Some(Port {
@@ -658,7 +658,7 @@ fn a_component_is_anonymized_and_read_decoded() {
 /// of another kind.
 #[test]
 fn a_payload_of_a_kind_not_known_is_shown_as_its_bytes() {
-    let rendered = render("test", &[with(("inventory.vlan", 1), vec![8, 1])]);
+    let rendered = render("test", &[with(("inventory.rack", 1), vec![8, 1])]);
     assert!(rendered.contains("\n# [8, 1]\n"), "{rendered}");
 }
 
