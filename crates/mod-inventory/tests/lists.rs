@@ -571,6 +571,15 @@ fn a_device_lists_its_spanning_tree_in_force_and_each_bridge_port_its_state() {
         [(2, "forwarding".into()), (3, "learning".into())]
     );
 
+    // An incomplete list after a complete one: the later entry of the two in force stands.
+    let cut = Run::new("r2", 2_000)
+        .spanning_tree(false, &spanning_tree(8))
+        .failure("spanning-tree");
+    assert_eq!(
+        device(vec![first(), cut]).spanning_tree,
+        Some(spanning_tree(8))
+    );
+
     // A complete list with no entry lists none, and a later incomplete one adds its entry.
     let empty = Run::new("r2", 2_000).none(kinds::SPANNING_TREE);
     assert_eq!(device(vec![first(), empty]).spanning_tree, None);
