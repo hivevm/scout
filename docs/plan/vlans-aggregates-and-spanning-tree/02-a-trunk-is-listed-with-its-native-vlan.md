@@ -60,6 +60,10 @@ with the maintainer.
       count test of ticket 01 (clauses 21, 24).
 - [ ] Given an agent that stops answering inside `dot1qPortVlanTable`, when read, then the bridge
       ports are incomplete with a failure that says the target answered (clauses 6, 21).
+- [ ] Given an agent that stops answering inside `dot1qPortVlanTable` or the bridge port map,
+      when read, then only the ports whose row of that table was read are sent. Given an agent
+      that stops answering inside a port list column of a VLAN table, when read, then no bridge
+      port is sent, and the list is incomplete with a failure (clause 21).
 - [ ] Given a bridge port tagged in VLAN 20, when the model's function decides, then it is a
       trunk with the native VLAN of its PVID. Given a port untagged in VLAN 10 alone, then it is
       none (clause 33).
@@ -107,7 +111,7 @@ not `origin/main`.
 
 unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 11, a diff and `nuc gate` the last.
+- Tests decide criteria 1 to 12, a diff and `nuc gate` the last.
 - The scope is one reading of one adapter, its agents and fuzz target, one kind, one field of the
   device through the inventory, the store, and the API. A wrong result costs one revert.
 - It changes no ADR and not the specification, and touches no credential code (clauses 1 and 11
@@ -115,7 +119,7 @@ unattended. The conditions of NUC-large-work-is-planned §10, each answered:
   approved in advance, point 6; its fallback stops the session. One open ticket, worked in
   sequence on the spec's `feat/` branch.
 - A wrong result shows as a wrong member, PVID, or trunk in the tests, or as a body that does not
-  read back. The review reads the diff. Criteria 1, 2, and 7, seen to fail before the change,
+  read back. The review reads the diff. Criteria 1, 2, and 8, seen to fail before the change,
   prove it right.
 - Stop: the session writes what it found into this ticket and hands off where the maintainer sent
   API-bridge-and-resolution-entries back or superseded it, or its text changed since the plan
