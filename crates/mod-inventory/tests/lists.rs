@@ -10,6 +10,7 @@ use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::address::v1::Address;
@@ -128,6 +129,9 @@ impl Run {
         })
     }
 
+    fn spanning_tree(self, complete: bool, tree: &SpanningTree) -> Self {
+        self.with(kinds::SPANNING_TREE, complete, tree.encode_to_vec())
+    }
     /// A complete list of the kind with no entries.
     fn none(self, kind: (&str, u32)) -> Self {
         self.with(kind, true, Vec::new())
@@ -504,4 +508,85 @@ fn a_device_lists_each_aggregate_by_its_interface_with_its_ports_and_their_partn
         .aggregate_ports(true, &aggregated_ports());
     let empty = Run::new("r2", 2_000).none(kinds::AGGREGATE_PORT);
     assert!(device(vec![first, empty]).aggregates.is_empty());
+}
+
+/// A spanning tree whose root lies at the cost beyond bridge port 3, on interface 103.
+fn spanning_tree(root_cost: u32) -> SpanningTree {
+    SpanningTree {
+        version: "rapid".into(),
+        priority: 32_768,
+        root_priority: 4_096,
+        root_mac: "00:00:5e:00:53:01".into(),
+        root_cost,
+        root_port: 3,
+        root_interface_index: 103,
+    }
+}
+
+fn port_in_state(bridge_port: u32, state: &str) -> BridgePort {
+    BridgePort {
+        bridge_port,
+        state: state.into(),
+        ..BridgePort::default()
+    }
+}
+
+// Verifies: API-bridge-and-resolution-entries G-11
+#[test]
+fn a_device_lists_its_spanning_tree_in_force_and_each_bridge_port_its_state() {
+    let states = |device: &Device| {
+        device
+            .bridge_ports
+            .iter()
+            .map(|p| (p.bridge_port, p.state.clone()))
+            .collect::<Vec<_>>()
+    };
+    let first = || {
+        Run::new("r1", 1_000)
+            .system()
+            .spanning_tree(true, &spanning_tree(4))
+            .bridge_ports(
+                true,
+                &[port_in_state(1, "forwarding"), port_in_state(2, "blocking")],
+            )
+    };
+    let listed = device(vec![first()]);
+    assert_eq!(listed.spanning_tree, Some(spanning_tree(4)));
+    assert_eq!(
+        states(&listed),
+        [(1, "forwarding".into()), (2, "blocking".into())]
+    );
+
+    // A later complete list replaces the earlier one; an incomplete one only adds.
+    let complete = Run::new("r2", 2_000)
+        .spanning_tree(true, &spanning_tree(8))
+        .bridge_ports(true, &[port_in_state(2, "forwarding")]);
+    let cut = Run::new("r3", 3_000)
+        .bridge_ports(false, &[port_in_state(3, "learning")])
+        .failure("bridge-ports");
+    let listed = device(vec![first(), complete, cut]);
+    assert_eq!(listed.spanning_tree, Some(spanning_tree(8)));
+    assert_eq!(
+        states(&listed),
+        [(2, "forwarding".into()), (3, "learning".into())]
+    );
+
+    // An incomplete list after a complete one: the later entry of the two in force stands.
+    let cut = Run::new("r2", 2_000)
+        .spanning_tree(false, &spanning_tree(8))
+        .failure("spanning-tree");
+    assert_eq!(
+        device(vec![first(), cut]).spanning_tree,
+        Some(spanning_tree(8))
+    );
+
+    // A complete list with no entry lists none, and a later incomplete one adds its entry.
+    let empty = Run::new("r2", 2_000).none(kinds::SPANNING_TREE);
+    assert_eq!(device(vec![first(), empty]).spanning_tree, None);
+    let empty = Run::new("r2", 2_000).none(kinds::SPANNING_TREE);
+    let cut = Run::new("r3", 3_000)
+        .spanning_tree(false, &spanning_tree(8))
+        .failure("spanning-tree");
+    let listed = device(vec![first(), empty, cut]);
+    assert_eq!(listed.spanning_tree, Some(spanning_tree(8)));
 }

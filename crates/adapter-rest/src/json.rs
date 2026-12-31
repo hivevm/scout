@@ -5,6 +5,7 @@ use std::net::IpAddr;
 
 use core_app::{Fault, RunStatus, ScopedLink, ScopedLocation, ScopedMove, Token};
 use core_model::bridge::trunk;
+use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
 use core_model::topology::{End, EndDevice, Place, PortRef, State};
 use core_model::{AddressRange, Aggregate, Device, Identifier, Name, Scope};
 use serde_json::{Map, Value, json};
@@ -33,6 +34,7 @@ pub(crate) fn device(device: &Device) -> Value {
         vlans,
         bridge_ports,
         aggregates,
+        spanning_tree,
         addresses,
         resolved,
         address_history,
@@ -87,6 +89,7 @@ pub(crate) fn device(device: &Device) -> Value {
             "trunk": trunk(p).is_some(),
         })).collect::<Vec<_>>(),
         "aggregates": aggregates.iter().map(aggregate).collect::<Vec<_>>(),
+        "spanning_tree": spanning_tree.as_ref().map(tree),
         "addresses": addresses,
         "resolved": resolved.iter().map(|r| json!({
             "address": r.address,
@@ -123,6 +126,20 @@ fn aggregate(aggregate: &Aggregate) -> Value {
             "interface_index": p.interface_index,
             "partner_system": p.partner_system,
         })).collect::<Vec<_>>(),
+    })
+}
+
+/// The spanning tree of a device, with its root and the port and interface toward it
+/// (API-bridge-and-resolution-entries §36).
+fn tree(tree: &SpanningTree) -> Value {
+    json!({
+        "version": tree.version,
+        "priority": tree.priority,
+        "root_priority": tree.root_priority,
+        "root_mac": tree.root_mac,
+        "root_cost": tree.root_cost,
+        "root_port": tree.root_port,
+        "root_interface_index": tree.root_interface_index,
     })
 }
 

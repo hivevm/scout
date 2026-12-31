@@ -1,6 +1,6 @@
 //! One query of a target: its system group first, with each credential in turn until one is
-//! answered, then its components, interfaces, addresses, neighbours, the tables of its bridge, its
-//! aggregates, and its resolution table with that credential.
+//! answered, then its components, interfaces, addresses, neighbours, the tables of its bridge and
+//! its spanning tree, its aggregates, and its resolution table with that credential.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -254,6 +254,34 @@ impl<'a> Query<'a> {
                 .collect();
         }
         self.close(kinds::NET_ADDRESS, STEP_ADDRESSES, &found, None, table.cut);
+    }
+
+    /// The values of the scalars, each in the place of its object; none where the agent gives
+    /// none of it.
+    ///
+    /// # Errors
+    ///
+    /// Why the agent did not answer the request.
+    pub(crate) fn scalars(&self, objects: &[&[u32]]) -> Result<Vec<Option<Value>>, String> {
+        let bindings = self.agent.get(objects)?;
+        Ok(objects
+            .iter()
+            .map(|object| {
+                bindings
+                    .iter()
+                    .find(|binding| binding.oid.arcs() == *object)
+                    .map(|binding| binding.value.clone())
+                    .filter(|value| {
+                        !matches!(
+                            value,
+                            Value::Null
+                                | Value::NoSuchObject
+                                | Value::NoSuchInstance
+                                | Value::EndOfMibView
+                        )
+                    })
+            })
+            .collect())
     }
 
     /// The columns of one table, joined by their index. It stops at the first column cut off,

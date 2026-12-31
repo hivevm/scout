@@ -6,6 +6,7 @@ use crate::schema::inventory::aggregate_port::v1::AggregatePort;
 use crate::schema::inventory::bridge_port::v1::BridgePort;
 use crate::schema::inventory::component::v1::Component;
 use crate::schema::inventory::interface::v1::Interface;
+use crate::schema::inventory::spanning_tree::v1::SpanningTree;
 use crate::schema::inventory::vlan::v1::Vlan;
 
 /// The identifier of a derived device. A device gets it when it is first seen and keeps it
@@ -64,6 +65,10 @@ pub struct Device {
     /// lists of its subjects, as its interfaces are, grouped by the aggregate each is attached to.
     /// A port attached to none belongs to no aggregate (API-bridge-and-resolution-entries §32).
     pub aggregates: Vec<Aggregate>,
+    /// Its spanning tree: the entry in force of the spanning tree lists of its subjects, as its
+    /// interfaces are; none where no list in force names one (API-bridge-and-resolution-entries
+    /// §32).
+    pub spanning_tree: Option<SpanningTree>,
     /// The addresses it holds now: each address it was asked at that no other device was asked at
     /// later, and the addresses its latest answer lists of its own, as it lists them. A listed
     /// address recognizes no device, so several devices may list it. Its own list leaves out the

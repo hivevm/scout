@@ -64,6 +64,16 @@ pub mod inventory {
             ));
         }
     }
+    /// `inventory.spanning-tree`: the spanning tree of a device.
+    pub mod spanning_tree {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(
+                env!("OUT_DIR"),
+                "/scout.inventory.spanning_tree.v1.rs"
+            ));
+        }
+    }
     /// `inventory.vlan`: one VLAN of a device.
     pub mod vlan {
         /// Version 1.

@@ -10,6 +10,7 @@ use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction as Payload, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::address::v1::Address;
@@ -28,13 +29,14 @@ const CHASSIS: &str = "chassis";
 /// count (API-subject-data-ends-after-absence §29, §30). A complete list with no entries is one
 /// complete
 /// observation of its kind with an empty payload.
-const LISTS: [(&str, u32); 6] = [
+const LISTS: [(&str, u32); 7] = [
     kinds::COMPONENT,
     kinds::INTERFACE,
     kinds::NET_ADDRESS,
     kinds::VLAN,
     kinds::BRIDGE_PORT,
     kinds::AGGREGATE_PORT,
+    kinds::SPANNING_TREE,
 ];
 
 /// What the observations of one subject in one run say about a device.
@@ -113,6 +115,8 @@ pub(crate) enum Entry {
     /// A port the device lists with the aggregate it is attached to, by its interface index
     /// (API-bridge-and-resolution-entries §32).
     AggregatePort(AggregatePort),
+    /// The spanning tree of the device, its one entry (API-bridge-and-resolution-entries §32).
+    SpanningTree(SpanningTree),
 }
 
 /// A merge or a split set by hand.
@@ -168,7 +172,7 @@ enum Fact {
     System(System),
     Component(Component),
     /// An entry of a list that the sighting keeps as it is: an interface, a VLAN, a bridge port,
-    /// or an aggregate port.
+    /// an aggregate port, or a spanning tree.
     Listed(Entry),
     Address(Address),
     Correction(Payload),
@@ -197,6 +201,8 @@ fn fact(observation: &Observation) -> Option<Fact> {
         Fact::Listed(Entry::BridgePort(BridgePort::decode(bytes).ok()?))
     } else if observation.is(kinds::AGGREGATE_PORT) {
         Fact::Listed(Entry::AggregatePort(AggregatePort::decode(bytes).ok()?))
+    } else if observation.is(kinds::SPANNING_TREE) {
+        Fact::Listed(Entry::SpanningTree(SpanningTree::decode(bytes).ok()?))
     } else if observation.is(kinds::CORRECTION) {
         Fact::Correction(Payload::decode(bytes).ok()?)
     } else {

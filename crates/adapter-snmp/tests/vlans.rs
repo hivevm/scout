@@ -37,6 +37,21 @@ const VLAN_STATIC_NAME: [u32; 13] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 1];
 /// `dot3adAggPortAttachedAggID` of IEEE8023-LAG-MIB: `{ dot3adAggPortEntry 13 }`,
 /// `dot3adAggPortEntry` being `1.2.840.10006.300.43.1.2.1.1`.
 const AGG_PORT_ATTACHED_AGG_ID: [u32; 11] = [1, 2, 840, 10_006, 300, 43, 1, 2, 1, 1, 13];
+/// `dot1dStpPortState` of RFC 4188: `{ dot1dStpPortEntry 3 }`, `dot1dStpPortEntry` being
+/// `{ dot1dStpPortTable 1 }`, `dot1dStpPortTable` `{ dot1dStp 15 }`, and `dot1dStp`
+/// `{ dot1dBridge 2 }`.
+const STP_PORT_STATE: [u32; 11] = [1, 3, 6, 1, 2, 1, 17, 2, 15, 1, 3];
+/// The scalars of the group `dot1dStp` of RFC 4188 the reader reads: `dot1dStpPriority`
+/// `{ dot1dStp 2 }`, `dot1dStpDesignatedRoot` `{ dot1dStp 5 }`, `dot1dStpRootCost`
+/// `{ dot1dStp 6 }`, and `dot1dStpRootPort` `{ dot1dStp 7 }`; and `dot1dStpVersion`
+/// `{ dot1dStp 16 }` of RFC 4318.
+const STP_GROUP: [[u32; 9]; 5] = [
+    [1, 3, 6, 1, 2, 1, 17, 2, 2],
+    [1, 3, 6, 1, 2, 1, 17, 2, 5],
+    [1, 3, 6, 1, 2, 1, 17, 2, 6],
+    [1, 3, 6, 1, 2, 1, 17, 2, 7],
+    [1, 3, 6, 1, 2, 1, 17, 2, 16],
+];
 /// `ifStackTable` of RFC 2863: `{ ifMIBObjects 2 }`, `ifMIBObjects` being `{ ifMIB 1 }`, and
 /// `ifMIB` `{ mib-2 31 }`.
 const STACK: [u32; 9] = [1, 3, 6, 1, 2, 1, 31, 1, 2];
@@ -197,7 +212,11 @@ fn a_device_without_a_table_reads_one_column_of_the_static_vlan_table_and_no_map
     let batch = dispatch(&agent);
     assert_eq!(failures(&batch), []);
     // One request for each column the reader reads on every device. Later tables join the list.
-    let on_every_device: &[&[u32]] = &[&VLAN_STATIC_NAME, &AGG_PORT_ATTACHED_AGG_ID];
+    let on_every_device: &[&[u32]] = &[
+        &VLAN_STATIC_NAME,
+        &AGG_PORT_ATTACHED_AGG_ID,
+        &STP_PORT_STATE,
+    ];
     for column in on_every_device {
         assert_eq!(requests_under(&agent, column), 1, "{:?}", agent.seen());
     }
@@ -206,6 +225,10 @@ fn a_device_without_a_table_reads_one_column_of_the_static_vlan_table_and_no_map
     let others = requests_under(&agent, &VLAN_STATIC) - requests_under(&agent, &VLAN_STATIC_NAME);
     assert_eq!(others, 0, "{:?}", agent.seen());
     for unread in [&BASE_PORT[..], &VLAN_CURRENT, &PORT_VLAN, &STACK] {
+        assert_eq!(requests_under(&agent, unread), 0, "{:?}", agent.seen());
+    }
+    // Nor the group `dot1dStp` or its version, read only where the port table has a row.
+    for unread in &STP_GROUP {
         assert_eq!(requests_under(&agent, unread), 0, "{:?}", agent.seen());
     }
 }

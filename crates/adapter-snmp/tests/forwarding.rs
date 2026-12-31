@@ -43,6 +43,13 @@ const VLAN_CURRENT: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1];
 /// `{ dot1qVlan 3 }`.
 const VLAN_STATIC: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1];
 
+/// `dot1dStpPortState` of RFC 4188: `{ dot1dStpPortEntry 3 }`, `dot1dStpPortEntry` being
+/// `{ dot1dStpPortTable 1 }`, `dot1dStpPortTable` `{ dot1dStp 15 }`, and `dot1dStp`
+/// `{ dot1dBridge 2 }`.
+const STP_PORT_STATE: [u32; 11] = [1, 3, 6, 1, 2, 1, 17, 2, 15, 1, 3];
+/// `dot1dStpPortState` forwarding(5).
+const FORWARDING: i32 = 5;
+
 /// `dot1dTpFdbStatus` learned(3).
 const LEARNED: i32 = 3;
 
@@ -275,6 +282,15 @@ fn a_map_is_read_only_where_its_forwarding_table_has_a_row() {
         "{:?}",
         agent.seen()
     );
+    // With empty forwarding and VLAN tables and a row in the spanning tree port table, the bridge
+    // port map is read (API-bridge-and-resolution-entries §9).
+    let mut objects = device();
+    with_port(&mut objects, 1, 1);
+    objects.insert(oid(&STP_PORT_STATE, &[1]), Value::Integer(FORWARDING));
+    let agent = Agent::start(objects);
+    let batch = dispatch(&agent);
+    assert_eq!(of_kind(&batch, "topology.forwarding").len(), 1, "{batch:?}");
+    assert!(requests_under(&agent, &BASE_PORT) > 0, "{:?}", agent.seen());
 }
 
 /// The batch of an agent that answers the forwarding table whole and whose GetNext after the

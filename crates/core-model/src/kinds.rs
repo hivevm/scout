@@ -105,6 +105,40 @@ pub mod vlan_status {
 /// to its end (API-bridge-and-resolution-entries). [`crate::bridge::trunk`] decides a trunk.
 pub const BRIDGE_PORT: (&str, u32) = ("inventory.bridge-port", 1);
 
+/// The spanning tree states of an `inventory.bridge-port/1` entry.
+pub mod port_state {
+    /// The port is disabled.
+    pub const DISABLED: &str = "disabled";
+    /// The port discards frames and does not learn.
+    pub const BLOCKING: &str = "blocking";
+    /// The port prepares to learn, and discards frames.
+    pub const LISTENING: &str = "listening";
+    /// The port learns addresses, and discards frames.
+    pub const LEARNING: &str = "learning";
+    /// The port forwards frames.
+    pub const FORWARDING: &str = "forwarding";
+    /// The bridge found the port malfunctioning.
+    pub const BROKEN: &str = "broken";
+    /// Any other state.
+    pub const OTHER: &str = "other";
+}
+
+/// The spanning tree of a device, a bridge: its version, one of [`spanning_tree_version`], its
+/// priority, its designated root, its cost and its port toward the root, and that port's
+/// interface. It is the one instance the standard tables show, one entry of its list
+/// (API-bridge-and-resolution-entries).
+pub const SPANNING_TREE: (&str, u32) = ("inventory.spanning-tree", 1);
+
+/// The versions of an `inventory.spanning-tree/1` entry.
+pub mod spanning_tree_version {
+    /// The protocol of the original spanning tree, of IEEE 802.1D-1998.
+    pub const COMPATIBLE: &str = "compatible";
+    /// The rapid spanning tree protocol.
+    pub const RAPID: &str = "rapid";
+    /// Any other version.
+    pub const OTHER: &str = "other";
+}
+
 /// One port of a device and the aggregate it is attached to, by their interface indexes, with the
 /// MAC address of the partner's system. The ports of all tables that name them are one list,
 /// complete where each of those tables was read to its end (API-bridge-and-resolution-entries).

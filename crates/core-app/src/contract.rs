@@ -17,6 +17,7 @@ use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::topology::correction::v1::{
     Correction as LinkCorrection, End as LinkEnd, Port as LinkPort,
@@ -290,6 +291,19 @@ fn aggregates() -> Vec<Aggregate> {
     ]
 }
 
+/// A spanning tree with every field set.
+fn spanning_tree() -> SpanningTree {
+    SpanningTree {
+        version: "rapid".into(),
+        priority: 32_768,
+        root_priority: 4_096,
+        root_mac: "00:00:5e:00:53:01".into(),
+        root_cost: 4,
+        root_port: 3,
+        root_interface_index: 103,
+    }
+}
+
 /// A device of the given identifier and scope with every field set, each list with more than one
 /// item where order could be lost, and a merge with and one without the identifier that decided
 /// it. An adapter's own tests may store it too.
@@ -353,6 +367,7 @@ pub fn device(id: &str, scope: &str) -> Device {
         vlans: vec![vlan(10, "alpha", "permanent"), vlan(4_094, "", "inactive")],
         bridge_ports: bridge_ports(),
         aggregates: aggregates(),
+        spanning_tree: Some(spanning_tree()),
         addresses: vec!["192.0.2.10".into(), "198.51.100.1".into()],
         resolved: vec![
             resolved("192.0.2.40", &["o4", "o5"]),
