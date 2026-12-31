@@ -1,0 +1,16 @@
+// inventory.vlan/1: one VLAN of a device, a bridge (ARC-protobuf-schemas,
+// API-bridge-and-resolution-entries §17). The subject names the reporting device, as every
+// observation of its query does.
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.inventory.vlan.v1;
+
+message Vlan {
+  // The VLAN's number.
+  uint32 vlan = 1;
+  // Its name, empty where the device gives none.
+  string name = 2;
+  // One of `permanent`, `dynamic`, `inactive`, and `other`.
+  string status = 3;
+}
