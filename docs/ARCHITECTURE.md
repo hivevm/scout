@@ -427,12 +427,11 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   interface of IANA type `ieee8023adLag(161)`, it reads `ifStackStatus` of `ifStackTable` of
   IF-MIB instead: a row whose higher interface is of that type stacks its lower interface under
   that aggregate, with no partner, and a row whose lower interface is 0 names no port. A cut of
-  either table is a failure of the step `aggregates`; where the attached column was cut off, it
-  sends no port, and where the partner column was cut off, only the ports whose partner it read.
-  Where the aggregate port table has no row, a cut of the interface table makes the list
-  incomplete too, since the types that decide the stack table were not all read, and the failure
-  of the step `interfaces` names that cut. Last it reads the resolution table
-  `ipNetToPhysicalTable` of IP-MIB, IPv4 and IPv6, and also the
+  either table is a failure of the step `aggregates`, and so is a cut of the interface table
+  where the aggregate port table has no row, since the types that decide the stack table may not
+  all have been read; where the attached column was cut off, it sends no port, and where the
+  partner column was cut off, only the ports whose partner it read. Last it reads the resolution
+  table `ipNetToPhysicalTable` of IP-MIB, IPv4 and IPv6, and also the
   deprecated `ipNetToMediaTable` where the first holds no IPv4 row, and sends each entry as one
   `net.resolution/1`, whatever its type, a local(5) as `local` in both tables. An entry's MAC
   address of another length than six bytes is sent empty, an address that is neither IPv4 nor
