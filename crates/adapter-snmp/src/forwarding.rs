@@ -87,7 +87,12 @@ impl Query<'_> {
         self.close(kinds::FORWARDING, STEP, &found, empty, cut);
         // A VLAN list cut off in the current table that the forwarding list read too is
         // incomplete by the failure that list already sent for that cut.
-        let vlans = vlans::vlans(&names.rows, &current.rows);
+        let vlans = vlans::vlans(
+            &names.rows,
+            names.cut.is_some(),
+            &current.rows,
+            current.cut.is_some(),
+        );
         if names.cut.is_none() && current.cut.is_some() && by_vlans {
             self.close_reported(kinds::VLAN, &vlans);
         } else {

@@ -399,8 +399,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([API-bridge-and-resolution-entries](adr/API-bridge-and-resolution-entries.md)). The
   VLANs are complete where both tables were read to their end; a cut of the static table is a
   failure of the step `vlans`, and a cut of the current table is the failure of the forwarding
-  table where that table read it for its VLANs, else of `vlans`, one failure per cut. Last it
-  reads the resolution table `ipNetToPhysicalTable` of IP-MIB, IPv4 and IPv6, and also the
+  table where that table read it for its VLANs, else of `vlans`, one failure per cut. Where a
+  VLAN table was cut off, it sends only the VLANs whose row of that table it read, so that an
+  incomplete list states no status and no name it did not read. Last it reads the resolution
+  table `ipNetToPhysicalTable` of IP-MIB, IPv4 and IPv6, and also the
   deprecated `ipNetToMediaTable` where the first holds no IPv4 row, and sends each entry as one
   `net.resolution/1`, whatever its type, a local(5) as `local` in both tables. An entry's MAC
   address of another length than six bytes is sent empty, an address that is neither IPv4 nor

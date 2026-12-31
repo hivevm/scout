@@ -248,3 +248,73 @@ fn a_current_vlan_table_cut_off_makes_the_vlans_incomplete_with_one_failure_per_
     let [failure] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "forwarding");
 }
+
+/// The batch of a query of an agent that stalls after each object the `stall` names, one row per
+/// request.
+fn dispatch_stalling(
+    objects: Objects,
+    stall: impl Fn(&[u32]) -> bool + Send + Sync + 'static,
+) -> Batch {
+    let agent = Agent::stalling(objects, stall);
+    let state = tempfile::tempdir().unwrap();
+    agent
+        .collector_with(&state, Rates::default(), |s| {
+            s.repetitions = 1;
+            s.timeout = Duration::from_millis(300);
+            s.retries = 0;
+        })
+        .dispatch(&job(), &[support::community()])
+}
+
+/// Whether the object is a row of the column: a GetNext after it reads past the column's first
+/// row.
+fn past_the_first_row_of(column: &[u32], oid: &[u32]) -> bool {
+    oid.starts_with(column) && oid.len() > column.len()
+}
+
+/// VLANs 10 `alpha` and 20 `beta` in both tables, each permanent(2).
+fn two_vlans_in_both_tables() -> Objects {
+    let mut objects = device();
+    with_static(&mut objects, 10, "alpha");
+    with_static(&mut objects, 20, "beta");
+    with_current(&mut objects, 0, 10, PERMANENT);
+    with_current(&mut objects, 0, 20, PERMANENT);
+    objects
+}
+
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn a_vlan_the_cut_status_column_did_not_reach_is_not_sent_inactive() {
+    let status: Vec<u32> = [&VLAN_CURRENT[..], &[6]].concat();
+    let batch = dispatch_stalling(two_vlans_in_both_tables(), move |oid| {
+        past_the_first_row_of(&status, oid)
+    });
+    assert_eq!(vlans(&batch), [(vlan(10, "alpha", "permanent"), false)]);
+    let [failure] = failures(&batch).try_into().unwrap();
+    assert_eq!(failure.step, "vlans");
+}
+
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn a_row_of_the_current_table_whose_status_was_not_read_is_not_sent_other() {
+    let mut objects = two_vlans_in_both_tables();
+    for vlan in [10, 20] {
+        objects.insert(oid(&VLAN_CURRENT, &[3, 0, vlan]), Value::Gauge32(vlan));
+    }
+    let database: Vec<u32> = [&VLAN_CURRENT[..], &[3]].concat();
+    let batch = dispatch_stalling(objects, move |oid| past_the_first_row_of(&database, oid));
+    assert_eq!(vlans(&batch), []);
+    let [failure] = failures(&batch).try_into().unwrap();
+    assert_eq!(failure.step, "vlans");
+}
+
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn a_vlan_the_cut_static_table_did_not_reach_is_not_sent_without_its_name() {
+    let batch = dispatch_stalling(two_vlans_in_both_tables(), |oid| {
+        past_the_first_row_of(&VLAN_STATIC_NAME, oid)
+    });
+    assert_eq!(vlans(&batch), [(vlan(10, "alpha", "permanent"), false)]);
+    let [failure] = failures(&batch).try_into().unwrap();
+    assert_eq!(failure.step, "vlans");
+}
