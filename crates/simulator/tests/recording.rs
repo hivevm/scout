@@ -1453,3 +1453,210 @@ fn anonymizing_refuses_more_virtual_macs_than_it_makes_up() {
         ))
     );
 }
+
+/// The MAC address of an aggregate's partner system, of the documentation range of RFC 7042.
+const PARTNER_MAC: &str = "00:00:5e:00:53:20";
+
+/// What a database stores of the bridge of the switch of `entries`: two VLANs, one of them listed
+/// twice by its name, and one without a name; a bridge port; a port of an aggregate whose partner
+/// system is given, and one without; a spanning tree whose designated root is the switch's own
+/// MAC address, as its interfaces hold it; and a failure of each step of the four kinds.
+fn bridge_entries() -> Vec<Observation> {
+    use core_model::kinds;
+    use core_model::schema::collect::failure::v1::Failure;
+    use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
+    use core_model::schema::inventory::bridge_port::v1::BridgePort;
+    use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
+    use core_model::schema::inventory::vlan::v1::Vlan;
+    let vlan = |vlan: u32, name: &str| Vlan {
+        vlan,
+        name: name.into(),
+        status: "permanent".into(),
+    };
+    let aggregate = |interface_index: u32, partner: &str| AggregatePort {
+        interface_index,
+        aggregate_index: 1000,
+        partner_system: partner.into(),
+    };
+    let failure = |step: &str| Failure {
+        target: SWITCH.into(),
+        step: step.into(),
+        reason: String::new(),
+        answered: true,
+    };
+    let mut observations = entries();
+    let payloads = [
+        (kinds::VLAN, vlan(10, "Office floor").encode_to_vec()),
+        (kinds::VLAN, vlan(20, "Guests").encode_to_vec()),
+        (kinds::VLAN, vlan(30, "Office floor").encode_to_vec()),
+        (kinds::VLAN, vlan(40, "").encode_to_vec()),
+        (
+            kinds::BRIDGE_PORT,
+            BridgePort {
+                bridge_port: 5,
+                interface_index: 5,
+                tagged: vec![20, 30],
+                untagged: vec![10],
+                native_vlan: 10,
+                state: "forwarding".into(),
+            }
+            .encode_to_vec(),
+        ),
+        (
+            kinds::AGGREGATE_PORT,
+            aggregate(1, PARTNER_MAC).encode_to_vec(),
+        ),
+        (kinds::AGGREGATE_PORT, aggregate(5, "").encode_to_vec()),
+        (
+            kinds::SPANNING_TREE,
+            SpanningTree {
+                version: "rapid".into(),
+                priority: 32_768,
+                root_priority: 4096,
+                root_mac: SWITCH_MAC.into(),
+                root_cost: 20_000,
+                root_port: 5,
+                root_interface_index: 5,
+            }
+            .encode_to_vec(),
+        ),
+        (kinds::FAILURE, failure("vlans").encode_to_vec()),
+        (kinds::FAILURE, failure("bridge-ports").encode_to_vec()),
+        (kinds::FAILURE, failure("aggregates").encode_to_vec()),
+        (kinds::FAILURE, failure("spanning-tree").encode_to_vec()),
+    ];
+    for (kind, payload) in payloads {
+        let mut observation = observations[0].clone();
+        observation.id = format!("scout/run-1/{SWITCH}/{}", observations.len());
+        observation.kind = Some(Kind::of(kind.0, kind.1));
+        observation.payload = payload;
+        observations.push(observation);
+    }
+    observations
+}
+
+// Verifies: Q-6
+/// A VLAN's name is made up by `vlan-1` on, the same name by the same made-up one; the designated
+/// root and the partner system are made up as every MAC address is, so the root that is the
+/// switch's own MAC address holds the made-up MAC address of its interfaces; the numbers, the
+/// statuses, the state, and the version stay; and a failure of each of the four steps is kept.
+#[test]
+fn a_recording_makes_up_the_names_and_the_macs_of_the_bridge_entries() {
+    use core_model::kinds;
+    use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
+    use core_model::schema::inventory::bridge_port::v1::BridgePort;
+    use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
+    use core_model::schema::inventory::vlan::v1::Vlan;
+    let real = bridge_entries();
+    let made = anonymize(&real).unwrap();
+    assert_eq!(suspicious(&made), Vec::<String>::new());
+    let vlans: Vec<_> = of_kind::<Vlan>(&made, kinds::VLAN)
+        .into_iter()
+        .map(|v| (v.vlan, v.name, v.status))
+        .collect();
+    let permanent = || String::from("permanent");
+    assert_eq!(
+        vlans,
+        [
+            (10, "vlan-1".into(), permanent()),
+            (20, "vlan-2".into(), permanent()),
+            (30, "vlan-1".into(), permanent()),
+            (40, String::new(), permanent()),
+        ]
+    );
+    let bridge_ports = of_kind::<BridgePort>(&real, kinds::BRIDGE_PORT);
+    assert_eq!(
+        of_kind::<BridgePort>(&made, kinds::BRIDGE_PORT),
+        bridge_ports
+    );
+    let aggregates = of_kind::<AggregatePort>(&made, kinds::AGGREGATE_PORT);
+    assert_eq!(
+        aggregates,
+        [
+            AggregatePort {
+                interface_index: 1,
+                aggregate_index: 1000,
+                partner_system: "02:00:00:00:00:03".into(),
+            },
+            AggregatePort {
+                interface_index: 5,
+                aggregate_index: 1000,
+                partner_system: String::new(),
+            },
+        ]
+    );
+    let mut tree = of_kind::<SpanningTree>(&real, kinds::SPANNING_TREE).remove(0);
+    // The switch's own MAC address is the first made up, at its interfaces.
+    tree.root_mac = "02:00:00:00:00:01".into();
+    assert_eq!(of_kind::<SpanningTree>(&made, kinds::SPANNING_TREE), [tree]);
+    let failures = |observations: &[Observation]| -> Vec<_> {
+        use core_model::schema::collect::failure::v1::Failure;
+        of_kind::<Failure>(observations, kinds::FAILURE)
+            .into_iter()
+            .map(|f| f.step)
+            .collect()
+    };
+    assert_eq!(failures(&made), failures(&real));
+    // The recording shows each entry decoded, and holds none of the values given.
+    let rendered = render("test", &made);
+    assert!(rendered.contains("name: \"vlan-2\""), "{rendered}");
+    for given in ["Office floor", "Guests", SWITCH_MAC, PARTNER_MAC] {
+        assert!(!rendered.contains(given), "{given} in:\n{rendered}");
+    }
+}
+
+// Verifies: Q-6
+/// A VLAN's name not made up, a designated root or a partner system that is a real MAC address,
+/// and a VLAN's status, a bridge port's state, or a spanning tree's version of another shape than
+/// a word are found.
+#[test]
+fn the_check_finds_a_bridge_entry_not_made_up() {
+    use core_model::kinds;
+    use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
+    use core_model::schema::inventory::bridge_port::v1::BridgePort;
+    use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
+    use core_model::schema::inventory::vlan::v1::Vlan;
+    let vlan = |name: &str, status: &str| {
+        let vlan = Vlan {
+            vlan: 10,
+            name: name.into(),
+            status: status.into(),
+        };
+        with(kinds::VLAN, vlan.encode_to_vec())
+    };
+    let state = BridgePort {
+        state: "Forwarding".into(),
+        ..BridgePort::default()
+    };
+    let partner = AggregatePort {
+        partner_system: PARTNER_MAC.into(),
+        ..AggregatePort::default()
+    };
+    let tree = SpanningTree {
+        version: "rstp 2".into(),
+        root_mac: ENDPOINT_MAC.into(),
+        ..SpanningTree::default()
+    };
+    // A made-up name and a word are admitted.
+    let made = anonymize(&[vlan("Office", "permanent")]).unwrap();
+    assert_eq!(suspicious(&made), Vec::<String>::new());
+    let found = suspicious(&[
+        vlan("Office", "permanent"),
+        vlan("vlan-0", "Active"),
+        with(kinds::BRIDGE_PORT, state.encode_to_vec()),
+        with(kinds::AGGREGATE_PORT, partner.encode_to_vec()),
+        with(kinds::SPANNING_TREE, tree.encode_to_vec()),
+    ])
+    .join("\n");
+    for shape in [
+        "the VLAN name \"Office\"",
+        "the VLAN name \"vlan-0\"",
+        "the VLAN status \"Active\"",
+        "the bridge port state \"Forwarding\"",
+        "the MAC 00:00:5e:00:53:20",
+        "the spanning tree version \"rstp 2\"",
+        "the MAC 00:00:5e:00:53:01",
+    ] {
+        assert!(found.contains(shape), "{shape} is not found in:\n{found}");
+    }
+}
