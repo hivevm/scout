@@ -19,6 +19,7 @@ use adapter_snmp::simulator::Aggregates;
 use adapter_snmp::simulator::Bridge;
 use adapter_snmp::simulator::Members;
 use adapter_snmp::simulator::Resolver;
+use adapter_snmp::simulator::SpanningTree;
 use adapter_snmp::simulator::VlanBridge;
 use adapter_snmp::simulator::Vlans;
 use adapter_snmp::simulator::{Agent, Device, Neighbour};
@@ -503,6 +504,63 @@ fn a_run_over_a_switch_lists_its_aggregate_with_its_ports() {
         json!([{ "index": 100, "ports": [member(1), member(2)] }]),
         "{switch}"
     );
+}
+
+// Verifies: G-11 G-16 API-bridge-and-resolution-entries
+/// A switch at 127.0.0.1 under a rapid spanning tree of the priority 32768, whose root of the
+/// priority 4096 and the MAC address `00:00:5e:00:53:01` lies at the cost 4 beyond bridge port 3,
+/// and whose bridge ports 1 to 3 forward: the API lists the switch with its spanning tree and port
+/// 3's state.
+#[test]
+fn a_run_over_a_switch_lists_its_spanning_tree_and_the_state_of_its_ports() {
+    let tree = SpanningTree {
+        priority: 32_768,
+        root: vec![0x10, 0x00, 0x00, 0x00, 0x5e, 0x00, 0x53, 0x01],
+        root_cost: 4,
+        root_port: 3,
+        version: Some(2),
+        states: (1..=3).map(|port| (port, 5)).collect(),
+    };
+    let bridge = Bridge {
+        ports: (1..=3).map(|port| (port, port)).collect(),
+        learned: Vec::new(),
+    };
+    let mut objects = switch(1, &[]).objects();
+    objects.extend(bridge.objects());
+    objects.extend(tree.objects());
+    let address = "127.0.0.1:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let lab = Lab {
+        port: agent.address().port(),
+        agents: vec![agent],
+    };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.1/32"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]), ["127.0.0.1"], "{status}");
+    let devices = api.list("devices");
+    let [switch] = devices.as_slice() else {
+        panic!("{devices:?}");
+    };
+    assert_eq!(
+        switch["spanning_tree"],
+        json!({
+            "version": "rapid",
+            "priority": 32_768,
+            "root_priority": 4_096,
+            "root_mac": "00:00:5e:00:53:01",
+            "root_cost": 4,
+            "root_port": 3,
+            "root_interface_index": 3,
+        }),
+        "{switch}"
+    );
+    assert_eq!(switch["bridge_ports"][2]["bridge_port"], 3, "{switch}");
+    assert_eq!(switch["bridge_ports"][2]["state"], "forwarding", "{switch}");
 }
 
 // Verifies: G-10 API-endpoints-joined-by-one-device API-forwarding-and-resolution-entries
