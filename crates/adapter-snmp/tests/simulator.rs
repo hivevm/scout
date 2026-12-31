@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use adapter_snmp::simulator::Vlans;
 use adapter_snmp::simulator::{Agent, Device, Neighbour, Resolver};
-use adapter_snmp::simulator::{Bridge, Members};
+use adapter_snmp::simulator::{Bridge, Members, Value};
 use adapter_snmp::{Settings, Snmp};
 use collector::{Collector, Rates};
 use core_app::ScanDispatch;
@@ -201,8 +201,9 @@ fn the_agents_serve_the_port_lists_of_both_vlan_tables_and_the_pvids() {
         current: vec![(10, 2), (20, 2), (30, 2)],
     };
     let members = Members {
-        current: vec![(10, vec![1, 2], vec![1, 2]), (20, vec![2, 9], Vec::new())],
-        configured: vec![(30, vec![1], Vec::new())],
+        // The ports of a list in any order, and a port 0 that names no bit.
+        current: vec![(10, vec![1, 2], vec![1, 2]), (20, vec![9, 2], Vec::new())],
+        configured: vec![(30, vec![0, 1], Vec::new())],
         pvids: vec![(1, 10), (2, 10)],
     };
     let bridge = Bridge {
@@ -233,5 +234,16 @@ fn the_agents_serve_the_port_lists_of_both_vlan_tables_and_the_pvids() {
             port(2, 2, &[20], &[10], 10),
             port(9, 0, &[20], &[], 0),
         ]
+    );
+    // A list is as long as its last port needs: bridge port 17 is the first bit of the third
+    // octet of `dot1qVlanCurrentEgressPorts` (`{ dot1qVlanCurrentEntry 4 }`).
+    let members = Members {
+        current: vec![(40, vec![17], Vec::new())],
+        ..Members::default()
+    };
+    let egress = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 4, 0, 40];
+    assert_eq!(
+        members.objects().get(egress.as_slice()),
+        Some(&Value::Octets(vec![0, 0, 0x80]))
     );
 }
