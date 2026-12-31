@@ -305,6 +305,23 @@ fn a_stack_table_cut_off_is_incomplete_with_a_failure_of_the_aggregates() {
     assert!(failure.answered, "{failure:?}");
 }
 
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn a_port_stacked_under_two_aggregates_stands_under_the_later() {
+    let mut objects = device();
+    with_interface(&mut objects, 100, LAG);
+    with_interface(&mut objects, 101, LAG);
+    with_stack(&mut objects, 100, 1);
+    with_stack(&mut objects, 100, 2);
+    with_stack(&mut objects, 101, 1);
+    let batch = dispatch(&Agent::start(objects));
+    assert_eq!(failures(&batch), []);
+    assert_eq!(
+        aggregate_ports(&batch),
+        [(port(1, 101, ""), true), (port(2, 100, ""), true)]
+    );
+}
+
 /// The steps of the failures of the batch, in their order.
 fn failed_steps(batch: &Batch) -> Vec<String> {
     failures(batch).into_iter().map(|f| f.step).collect()
