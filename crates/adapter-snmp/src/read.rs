@@ -1,6 +1,6 @@
 //! One query of a target: its system group first, with each credential in turn until one is
-//! answered, then its components, interfaces, addresses, neighbours, forwarding table, and
-//! resolution table with that credential.
+//! answered, then its components, interfaces, addresses, neighbours, the tables of its bridge, and
+//! its resolution table with that credential.
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -125,7 +125,7 @@ impl<'a> Query<'a> {
         self.interfaces();
         self.addresses();
         self.neighbours();
-        self.forwarding();
+        self.bridge();
         self.resolution();
         self.out
     }
@@ -300,6 +300,14 @@ impl<'a> Query<'a> {
             }
             (None, Some(empty)) if entries.is_empty() => self.push(kind, true, &empty),
             (None, _) => {}
+        }
+    }
+
+    /// Closes a list cut off by a cut that the failure of another list of the query already
+    /// names: each entry incomplete, and no failure of its own, so that one cut is one failure.
+    pub(crate) fn close_reported<M: Message>(&mut self, kind: (&str, u32), entries: &[M]) {
+        for entry in entries {
+            self.push(kind, false, entry);
         }
     }
 }

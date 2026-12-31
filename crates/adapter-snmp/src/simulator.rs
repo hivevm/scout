@@ -64,6 +64,10 @@ mod oid {
     pub const DOT1Q_TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 2];
     pub const DOT1Q_TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 3];
     pub const DOT1Q_VLAN_FDB_ID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 3];
+    /// `dot1qVlanStatus` of `dot1qVlanCurrentEntry`, and `dot1qVlanStaticName` of
+    /// `dot1qVlanStaticEntry` `1.3.6.1.2.1.17.7.1.4.3.1`, indexed by `dot1qVlanIndex`.
+    pub const DOT1Q_VLAN_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 6];
+    pub const DOT1Q_VLAN_STATIC_NAME: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 1];
 
     /// IP-MIB, RFC 4293, `ip` `{ mib-2 4 }`: `ipNetToPhysicalPhysAddress` and
     /// `ipNetToPhysicalType` of `ipNetToPhysicalEntry` `1.3.6.1.2.1.4.35.1`, and
@@ -632,6 +636,39 @@ impl VlanBridge {
             objects.insert(
                 [oid::DOT1Q_TP_FDB_STATUS, &index].concat(),
                 Value::Integer(oid::FDB_LEARNED),
+            );
+        }
+        objects
+    }
+}
+
+/// The VLANs of a bridge the agents of a test simulate, served by Q-BRIDGE-MIB beside the objects
+/// of its [`Device`], and of its [`Bridge`] or [`VlanBridge`] where it has one.
+#[derive(Clone, Debug, Default)]
+pub struct Vlans {
+    /// Each VLAN of `dot1qVlanStaticTable`, by its VLAN ID, with its name.
+    pub named: Vec<(u32, String)>,
+    /// Each VLAN of `dot1qVlanCurrentTable`, by its VLAN ID, with its `dot1qVlanStatus`, such as
+    /// permanent(2).
+    pub current: Vec<(u32, i64)>,
+}
+
+impl Vlans {
+    /// The objects of the tables: `dot1qVlanStaticName`, indexed by the VLAN ID; and
+    /// `dot1qVlanStatus`, indexed by the time mark 0 and the VLAN ID.
+    #[must_use]
+    pub fn objects(&self) -> Objects {
+        let mut objects = Objects::new();
+        for (vlan, name) in &self.named {
+            objects.insert(
+                [oid::DOT1Q_VLAN_STATIC_NAME, &[*vlan]].concat(),
+                Value::text(name),
+            );
+        }
+        for (vlan, status) in &self.current {
+            objects.insert(
+                [oid::DOT1Q_VLAN_STATUS, &[0, *vlan]].concat(),
+                Value::Integer(*status),
             );
         }
         objects

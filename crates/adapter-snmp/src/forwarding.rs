@@ -1,6 +1,7 @@
 //! The forwarding table a bridge gives by Q-BRIDGE-MIB, or by BRIDGE-MIB where Q-BRIDGE-MIB gives
 //! no row, each entry a `topology.forwarding/1` observation
-//! (API-forwarding-and-resolution-entries).
+//! (API-forwarding-and-resolution-entries), read beside the other tables of the bridge, of which
+//! [`crate::vlans`] decodes the VLANs (API-bridge-and-resolution-entries).
 //!
 //! The table read to its end is a complete list. One read to its end with no rows, as of a device
 //! that gives neither MIB, is one complete observation with an empty payload.
@@ -8,44 +9,72 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use core_model::kinds;
+use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::topology::forwarding::v1::Forwarding;
 use proto_snmp::Value;
 
 use crate::mib::{bridge, q_bridge};
 use crate::read::{Query, Table, integer};
+use crate::vlans;
 
 /// The step of a query a failure names.
 const STEP: &str = "forwarding";
 
 impl Query<'_> {
-    pub(crate) fn forwarding(&mut self) {
-        let (table, vlans) = self.forwarding_table();
-        let mut cut = table.cut;
-        // The map of the bridge ports serves only the rows of the table; without one it is not
-        // asked for. Where the table was cut off, its rows are still mapped, and the list stays
-        // incomplete by the table's cut.
-        let ports = if table.rows.is_empty() {
-            BTreeMap::new()
-        } else {
-            let map = self.table(&[bridge::BASE_PORT_IF_INDEX]);
-            cut = cut.or(map.cut);
-            map.rows
+    /// The tables of the bridge, and the lists sent from them: the forwarding table and the VLANs
+    /// (API-bridge-and-resolution-entries §9, §10, §22).
+    ///
+    /// `dot1qVlanStaticName` is read on every device. The map of the bridge ports and
+    /// `dot1qVlanCurrentTable` are read only where a table of the bridge has a row: the
+    /// forwarding table, of either MIB, or `dot1qVlanStaticTable`.
+    pub(crate) fn bridge(&mut self) {
+        let (table, vlan_aware) = self.forwarding_table();
+        let names = self.table(&[q_bridge::VLAN_STATIC_NAME]);
+        let unread = || Table {
+            rows: BTreeMap::new(),
+            cut: None,
         };
+        let (current, ports) = if table.rows.is_empty() && names.rows.is_empty() {
+            (unread(), unread())
+        } else {
+            (
+                self.table(&[q_bridge::VLAN_FDB_ID, q_bridge::VLAN_STATUS]),
+                self.table(&[bridge::BASE_PORT_IF_INDEX]),
+            )
+        };
+        // The map of the bridge ports serves the rows of the forwarding table, and the map of the
+        // VLANs those of Q-BRIDGE-MIB. Where the table was cut off, its rows are still mapped, and
+        // the list stays incomplete by the table's cut. A VLAN map cut off gives no filtering
+        // database a VLAN: a row it lacks may map a second VLAN to the database.
+        let mapped = !table.rows.is_empty();
+        let by_vlans = mapped && vlan_aware;
+        let databases = (by_vlans && current.cut.is_none()).then(|| vlans_of(&current.rows));
+        let mut cut = table.cut;
+        if mapped {
+            cut = cut.or(ports.cut);
+        }
+        if by_vlans {
+            cut = cut.or(current.cut.clone());
+        }
         let found: Vec<Forwarding> = table
             .rows
             .iter()
             .map(|(index, row)| {
-                let (vlan, address) = vlans
-                    .as_ref()
-                    .and_then(|vlans| {
-                        let (database, address) = index.split_first()?;
-                        Some((vlans.get(database).copied().unwrap_or(0), address))
-                    })
-                    .unwrap_or((0, index.as_slice()));
+                let (vlan, address) = if vlan_aware {
+                    index
+                        .split_first()
+                        .map_or((0, index.as_slice()), |(database, address)| {
+                            let vlan = databases.as_ref().and_then(|d| d.get(database).copied());
+                            (vlan.unwrap_or(0), address)
+                        })
+                } else {
+                    (0, index.as_slice())
+                };
                 let bridge_port = number(row[0].as_ref());
                 Forwarding {
                     mac: mac_of_index(address),
                     interface_index: ports
+                        .rows
                         .get([bridge_port].as_slice())
                         .map_or(0, |row| number(row[0].as_ref())),
                     bridge_port,
@@ -56,30 +85,29 @@ impl Query<'_> {
             .collect();
         let empty = Some(Forwarding::default());
         self.close(kinds::FORWARDING, STEP, &found, empty, cut);
+        // A VLAN list cut off in the current table that the forwarding list read too is
+        // incomplete by the failure that list already sent for that cut.
+        let vlans = vlans::vlans(&names.rows, &current.rows);
+        if names.cut.is_none() && current.cut.is_some() && by_vlans {
+            self.close_reported(kinds::VLAN, &vlans);
+        } else {
+            let empty = Some(Vlan::default());
+            let cut = names.cut.or(current.cut);
+            self.close(kinds::VLAN, vlans::STEP, &vlans, empty, cut);
+        }
     }
 
     /// The rows of `dot1qTpFdbTable`, each indexed by its filtering database and its MAC address,
-    /// with the VLAN of each filtering database that exactly one VLAN maps to; or, where that table
-    /// has no row, the rows of `dot1dTpFdbTable`, indexed by the MAC address alone, and no map.
-    ///
-    /// The map is read only where `dot1qTpFdbTable` has a row. A cut of a table read, or of the
-    /// map, is the cut of the rows. A map cut off gives no filtering database a VLAN: a row it
-    /// lacks may map a second VLAN to the database.
-    fn forwarding_table(&self) -> (Table, Option<BTreeMap<u32, u32>>) {
+    /// and that they are; or, where that table has no row, the rows of `dot1dTpFdbTable`, indexed
+    /// by the MAC address alone. A cut of a table read is the cut of the rows.
+    fn forwarding_table(&self) -> (Table, bool) {
         let vlan_aware = self.table(&[q_bridge::TP_FDB_PORT, q_bridge::TP_FDB_STATUS]);
         if vlan_aware.rows.is_empty() {
             let table = self.table(&[bridge::TP_FDB_PORT, bridge::TP_FDB_STATUS]);
             let cut = vlan_aware.cut.or(table.cut);
-            return (Table { cut, ..table }, None);
+            return (Table { cut, ..table }, false);
         }
-        let map = self.table(&[q_bridge::VLAN_FDB_ID]);
-        let vlans = if map.cut.is_some() {
-            BTreeMap::new()
-        } else {
-            vlans_of(&map.rows)
-        };
-        let cut = vlan_aware.cut.or(map.cut);
-        (Table { cut, ..vlan_aware }, Some(vlans))
+        (vlan_aware, true)
     }
 }
 

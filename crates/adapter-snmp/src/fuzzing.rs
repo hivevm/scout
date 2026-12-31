@@ -54,6 +54,9 @@ pub enum Path {
     /// The forwarding table of Q-BRIDGE-MIB, its map of each VLAN to its filtering database, and
     /// the map of the bridge ports.
     VlanForwarding,
+    /// The VLANs of Q-BRIDGE-MIB: the names of `dot1qVlanStaticTable`, and the filtering
+    /// databases and statuses of `dot1qVlanCurrentTable`, on a bridge with no forwarding entry.
+    Vlans,
     /// The resolution table `ipNetToPhysicalTable` of IP-MIB.
     Resolution,
     /// The deprecated resolution table `ipNetToMediaTable` of IP-MIB, which the query reads where
@@ -63,7 +66,7 @@ pub enum Path {
 
 impl Path {
     /// Every path, in the order of a query.
-    pub const ALL: [Path; 10] = [
+    pub const ALL: [Path; 11] = [
         Path::System,
         Path::Components,
         Path::Interfaces,
@@ -72,6 +75,7 @@ impl Path {
         Path::Cdp,
         Path::Forwarding,
         Path::VlanForwarding,
+        Path::Vlans,
         Path::Resolution,
         Path::MediaResolution,
     ];
@@ -88,6 +92,7 @@ impl Path {
             Path::Cdp => "snmp_cdp",
             Path::Forwarding => "snmp_forwarding",
             Path::VlanForwarding => "snmp_vlan_forwarding",
+            Path::Vlans => "snmp_vlans",
             Path::Resolution => "snmp_resolution",
             Path::MediaResolution => "snmp_media_resolution",
         }
@@ -149,6 +154,11 @@ impl Path {
                 q_bridge::TP_FDB_STATUS,
                 q_bridge::VLAN_FDB_ID,
                 bridge::BASE_PORT_IF_INDEX,
+            ],
+            Path::Vlans => &[
+                q_bridge::VLAN_STATIC_NAME,
+                q_bridge::VLAN_FDB_ID,
+                q_bridge::VLAN_STATUS,
             ],
             Path::Resolution => &[resolution::PHYSICAL_PHYS_ADDRESS, resolution::PHYSICAL_TYPE],
             Path::MediaResolution => &[resolution::MEDIA_PHYS_ADDRESS, resolution::MEDIA_TYPE],
