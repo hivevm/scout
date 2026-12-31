@@ -57,6 +57,11 @@ pub enum Path {
     /// The VLANs of Q-BRIDGE-MIB: the names of `dot1qVlanStaticTable`, and the filtering
     /// databases and statuses of `dot1qVlanCurrentTable`, on a bridge with no forwarding entry.
     Vlans,
+    /// The bridge ports of BRIDGE-MIB and Q-BRIDGE-MIB: the map of the bridge ports, the port
+    /// lists of `dot1qVlanCurrentTable` and `dot1qVlanStaticTable`, and the PVIDs of
+    /// `dot1qPortVlanTable`, beside the VLAN columns read before them, on a bridge with no
+    /// forwarding entry.
+    BridgePorts,
     /// The resolution table `ipNetToPhysicalTable` of IP-MIB.
     Resolution,
     /// The deprecated resolution table `ipNetToMediaTable` of IP-MIB, which the query reads where
@@ -66,7 +71,7 @@ pub enum Path {
 
 impl Path {
     /// Every path, in the order of a query.
-    pub const ALL: [Path; 11] = [
+    pub const ALL: [Path; 12] = [
         Path::System,
         Path::Components,
         Path::Interfaces,
@@ -76,6 +81,7 @@ impl Path {
         Path::Forwarding,
         Path::VlanForwarding,
         Path::Vlans,
+        Path::BridgePorts,
         Path::Resolution,
         Path::MediaResolution,
     ];
@@ -93,6 +99,7 @@ impl Path {
             Path::Forwarding => "snmp_forwarding",
             Path::VlanForwarding => "snmp_vlan_forwarding",
             Path::Vlans => "snmp_vlans",
+            Path::BridgePorts => "snmp_bridge_ports",
             Path::Resolution => "snmp_resolution",
             Path::MediaResolution => "snmp_media_resolution",
         }
@@ -159,6 +166,17 @@ impl Path {
                 q_bridge::VLAN_STATIC_NAME,
                 q_bridge::VLAN_FDB_ID,
                 q_bridge::VLAN_STATUS,
+            ],
+            Path::BridgePorts => &[
+                q_bridge::VLAN_STATIC_NAME,
+                q_bridge::VLAN_FDB_ID,
+                q_bridge::VLAN_STATUS,
+                bridge::BASE_PORT_IF_INDEX,
+                q_bridge::PVID,
+                q_bridge::VLAN_CURRENT_EGRESS_PORTS,
+                q_bridge::VLAN_CURRENT_UNTAGGED_PORTS,
+                q_bridge::VLAN_STATIC_EGRESS_PORTS,
+                q_bridge::VLAN_STATIC_UNTAGGED_PORTS,
             ],
             Path::Resolution => &[resolution::PHYSICAL_PHYS_ADDRESS, resolution::PHYSICAL_TYPE],
             Path::MediaResolution => &[resolution::MEDIA_PHYS_ADDRESS, resolution::MEDIA_TYPE],

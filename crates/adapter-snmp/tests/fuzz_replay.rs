@@ -10,6 +10,7 @@ use std::path::{Path as FsPath, PathBuf};
 
 use adapter_snmp::fuzzing::{Path, observe};
 use core_model::kinds;
+use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
@@ -62,6 +63,7 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Forwarding => of_kind(observations, kinds::FORWARDING),
         Path::VlanForwarding => of_kind(observations, kinds::FORWARDING),
         Path::Vlans => of_kind(observations, kinds::VLAN),
+        Path::BridgePorts => of_kind(observations, kinds::BRIDGE_PORT),
         Path::Resolution | Path::MediaResolution => of_kind(observations, kinds::RESOLUTION),
     };
     payloads.any(|payload| match path {
@@ -73,6 +75,7 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Forwarding => Forwarding::decode(payload).is_ok_and(|f| !f.mac.is_empty()),
         Path::VlanForwarding => Forwarding::decode(payload).is_ok_and(|f| f.vlan != 0),
         Path::Vlans => Vlan::decode(payload).is_ok_and(|v| v.vlan != 0),
+        Path::BridgePorts => BridgePort::decode(payload).is_ok_and(|p| p.bridge_port != 0),
         Path::Resolution | Path::MediaResolution => {
             Resolution::decode(payload).is_ok_and(|r| !r.address.is_empty() && !r.mac.is_empty())
         }
@@ -171,6 +174,30 @@ fn the_seeds_of_the_vlan_aware_table_replay_and_one_gives_an_entry_without_a_mac
             .any(|f| f.mac.is_empty() && f.bridge_port != 0),
         "{entries:?}"
     );
+}
+
+/// The seeds of the bridge ports replay: a port untagged in a VLAN of the current table, and a
+/// port tagged in it and in a VLAN whose lists only the static table gives, each with its
+/// interface and its PVID.
+// Verifies: API-bridge-and-resolution-entries G-11 Q-8
+#[test]
+fn the_seeds_of_the_bridge_ports_replay_with_a_port_of_each_vlan_table() {
+    let ports: Vec<BridgePort> = inputs(Path::BridgePorts)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("seed-"))
+        .flat_map(|(_, bytes)| observe(Path::BridgePorts, &bytes))
+        .filter(|o| o.kind == Some(Kind::of(kinds::BRIDGE_PORT.0, kinds::BRIDGE_PORT.1)))
+        .map(|o| BridgePort::decode(o.payload.as_slice()).unwrap())
+        .collect();
+    let port = |number: u32, tagged: &[u32], untagged: &[u32]| BridgePort {
+        bridge_port: number,
+        interface_index: number,
+        tagged: tagged.to_vec(),
+        untagged: untagged.to_vec(),
+        native_vlan: 10,
+        state: String::new(),
+    };
+    assert_eq!(ports, [port(1, &[], &[10]), port(4, &[10, 30], &[])]);
 }
 
 /// The seeds of the VLANs replay: a VLAN of both tables takes its name and its status, one of

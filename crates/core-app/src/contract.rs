@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
@@ -248,6 +249,24 @@ fn vlan(number: u32, name: &str, status: &str) -> Vlan {
     }
 }
 
+/// A trunk with two tagged VLANs, and a port that sets nothing but its number.
+fn bridge_ports() -> Vec<BridgePort> {
+    vec![
+        BridgePort {
+            bridge_port: 1,
+            interface_index: 1,
+            tagged: vec![20, 30],
+            untagged: vec![10],
+            native_vlan: 10,
+            state: "forwarding".into(),
+        },
+        BridgePort {
+            bridge_port: 2,
+            ..BridgePort::default()
+        },
+    ]
+}
+
 /// A device of the given identifier and scope with every field set, each list with more than one
 /// item where order could be lost, and a merge with and one without the identifier that decided
 /// it. An adapter's own tests may store it too.
@@ -309,6 +328,7 @@ pub fn device(id: &str, scope: &str) -> Device {
             },
         ],
         vlans: vec![vlan(10, "alpha", "permanent"), vlan(4_094, "", "inactive")],
+        bridge_ports: bridge_ports(),
         addresses: vec!["192.0.2.10".into(), "198.51.100.1".into()],
         resolved: vec![
             resolved("192.0.2.40", &["o4", "o5"]),

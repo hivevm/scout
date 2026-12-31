@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
@@ -266,6 +267,23 @@ fn recorded_inventory_vlan_v1_still_decodes() {
             vlan: 10,
             name: "alpha".into(),
             status: "permanent".into(),
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas API-bridge-and-resolution-entries G-11
+#[test]
+fn recorded_inventory_bridge_port_v1_still_decodes() {
+    let port = BridgePort::decode(recorded("scout.inventory.bridge_port.v1").as_slice()).unwrap();
+    assert_eq!(
+        port,
+        BridgePort {
+            bridge_port: 4,
+            interface_index: 7,
+            tagged: vec![20, 30],
+            untagged: vec![10],
+            native_vlan: 10,
+            state: "forwarding".into(),
         }
     );
 }

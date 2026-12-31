@@ -304,9 +304,10 @@ fn a_map_of_the_bridge_ports_cut_off_makes_every_entry_incomplete() {
     let listed = entries(&batch);
     assert_eq!(listed.len(), 2, "{batch:?}");
     assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
-    let [failure] = failures(&batch).try_into().unwrap();
+    let [failure, bridge_ports] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "forwarding");
     assert!(failure.answered, "{failure:?}");
+    assert_eq!(bridge_ports.step, "bridge-ports");
 }
 
 // Verifies: API-forwarding-and-resolution-entries
@@ -502,11 +503,12 @@ fn a_vlan_map_cut_off_makes_every_entry_incomplete() {
         "{listed:?}"
     );
     // The cut leaves the forwarding list and the VLANs incomplete: a failure of each list's step.
-    let [forwarding, vlans] = failures(&batch).try_into().unwrap();
+    let [forwarding, vlans, bridge_ports] = failures(&batch).try_into().unwrap();
     assert_eq!(forwarding.step, "forwarding");
     assert!(forwarding.answered, "{forwarding:?}");
     assert_eq!(vlans.step, "vlans");
     assert!(vlans.answered, "{vlans:?}");
+    assert_eq!(bridge_ports.step, "bridge-ports");
 }
 
 /// The batch of an agent that leaves each GetNext under `dot1qTpFdbEntry` the `stall` names

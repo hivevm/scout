@@ -27,6 +27,7 @@ use core_app::{
     to_store,
 };
 use core_model::kinds::FAILURE;
+use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::vlan::v1::Vlan;
@@ -895,6 +896,9 @@ struct StoredDevice {
     /// Empty in a body of a version before it (API-bridge-and-resolution-entries §35).
     #[prost(message, repeated, tag = "16")]
     vlans: Vec<Vlan>,
+    /// Empty in a body of a version before it (API-bridge-and-resolution-entries §35).
+    #[prost(message, repeated, tag = "17")]
+    bridge_ports: Vec<BridgePort>,
 }
 
 /// An [`Alias`] besides its identifier, the `body` of its row in `device_aliases`.
@@ -984,6 +988,7 @@ impl From<Device> for StoredDevice {
             components,
             interfaces,
             vlans,
+            bridge_ports,
             addresses,
             resolved,
             address_history,
@@ -1008,6 +1013,7 @@ impl From<Device> for StoredDevice {
             first_seen_ms,
             resolved: resolved.into_iter().map(Into::into).collect(),
             vlans,
+            bridge_ports,
         }
     }
 }
@@ -1093,6 +1099,7 @@ impl StoredDevice {
             components: self.components,
             interfaces: self.interfaces,
             vlans: self.vlans,
+            bridge_ports: self.bridge_ports,
             addresses: self.addresses,
             resolved: self
                 .resolved

@@ -183,14 +183,23 @@ pub(crate) mod bridge {
 /// [`bridge::status`]; and the column `dot1qVlanFdbId` of `dot1qVlanCurrentEntry`
 /// `1.3.6.1.2.1.17.7.1.4.2.1`, indexed by the `TimeFilter` `dot1qVlanTimeMark` and
 /// `dot1qVlanIndex`, which maps each VLAN to its filtering database, and its column
-/// `dot1qVlanStatus`; and the column `dot1qVlanStaticName` of `dot1qVlanStaticEntry`
-/// `1.3.6.1.2.1.17.7.1.4.3.1`, indexed by `dot1qVlanIndex`.
+/// `dot1qVlanStatus`, and its port lists `dot1qVlanCurrentEgressPorts` and
+/// `dot1qVlanCurrentUntaggedPorts`; the columns `dot1qVlanStaticName`,
+/// `dot1qVlanStaticEgressPorts`, and `dot1qVlanStaticUntaggedPorts` of `dot1qVlanStaticEntry`
+/// `1.3.6.1.2.1.17.7.1.4.3.1`, indexed by `dot1qVlanIndex`; and the column `dot1qPvid` of
+/// `dot1qPortVlanEntry` `1.3.6.1.2.1.17.7.1.4.5.1`, which augments `dot1dBasePortEntry` and so is
+/// indexed by `dot1dBasePort`.
 pub(crate) mod q_bridge {
     pub const TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 2];
     pub const TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 3];
     pub const VLAN_FDB_ID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 3];
     pub const VLAN_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 6];
+    pub const VLAN_CURRENT_EGRESS_PORTS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 4];
+    pub const VLAN_CURRENT_UNTAGGED_PORTS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 5];
     pub const VLAN_STATIC_NAME: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 1];
+    pub const VLAN_STATIC_EGRESS_PORTS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 2];
+    pub const VLAN_STATIC_UNTAGGED_PORTS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 4];
+    pub const PVID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 5, 1, 1];
 
     /// The status of `inventory.vlan/1` for a `dot1qVlanStatus`: other(1), permanent(2),
     /// dynamicGvrp(3) as `dynamic`, and every other value as `other`.

@@ -29,6 +29,9 @@ const VLAN_CURRENT: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1];
 /// `dot1qVlanStaticEntry` of RFC 4363: `{ dot1qVlanStaticTable 1 }`, `dot1qVlanStaticTable` being
 /// `{ dot1qVlan 3 }`.
 const VLAN_STATIC: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1];
+/// `dot1qPortVlanEntry` of RFC 4363: `{ dot1qPortVlanTable 1 }`, `dot1qPortVlanTable` being
+/// `{ dot1qVlan 5 }`.
+const PORT_VLAN: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 5, 1];
 /// `dot1qVlanStaticName`: `{ dot1qVlanStaticEntry 1 }`.
 const VLAN_STATIC_NAME: [u32; 13] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 1];
 
@@ -174,8 +177,9 @@ fn a_static_vlan_table_cut_off_is_incomplete_with_a_failure_that_says_the_target
     let listed = vlans(&batch);
     assert!(!listed.is_empty(), "{batch:?}");
     assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
-    let [failure] = failures(&batch).try_into().unwrap();
+    let [failure, bridge_ports] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "vlans");
+    assert_eq!(bridge_ports.step, "bridge-ports");
     assert!(failure.answered, "{failure:?}");
     assert!(failure.reason.contains("timeout"), "{failure:?}");
 }
@@ -195,7 +199,7 @@ fn a_device_without_a_table_reads_one_column_of_the_static_vlan_table_and_no_map
     // row.
     let others = requests_under(&agent, &VLAN_STATIC) - requests_under(&agent, &VLAN_STATIC_NAME);
     assert_eq!(others, 0, "{:?}", agent.seen());
-    for unread in [&BASE_PORT[..], &VLAN_CURRENT] {
+    for unread in [&BASE_PORT[..], &VLAN_CURRENT, &PORT_VLAN] {
         assert_eq!(requests_under(&agent, unread), 0, "{:?}", agent.seen());
     }
 }
@@ -229,8 +233,9 @@ fn a_current_vlan_table_cut_off_makes_the_vlans_incomplete_with_a_failure_of_eac
     let listed = vlans(&batch);
     assert!(!listed.is_empty(), "{batch:?}");
     assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
-    let [failure] = failures(&batch).try_into().unwrap();
+    let [failure, bridge_ports] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "vlans");
+    assert_eq!(bridge_ports.step, "bridge-ports");
     assert!(failure.answered, "{failure:?}");
     // A forwarding table of Q-BRIDGE-MIB reads the same cut for its VLANs: each list the cut
     // leaves incomplete sends a failure of its own step.
@@ -248,7 +253,7 @@ fn a_current_vlan_table_cut_off_makes_the_vlans_incomplete_with_a_failure_of_eac
     assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
     let mut steps: Vec<_> = failures(&batch).into_iter().map(|f| f.step).collect();
     steps.sort();
-    assert_eq!(steps, ["forwarding", "vlans"], "{batch:?}");
+    assert_eq!(steps, ["bridge-ports", "forwarding", "vlans"], "{batch:?}");
 }
 
 /// The batch of a query of an agent that stalls after each object the `stall` names, one row per
@@ -292,8 +297,9 @@ fn a_vlan_the_cut_status_column_did_not_reach_is_not_sent_inactive() {
         past_the_first_row_of(&status, oid)
     });
     assert_eq!(vlans(&batch), [(vlan(10, "alpha", "permanent"), false)]);
-    let [failure] = failures(&batch).try_into().unwrap();
+    let [failure, bridge_ports] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "vlans");
+    assert_eq!(bridge_ports.step, "bridge-ports");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -306,8 +312,9 @@ fn a_row_of_the_current_table_whose_status_was_not_read_is_not_sent_other() {
     let database: Vec<u32> = [&VLAN_CURRENT[..], &[3]].concat();
     let batch = dispatch_stalling(objects, move |oid| past_the_first_row_of(&database, oid));
     assert_eq!(vlans(&batch), []);
-    let [failure] = failures(&batch).try_into().unwrap();
+    let [failure, bridge_ports] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "vlans");
+    assert_eq!(bridge_ports.step, "bridge-ports");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -317,8 +324,9 @@ fn a_vlan_the_cut_static_table_did_not_reach_is_not_sent_without_its_name() {
         past_the_first_row_of(&VLAN_STATIC_NAME, oid)
     });
     assert_eq!(vlans(&batch), [(vlan(10, "alpha", "permanent"), false)]);
-    let [failure] = failures(&batch).try_into().unwrap();
+    let [failure, bridge_ports] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "vlans");
+    assert_eq!(bridge_ports.step, "bridge-ports");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -357,6 +365,7 @@ fn a_current_vlan_table_cut_off_beside_bridge_mib_alone_is_a_failure_of_the_vlan
     assert!(!forwarding.is_empty(), "{batch:?}");
     assert!(forwarding.iter().all(|o| o.complete), "{forwarding:?}");
     assert_eq!(vlans(&batch), [(vlan(10, "alpha", "permanent"), false)]);
-    let [failure] = failures(&batch).try_into().unwrap();
+    let [failure, bridge_ports] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "vlans");
+    assert_eq!(bridge_ports.step, "bridge-ports");
 }

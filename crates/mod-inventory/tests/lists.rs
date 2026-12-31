@@ -3,7 +3,9 @@
 //! complete list with no entries is one complete observation of its kind with an empty payload.
 
 use core_app::{DeriveInput, Deriver};
+use core_model::bridge::trunk;
 use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
@@ -109,6 +111,12 @@ impl Run {
                 status: "permanent".into(),
             };
             run.with(kinds::VLAN, complete, vlan.encode_to_vec())
+        })
+    }
+
+    fn bridge_ports(self, complete: bool, ports: &[BridgePort]) -> Self {
+        ports.iter().fold(self, |run, port| {
+            run.with(kinds::BRIDGE_PORT, complete, port.encode_to_vec())
         })
     }
 
@@ -359,4 +367,64 @@ fn a_complete_list_of_vlans_replaces_the_earlier_one_and_an_incomplete_adds() {
     let first = Run::new("r1", 1_000).system().vlans(true, &[10, 20]);
     let empty = Run::new("r2", 2_000).none(kinds::VLAN);
     assert!(device(vec![first, empty]).vlans.is_empty());
+}
+
+/// The bridge ports of the switch of ticket 02: ports 1 to 3 untagged in VLAN 10, port 4 tagged
+/// in VLAN 20 and untagged in 10, each with the native VLAN 10.
+fn switch_ports() -> Vec<BridgePort> {
+    (1..=4)
+        .map(|number| BridgePort {
+            bridge_port: number,
+            interface_index: 100 + number,
+            tagged: if number == 4 { vec![20] } else { Vec::new() },
+            untagged: vec![10],
+            native_vlan: 10,
+            state: String::new(),
+        })
+        .collect()
+}
+
+// Verifies: API-bridge-and-resolution-entries G-11
+#[test]
+fn a_device_lists_its_bridge_ports_in_force_and_port_4_is_a_trunk_with_native_vlan_10() {
+    let numbers = |device: &Device| {
+        device
+            .bridge_ports
+            .iter()
+            .map(|p| p.bridge_port)
+            .collect::<Vec<_>>()
+    };
+    let listed = device(vec![
+        Run::new("r1", 1_000)
+            .system()
+            .bridge_ports(true, &switch_ports()),
+    ]);
+    assert_eq!(listed.bridge_ports, switch_ports());
+    let trunks: Vec<_> = listed
+        .bridge_ports
+        .iter()
+        .map(|p| (p.bridge_port, trunk(p)))
+        .collect();
+    assert_eq!(trunks, [(1, None), (2, None), (3, None), (4, Some(10))]);
+
+    // A later complete list replaces the earlier one; an incomplete one only adds.
+    let port = |number: u32| BridgePort {
+        bridge_port: number,
+        ..BridgePort::default()
+    };
+    let first = Run::new("r1", 1_000)
+        .system()
+        .bridge_ports(true, &switch_ports());
+    let complete = Run::new("r2", 2_000).bridge_ports(true, &[port(2)]);
+    let cut = Run::new("r3", 3_000)
+        .bridge_ports(false, &[port(7)])
+        .failure("bridge-ports");
+    assert_eq!(numbers(&device(vec![first, complete, cut])), [2, 7]);
+
+    // A complete list with no entries lists none.
+    let first = Run::new("r1", 1_000)
+        .system()
+        .bridge_ports(true, &switch_ports());
+    let empty = Run::new("r2", 2_000).none(kinds::BRIDGE_PORT);
+    assert!(device(vec![first, empty]).bridge_ports.is_empty());
 }

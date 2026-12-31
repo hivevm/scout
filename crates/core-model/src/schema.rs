@@ -44,6 +44,16 @@ pub mod inventory {
             include!(concat!(env!("OUT_DIR"), "/scout.inventory.interface.v1.rs"));
         }
     }
+    /// `inventory.bridge-port`: one bridge port of a device.
+    pub mod bridge_port {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(
+                env!("OUT_DIR"),
+                "/scout.inventory.bridge_port.v1.rs"
+            ));
+        }
+    }
     /// `inventory.vlan`: one VLAN of a device.
     pub mod vlan {
         /// Version 1.

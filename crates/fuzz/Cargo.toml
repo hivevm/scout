@@ -86,6 +86,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "snmp_bridge_ports"
+path = "fuzz_targets/snmp_bridge_ports.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "snmp_resolution"
 path = "fuzz_targets/snmp_resolution.rs"
 test = false

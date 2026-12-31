@@ -68,6 +68,15 @@ mod oid {
     /// `dot1qVlanStaticEntry` `1.3.6.1.2.1.17.7.1.4.3.1`, indexed by `dot1qVlanIndex`.
     pub const DOT1Q_VLAN_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 6];
     pub const DOT1Q_VLAN_STATIC_NAME: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 1];
+    /// The `PortList` columns `dot1qVlanCurrentEgressPorts` and `dot1qVlanCurrentUntaggedPorts`
+    /// of `dot1qVlanCurrentEntry`, and `dot1qVlanStaticEgressPorts` and
+    /// `dot1qVlanStaticUntaggedPorts` of `dot1qVlanStaticEntry`.
+    pub const DOT1Q_VLAN_CURRENT_EGRESS_PORTS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 4];
+    pub const DOT1Q_VLAN_CURRENT_UNTAGGED_PORTS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 5];
+    pub const DOT1Q_VLAN_STATIC_EGRESS_PORTS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 2];
+    pub const DOT1Q_VLAN_STATIC_UNTAGGED_PORTS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 4];
+    /// `dot1qPvid` of `dot1qPortVlanEntry` `1.3.6.1.2.1.17.7.1.4.5.1`, indexed by `dot1dBasePort`.
+    pub const DOT1Q_PVID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 5, 1, 1];
 
     /// IP-MIB, RFC 4293, `ip` `{ mib-2 4 }`: `ipNetToPhysicalPhysAddress` and
     /// `ipNetToPhysicalType` of `ipNetToPhysicalEntry` `1.3.6.1.2.1.4.35.1`, and
@@ -673,6 +682,68 @@ impl Vlans {
         }
         objects
     }
+}
+
+/// The member ports of a bridge's VLANs and the PVIDs of its bridge ports, which the agents of a
+/// test simulate by Q-BRIDGE-MIB beside the [`Vlans`] of the bridge.
+#[derive(Clone, Debug, Default)]
+pub struct Members {
+    /// The port lists of `dot1qVlanCurrentTable`: each VLAN, by its VLAN ID, with its egress ports
+    /// and its untagged ports, each by its bridge port.
+    pub current: Vec<(u32, Vec<u32>, Vec<u32>)>,
+    /// The port lists of `dot1qVlanStaticTable`, in the form of `current`.
+    pub configured: Vec<(u32, Vec<u32>, Vec<u32>)>,
+    /// Each bridge port of `dot1qPortVlanTable`, with its `dot1qPvid`.
+    pub pvids: Vec<(u32, u32)>,
+}
+
+impl Members {
+    /// The objects of the tables: the port lists of `dot1qVlanCurrentTable`, indexed by the time
+    /// mark 0 and the VLAN ID; those of `dot1qVlanStaticTable`, indexed by the VLAN ID; and
+    /// `dot1qPvid`, indexed by the bridge port.
+    #[must_use]
+    pub fn objects(&self) -> Objects {
+        let mut objects = Objects::new();
+        for (vlan, egress, untagged) in &self.current {
+            let index = [0, *vlan];
+            objects.insert(
+                [oid::DOT1Q_VLAN_CURRENT_EGRESS_PORTS, &index].concat(),
+                port_list(egress),
+            );
+            objects.insert(
+                [oid::DOT1Q_VLAN_CURRENT_UNTAGGED_PORTS, &index].concat(),
+                port_list(untagged),
+            );
+        }
+        for (vlan, egress, untagged) in &self.configured {
+            objects.insert(
+                [oid::DOT1Q_VLAN_STATIC_EGRESS_PORTS, &[*vlan]].concat(),
+                port_list(egress),
+            );
+            objects.insert(
+                [oid::DOT1Q_VLAN_STATIC_UNTAGGED_PORTS, &[*vlan]].concat(),
+                port_list(untagged),
+            );
+        }
+        for (port, pvid) in &self.pvids {
+            objects.insert([oid::DOT1Q_PVID, &[*port]].concat(), Value::Gauge32(*pvid));
+        }
+        objects
+    }
+}
+
+/// A `PortList` of RFC 4363 of the bridge ports: an octet per eight ports, the most significant
+/// bit of the first octet bridge port 1. A port 0 names no bit.
+fn port_list(ports: &[u32]) -> Value {
+    let mut octets = Vec::new();
+    for port in ports.iter().filter(|port| **port > 0) {
+        let bit = usize::try_from(port - 1).unwrap_or(0);
+        if octets.len() <= bit / 8 {
+            octets.resize(bit / 8 + 1, 0);
+        }
+        octets[bit / 8] |= 0x80 >> (bit % 8);
+    }
+    Value::Octets(octets)
 }
 
 /// The resolution table of a device the agents of a test simulate, served by IP-MIB beside the

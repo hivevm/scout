@@ -4,6 +4,7 @@
 use std::net::IpAddr;
 
 use core_app::{Fault, RunStatus, ScopedLink, ScopedLocation, ScopedMove, Token};
+use core_model::bridge::trunk;
 use core_model::topology::{End, EndDevice, Place, PortRef, State};
 use core_model::{AddressRange, Device, Identifier, Name, Scope};
 use serde_json::{Map, Value, json};
@@ -30,6 +31,7 @@ pub(crate) fn device(device: &Device) -> Value {
         components,
         interfaces,
         vlans,
+        bridge_ports,
         addresses,
         resolved,
         address_history,
@@ -73,6 +75,15 @@ pub(crate) fn device(device: &Device) -> Value {
             "vlan": v.vlan,
             "name": v.name,
             "status": v.status,
+        })).collect::<Vec<_>>(),
+        "bridge_ports": bridge_ports.iter().map(|p| json!({
+            "bridge_port": p.bridge_port,
+            "interface_index": p.interface_index,
+            "tagged": p.tagged,
+            "untagged": p.untagged,
+            "native_vlan": p.native_vlan,
+            "state": p.state,
+            "trunk": trunk(p).is_some(),
         })).collect::<Vec<_>>(),
         "addresses": addresses,
         "resolved": resolved.iter().map(|r| json!({

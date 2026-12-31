@@ -1,0 +1,8 @@
+# inventory.bridge-port/1 as version 1 encodes it (ARC-protobuf-schemas §7).
+# Never edit these bytes: a change of the schema that breaks their decoding is a new version.
+08 04                                                     # bridge_port = 4
+10 07                                                     # interface_index = 7
+1a 02 14 1e                                               # tagged = [20, 30], packed
+22 01 0a                                                  # untagged = [10], packed
+28 0a                                                     # native_vlan = 10
+32 0a 66 6f 72 77 61 72 64 69 6e 67                       # state = "forwarding"
