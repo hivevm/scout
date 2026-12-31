@@ -1,0 +1,23 @@
+// inventory.bridge-port/1: one bridge port of a device, a bridge (ARC-protobuf-schemas,
+// API-bridge-and-resolution-entries §18). The subject names the reporting device, as every
+// observation of its query does.
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.inventory.bridge_port.v1;
+
+message BridgePort {
+  // The bridge port's number.
+  uint32 bridge_port = 1;
+  // Its interface index, 0 where the device maps the port to none.
+  uint32 interface_index = 2;
+  // The VLANs of which the port is a tagged member, in ascending order.
+  repeated uint32 tagged = 3;
+  // The VLANs of which the port is an untagged member, in ascending order.
+  repeated uint32 untagged = 4;
+  // The port's PVID, 0 where it is not known.
+  uint32 native_vlan = 5;
+  // Its spanning tree state, one of `disabled`, `blocking`, `listening`, `learning`,
+  // `forwarding`, `broken`, and `other`; empty where it is not known.
+  string state = 6;
+}

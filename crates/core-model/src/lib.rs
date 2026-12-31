@@ -8,6 +8,7 @@
 //! The envelope and the payloads are generated from `schema/` (ARC-protobuf-schemas). A payload
 //! stays the bytes its source sent; only a domain module decodes it, to derive.
 
+pub mod bridge;
 pub mod kinds;
 pub mod lists;
 pub mod object_id;

@@ -6,10 +6,12 @@ use std::time::Duration;
 
 use adapter_snmp::simulator::Vlans;
 use adapter_snmp::simulator::{Agent, Device, Neighbour, Resolver};
+use adapter_snmp::simulator::{Bridge, Members};
 use adapter_snmp::{Settings, Snmp};
 use collector::{Collector, Rates};
 use core_app::ScanDispatch;
 use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::resolution::v1::Resolution;
@@ -184,5 +186,52 @@ fn the_agents_serve_the_vlan_tables() {
     assert_eq!(
         listed,
         [vlan(10, "alpha", "permanent"), vlan(20, "beta", "dynamic")]
+    );
+}
+
+// Verifies: API-bridge-and-resolution-entries G-11
+#[test]
+fn the_agents_serve_the_port_lists_of_both_vlan_tables_and_the_pvids() {
+    let vlans = Vlans {
+        named: vec![
+            (10, "alpha".into()),
+            (20, "beta".into()),
+            (30, "gamma".into()),
+        ],
+        current: vec![(10, 2), (20, 2), (30, 2)],
+    };
+    let members = Members {
+        current: vec![(10, vec![1, 2], vec![1, 2]), (20, vec![2, 9], Vec::new())],
+        configured: vec![(30, vec![1], Vec::new())],
+        pvids: vec![(1, 10), (2, 10)],
+    };
+    let bridge = Bridge {
+        ports: vec![(1, 1), (2, 2)],
+        learned: Vec::new(),
+    };
+    let mut objects = device().objects();
+    objects.extend(vlans.objects());
+    objects.extend(members.objects());
+    objects.extend(bridge.objects());
+    let address: SocketAddr = "127.0.0.2:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let batch = query(&agent, FAKE_COMMUNITY);
+    let port =
+        |number: u32, interface_index: u32, tagged: &[u32], untagged: &[u32], pvid| BridgePort {
+            bridge_port: number,
+            interface_index,
+            tagged: tagged.to_vec(),
+            untagged: untagged.to_vec(),
+            native_vlan: pvid,
+            state: String::new(),
+        };
+    let listed: Vec<BridgePort> = of_kind(&batch, kinds::BRIDGE_PORT);
+    assert_eq!(
+        listed,
+        [
+            port(1, 1, &[30], &[10], 10),
+            port(2, 2, &[20], &[10], 10),
+            port(9, 0, &[20], &[], 0),
+        ]
     );
 }

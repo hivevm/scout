@@ -99,6 +99,12 @@ pub mod vlan_status {
     pub const OTHER: &str = "other";
 }
 
+/// One bridge port of a device, a bridge: its number, its interface index, the VLANs of which it
+/// is a tagged and an untagged member, its native VLAN, and its spanning tree state. The bridge
+/// ports of all tables that name them are one list, complete where each of those tables was read
+/// to its end (API-bridge-and-resolution-entries). [`crate::bridge::trunk`] decides a trunk.
+pub const BRIDGE_PORT: (&str, u32) = ("inventory.bridge-port", 1);
+
 /// A link set by hand between two ends, each a device or a placeholder and a port
 /// (ARC-hand-set-links-are-corrections). Its subject holds both ends.
 pub const LINK_CORRECTION: (&str, u32) = ("topology.correction", 1);

@@ -380,7 +380,7 @@ pub(crate) fn integer(value: &Value) -> i32 {
     }
 }
 
-fn unsigned(value: &Value) -> u32 {
+pub(crate) fn unsigned(value: &Value) -> u32 {
     match value {
         Value::Counter32(n) | Value::Gauge32(n) | Value::TimeTicks(n) => *n,
         Value::Integer(n) => u32::try_from(*n).unwrap_or(0),

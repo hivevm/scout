@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use adapter_rest::Listen;
 use adapter_snmp::simulator::Bridge;
+use adapter_snmp::simulator::Members;
 use adapter_snmp::simulator::Resolver;
 use adapter_snmp::simulator::VlanBridge;
 use adapter_snmp::simulator::Vlans;
@@ -377,6 +378,82 @@ fn a_run_over_an_idle_switch_lists_its_vlans() {
         json!([
             { "vlan": 10, "name": "alpha", "status": "permanent" },
             { "vlan": 20, "name": "beta", "status": "inactive" },
+        ]),
+        "{switch}"
+    );
+}
+
+// Verifies: G-11 G-16 API-bridge-and-resolution-entries
+/// A switch at 127.0.0.1 with an empty forwarding table, bridge ports 1 to 4 on its interfaces 1 to
+/// 4, VLAN 10 with the egress and untagged ports 1 to 4, VLAN 20 with the egress port 4 alone, and
+/// the PVID 10 on each port: the API lists the switch with its bridge ports, port 4 a trunk with
+/// its tagged VLAN 20 and native VLAN 10.
+#[test]
+fn a_run_over_a_switch_lists_its_trunk_with_its_native_vlan() {
+    let vlans = Vlans {
+        named: vec![(10, "alpha".into()), (20, "beta".into())],
+        current: vec![(10, 2), (20, 2)],
+    };
+    let members = Members {
+        current: vec![
+            (10, vec![1, 2, 3, 4], vec![1, 2, 3, 4]),
+            (20, vec![4], Vec::new()),
+        ],
+        configured: Vec::new(),
+        pvids: (1..=4).map(|port| (port, 10)).collect(),
+    };
+    let bridge = Bridge {
+        ports: (1..=4).map(|port| (port, port)).collect(),
+        learned: Vec::new(),
+    };
+    let mut objects = switch(1, &[]).objects();
+    objects.extend(vlans.objects());
+    objects.extend(members.objects());
+    objects.extend(bridge.objects());
+    let address = "127.0.0.1:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let lab = Lab {
+        port: agent.address().port(),
+        agents: vec![agent],
+    };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.1/32"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]), ["127.0.0.1"], "{status}");
+    let devices = api.list("devices");
+    let [switch] = devices.as_slice() else {
+        panic!("{devices:?}");
+    };
+    let access = |port: u32| {
+        json!({
+            "bridge_port": port,
+            "interface_index": port,
+            "tagged": [],
+            "untagged": [10],
+            "native_vlan": 10,
+            "state": "",
+            "trunk": false,
+        })
+    };
+    assert_eq!(
+        switch["bridge_ports"],
+        json!([
+            access(1),
+            access(2),
+            access(3),
+            {
+                "bridge_port": 4,
+                "interface_index": 4,
+                "tagged": [20],
+                "untagged": [10],
+                "native_vlan": 10,
+                "state": "",
+                "trunk": true,
+            },
         ]),
         "{switch}"
     );

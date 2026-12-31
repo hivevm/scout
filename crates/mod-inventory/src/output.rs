@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use core_model::kinds::identifier::{self, Strength, strength};
 use core_model::object_id::enterprise;
+use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::vlan::v1::Vlan;
@@ -272,6 +273,7 @@ fn device(
             .collect(),
         interfaces: lists.interfaces.into_values().map(|(_, i)| i).collect(),
         vlans: lists.vlans.into_values().map(|(_, v)| v).collect(),
+        bridge_ports: lists.bridge_ports.into_values().map(|(_, p)| p).collect(),
         components,
         addresses,
         resolved: Vec::new(),
@@ -317,13 +319,15 @@ fn in_force<'a>(seen: &[&'a Sighting], observations: &'a [Observation]) -> Vec<(
 }
 
 /// The entries in force of the lists of a device, those of its subjects together
-/// (API-subject-data-ends-after-absence §29): each component, interface, and VLAN by its key, as
-/// the entry of the latest place in the order stored named it, and the addresses it lists.
+/// (API-subject-data-ends-after-absence §29): each component, interface, VLAN, and bridge port by
+/// its key, as the entry of the latest place in the order stored named it, and the addresses it
+/// lists.
 #[derive(Default)]
 struct Lists {
     components: BTreeMap<(String, String, String), (usize, Component)>,
     interfaces: BTreeMap<u32, (usize, Interface)>,
     vlans: BTreeMap<u32, (usize, Vlan)>,
+    bridge_ports: BTreeMap<u32, (usize, BridgePort)>,
     listed: BTreeSet<String>,
 }
 
@@ -346,6 +350,7 @@ impl Lists {
             }
             Entry::Interface(i) => later(&mut self.interfaces, i.index, place, i),
             Entry::Vlan(v) => later(&mut self.vlans, v.vlan, place, v),
+            Entry::BridgePort(p) => later(&mut self.bridge_ports, p.bridge_port, place, p),
             Entry::Address(address) => {
                 self.listed.insert(address.clone());
             }

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use crate::Identifier;
 use crate::kinds::identifier;
+use crate::schema::inventory::bridge_port::v1::BridgePort;
 use crate::schema::inventory::component::v1::Component;
 use crate::schema::inventory::interface::v1::Interface;
 use crate::schema::inventory::vlan::v1::Vlan;
@@ -54,6 +55,10 @@ pub struct Device {
     /// Its VLANs, by number: the entries in force of the VLAN lists of its subjects, as its
     /// interfaces are (API-bridge-and-resolution-entries §32).
     pub vlans: Vec<Vlan>,
+    /// Its bridge ports, by number: the entries in force of the bridge port lists of its subjects,
+    /// as its interfaces are (API-bridge-and-resolution-entries §32). Whether one is a trunk is
+    /// [`crate::bridge::trunk`] of it.
+    pub bridge_ports: Vec<BridgePort>,
     /// The addresses it holds now: each address it was asked at that no other device was asked at
     /// later, and the addresses its latest answer lists of its own, as it lists them. A listed
     /// address recognizes no device, so several devices may list it. Its own list leaves out the

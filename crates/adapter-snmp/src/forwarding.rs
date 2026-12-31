@@ -9,24 +9,27 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use core_model::kinds;
+use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::topology::forwarding::v1::Forwarding;
 use proto_snmp::Value;
 
 use crate::mib::{bridge, q_bridge};
 use crate::read::{Query, Table, integer};
-use crate::vlans;
+use crate::{bridge_ports, vlans};
 
 /// The step of a query a failure names.
 const STEP: &str = "forwarding";
 
 impl Query<'_> {
-    /// The tables of the bridge, and the lists sent from them: the forwarding table and the VLANs
-    /// (API-bridge-and-resolution-entries §9, §10, §22).
+    /// The tables of the bridge, and the lists sent from them: the forwarding table, the VLANs,
+    /// and the bridge ports (API-bridge-and-resolution-entries §9, §10, §22 to §24).
     ///
-    /// `dot1qVlanStaticName` is read on every device. The map of the bridge ports and
-    /// `dot1qVlanCurrentTable` are read only where a table of the bridge has a row: the
-    /// forwarding table, of either MIB, or `dot1qVlanStaticTable`.
+    /// `dot1qVlanStaticName` is read on every device, and the port lists of
+    /// `dot1qVlanStaticTable` only where that column has a row. The map of the bridge ports,
+    /// `dot1qVlanCurrentTable`, and `dot1qPortVlanTable` are read only where a table of the
+    /// bridge has a row: the forwarding table, of either MIB, or `dot1qVlanStaticTable`. The port
+    /// lists of a VLAN table are read only where its columns before them were read to their end.
     pub(crate) fn bridge(&mut self) {
         let (table, vlan_aware) = self.forwarding_table();
         let names = self.table(&[q_bridge::VLAN_STATIC_NAME]);
@@ -34,14 +37,34 @@ impl Query<'_> {
             rows: BTreeMap::new(),
             cut: None,
         };
-        let (current, ports) = if table.rows.is_empty() && names.rows.is_empty() {
-            (unread(), unread())
+        let (current, ports, pvids) = if table.rows.is_empty() && names.rows.is_empty() {
+            (unread(), unread(), unread())
         } else {
             (
                 self.table(&[q_bridge::VLAN_FDB_ID, q_bridge::VLAN_STATUS]),
                 self.table(&[bridge::BASE_PORT_IF_INDEX]),
+                self.table(&[q_bridge::PVID]),
             )
         };
+        let lists = |query: &Self, read: bool, columns: &[&[u32]]| {
+            if read { query.table(columns) } else { unread() }
+        };
+        let current_lists = lists(
+            self,
+            !current.rows.is_empty() && current.cut.is_none(),
+            &[
+                q_bridge::VLAN_CURRENT_EGRESS_PORTS,
+                q_bridge::VLAN_CURRENT_UNTAGGED_PORTS,
+            ],
+        );
+        let configured_lists = lists(
+            self,
+            !names.rows.is_empty() && names.cut.is_none(),
+            &[
+                q_bridge::VLAN_STATIC_EGRESS_PORTS,
+                q_bridge::VLAN_STATIC_UNTAGGED_PORTS,
+            ],
+        );
         // The map of the bridge ports serves the rows of the forwarding table, and the map of the
         // VLANs those of Q-BRIDGE-MIB. Where the table was cut off, its rows are still mapped, and
         // the list stays incomplete by the table's cut. A VLAN map cut off gives no filtering
@@ -51,7 +74,7 @@ impl Query<'_> {
         let databases = (by_vlans && current.cut.is_none()).then(|| vlans_of(&current.rows));
         let mut cut = table.cut;
         if mapped {
-            cut = cut.or(ports.cut);
+            cut = cut.or(ports.cut.clone());
         }
         if by_vlans {
             cut = cut.or(current.cut.clone());
@@ -93,9 +116,22 @@ impl Query<'_> {
             &current.rows,
             current.cut.is_some(),
         );
+        let vlan_cut = [&names, &current, &current_lists, &configured_lists]
+            .into_iter()
+            .find_map(|table| table.cut.clone());
+        let found = bridge_ports::bridge_ports(&bridge_ports::Tables {
+            map: &ports,
+            current: &current_lists,
+            configured: &configured_lists,
+            pvids: &pvids,
+            vlans_cut: vlan_cut.is_some(),
+        });
         let empty = Some(Vlan::default());
         let cut = names.cut.or(current.cut);
         self.close(kinds::VLAN, vlans::STEP, &vlans, empty, cut);
+        let empty = Some(BridgePort::default());
+        let cut = vlan_cut.or(ports.cut).or(pvids.cut);
+        self.close(kinds::BRIDGE_PORT, bridge_ports::STEP, &found, empty, cut);
     }
 
     /// The rows of `dot1qTpFdbTable`, each indexed by its filtering database and its MAC address,
