@@ -70,3 +70,43 @@ unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 - Stop: the session writes what it found into this ticket and hands off where a field of a new
   kind could name a device and the *Provenance* constraint does not say whether it stays, where an
   existing test must change, or where `nuc gate` is still red after three attempts at one cause.
+
+## Where it stands
+
+The stop "where an existing test must change" fired on 2026-12-31, before any change to the
+anonymizer. Three tests of `crates/simulator/tests/recording.rs` on `main` use a kind or a step
+this ticket makes known as their example of one it does not know. None of them can pass unchanged
+once criteria 1 and 4 hold, so criterion 5 contradicts them:
+
+- `anonymizing_refuses_what_it_does_not_know` expects `inventory.vlan/1` to be refused as "a
+  kind not anonymized" (lines 266 to 281);
+- `anonymizing_refuses_free_text` expects a failure of the step `vlans` to be refused as "a
+  failure of a step not known" (lines 332 to 335);
+- `a_payload_of_a_kind_not_known_is_shown_as_its_bytes` expects a payload of `inventory.vlan/1`
+  to be shown as its bytes (line 661).
+
+Seen run: with `inventory.vlan/1` added to `Known` and the four new steps added to `STEPS`, and
+nothing else changed, these three fail and the other 37 tests of the file pass. The change was
+taken out again; the branch holds no change to `crates/`.
+
+The question for the maintainer: may this ticket change these three tests, each only by
+replacing its example with a kind or a step that no reader sends, such as the kind
+`inventory.rack/1` and the step `racks`? Recommended: yes. The tests keep what they assert (a
+kind not known is refused and shown as its bytes; a step not known is refused), and their example
+does not move again when the anonymizer learns another kind.
+
+What the next session does, once the maintainer answers:
+
+- `Known` and `decoded` learn `inventory.vlan/1`, `inventory.bridge-port/1`,
+  `inventory.aggregate-port/1`, and `inventory.spanning-tree/1`.
+- `Made` makes a VLAN's name up by `vlan-1` on, in a map of its own; `root_mac` and
+  `partner_system` go through `mac_unless_empty`, as a forwarding entry's MAC does; every number
+  stays.
+- `STEPS` gains `vlans`, `bridge-ports`, `aggregates`, and `spanning-tree`. The backlog entry
+  `simulator-record-knows-no-failure-of-the-step-vlans.md` names the first three; the reader also
+  sends `spanning-tree` (`crates/adapter-snmp/src/spanning_tree.rs`), which no entry names. The
+  entry is deleted in the same branch, as the change takes in everything it names.
+- `suspicious` checks a VLAN's name against `vlan-<n>`, and a VLAN's status, a bridge port's
+  state, and a spanning tree's version as words of lowercase letters; `root_mac` and
+  `partner_system` are read by `real_looking`.
+- The module documentation of both lists the new fields.
