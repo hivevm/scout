@@ -18,6 +18,7 @@ use adapter_rest::Listen;
 use adapter_snmp::simulator::Bridge;
 use adapter_snmp::simulator::Resolver;
 use adapter_snmp::simulator::VlanBridge;
+use adapter_snmp::simulator::Vlans;
 use adapter_snmp::simulator::{Agent, Device, Neighbour};
 use app::{App, Config, Parts};
 use collector::{Collector, Pace, Rates, Reader};
@@ -340,6 +341,45 @@ fn a_run_over_a_vlan_aware_switch_lists_the_endpoints_it_learned() {
         "{devices:?}"
     );
     assert_eq!(of_kind("engine-id").len(), 1, "{devices:?}");
+}
+
+// Verifies: G-11 G-16 API-bridge-and-resolution-entries
+/// A switch at 127.0.0.1 with two VLANs and an empty forwarding table: the run completes, and the
+/// API lists the switch with both VLANs, each with its name and status.
+#[test]
+fn a_run_over_an_idle_switch_lists_its_vlans() {
+    let vlans = Vlans {
+        named: vec![(10, "alpha".into()), (20, "beta".into())],
+        current: vec![(10, 2)],
+    };
+    let mut objects = switch(1, &[]).objects();
+    objects.extend(vlans.objects());
+    let address = "127.0.0.1:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let lab = Lab {
+        port: agent.address().port(),
+        agents: vec![agent],
+    };
+    let state = TempDir::new().unwrap();
+    let api = Api::start(lab.collector(&state));
+    api.define(&json!({ "ranges": ["127.0.0.1/32"], "hop_limit": 1 }));
+
+    let id = api.start_run(&json!({ "scope": "lab" }));
+    let status = api.completed(&id);
+
+    assert_eq!(texts(&status["done"]), ["127.0.0.1"], "{status}");
+    let devices = api.list("devices");
+    let [switch] = devices.as_slice() else {
+        panic!("{devices:?}");
+    };
+    assert_eq!(
+        switch["vlans"],
+        json!([
+            { "vlan": 10, "name": "alpha", "status": "permanent" },
+            { "vlan": 20, "name": "beta", "status": "inactive" },
+        ]),
+        "{switch}"
+    );
 }
 
 // Verifies: G-10 API-endpoints-joined-by-one-device API-forwarding-and-resolution-entries

@@ -4,12 +4,14 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
+use adapter_snmp::simulator::Vlans;
 use adapter_snmp::simulator::{Agent, Device, Neighbour, Resolver};
 use adapter_snmp::{Settings, Snmp};
 use collector::{Collector, Rates};
 use core_app::ScanDispatch;
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::system::v1::System;
+use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::resolution::v1::Resolution;
 use core_model::schema::topology::neighbor::v1::Neighbor;
 use core_model::{Batch, Credential, Job, Kind, Observation, Secret, kinds};
@@ -159,4 +161,28 @@ fn the_agents_serve_both_resolution_tables() {
     };
     let entries: Vec<Resolution> = of_kind(&batch, kinds::RESOLUTION);
     assert_eq!(entries, [entry("2001:db8::37"), entry("192.0.2.37")]);
+}
+
+// Verifies: API-bridge-and-resolution-entries G-11
+#[test]
+fn the_agents_serve_the_vlan_tables() {
+    let vlans = Vlans {
+        named: vec![(10, "alpha".into()), (20, "beta".into())],
+        current: vec![(10, 2), (20, 3)],
+    };
+    let mut objects = device().objects();
+    objects.extend(vlans.objects());
+    let address: SocketAddr = "127.0.0.2:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let batch = query(&agent, FAKE_COMMUNITY);
+    let vlan = |number: u32, name: &str, status: &str| Vlan {
+        vlan: number,
+        name: name.into(),
+        status: status.into(),
+    };
+    let listed: Vec<Vlan> = of_kind(&batch, kinds::VLAN);
+    assert_eq!(
+        listed,
+        [vlan(10, "alpha", "permanent"), vlan(20, "beta", "dynamic")]
+    );
 }

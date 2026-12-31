@@ -29,6 +29,7 @@ use core_app::{
 use core_model::kinds::FAILURE;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::{
     AddressSeen, Alias, Batch, Conflict, Device, DeviceId, Identifier, Kind, Merge, Name,
     Observation, Resolved, Scope,
@@ -891,6 +892,9 @@ struct StoredDevice {
     /// Empty in a body of a version before it.
     #[prost(message, repeated, tag = "15")]
     resolved: Vec<StoredResolved>,
+    /// Empty in a body of a version before it (API-bridge-and-resolution-entries §35).
+    #[prost(message, repeated, tag = "16")]
+    vlans: Vec<Vlan>,
 }
 
 /// An [`Alias`] besides its identifier, the `body` of its row in `device_aliases`.
@@ -979,6 +983,7 @@ impl From<Device> for StoredDevice {
             firmware,
             components,
             interfaces,
+            vlans,
             addresses,
             resolved,
             address_history,
@@ -1002,6 +1007,7 @@ impl From<Device> for StoredDevice {
             conflicts: conflicts.into_iter().map(Into::into).collect(),
             first_seen_ms,
             resolved: resolved.into_iter().map(Into::into).collect(),
+            vlans,
         }
     }
 }
@@ -1086,6 +1092,7 @@ impl StoredDevice {
             firmware: self.firmware,
             components: self.components,
             interfaces: self.interfaces,
+            vlans: self.vlans,
             addresses: self.addresses,
             resolved: self
                 .resolved

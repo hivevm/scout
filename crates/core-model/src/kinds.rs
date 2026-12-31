@@ -82,6 +82,23 @@ pub mod resolution_type {
     pub const OTHER: &str = "other";
 }
 
+/// One VLAN of a device, a bridge: its number, its name, and its status, one of [`vlan_status`].
+/// The VLANs of all tables that list them are one list, complete where each of those tables was
+/// read to its end (API-bridge-and-resolution-entries).
+pub const VLAN: (&str, u32) = ("inventory.vlan", 1);
+
+/// The statuses of an `inventory.vlan/1` entry.
+pub mod vlan_status {
+    /// The VLAN is configured on the device, and in force.
+    pub const PERMANENT: &str = "permanent";
+    /// The VLAN was learned from the network, and is in force.
+    pub const DYNAMIC: &str = "dynamic";
+    /// The VLAN is configured on the device, but not in force.
+    pub const INACTIVE: &str = "inactive";
+    /// Any other status.
+    pub const OTHER: &str = "other";
+}
+
 /// A link set by hand between two ends, each a device or a placeholder and a port
 /// (ARC-hand-set-links-are-corrections). Its subject holds both ends.
 pub const LINK_CORRECTION: (&str, u32) = ("topology.correction", 1);

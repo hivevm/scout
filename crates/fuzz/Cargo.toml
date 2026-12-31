@@ -79,6 +79,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "snmp_vlans"
+path = "fuzz_targets/snmp_vlans.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "snmp_resolution"
 path = "fuzz_targets/snmp_resolution.rs"
 test = false

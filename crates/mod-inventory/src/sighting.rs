@@ -9,6 +9,7 @@ use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction as Payload, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
+use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::address::v1::Address;
 use core_model::schema::net::resolution::v1::Resolution;
 use core_model::schema::topology::forwarding::v1::Forwarding;
@@ -25,7 +26,12 @@ const CHASSIS: &str = "chassis";
 /// count (API-subject-data-ends-after-absence §29, §30). A complete list with no entries is one
 /// complete
 /// observation of its kind with an empty payload.
-const LISTS: [(&str, u32); 3] = [kinds::COMPONENT, kinds::INTERFACE, kinds::NET_ADDRESS];
+const LISTS: [(&str, u32); 4] = [
+    kinds::COMPONENT,
+    kinds::INTERFACE,
+    kinds::NET_ADDRESS,
+    kinds::VLAN,
+];
 
 /// What the observations of one subject in one run say about a device.
 #[derive(Debug, Default)]
@@ -96,6 +102,8 @@ pub(crate) enum Entry {
     /// An address the device lists of its own. It recognizes nothing: several devices may list one
     /// address, such as a virtual router address.
     Address(String),
+    /// A VLAN the device lists, by its number (API-bridge-and-resolution-entries §32).
+    Vlan(Vlan),
 }
 
 /// A merge or a split set by hand.
@@ -152,6 +160,7 @@ enum Fact {
     Component(Component),
     Interface(Interface),
     Address(Address),
+    Vlan(Vlan),
     Correction(Payload),
     /// A complete list of its kind that names no entry.
     NoEntry,
@@ -172,6 +181,8 @@ fn fact(observation: &Observation) -> Option<Fact> {
         Fact::Interface(Interface::decode(bytes).ok()?)
     } else if observation.is(kinds::NET_ADDRESS) {
         Fact::Address(Address::decode(bytes).ok()?)
+    } else if observation.is(kinds::VLAN) {
+        Fact::Vlan(Vlan::decode(bytes).ok()?)
     } else if observation.is(kinds::CORRECTION) {
         Fact::Correction(Payload::decode(bytes).ok()?)
     } else {
@@ -269,6 +280,7 @@ pub(crate) fn read(observations: &[Observation]) -> Read {
                     .lists
                     .push((place, Some(Entry::Interface(interface))));
             }
+            Fact::Vlan(vlan) => sighting.lists.push((place, Some(Entry::Vlan(vlan)))),
             Fact::NoEntry => sighting.lists.push((place, None)),
             _ => {}
         }

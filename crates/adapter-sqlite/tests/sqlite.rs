@@ -298,6 +298,7 @@ fn a_recorded_device_body_of_schema_version_1_still_decodes() {
         aliases: Vec::new(),
         first_seen_ms: 0,
         resolved: Vec::new(),
+        vlans: Vec::new(),
         ..core_app::contract::device("d1", "lab")
     };
     assert_eq!(devices.items, [device]);
@@ -411,6 +412,7 @@ fn a_database_of_schema_version_1_opens_with_its_results() {
         aliases: Vec::new(),
         first_seen_ms: 0,
         resolved: Vec::new(),
+        vlans: Vec::new(),
         ..core_app::contract::device("d1", "lab")
     };
 

@@ -44,6 +44,13 @@ pub mod inventory {
             include!(concat!(env!("OUT_DIR"), "/scout.inventory.interface.v1.rs"));
         }
     }
+    /// `inventory.vlan`: one VLAN of a device.
+    pub mod vlan {
+        /// Version 1.
+        pub mod v1 {
+            include!(concat!(env!("OUT_DIR"), "/scout.inventory.vlan.v1.rs"));
+        }
+    }
     /// `inventory.correction`: a merge or a split of devices set by hand.
     pub mod correction {
         /// Version 1.

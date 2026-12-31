@@ -167,11 +167,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   while each device stays at its address. A second correction that names both devices then makes the
   split outlast a move. The operator writes both, and both stay in force. A merge by hand that names
   devices records no sides. The operator undoes it by a split of the same devices under the same
-  subject. A device's components, interfaces, and listed addresses are those of its lists in force,
-  each list keyed by subject and kind within the device and ranked by the order stored: a complete
-  list replaces the lists stored before it, an incomplete one only adds, and a device lists those of
-  all its subjects together
-  ([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)).
+  subject. A device's components, interfaces, VLANs, and listed addresses are those of its lists in
+  force, each list keyed by subject and kind within the device and ranked by the order stored: a
+  complete list replaces the lists stored before it, an incomplete one only adds, and a device
+  lists those of all its subjects together
+  ([API-subject-data-ends-after-absence](adr/API-subject-data-ends-after-absence.md)). Its VLANs
+  are listed by number
+  ([API-bridge-and-resolution-entries](adr/API-bridge-and-resolution-entries.md)).
   So a stack renumbered from one address to another lists the units of both subjects, a unit that
   left among them, until the subject of the old address ends, one retention after its last answer;
   then it lists those of the new address alone and keeps its identifier. A device leaves the
@@ -383,13 +385,24 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   then the forwarding table `dot1qTpFdbTable` of Q-BRIDGE-MIB, or `dot1dTpFdbTable` of BRIDGE-MIB
   where the first has no row, column by column with GetBulk; it sends no Set. It sends each
   forwarding entry as one `topology.forwarding/1`, whatever its status, mgmt as `static`, its
-  bridge port mapped to its interface by `dot1dBasePortIfIndex`, which it reads only where the
-  table has a row. An entry of Q-BRIDGE-MIB carries the VLAN of its filtering database where
-  `dot1qVlanFdbId` of `dot1qVlanCurrentTable` maps exactly one VLAN to it, a VLAN counted once
-  across its time marks, and 0 otherwise, every entry 0 where the map was cut off; it reads that
-  map only where `dot1qTpFdbTable` has a row. An entry of BRIDGE-MIB carries VLAN 0
-  ([API-forwarding-and-resolution-entries](adr/API-forwarding-and-resolution-entries.md)). Last it
-  reads the resolution table `ipNetToPhysicalTable` of IP-MIB, IPv4 and IPv6, and also the
+  bridge port mapped to its interface by `dot1dBasePortIfIndex`. An entry of Q-BRIDGE-MIB carries
+  the VLAN of its filtering database where `dot1qVlanFdbId` of `dot1qVlanCurrentTable` maps
+  exactly one VLAN to it, a VLAN counted once across its time marks, and 0 otherwise, every entry
+  0 where the map was cut off. An entry of BRIDGE-MIB carries VLAN 0
+  ([API-forwarding-and-resolution-entries](adr/API-forwarding-and-resolution-entries.md)). Beside
+  the forwarding table it reads `dot1qVlanStaticName` of `dot1qVlanStaticTable` on every device.
+  It reads the map of the bridge ports and `dot1qVlanCurrentTable`, its filtering databases and
+  `dot1qVlanStatus`, only where a table of the bridge has a row: either forwarding table, or the
+  static VLAN table. It sends each VLAN of both tables once as one `inventory.vlan/1`, with its
+  name from the static table, and its status permanent(2) as `permanent`, dynamicGvrp(3) as
+  `dynamic`, every other value as `other`, and `inactive` where the current table lacks it
+  ([API-bridge-and-resolution-entries](adr/API-bridge-and-resolution-entries.md)). The
+  VLANs are complete where both tables were read to their end; a cut of the static table is a
+  failure of the step `vlans`, and a cut of the current table is the failure of the forwarding
+  table where that table read it for its VLANs, else of `vlans`, one failure per cut. Where a
+  VLAN table was cut off, it sends only the VLANs whose row of that table it read, so that an
+  incomplete list states no status and no name it did not read. Last it reads the resolution
+  table `ipNetToPhysicalTable` of IP-MIB, IPv4 and IPv6, and also the
   deprecated `ipNetToMediaTable` where the first holds no IPv4 row, and sends each entry as one
   `net.resolution/1`, whatever its type, a local(5) as `local` in both tables. An entry's MAC
   address of another length than six bytes is sent empty, an address that is neither IPv4 nor
@@ -397,10 +410,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   row of the physical table whose index holds fewer than three arcs is skipped. A row of the
   physical table counts as an IPv4 row once its address reads as one. A device that
   gives no forwarding and no resolution table costs eight requests for them, one per column read,
-  and none for a map. A known
+  one more for the static VLAN table, and none for a map or the current VLAN table. A known
   limit: a switch that gives its forwarding table per VLAN alone, by a community or a v3 context
   per VLAN, gives the reader the table of its default VLAN only, so its endpoints in other VLANs
-  stay unknown; the backlog holds that reading.
+  stay unknown; the backlog holds that reading. Further known limits: a device that gives its
+  VLANs by IEEE8021-Q-BRIDGE-MIB alone, or by a vendor's tables alone, lists no VLAN, since the
+  reader reads neither; and a bridge whose forwarding tables and static VLAN table are all empty
+  reads no map and no current VLAN table, so it lists no VLAN.
   Its system answer names the vendor of an enterprise number in its own short table of the IANA
   registry, and the model where a vendor's devices give it as their description, so that no
   vendor name stands in the core. A table read to its end is a complete list, and its component
@@ -423,14 +439,16 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   pads DES and 3DES with a whole block. Its cargo feature `fuzzing` opens a hidden seam, the
   decoding of a query fed with answers a script of bytes makes up, one path per part of the query,
   among them `snmp_forwarding` for BRIDGE-MIB's forwarding table and `snmp_vlan_forwarding` for
-  Q-BRIDGE-MIB's with its VLAN map, each with the map of the bridge ports, and `snmp_resolution`
+  Q-BRIDGE-MIB's with its VLAN map, each with the map of the bridge ports, `snmp_vlans` for the
+  VLANs of the static and the current VLAN table, and `snmp_resolution`
   and `snmp_media_resolution` for the two resolution tables of IP-MIB;
   `fuzz` enables it, so a build of the workspace compiles it, and a build of `app` alone leaves it
   out. Its cargo feature `simulator` gives other crates SNMPv2c agents on the
   standard library alone, which the end-to-end tests of `app` query, with the objects of a device
   and of the forwarding table of a bridge by BRIDGE-MIB (`Bridge`, with an entry of the bridge's
   own MAC address as `self` by `objects_owning`) or by Q-BRIDGE-MIB with its
-  VLAN map (`VlanBridge`), and of the two resolution tables of IP-MIB (`Resolver`), and its
+  VLAN map (`VlanBridge`), of the VLANs of Q-BRIDGE-MIB (`Vlans`), and of the two resolution
+  tables of IP-MIB (`Resolver`), and its
   function `respond`, which answers a message as
   such an agent does.
 - **`simulator`** — the binary of the load test of Q-5 and of the recordings of real devices, of

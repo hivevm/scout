@@ -182,11 +182,26 @@ pub(crate) mod bridge {
 /// the filtering database and the six octets of a MAC address, with the statuses of
 /// [`bridge::status`]; and the column `dot1qVlanFdbId` of `dot1qVlanCurrentEntry`
 /// `1.3.6.1.2.1.17.7.1.4.2.1`, indexed by the `TimeFilter` `dot1qVlanTimeMark` and
-/// `dot1qVlanIndex`, which maps each VLAN to its filtering database.
+/// `dot1qVlanIndex`, which maps each VLAN to its filtering database, and its column
+/// `dot1qVlanStatus`; and the column `dot1qVlanStaticName` of `dot1qVlanStaticEntry`
+/// `1.3.6.1.2.1.17.7.1.4.3.1`, indexed by `dot1qVlanIndex`.
 pub(crate) mod q_bridge {
     pub const TP_FDB_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 2];
     pub const TP_FDB_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1, 3];
     pub const VLAN_FDB_ID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 3];
+    pub const VLAN_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1, 6];
+    pub const VLAN_STATIC_NAME: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 1];
+
+    /// The status of `inventory.vlan/1` for a `dot1qVlanStatus`: other(1), permanent(2),
+    /// dynamicGvrp(3) as `dynamic`, and every other value as `other`.
+    pub fn vlan_status(number: i32) -> &'static str {
+        use core_model::kinds::vlan_status;
+        match number {
+            2 => vlan_status::PERMANENT,
+            3 => vlan_status::DYNAMIC,
+            _ => vlan_status::OTHER,
+        }
+    }
 }
 
 /// IP-MIB, RFC 4293: the columns `ipNetToPhysicalPhysAddress` and `ipNetToPhysicalType` of

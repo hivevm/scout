@@ -39,6 +39,9 @@ const Q_FDB: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 2, 2, 1];
 /// `dot1qVlanCurrentEntry` of RFC 4363: `{ dot1qVlanCurrentTable 1 }`, `dot1qVlanCurrentTable`
 /// being `{ dot1qVlan 2 }`, and `dot1qVlan` `{ qBridgeMIBObjects 4 }`.
 const VLAN_CURRENT: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1];
+/// `dot1qVlanStaticEntry` of RFC 4363: `{ dot1qVlanStaticTable 1 }`, `dot1qVlanStaticTable` being
+/// `{ dot1qVlan 3 }`.
+const VLAN_STATIC: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1];
 
 /// `dot1dTpFdbStatus` learned(3).
 const LEARNED: i32 = 3;
@@ -224,7 +227,8 @@ fn a_map_is_read_only_where_its_forwarding_table_has_a_row() {
         "{:?}",
         agent.seen()
     );
-    // The VLAN map of Q-BRIDGE-MIB is read only where `dot1qTpFdbTable` has a row.
+    // The VLAN map of Q-BRIDGE-MIB is read only where a table of the bridge has a row:
+    // `dot1qTpFdbTable`, `dot1dTpFdbTable`, or `dot1qVlanStaticTable`.
     let mut objects = device();
     with_port(&mut objects, 1, 1);
     with_vlan(&mut objects, 0, 10, 1);
@@ -256,6 +260,21 @@ fn a_map_is_read_only_where_its_forwarding_table_has_a_row() {
         agent.seen()
     );
     assert!(requests_under(&agent, &BASE_PORT) > 0, "{:?}", agent.seen());
+    // With empty forwarding tables and a row in the static VLAN table, the bridge port map and the
+    // current VLAN table are read (API-bridge-and-resolution-entries §9, §10).
+    let mut objects = device();
+    with_port(&mut objects, 1, 1);
+    with_vlan(&mut objects, 0, 10, 1);
+    objects.insert(oid(&VLAN_STATIC, &[1, 10]), text("alpha"));
+    let agent = Agent::start(objects);
+    let batch = dispatch(&agent);
+    assert_eq!(of_kind(&batch, "topology.forwarding").len(), 1, "{batch:?}");
+    assert!(requests_under(&agent, &BASE_PORT) > 0, "{:?}", agent.seen());
+    assert!(
+        requests_under(&agent, &VLAN_CURRENT) > 0,
+        "{:?}",
+        agent.seen()
+    );
 }
 
 /// The batch of an agent that answers the forwarding table whole and whose GetNext after the

@@ -9,6 +9,7 @@ use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
+use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::address::v1::Address;
 use core_model::schema::net::resolution::v1::Resolution;
 use core_model::schema::topology::forwarding::v1::Forwarding;
@@ -251,6 +252,20 @@ fn recorded_net_resolution_v1_still_decodes() {
             mac: "00:00:5e:00:53:30".into(),
             interface_index: 2,
             r#type: "dynamic".into(),
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas API-bridge-and-resolution-entries G-11
+#[test]
+fn recorded_inventory_vlan_v1_still_decodes() {
+    let vlan = Vlan::decode(recorded("scout.inventory.vlan.v1").as_slice()).unwrap();
+    assert_eq!(
+        vlan,
+        Vlan {
+            vlan: 10,
+            name: "alpha".into(),
+            status: "permanent".into(),
         }
     );
 }

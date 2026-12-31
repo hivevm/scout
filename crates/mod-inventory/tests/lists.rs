@@ -7,6 +7,7 @@ use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
+use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::address::v1::Address;
 use core_model::{Device, Identifier, Kind, Observation, Source, kinds};
 use mod_inventory::Inventory;
@@ -97,6 +98,17 @@ impl Run {
                 prefix_length: 24,
             };
             run.with(kinds::NET_ADDRESS, complete, address.encode_to_vec())
+        })
+    }
+
+    fn vlans(self, complete: bool, numbers: &[u32]) -> Self {
+        numbers.iter().fold(self, |run, &vlan| {
+            let vlan = Vlan {
+                vlan,
+                name: format!("vlan{vlan}"),
+                status: "permanent".into(),
+            };
+            run.with(kinds::VLAN, complete, vlan.encode_to_vec())
         })
     }
 
@@ -319,4 +331,32 @@ fn a_list_with_one_incomplete_entry_only_adds() {
         .units(false, &["S4"]);
     let device = device(vec![stack(), mixed]);
     assert_eq!(device.serial_numbers, ["S1", "S2", "S3", "S4"]);
+}
+
+// Verifies: API-bridge-and-resolution-entries G-11
+#[test]
+fn a_complete_list_of_vlans_replaces_the_earlier_one_and_an_incomplete_adds() {
+    let numbers = |device: &Device| device.vlans.iter().map(|v| v.vlan).collect::<Vec<_>>();
+    let first = Run::new("r1", 1_000).system().vlans(true, &[10, 20]);
+    let complete = Run::new("r2", 2_000).vlans(true, &[10]);
+    let cut = Run::new("r3", 3_000).vlans(false, &[30]).failure("vlans");
+    let listed = device(vec![first, complete, cut]);
+    assert_eq!(numbers(&listed), [10, 30]);
+    assert_eq!(
+        listed.vlans[0],
+        Vlan {
+            vlan: 10,
+            name: "vlan10".into(),
+            status: "permanent".into(),
+        }
+    );
+
+    let first = Run::new("r1", 1_000).system().vlans(true, &[10, 20]);
+    let complete = Run::new("r2", 2_000).vlans(true, &[10]);
+    assert_eq!(numbers(&device(vec![first, complete])), [10]);
+
+    // A complete list with no entries lists none.
+    let first = Run::new("r1", 1_000).system().vlans(true, &[10, 20]);
+    let empty = Run::new("r2", 2_000).none(kinds::VLAN);
+    assert!(device(vec![first, empty]).vlans.is_empty());
 }

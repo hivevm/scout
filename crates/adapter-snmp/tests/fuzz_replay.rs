@@ -13,6 +13,7 @@ use core_model::kinds;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
+use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::address::v1::Address;
 use core_model::schema::net::resolution::v1::Resolution;
 use core_model::schema::topology::forwarding::v1::Forwarding;
@@ -60,6 +61,7 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Lldp | Path::Cdp => of_kind(observations, kinds::NEIGHBOR),
         Path::Forwarding => of_kind(observations, kinds::FORWARDING),
         Path::VlanForwarding => of_kind(observations, kinds::FORWARDING),
+        Path::Vlans => of_kind(observations, kinds::VLAN),
         Path::Resolution | Path::MediaResolution => of_kind(observations, kinds::RESOLUTION),
     };
     payloads.any(|payload| match path {
@@ -70,6 +72,7 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Lldp | Path::Cdp => Neighbor::decode(payload).is_ok_and(|n| !n.name.is_empty()),
         Path::Forwarding => Forwarding::decode(payload).is_ok_and(|f| !f.mac.is_empty()),
         Path::VlanForwarding => Forwarding::decode(payload).is_ok_and(|f| f.vlan != 0),
+        Path::Vlans => Vlan::decode(payload).is_ok_and(|v| v.vlan != 0),
         Path::Resolution | Path::MediaResolution => {
             Resolution::decode(payload).is_ok_and(|r| !r.address.is_empty() && !r.mac.is_empty())
         }
@@ -168,6 +171,32 @@ fn the_seeds_of_the_vlan_aware_table_replay_and_one_gives_an_entry_without_a_mac
             .any(|f| f.mac.is_empty() && f.bridge_port != 0),
         "{entries:?}"
     );
+}
+
+/// The seeds of the VLANs replay: a VLAN of both tables takes its name and its status, one of
+/// the static table alone is `inactive`, and one of the current table alone has no name.
+// Verifies: API-bridge-and-resolution-entries G-11 Q-8
+#[test]
+fn the_seeds_of_the_vlans_replay_with_a_vlan_of_each_table() {
+    let vlans: Vec<Vlan> = inputs(Path::Vlans)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("seed-"))
+        .flat_map(|(_, bytes)| observe(Path::Vlans, &bytes))
+        .filter(|o| o.kind == Some(Kind::of(kinds::VLAN.0, kinds::VLAN.1)))
+        .map(|o| Vlan::decode(o.payload.as_slice()).unwrap())
+        .collect();
+    let vlan = |number: u32, name: &str, status: &str| Vlan {
+        vlan: number,
+        name: name.into(),
+        status: status.into(),
+    };
+    for expected in [
+        vlan(10, "alpha", "permanent"),
+        vlan(20, "beta", "inactive"),
+        vlan(30, "", "dynamic"),
+    ] {
+        assert!(vlans.contains(&expected), "{expected:?} in {vlans:?}");
+    }
 }
 
 /// The entries the seeds of a resolution table give.
