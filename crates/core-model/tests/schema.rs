@@ -244,7 +244,7 @@ fn recorded_net_address_v1_still_decodes() {
     );
 }
 
-// Verifies: ARC-protobuf-schemas API-forwarding-and-resolution-entries G-10
+// Verifies: ARC-protobuf-schemas API-bridge-and-resolution-entries G-10
 #[test]
 fn recorded_net_resolution_v1_still_decodes() {
     let resolution = Resolution::decode(recorded("scout.net.resolution.v1").as_slice()).unwrap();
@@ -347,7 +347,7 @@ fn recorded_topology_neighbor_v1_still_decodes() {
     );
 }
 
-// Verifies: ARC-protobuf-schemas API-forwarding-and-resolution-entries
+// Verifies: ARC-protobuf-schemas API-bridge-and-resolution-entries
 #[test]
 fn recorded_topology_forwarding_v1_still_decodes() {
     let forwarding =

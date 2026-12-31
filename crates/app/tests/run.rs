@@ -296,7 +296,7 @@ fn a_run_over_a_switch_lists_the_endpoints_it_learned() {
     assert_eq!(of_kind("engine-id").len(), 1, "{devices:?}");
 }
 
-// Verifies: G-9 API-endpoints-joined-by-one-device API-forwarding-and-resolution-entries
+// Verifies: G-9 API-endpoints-joined-by-one-device API-bridge-and-resolution-entries
 /// A switch at 127.0.0.1 that gives its forwarding table by Q-BRIDGE-MIB alone, two learned entries
 /// in the filtering database of VLAN 1: the run completes, and the API lists the switch and two
 /// endpoints, each known by its `learned-mac`, as of a switch of BRIDGE-MIB.
@@ -563,7 +563,7 @@ fn a_run_over_a_switch_lists_its_spanning_tree_and_the_state_of_its_ports() {
     assert_eq!(switch["bridge_ports"][2]["state"], "forwarding", "{switch}");
 }
 
-// Verifies: G-10 API-endpoints-joined-by-one-device API-forwarding-and-resolution-entries
+// Verifies: G-10 API-endpoints-joined-by-one-device API-bridge-and-resolution-entries
 /// A router at 127.0.0.1 whose resolution table resolves an IPv4 and an IPv6 address outside the
 /// allowed ranges to one MAC address: the run queries the router alone, and the API lists the
 /// router and the endpoint of that MAC address, which lists both addresses as resolved, each with
@@ -1182,7 +1182,7 @@ fn a_change_while_no_job_runs_is_answered_as_before_and_frees_the_gate() {
     assert_eq!(*reader.communities.lock().unwrap(), [FAKE_ROTATED]);
 }
 
-// Verifies: G-9 G-10 API-forwarding-and-resolution-entries API-endpoints-joined-by-one-device
+// Verifies: G-9 G-10 API-bridge-and-resolution-entries API-endpoints-joined-by-one-device
 // Verifies: ARC-forwarding-links-only-beyond-doubt
 /// The network of the simulator binary, four devices in a ring with two endpoints each, served to
 /// a run: the API lists the 8 endpoints, each with one link in the state derived at an access

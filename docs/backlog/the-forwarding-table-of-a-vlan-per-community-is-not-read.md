@@ -5,7 +5,7 @@ VLAN's table under the community `<community>@<vlan>`, a v3 request under the co
 Without it, such a switch gives the table of its default VLAN alone, and its endpoints in other
 VLANs stay unknown. The maintainer kept this reading out of the spec
 endpoints-from-mac-and-arp-tables on 2026-12-27 (point 3), as a backlog entry and a known limit;
-API-forwarding-and-resolution-entries §8 forbids it until a decision takes it up. It touches the
+API-bridge-and-resolution-entries §8 forbids it until a decision takes it up. It touches the
 credentials a job hands the reader, so its ticket is not one to work unattended
 (DEV-agent-harness-of-three §11).
 

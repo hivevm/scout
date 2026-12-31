@@ -40,7 +40,7 @@ fn resolved(objects: &[(Ipv4Addr, Objects)]) -> BTreeSet<Vec<u32>> {
         .collect()
 }
 
-// Verifies: G-9 G-10 API-forwarding-and-resolution-entries
+// Verifies: G-9 G-10 API-bridge-and-resolution-entries
 /// Two networks of one seed serve the same tables, each device a forwarding and a resolution table;
 /// another seed serves other ones, which resolve other addresses.
 #[test]
@@ -58,7 +58,7 @@ fn the_same_seed_gives_the_same_tables() {
     assert_ne!(resolved(&one), resolved(&other));
 }
 
-// Verifies: G-9 G-10 API-forwarding-and-resolution-entries
+// Verifies: G-9 G-10 API-bridge-and-resolution-entries
 /// A network of no endpoints serves no forwarding and no resolution table, at any device.
 #[test]
 fn no_endpoints_serve_no_tables() {

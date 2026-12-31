@@ -143,7 +143,7 @@ fn every_directory_of_inputs_names_a_target() {
 
 /// The seeds of the forwarding table replay, and one of them holds a row whose index gives no MAC
 /// address of six bytes: its entry comes with `mac` empty and keeps its bridge port.
-// Verifies: API-forwarding-and-resolution-entries Q-8
+// Verifies: API-bridge-and-resolution-entries Q-8
 #[test]
 fn the_seeds_of_the_forwarding_table_replay_and_one_gives_an_entry_without_a_mac_address() {
     let entries: Vec<Forwarding> = inputs(Path::Forwarding)
@@ -164,7 +164,7 @@ fn the_seeds_of_the_forwarding_table_replay_and_one_gives_an_entry_without_a_mac
 /// The seeds of the forwarding table of Q-BRIDGE-MIB replay: one gives an entry its VLAN by the
 /// map of its filtering database, and one holds a row whose index gives no MAC address of six
 /// bytes, whose entry comes with `mac` empty and keeps its bridge port.
-// Verifies: API-forwarding-and-resolution-entries Q-8
+// Verifies: API-bridge-and-resolution-entries Q-8
 #[test]
 fn the_seeds_of_the_vlan_aware_table_replay_and_one_gives_an_entry_without_a_mac_address() {
     let entries: Vec<Forwarding> = inputs(Path::VlanForwarding)
@@ -345,7 +345,7 @@ fn resolution_entries(path: Path) -> Vec<Resolution> {
 /// The seeds of `ipNetToPhysicalTable` replay: they give an IPv4 and an IPv6 entry, and an entry
 /// of an address that is neither, sent with `address` empty, whose MAC address of five bytes is
 /// sent empty.
-// Verifies: API-forwarding-and-resolution-entries G-10 Q-8
+// Verifies: API-bridge-and-resolution-entries G-10 Q-8
 #[test]
 fn the_seeds_of_the_physical_resolution_table_replay_with_both_families_and_an_empty_entry() {
     let entries = resolution_entries(Path::Resolution);
@@ -362,7 +362,7 @@ fn the_seeds_of_the_physical_resolution_table_replay_with_both_families_and_an_e
 
 /// The seeds of `ipNetToPhysicalTable` replay a row of the type `ipv6z(4)`, whose index takes 23
 /// arcs after its column: its entry holds the IPv6 address without its zone, and its MAC address.
-// Verifies: API-forwarding-and-resolution-entries G-10 Q-8
+// Verifies: API-bridge-and-resolution-entries G-10 Q-8
 #[test]
 fn the_seeds_of_the_physical_resolution_table_replay_a_zoned_ipv6_address_without_its_zone() {
     let entries = resolution_entries(Path::Resolution);
@@ -376,7 +376,7 @@ fn the_seeds_of_the_physical_resolution_table_replay_a_zoned_ipv6_address_withou
 
 /// The seeds of `ipNetToMediaTable` replay: they give an IPv4 entry, and one whose MAC address of
 /// five bytes is sent empty.
-// Verifies: API-forwarding-and-resolution-entries G-10 Q-8
+// Verifies: API-bridge-and-resolution-entries G-10 Q-8
 #[test]
 fn the_seeds_of_the_media_resolution_table_replay_and_one_gives_an_entry_without_a_mac_address() {
     let entries = resolution_entries(Path::MediaResolution);

@@ -395,7 +395,7 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   the VLAN of its filtering database where `dot1qVlanFdbId` of `dot1qVlanCurrentTable` maps
   exactly one VLAN to it, a VLAN counted once across its time marks, and 0 otherwise, every entry
   0 where the map was cut off. An entry of BRIDGE-MIB carries VLAN 0
-  ([API-forwarding-and-resolution-entries](adr/API-forwarding-and-resolution-entries.md)). Beside
+  ([API-bridge-and-resolution-entries](adr/API-bridge-and-resolution-entries.md)). Beside
   the forwarding table it reads `dot1qVlanStaticName` of `dot1qVlanStaticTable` and
   `dot1dStpPortState` of `dot1dStpPortTable` of BRIDGE-MIB on every device. It reads the map of
   the bridge ports and `dot1qVlanCurrentTable`, its filtering databases and `dot1qVlanStatus`,

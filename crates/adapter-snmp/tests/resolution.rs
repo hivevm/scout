@@ -144,7 +144,7 @@ fn requests_under(agent: &Agent, prefix: &[u32]) -> usize {
         .count()
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn a_resolution_table_read_to_its_end_is_a_complete_list_of_ipv4_and_ipv6_entries() {
     let mut objects = device();
@@ -181,7 +181,7 @@ fn a_resolution_table_read_to_its_end_is_a_complete_list_of_ipv4_and_ipv6_entrie
     assert_eq!(requests_under(&agent, &MEDIA), 0, "{:?}", agent.seen());
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn the_media_table_is_read_where_the_physical_table_has_no_row() {
     let mut objects = device();
@@ -194,7 +194,7 @@ fn the_media_table_is_read_where_the_physical_table_has_no_row() {
     );
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn the_media_table_is_read_where_the_physical_table_has_no_ipv4_row() {
     let mut objects = device();
@@ -218,7 +218,7 @@ fn the_media_table_is_read_where_the_physical_table_has_no_ipv4_row() {
     );
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn an_empty_resolution_table_is_one_complete_observation_that_sets_nothing() {
     let batch = dispatch(&Agent::start(device()));
@@ -228,7 +228,7 @@ fn an_empty_resolution_table_is_one_complete_observation_that_sets_nothing() {
     assert!(listed.payload.is_empty(), "{listed:?}");
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn a_resolution_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answered() {
     let mut objects = device();
@@ -254,7 +254,7 @@ fn a_resolution_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_
     assert!(failure.reason.contains("timeout"), "{failure:?}");
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn the_media_table_is_read_after_a_physical_table_cut_off_and_the_list_stays_incomplete() {
     let mut objects = device();
@@ -293,7 +293,7 @@ fn the_media_table_is_read_after_a_physical_table_cut_off_and_the_list_stays_inc
     assert_eq!(failure.step, "resolution");
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn a_row_of_a_malformed_index_is_sent_with_its_address_empty_and_one_of_two_arcs_is_skipped() {
     let mut objects = device();
@@ -323,7 +323,7 @@ fn a_row_of_a_malformed_index_is_sent_with_its_address_empty_and_one_of_two_arcs
     );
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn a_row_of_the_type_ipv4_without_four_octets_is_no_ipv4_row_and_the_media_table_is_read() {
     let mut objects = device();
@@ -340,7 +340,7 @@ fn a_row_of_the_type_ipv4_without_four_octets_is_no_ipv4_row_and_the_media_table
     );
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn a_device_without_a_table_costs_eight_requests_and_reads_no_map() {
     let agent = Agent::start(device());
@@ -355,7 +355,7 @@ fn a_device_without_a_table_costs_eight_requests_and_reads_no_map() {
     assert_eq!(maps, 0, "{:?}", agent.seen());
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn each_type_is_sent_by_its_name() {
     // other(1), invalid(2), dynamic(3), static(4), local(5), and a value the MIB does not name.
@@ -381,7 +381,7 @@ fn each_type_is_sent_by_its_name() {
     }
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn a_mac_address_of_another_length_is_sent_empty() {
     let mut physical = device();
@@ -408,7 +408,7 @@ fn a_mac_address_of_another_length_is_sent_empty() {
     }
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn an_address_of_another_type_is_sent_empty_and_a_zone_is_dropped() {
     let mut objects = device();

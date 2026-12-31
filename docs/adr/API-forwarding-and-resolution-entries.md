@@ -1,6 +1,6 @@
 # API-forwarding-and-resolution-entries: The SNMP reader sends each entry of a forwarding table and of a resolution table as one observation of the reporting device, a table read to its end a complete list
 
-- **Status:** 🟢 accepted
+- **Status:** ⚪ superseded by API-bridge-and-resolution-entries
 - **Date:** 2026-12-27
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `schema/scout/topology/forwarding/v1/`, `schema/scout/net/resolution/v1/`, the kinds of `crates/core-model/src/kinds.rs`, the reading of BRIDGE-MIB, Q-BRIDGE-MIB, and IP-MIB in `crates/adapter-snmp/`, the agents of the simulator in `crates/adapter-snmp/src/simulator.rs`, the fuzz targets of those readings in `crates/fuzz/`
