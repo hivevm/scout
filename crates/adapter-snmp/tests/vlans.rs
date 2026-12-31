@@ -34,6 +34,12 @@ const VLAN_STATIC: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1];
 const PORT_VLAN: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 5, 1];
 /// `dot1qVlanStaticName`: `{ dot1qVlanStaticEntry 1 }`.
 const VLAN_STATIC_NAME: [u32; 13] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 3, 1, 1];
+/// `dot3adAggPortAttachedAggID` of IEEE8023-LAG-MIB: `{ dot3adAggPortEntry 13 }`,
+/// `dot3adAggPortEntry` being `1.2.840.10006.300.43.1.2.1.1`.
+const AGG_PORT_ATTACHED_AGG_ID: [u32; 11] = [1, 2, 840, 10_006, 300, 43, 1, 2, 1, 1, 13];
+/// `ifStackTable` of RFC 2863: `{ ifMIBObjects 2 }`, `ifMIBObjects` being `{ ifMIB 1 }`, and
+/// `ifMIB` `{ mib-2 31 }`.
+const STACK: [u32; 9] = [1, 3, 6, 1, 2, 1, 31, 1, 2];
 
 /// `dot1qVlanStatus` other(1), permanent(2), and dynamicGvrp(3).
 const OTHER: i32 = 1;
@@ -191,7 +197,7 @@ fn a_device_without_a_table_reads_one_column_of_the_static_vlan_table_and_no_map
     let batch = dispatch(&agent);
     assert_eq!(failures(&batch), []);
     // One request for each column the reader reads on every device. Later tables join the list.
-    let on_every_device: &[&[u32]] = &[&VLAN_STATIC_NAME];
+    let on_every_device: &[&[u32]] = &[&VLAN_STATIC_NAME, &AGG_PORT_ATTACHED_AGG_ID];
     for column in on_every_device {
         assert_eq!(requests_under(&agent, column), 1, "{:?}", agent.seen());
     }
@@ -199,7 +205,7 @@ fn a_device_without_a_table_reads_one_column_of_the_static_vlan_table_and_no_map
     // row.
     let others = requests_under(&agent, &VLAN_STATIC) - requests_under(&agent, &VLAN_STATIC_NAME);
     assert_eq!(others, 0, "{:?}", agent.seen());
-    for unread in [&BASE_PORT[..], &VLAN_CURRENT, &PORT_VLAN] {
+    for unread in [&BASE_PORT[..], &VLAN_CURRENT, &PORT_VLAN, &STACK] {
         assert_eq!(requests_under(&agent, unread), 0, "{:?}", agent.seen());
     }
 }

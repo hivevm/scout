@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use crate::Identifier;
 use crate::kinds::identifier;
+use crate::schema::inventory::aggregate_port::v1::AggregatePort;
 use crate::schema::inventory::bridge_port::v1::BridgePort;
 use crate::schema::inventory::component::v1::Component;
 use crate::schema::inventory::interface::v1::Interface;
@@ -59,6 +60,10 @@ pub struct Device {
     /// as its interfaces are (API-bridge-and-resolution-entries §32). Whether one is a trunk is
     /// [`crate::bridge::trunk`] of it.
     pub bridge_ports: Vec<BridgePort>,
+    /// Its aggregates, by the aggregate's interface index: the ports in force of the aggregate port
+    /// lists of its subjects, as its interfaces are, grouped by the aggregate each is attached to.
+    /// A port attached to none belongs to no aggregate (API-bridge-and-resolution-entries §32).
+    pub aggregates: Vec<Aggregate>,
     /// The addresses it holds now: each address it was asked at that no other device was asked at
     /// later, and the addresses its latest answer lists of its own, as it lists them. A listed
     /// address recognizes no device, so several devices may list it. Its own list leaves out the
@@ -90,6 +95,15 @@ pub struct Alias {
     pub first_seen_ms: i64,
     /// The observations of the side it came with, as the merged device holds them now.
     pub evidence: Vec<String>,
+}
+
+/// An aggregate of a device: the ports attached to one aggregate, a link aggregation group.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Aggregate {
+    /// The interface index of the aggregate.
+    pub index: u32,
+    /// Its member ports, by interface index, each with the partner system it names.
+    pub ports: Vec<AggregatePort>,
 }
 
 /// An address that resolution entries resolve to a MAC address of a device.

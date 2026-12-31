@@ -105,6 +105,11 @@ pub mod vlan_status {
 /// to its end (API-bridge-and-resolution-entries). [`crate::bridge::trunk`] decides a trunk.
 pub const BRIDGE_PORT: (&str, u32) = ("inventory.bridge-port", 1);
 
+/// One port of a device and the aggregate it is attached to, by their interface indexes, with the
+/// MAC address of the partner's system. The ports of all tables that name them are one list,
+/// complete where each of those tables was read to its end (API-bridge-and-resolution-entries).
+pub const AGGREGATE_PORT: (&str, u32) = ("inventory.aggregate-port", 1);
+
 /// A link set by hand between two ends, each a device or a placeholder and a port
 /// (ARC-hand-set-links-are-corrections). Its subject holds both ends.
 pub const LINK_CORRECTION: (&str, u32) = ("topology.correction", 1);

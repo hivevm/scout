@@ -93,6 +93,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "snmp_aggregates"
+path = "fuzz_targets/snmp_aggregates.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "snmp_stacked_aggregates"
+path = "fuzz_targets/snmp_stacked_aggregates.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "snmp_resolution"
 path = "fuzz_targets/snmp_resolution.rs"
 test = false

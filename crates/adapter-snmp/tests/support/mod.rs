@@ -57,6 +57,10 @@ pub const SUBTREES: [&[u32]; 3] = [
     &[1, 3, 6, 1, 4, 1, 9, 9, 23],
 ];
 
+/// The subtree of IEEE8023-LAG-MIB, `lagMIB` `1.2.840.10006.300.43`, which the agent serves its
+/// objects in too.
+pub const LAG_MIB: &[u32] = &[1, 2, 840, 10_006, 300, 43];
+
 /// The objects an agent serves, by their identifier.
 pub type Objects = BTreeMap<Vec<u32>, Value>;
 
@@ -187,6 +191,7 @@ impl Agent {
             for prefix in SUBTREES {
                 builder = builder.handler(Oid::from_slice(prefix), handler(prefix));
             }
+            builder = builder.handler(Oid::from_slice(LAG_MIB), handler(LAG_MIB));
             for (user, digest, cipher) in USERS {
                 builder = builder
                     .usm_user(user, |u| {

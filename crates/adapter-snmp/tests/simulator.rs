@@ -4,6 +4,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
+use adapter_snmp::simulator::Aggregates;
 use adapter_snmp::simulator::Vlans;
 use adapter_snmp::simulator::{Agent, Device, Neighbour, Resolver};
 use adapter_snmp::simulator::{Bridge, Members, Value};
@@ -11,6 +12,7 @@ use adapter_snmp::{Settings, Snmp};
 use collector::{Collector, Rates};
 use core_app::ScanDispatch;
 use core_model::schema::collect::failure::v1::Failure;
+use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::inventory::vlan::v1::Vlan;
@@ -247,4 +249,39 @@ fn the_agents_serve_the_port_lists_of_both_vlan_tables_and_the_pvids() {
         members.objects().get(egress.as_slice()),
         Some(&Value::Octets(vec![0x80, 0, 0x80]))
     );
+}
+
+// Verifies: API-bridge-and-resolution-entries G-11
+#[test]
+fn the_agents_serve_the_aggregate_port_table_and_else_the_stack_table() {
+    let partner = [0x00, 0x00, 0x5e, 0x00, 0x53, 0x01];
+    let port = |interface_index: u32, aggregate_index: u32, partner_system: &str| AggregatePort {
+        interface_index,
+        aggregate_index,
+        partner_system: partner_system.into(),
+    };
+    let listed = |aggregates: &Aggregates| {
+        let mut objects = device().objects();
+        objects.extend(aggregates.objects());
+        let address: SocketAddr = "127.0.0.2:0".parse().unwrap();
+        let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+        let batch = query(&agent, FAKE_COMMUNITY);
+        of_kind::<AggregatePort>(&batch, kinds::AGGREGATE_PORT)
+    };
+    let attached = Aggregates {
+        ports: vec![(1, 100, partner), (2, 100, partner)],
+        interfaces: Vec::new(),
+        stack: Vec::new(),
+    };
+    let system = "00:00:5e:00:53:01";
+    assert_eq!(
+        listed(&attached),
+        [port(1, 100, system), port(2, 100, system)]
+    );
+    let stacked = Aggregates {
+        ports: Vec::new(),
+        interfaces: vec![100],
+        stack: vec![(100, 1), (100, 2), (0, 100)],
+    };
+    assert_eq!(listed(&stacked), [port(1, 100, ""), port(2, 100, "")]);
 }

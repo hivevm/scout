@@ -78,6 +78,20 @@ mod oid {
     /// `dot1qPvid` of `dot1qPortVlanEntry` `1.3.6.1.2.1.17.7.1.4.5.1`, indexed by `dot1dBasePort`.
     pub const DOT1Q_PVID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 5, 1, 1];
 
+    /// IEEE8023-LAG-MIB, `lagMIB` `1.2.840.10006.300.43`: `dot3adAggPortPartnerOperSystemID` and
+    /// `dot3adAggPortAttachedAggID` of `dot3adAggPortEntry` `1.2.840.10006.300.43.1.2.1.1`,
+    /// indexed by `dot3adAggPortIndex`.
+    pub const DOT3AD_AGG_PORT_PARTNER_OPER_SYSTEM_ID: &[u32] =
+        &[1, 2, 840, 10_006, 300, 43, 1, 2, 1, 1, 9];
+    pub const DOT3AD_AGG_PORT_ATTACHED_AGG_ID: &[u32] =
+        &[1, 2, 840, 10_006, 300, 43, 1, 2, 1, 1, 13];
+    /// IF-MIB, RFC 2863: `ifStackStatus` of `ifStackEntry` `1.3.6.1.2.1.31.1.2.1`, indexed by
+    /// `ifStackHigherLayer` and `ifStackLowerLayer`, with `active(1)` of `RowStatus`.
+    pub const IF_STACK_STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 31, 1, 2, 1, 3];
+    pub const ROW_ACTIVE: i64 = 1;
+    /// `ieee8023adLag(161)` of IANA's `IANAifType`.
+    pub const IF_TYPE_IEEE8023AD_LAG: i64 = 161;
+
     /// IP-MIB, RFC 4293, `ip` `{ mib-2 4 }`: `ipNetToPhysicalPhysAddress` and
     /// `ipNetToPhysicalType` of `ipNetToPhysicalEntry` `1.3.6.1.2.1.4.35.1`, and
     /// `ipNetToMediaPhysAddress` and `ipNetToMediaType` of `ipNetToMediaEntry`
@@ -744,6 +758,52 @@ fn port_list(ports: &[u32]) -> Value {
         octets[bit / 8] |= 0x80 >> (bit % 8);
     }
     Value::Octets(octets)
+}
+
+/// The aggregates of a device the agents of a test simulate, served by IEEE8023-LAG-MIB and by the
+/// stack table of IF-MIB beside the objects of its [`Device`].
+#[derive(Clone, Debug, Default)]
+pub struct Aggregates {
+    /// Each row of `dot3adAggPortTable`: the port's interface index, the interface index of the
+    /// aggregate it is attached to, 0 for none, and the partner's system.
+    pub ports: Vec<(u32, u32, [u8; 6])>,
+    /// Each interface of type `ieee8023adLag(161)`, by its index.
+    pub interfaces: Vec<u32>,
+    /// Each row of `ifStackTable`: the higher and the lower interface, each 0 for none.
+    pub stack: Vec<(u32, u32)>,
+}
+
+impl Aggregates {
+    /// The objects of the tables: `dot3adAggPortTable`, indexed by the port's interface index;
+    /// `ifType` of each aggregate's interface, which replaces the type its [`Device`] gives; and
+    /// `ifStackStatus`, indexed by the higher and the lower interface, each row active(1).
+    #[must_use]
+    pub fn objects(&self) -> Objects {
+        let mut objects = Objects::new();
+        for (port, aggregate, partner) in &self.ports {
+            objects.insert(
+                [oid::DOT3AD_AGG_PORT_ATTACHED_AGG_ID, &[*port]].concat(),
+                Value::Integer(i64::from(*aggregate)),
+            );
+            objects.insert(
+                [oid::DOT3AD_AGG_PORT_PARTNER_OPER_SYSTEM_ID, &[*port]].concat(),
+                Value::Octets(partner.to_vec()),
+            );
+        }
+        for index in &self.interfaces {
+            objects.insert(
+                [oid::IF_TYPE, &[*index]].concat(),
+                Value::Integer(oid::IF_TYPE_IEEE8023AD_LAG),
+            );
+        }
+        for (higher, lower) in &self.stack {
+            objects.insert(
+                [oid::IF_STACK_STATUS, &[*higher, *lower]].concat(),
+                Value::Integer(oid::ROW_ACTIVE),
+            );
+        }
+        objects
+    }
 }
 
 /// The resolution table of a device the agents of a test simulate, served by IP-MIB beside the

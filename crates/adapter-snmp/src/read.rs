@@ -1,8 +1,8 @@
 //! One query of a target: its system group first, with each credential in turn until one is
-//! answered, then its components, interfaces, addresses, neighbours, the tables of its bridge, and
-//! its resolution table with that credential.
+//! answered, then its components, interfaces, addresses, neighbours, the tables of its bridge, its
+//! aggregates, and its resolution table with that credential.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use collector::Pace;
@@ -17,7 +17,7 @@ use prost::Message;
 use proto_snmp::{Client, Value, VarBind};
 
 use crate::Settings;
-use crate::mib::{self, addresses, entity, interfaces, system};
+use crate::mib::{self, addresses, entity, interfaces, stack, system};
 use crate::session::{Agent, Engines, Session};
 use crate::vendors;
 
@@ -82,6 +82,8 @@ pub(crate) struct Query<'a> {
     agent: &'a dyn Agent,
     address: &'a str,
     subject: Vec<Identifier>,
+    /// The interfaces of IANA type `ieee8023adLag(161)` the interface table gave, by index.
+    pub(crate) aggregate_interfaces: BTreeSet<u32>,
     out: Vec<Observation>,
 }
 
@@ -99,6 +101,7 @@ impl<'a> Query<'a> {
             agent,
             address,
             subject,
+            aggregate_interfaces: BTreeSet::new(),
             out: Vec::new(),
         }
     }
@@ -126,6 +129,7 @@ impl<'a> Query<'a> {
         self.addresses();
         self.neighbours();
         self.bridge();
+        self.aggregates();
         self.resolution();
         self.out
     }
@@ -179,6 +183,12 @@ impl<'a> Query<'a> {
                 _ => u64::from(speed),
             };
             let name = row_identifier(row, 6);
+            let r#type = row[1]
+                .as_ref()
+                .map_or(0, |v| u32::try_from(integer(v)).unwrap_or(0));
+            if r#type == stack::IEEE8023AD_LAG {
+                self.aggregate_interfaces.insert(*index);
+            }
             found.push(Interface {
                 index: *index,
                 name: if name.is_empty() {
@@ -186,9 +196,7 @@ impl<'a> Query<'a> {
                 } else {
                     name
                 },
-                r#type: row[1]
-                    .as_ref()
-                    .map_or(0, |v| u32::try_from(integer(v)).unwrap_or(0)),
+                r#type,
                 mac: row[3].as_ref().map(|v| mac(&octets(v))).unwrap_or_default(),
                 speed_bps,
                 admin_state: row_status(row, 4),

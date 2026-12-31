@@ -30,7 +30,9 @@ use std::cell::Cell;
 use core_model::Observation;
 use proto_snmp::{Oid, Operation, Value, VarBind};
 
-use crate::mib::{addresses, bridge, cdp, entity, interfaces, lldp, q_bridge, resolution};
+use crate::mib::{
+    addresses, bridge, cdp, entity, interfaces, lag, lldp, q_bridge, resolution, stack,
+};
 use crate::read;
 use crate::session::Agent;
 
@@ -62,6 +64,12 @@ pub enum Path {
     /// `dot1qPortVlanTable`, beside the VLAN columns read before them, on a bridge with no
     /// forwarding entry.
     BridgePorts,
+    /// The aggregate ports of IEEE8023-LAG-MIB: the aggregate and the partner system of each row
+    /// of `dot3adAggPortTable`.
+    Aggregates,
+    /// The aggregate ports of the stack table of IF-MIB, read where `dot3adAggPortTable` has no
+    /// row: the types of the interfaces, and the rows of `ifStackTable`.
+    StackedAggregates,
     /// The resolution table `ipNetToPhysicalTable` of IP-MIB.
     Resolution,
     /// The deprecated resolution table `ipNetToMediaTable` of IP-MIB, which the query reads where
@@ -71,7 +79,7 @@ pub enum Path {
 
 impl Path {
     /// Every path, in the order of a query.
-    pub const ALL: [Path; 12] = [
+    pub const ALL: [Path; 14] = [
         Path::System,
         Path::Components,
         Path::Interfaces,
@@ -82,6 +90,8 @@ impl Path {
         Path::VlanForwarding,
         Path::Vlans,
         Path::BridgePorts,
+        Path::Aggregates,
+        Path::StackedAggregates,
         Path::Resolution,
         Path::MediaResolution,
     ];
@@ -100,6 +110,8 @@ impl Path {
             Path::VlanForwarding => "snmp_vlan_forwarding",
             Path::Vlans => "snmp_vlans",
             Path::BridgePorts => "snmp_bridge_ports",
+            Path::Aggregates => "snmp_aggregates",
+            Path::StackedAggregates => "snmp_stacked_aggregates",
             Path::Resolution => "snmp_resolution",
             Path::MediaResolution => "snmp_media_resolution",
         }
@@ -178,6 +190,8 @@ impl Path {
                 q_bridge::VLAN_STATIC_EGRESS_PORTS,
                 q_bridge::VLAN_STATIC_UNTAGGED_PORTS,
             ],
+            Path::Aggregates => &[lag::ATTACHED_AGG_ID, lag::PARTNER_OPER_SYSTEM_ID],
+            Path::StackedAggregates => &[interfaces::TYPE, stack::STATUS],
             Path::Resolution => &[resolution::PHYSICAL_PHYS_ADDRESS, resolution::PHYSICAL_TYPE],
             Path::MediaResolution => &[resolution::MEDIA_PHYS_ADDRESS, resolution::MEDIA_TYPE],
         }

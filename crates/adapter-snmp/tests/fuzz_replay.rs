@@ -10,6 +10,7 @@ use std::path::{Path as FsPath, PathBuf};
 
 use adapter_snmp::fuzzing::{Path, observe};
 use core_model::kinds;
+use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
@@ -64,6 +65,7 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::VlanForwarding => of_kind(observations, kinds::FORWARDING),
         Path::Vlans => of_kind(observations, kinds::VLAN),
         Path::BridgePorts => of_kind(observations, kinds::BRIDGE_PORT),
+        Path::Aggregates | Path::StackedAggregates => of_kind(observations, kinds::AGGREGATE_PORT),
         Path::Resolution | Path::MediaResolution => of_kind(observations, kinds::RESOLUTION),
     };
     payloads.any(|payload| match path {
@@ -76,6 +78,9 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::VlanForwarding => Forwarding::decode(payload).is_ok_and(|f| f.vlan != 0),
         Path::Vlans => Vlan::decode(payload).is_ok_and(|v| v.vlan != 0),
         Path::BridgePorts => BridgePort::decode(payload).is_ok_and(|p| p.bridge_port != 0),
+        Path::Aggregates | Path::StackedAggregates => {
+            AggregatePort::decode(payload).is_ok_and(|p| p.aggregate_index != 0)
+        }
         Path::Resolution | Path::MediaResolution => {
             Resolution::decode(payload).is_ok_and(|r| !r.address.is_empty() && !r.mac.is_empty())
         }
@@ -198,6 +203,53 @@ fn the_seeds_of_the_bridge_ports_replay_with_a_port_of_each_vlan_table() {
         state: String::new(),
     };
     assert_eq!(ports, [port(1, &[], &[10]), port(4, &[10, 30], &[])]);
+}
+
+/// The aggregate ports the seeds of the path give.
+fn seeded_aggregate_ports(path: Path) -> Vec<AggregatePort> {
+    inputs(path)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("seed-"))
+        .flat_map(|(_, bytes)| observe(path, &bytes))
+        .filter(|o| o.kind == Some(Kind::of(kinds::AGGREGATE_PORT.0, kinds::AGGREGATE_PORT.1)))
+        .map(|o| AggregatePort::decode(o.payload.as_slice()).unwrap())
+        .collect()
+}
+
+/// The seeds of the aggregate port table replay: interfaces 1 and 2 attached to the aggregate 100
+/// with the partner system `00:00:5e:00:53:01`, and interface 3 to the aggregate 0.
+// Verifies: API-bridge-and-resolution-entries G-11 Q-8
+#[test]
+fn the_seeds_of_the_aggregate_port_table_replay_with_two_ports_of_aggregate_100() {
+    let port = |interface_index: u32, aggregate_index: u32, partner_system: &str| AggregatePort {
+        interface_index,
+        aggregate_index,
+        partner_system: partner_system.into(),
+    };
+    assert_eq!(
+        seeded_aggregate_ports(Path::Aggregates),
+        [
+            port(1, 100, "00:00:5e:00:53:01"),
+            port(2, 100, "00:00:5e:00:53:01"),
+            port(3, 0, ""),
+        ]
+    );
+}
+
+/// The seeds of the stack table replay: interfaces 1 and 2 stacked under interface 100 of type
+/// `ieee8023adLag(161)`, and the rows over 0 naming no port.
+// Verifies: API-bridge-and-resolution-entries G-11 Q-8
+#[test]
+fn the_seeds_of_the_stack_table_replay_with_two_ports_of_aggregate_100() {
+    let port = |interface_index: u32| AggregatePort {
+        interface_index,
+        aggregate_index: 100,
+        partner_system: String::new(),
+    };
+    assert_eq!(
+        seeded_aggregate_ports(Path::StackedAggregates),
+        [port(1), port(2)]
+    );
 }
 
 /// The seeds of the VLANs replay: a VLAN of both tables takes its name and its status, one of

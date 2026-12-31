@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use core_model::kinds::{self, identifier};
 use core_model::object_id::enterprise;
 use core_model::schema::discovery::reachable::v1::Reachable;
+use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction as Payload, correction::Action};
@@ -27,12 +28,13 @@ const CHASSIS: &str = "chassis";
 /// count (API-subject-data-ends-after-absence §29, §30). A complete list with no entries is one
 /// complete
 /// observation of its kind with an empty payload.
-const LISTS: [(&str, u32); 5] = [
+const LISTS: [(&str, u32); 6] = [
     kinds::COMPONENT,
     kinds::INTERFACE,
     kinds::NET_ADDRESS,
     kinds::VLAN,
     kinds::BRIDGE_PORT,
+    kinds::AGGREGATE_PORT,
 ];
 
 /// What the observations of one subject in one run say about a device.
@@ -108,6 +110,9 @@ pub(crate) enum Entry {
     Vlan(Vlan),
     /// A bridge port the device lists, by its number (API-bridge-and-resolution-entries §32).
     BridgePort(BridgePort),
+    /// A port the device lists with the aggregate it is attached to, by its interface index
+    /// (API-bridge-and-resolution-entries §32).
+    AggregatePort(AggregatePort),
 }
 
 /// A merge or a split set by hand.
@@ -162,8 +167,8 @@ enum Fact {
     Reachable(Reachable),
     System(System),
     Component(Component),
-    /// An entry of a list that the sighting keeps as it is: an interface, a VLAN, or a bridge
-    /// port.
+    /// An entry of a list that the sighting keeps as it is: an interface, a VLAN, a bridge port,
+    /// or an aggregate port.
     Listed(Entry),
     Address(Address),
     Correction(Payload),
@@ -190,6 +195,8 @@ fn fact(observation: &Observation) -> Option<Fact> {
         Fact::Listed(Entry::Vlan(Vlan::decode(bytes).ok()?))
     } else if observation.is(kinds::BRIDGE_PORT) {
         Fact::Listed(Entry::BridgePort(BridgePort::decode(bytes).ok()?))
+    } else if observation.is(kinds::AGGREGATE_PORT) {
+        Fact::Listed(Entry::AggregatePort(AggregatePort::decode(bytes).ok()?))
     } else if observation.is(kinds::CORRECTION) {
         Fact::Correction(Payload::decode(bytes).ok()?)
     } else {

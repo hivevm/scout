@@ -213,6 +213,23 @@ pub(crate) mod q_bridge {
     }
 }
 
+/// IEEE8023-LAG-MIB of IEEE 802.3ad, `lagMIB` `1.2.840.10006.300.43`: the columns
+/// `dot3adAggPortPartnerOperSystemID`, a `MacAddress`, and `dot3adAggPortAttachedAggID`, an
+/// `InterfaceIndex`, of `dot3adAggPortEntry` `1.2.840.10006.300.43.1.2.1.1`, indexed by
+/// `dot3adAggPortIndex`, the interface index of the port.
+pub(crate) mod lag {
+    pub const PARTNER_OPER_SYSTEM_ID: &[u32] = &[1, 2, 840, 10_006, 300, 43, 1, 2, 1, 1, 9];
+    pub const ATTACHED_AGG_ID: &[u32] = &[1, 2, 840, 10_006, 300, 43, 1, 2, 1, 1, 13];
+}
+
+/// IF-MIB, RFC 2863: the column `ifStackStatus` of `ifStackEntry` `1.3.6.1.2.1.31.1.2.1`, indexed
+/// by `ifStackHigherLayer` and `ifStackLowerLayer`, each an interface index or 0 for none; and
+/// `ieee8023adLag(161)` of IANA's `IANAifType`, the type of an aggregate's interface.
+pub(crate) mod stack {
+    pub const STATUS: &[u32] = &[1, 3, 6, 1, 2, 1, 31, 1, 2, 1, 3];
+    pub const IEEE8023AD_LAG: u32 = 161;
+}
+
 /// IP-MIB, RFC 4293: the columns `ipNetToPhysicalPhysAddress` and `ipNetToPhysicalType` of
 /// `ipNetToPhysicalEntry` `1.3.6.1.2.1.4.35.1`, indexed by `ipNetToPhysicalIfIndex`,
 /// `ipNetToPhysicalNetAddressType`, and `ipNetToPhysicalNetAddress`, an `InetAddress` given by its
