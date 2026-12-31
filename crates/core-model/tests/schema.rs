@@ -319,7 +319,7 @@ fn recorded_inventory_spanning_tree_v1_still_decodes() {
             root_mac: "00:00:5e:00:53:01".into(),
             root_cost: 4,
             root_port: 3,
-            root_interface_index: 3,
+            root_interface_index: 103,
         }
     );
 }

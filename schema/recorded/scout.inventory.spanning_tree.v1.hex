@@ -6,4 +6,4 @@
 22 11 30 30 3a 30 30 3a 35 65 3a 30 30 3a 35 33 3a 30 31  # root_mac = "00:00:5e:00:53:01"
 28 04                                                     # root_cost = 4
 30 03                                                     # root_port = 3
-38 03                                                     # root_interface_index = 3
+38 67                                                     # root_interface_index = 103
