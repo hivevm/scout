@@ -424,6 +424,13 @@ const ADAPTER_NAMES: &[&str] = &[
     "cdp",
     "fdp",
     "edp",
+    // The protocols of the spanning tree and of aggregation
+    // (API-bridge-and-resolution-entries §34).
+    "stp",
+    "rstp",
+    "mstp",
+    "lacp",
+    "pagp",
     "Cisco",
     "HP",
     "D-Link",
@@ -1084,6 +1091,34 @@ struct CDPV2;
             "f.rs:2: cdp in a core crate",
             "f.rs:3: HP in a core crate",
             "f.rs:4: cdp in a core crate",
+        ]
+    );
+}
+
+// Verifies: Q-4 API-bridge-and-resolution-entries
+#[test]
+fn a_name_of_the_spanning_tree_or_of_aggregation_in_the_code_of_the_core_is_found() {
+    let source = "\
+struct StpState;
+let stp_port = 1;
+let mode = RSTP;
+let ports = mstp_instances;
+struct LacpPartner;
+let partner = selflacpx;
+let pagp = 1;
+let spanning_tree = 1;
+let step = \"stop\";
+";
+    assert_eq!(
+        name_violations("f.rs", source),
+        [
+            "f.rs:1: stp in a core crate",
+            "f.rs:2: stp in a core crate",
+            "f.rs:3: rstp in a core crate",
+            "f.rs:4: mstp in a core crate",
+            "f.rs:5: lacp in a core crate",
+            "f.rs:6: lacp in a core crate",
+            "f.rs:7: pagp in a core crate",
         ]
     );
 }

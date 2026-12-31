@@ -1,7 +1,7 @@
 //! The SNMP adapter's decoding of the VLANs of Q-BRIDGE-MIB, from the names of
 //! `dot1qVlanStaticTable` and the statuses of `dot1qVlanCurrentTable`, fed with answers the input
-//! makes up (OPS-rust-toolchain-gated-by-nuc §10, API-bridge-and-resolution-entries §31). Its seeds
-//! and crash inputs live under `crates/adapter-snmp/tests/fuzz/snmp_vlans/`.
+//! makes up (OPS-rust-toolchain-gated-by-nuc §10, API-bridge-and-resolution-entries §31). Its
+//! seeds and crash inputs live under `crates/adapter-snmp/tests/fuzz/snmp_vlans/`.
 
 #![no_main]
 
