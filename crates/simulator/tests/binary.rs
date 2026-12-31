@@ -227,7 +227,7 @@ fn get_next_fdb_status() -> Vec<u8> {
     message
 }
 
-// Verifies: G-9 API-forwarding-and-resolution-entries
+// Verifies: G-9 API-bridge-and-resolution-entries
 /// `--endpoints 2` makes each device serve a forwarding table, which a GetNext from its status
 /// column finds; without the flag the column holds nothing.
 #[test]

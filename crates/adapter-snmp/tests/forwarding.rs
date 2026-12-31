@@ -116,7 +116,7 @@ fn dispatch_cut_off(objects: Objects) -> Batch {
         .dispatch(&job(), &[support::community()])
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_forwarding_table_read_to_its_end_is_a_complete_list_of_one_observation_per_entry() {
     let mut objects = device();
@@ -147,7 +147,7 @@ fn a_forwarding_table_read_to_its_end_is_a_complete_list_of_one_observation_per_
     );
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn an_empty_forwarding_table_is_one_complete_observation_that_sets_nothing() {
     // A bridge whose table holds no row, and an agent without BRIDGE-MIB at all.
@@ -162,7 +162,7 @@ fn an_empty_forwarding_table_is_one_complete_observation_that_sets_nothing() {
     }
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_forwarding_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answered() {
     let mut objects = device();
@@ -179,7 +179,7 @@ fn a_forwarding_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_
     assert!(failure.reason.contains("timeout"), "{failure:?}");
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_bridge_port_is_read_as_its_interface_index() {
     let mut objects = device();
@@ -197,7 +197,7 @@ fn a_bridge_port_is_read_as_its_interface_index() {
     );
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_forwarding_entry_whose_index_gives_no_mac_address_is_sent_with_mac_empty() {
     let mut objects = device();
@@ -208,7 +208,7 @@ fn a_forwarding_entry_whose_index_gives_no_mac_address_is_sent_with_mac_empty() 
     assert_eq!(entries(&batch), [(learned("", 4, 4), true)]);
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_map_is_read_only_where_its_forwarding_table_has_a_row() {
     let mut objects = device();
@@ -308,7 +308,7 @@ fn dispatch_map_cut_off(objects: Objects) -> Batch {
         .dispatch(&job(), &[support::community()])
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_map_of_the_bridge_ports_cut_off_makes_every_entry_incomplete() {
     let mut objects = device();
@@ -326,7 +326,7 @@ fn a_map_of_the_bridge_ports_cut_off_makes_every_entry_incomplete() {
     assert_eq!(bridge_ports.step, "bridge-ports");
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_forwarding_table_cut_off_still_maps_its_bridge_ports_and_stays_incomplete() {
     let mut objects = device();
@@ -379,7 +379,7 @@ fn requests_under(agent: &Agent, prefix: &[u32]) -> usize {
         .count()
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_filtering_database_of_one_vlan_gives_its_vlan() {
     let mut objects = device();
@@ -404,7 +404,7 @@ fn a_filtering_database_of_one_vlan_gives_its_vlan() {
     );
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_vlan_under_two_time_marks_counts_once() {
     let mut objects = device();
@@ -420,7 +420,7 @@ fn a_vlan_under_two_time_marks_counts_once() {
     );
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn the_bridge_table_is_read_where_the_vlan_table_has_no_row() {
     let mut objects = device();
@@ -461,7 +461,7 @@ fn the_bridge_table_is_read_where_the_vlan_table_has_no_row() {
     assert_eq!(requests_under(&agent, &FDB), before, "{:?}", agent.seen());
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn each_status_is_sent_by_its_name() {
     // other(1), invalid(2), learned(3), self(4), mgmt(5), and a value the MIB does not name.
@@ -488,7 +488,7 @@ fn each_status_is_sent_by_its_name() {
     }
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_vlan_map_cut_off_makes_every_entry_incomplete() {
     let mut objects = device();
@@ -541,7 +541,7 @@ fn dispatch_vlan_table_cut_off(objects: Objects, stall: fn(&[u32]) -> bool) -> B
         .dispatch(&job(), &[support::community()])
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_vlan_table_cut_off_after_its_first_row_makes_every_entry_incomplete() {
     let mut objects = device();
@@ -565,7 +565,7 @@ fn a_vlan_table_cut_off_after_its_first_row_makes_every_entry_incomplete() {
     assert!(failure.answered, "{failure:?}");
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_vlan_table_cut_off_before_its_first_row_reads_the_bridge_table_and_stays_incomplete() {
     let mut objects = device();
@@ -587,7 +587,7 @@ fn a_vlan_table_cut_off_before_its_first_row_reads_the_bridge_table_and_stays_in
     assert!(failure.answered, "{failure:?}");
 }
 
-// Verifies: API-forwarding-and-resolution-entries
+// Verifies: API-bridge-and-resolution-entries
 #[test]
 fn a_vlan_whose_filtering_database_is_no_number_is_skipped() {
     let mut objects = device();

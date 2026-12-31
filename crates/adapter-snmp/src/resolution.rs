@@ -1,5 +1,5 @@
 //! The resolution table a device gives by IP-MIB, IPv4 and IPv6, each entry a `net.resolution/1`
-//! observation (API-forwarding-and-resolution-entries).
+//! observation (API-bridge-and-resolution-entries).
 //!
 //! The reader reads `ipNetToPhysicalTable`, and also the deprecated `ipNetToMediaTable` where the
 //! first holds no IPv4 row, which an agent of IP-MIB before RFC 4293 serves alone. The tables read

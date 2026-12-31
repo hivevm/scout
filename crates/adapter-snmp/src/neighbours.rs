@@ -37,7 +37,7 @@ impl Query<'_> {
         // would cost a wait of the timeout for each, and the list is incomplete either way. The
         // neighbours read before the cut thus keep their local port by its number alone and no
         // management address. The forwarding reading differs: it maps the rows read before its
-        // cut, because API-forwarding-and-resolution-entries §9 asks it to map each bridge port.
+        // cut, because API-bridge-and-resolution-entries §9 asks it to map each bridge port.
         // No clause asks the LLDP reading for its local ports or addresses after a cut, so it
         // keeps a silent device cheap.
         let stopped = remote.cut.is_some();

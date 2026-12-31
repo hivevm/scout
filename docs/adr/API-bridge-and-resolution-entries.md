@@ -1,6 +1,6 @@
 # API-bridge-and-resolution-entries: The SNMP reader sends each entry of a bridge's tables and of a resolution table as one observation of the reporting device, and reads a bridge's maps where a table of the bridge has a row
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2026-12-30
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `schema/scout/topology/forwarding/v1/`, `schema/scout/net/resolution/v1/`, the packages of `inventory.vlan`, `inventory.bridge-port`, `inventory.aggregate-port`, and `inventory.spanning-tree` under `schema/scout/inventory/`, the kinds of `crates/core-model/src/kinds.rs`, the reading of BRIDGE-MIB, Q-BRIDGE-MIB, RSTP-MIB, IEEE8023-LAG-MIB, the stack table of IF-MIB, and IP-MIB in `crates/adapter-snmp/`, the agents of the simulator in `crates/adapter-snmp/src/simulator.rs`, the fuzz targets of those readings in `crates/fuzz/`, the bridge fields of `Device` and the trunk of `crates/core-model/`, their listing in `crates/mod-inventory/`, their store in `crates/adapter-sqlite/`, their output in `crates/adapter-rest/`, the names of the architecture test in `crates/app/tests/`

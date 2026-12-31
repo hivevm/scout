@@ -1,5 +1,5 @@
 // topology.forwarding/1: one entry of a device's forwarding table, which MAC address it learned at
-// which port (ARC-protobuf-schemas, API-forwarding-and-resolution-entries).
+// which port (ARC-protobuf-schemas, API-bridge-and-resolution-entries).
 // The subject names the reporting device, as every observation of its query does.
 // Within this version, fields are only added; a removed field reserves its number and name.
 syntax = "proto3";

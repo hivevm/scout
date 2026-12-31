@@ -113,8 +113,9 @@ alone. It reads them also where the forwarding table is empty.
 ## Implementation decisions
 
 - **The decision** is the proposed ADR API-bridge-and-resolution-entries. It supersedes
-  API-forwarding-and-resolution-entries and carries its clauses 1 to 16 under their numbers,
-  clauses 9 and 10 rewritten. Its clauses 17 to 36 are new.
+  API-forwarding-and-resolution-entries, now superseded by API-bridge-and-resolution-entries,
+  and carries its clauses 1 to 16 under their numbers, clauses 9 and 10 rewritten. Its clauses
+  17 to 36 are new.
 - **Before ticket 01, the walk of the real device.** The dispatcher walks the bridge MIBs of the
   maintainer's Zyxel once, by SNMP, with temporary credentials the maintainer hands over in
   the conversation. The maintainer first configures on the device a second VLAN, one tagged
@@ -215,10 +216,10 @@ alone. It reads them also where the forwarding table is empty.
 ## ADR impact
 
 - **New:** API-bridge-and-resolution-entries, proposed with this plan. It supersedes
-  API-forwarding-and-resolution-entries. Ticket 01 implements it first, and tickets 02 to 04
-  implement the rest. Ticket 05 is its acceptance, which the maintainer decides after the tests
-  of ticket 01 that first cite it. Its citations then move by the identifier alone, since each
-  clause keeps its number.
+  API-forwarding-and-resolution-entries, now superseded by API-bridge-and-resolution-entries.
+  Ticket 01 implements it first, and tickets 02 to 04 implement the rest. Ticket 05 is its
+  acceptance, which the maintainer decides after the tests of ticket 01 that first cite it. Its
+  citations then move by the identifier alone, since each clause keeps its number.
 - **Bind this work, unchanged:** API-subject-data-ends-after-absence (the lists in force, the
   failure list, the end of a subject, and clause 9 on the schema version of the store),
   API-endpoints-joined-by-one-device and API-neighbours-end-at-their-endpoint (the device and its

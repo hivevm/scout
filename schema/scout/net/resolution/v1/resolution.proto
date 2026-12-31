@@ -1,5 +1,5 @@
 // net.resolution/1: one entry of a device's resolution table, which IP address resolves to which
-// MAC address at which interface (ARC-protobuf-schemas, API-forwarding-and-resolution-entries).
+// MAC address at which interface (ARC-protobuf-schemas, API-bridge-and-resolution-entries).
 // The subject names the reporting device, as every observation of its query does.
 // Within this version, fields are only added; a removed field reserves its number and name.
 syntax = "proto3";

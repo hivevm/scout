@@ -143,7 +143,7 @@ fn of_kind_leaves_an_observation_of_another_version_out() {
     assert_eq!(of_kind::<System>(&batch, kinds::SYSTEM), [system]);
 }
 
-// Verifies: API-forwarding-and-resolution-entries G-10
+// Verifies: API-bridge-and-resolution-entries G-10
 #[test]
 fn the_agents_serve_both_resolution_tables() {
     // `2001:db8::37` of RFC 3849 alone in the physical table, so that the media table is read

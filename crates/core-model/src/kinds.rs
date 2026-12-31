@@ -46,7 +46,7 @@ pub const NEIGHBOR: (&str, u32) = ("topology.neighbor", 1);
 
 /// One entry of a device's forwarding table: the MAC address, the interface index and the bridge
 /// port it was learned at, its VLAN, and its status, one of [`forwarding_status`]. A table read to
-/// its end is a complete list (API-forwarding-and-resolution-entries).
+/// its end is a complete list (API-bridge-and-resolution-entries).
 pub const FORWARDING: (&str, u32) = ("topology.forwarding", 1);
 
 /// The statuses of a `topology.forwarding/1` entry.
@@ -65,7 +65,7 @@ pub mod forwarding_status {
 
 /// One entry of a device's resolution table: the IP address, the MAC address it resolves to, the
 /// interface index, and its type, one of [`resolution_type`]. A table read to its end is a complete
-/// list (API-forwarding-and-resolution-entries).
+/// list (API-bridge-and-resolution-entries).
 pub const RESOLUTION: (&str, u32) = ("net.resolution", 1);
 
 /// The types of a `net.resolution/1` entry.
