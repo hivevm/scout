@@ -501,9 +501,12 @@ fn a_vlan_map_cut_off_makes_every_entry_incomplete() {
         listed.iter().all(|(entry, _)| entry.vlan == 0),
         "{listed:?}"
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "forwarding");
-    assert!(failure.answered, "{failure:?}");
+    // The cut leaves the forwarding list and the VLANs incomplete: a failure of each list's step.
+    let [forwarding, vlans] = failures(&batch).try_into().unwrap();
+    assert_eq!(forwarding.step, "forwarding");
+    assert!(forwarding.answered, "{forwarding:?}");
+    assert_eq!(vlans.step, "vlans");
+    assert!(vlans.answered, "{vlans:?}");
 }
 
 /// The batch of an agent that leaves each GetNext under `dot1qTpFdbEntry` the `stall` names
