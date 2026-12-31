@@ -5,6 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
 use adapter_snmp::simulator::Aggregates;
+use adapter_snmp::simulator::SpanningTree;
 use adapter_snmp::simulator::Vlans;
 use adapter_snmp::simulator::{Agent, Device, Neighbour, Resolver};
 use adapter_snmp::simulator::{Bridge, Members, Value};
@@ -14,6 +15,7 @@ use core_app::ScanDispatch;
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
+use core_model::schema::inventory::spanning_tree::v1::SpanningTree as Tree;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::resolution::v1::Resolution;
@@ -284,4 +286,46 @@ fn the_agents_serve_the_aggregate_port_table_and_else_the_stack_table() {
         stack: vec![(100, 1), (100, 2), (0, 100)],
     };
     assert_eq!(listed(&stacked), [port(1, 100, ""), port(2, 100, "")]);
+}
+
+// Verifies: API-bridge-and-resolution-entries G-11
+#[test]
+fn the_agents_serve_the_spanning_tree_group_its_version_and_its_port_table() {
+    let tree = SpanningTree {
+        priority: 32_768,
+        root: vec![0x10, 0x00, 0x00, 0x00, 0x5e, 0x00, 0x53, 0x01],
+        root_cost: 4,
+        root_port: 2,
+        version: Some(2),
+        states: vec![(1, 2), (2, 5)],
+    };
+    let bridge = Bridge {
+        ports: vec![(1, 1), (2, 2)],
+        learned: Vec::new(),
+    };
+    let mut objects = device().objects();
+    objects.extend(bridge.objects());
+    objects.extend(tree.objects());
+    let address: SocketAddr = "127.0.0.2:0".parse().unwrap();
+    let agent = Agent::start(address, FAKE_COMMUNITY, objects).unwrap();
+    let batch = query(&agent, FAKE_COMMUNITY);
+    let trees: Vec<Tree> = of_kind(&batch, kinds::SPANNING_TREE);
+    assert_eq!(
+        trees,
+        [Tree {
+            version: "rapid".into(),
+            priority: 32_768,
+            root_priority: 4_096,
+            root_mac: "00:00:5e:00:53:01".into(),
+            root_cost: 4,
+            root_port: 2,
+            root_interface_index: 2,
+        }]
+    );
+    let ports: Vec<BridgePort> = of_kind(&batch, kinds::BRIDGE_PORT);
+    let states: Vec<_> = ports
+        .iter()
+        .map(|p| (p.bridge_port, p.state.as_str()))
+        .collect();
+    assert_eq!(states, [(1, "blocking"), (2, "forwarding")]);
 }

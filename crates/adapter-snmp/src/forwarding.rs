@@ -1,8 +1,8 @@
 //! The forwarding table a bridge gives by Q-BRIDGE-MIB, or by BRIDGE-MIB where Q-BRIDGE-MIB gives
 //! no row, each entry a `topology.forwarding/1` observation
 //! (API-forwarding-and-resolution-entries), read beside the other tables of the bridge, of which
-//! [`crate::vlans`] decodes the VLANs and [`crate::bridge_ports`] the bridge ports
-//! (API-bridge-and-resolution-entries).
+//! [`crate::vlans`] decodes the VLANs, [`crate::bridge_ports`] the bridge ports, and
+//! [`crate::spanning_tree`] the spanning tree (API-bridge-and-resolution-entries).
 //!
 //! The table read to its end is a complete list. One read to its end with no rows, as of a device
 //! that gives neither MIB, is one complete observation with an empty payload.
@@ -15,7 +15,7 @@ use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::topology::forwarding::v1::Forwarding;
 use proto_snmp::Value;
 
-use crate::mib::{bridge, q_bridge};
+use crate::mib::{bridge, q_bridge, stp};
 use crate::read::{Query, Table, integer};
 use crate::{bridge_ports, vlans};
 
@@ -24,21 +24,27 @@ const STEP: &str = "forwarding";
 
 impl Query<'_> {
     /// The tables of the bridge, and the lists sent from them: the forwarding table, the VLANs,
-    /// and the bridge ports (API-bridge-and-resolution-entries §9, §10, §22 to §24).
+    /// the bridge ports, and the spanning tree (API-bridge-and-resolution-entries §9, §10, §22
+    /// to §24, §27, §28).
     ///
-    /// `dot1qVlanStaticName` is read on every device, and the port lists of
-    /// `dot1qVlanStaticTable` only where that column has a row. The map of the bridge ports,
-    /// `dot1qVlanCurrentTable`, and `dot1qPortVlanTable` are read only where a table of the
-    /// bridge has a row: the forwarding table, of either MIB, or `dot1qVlanStaticTable`. The port
+    /// `dot1qVlanStaticName` and `dot1dStpPortState` are read on every device, and the port lists
+    /// of `dot1qVlanStaticTable` only where its first column has a row. The map of the bridge
+    /// ports, `dot1qVlanCurrentTable`, and `dot1qPortVlanTable` are read only where a table of the
+    /// bridge has a row: the forwarding table, of either MIB, `dot1qVlanStaticTable`, or
+    /// `dot1dStpPortTable`. The port
     /// lists of a VLAN table are read only where its columns before them were read to their end.
     pub(crate) fn bridge(&mut self) {
         let (table, vlan_aware) = self.forwarding_table();
         let names = self.table(&[q_bridge::VLAN_STATIC_NAME]);
+        let states = self.table(&[stp::PORT_STATE]);
         let unread = || Table {
             rows: BTreeMap::new(),
             cut: None,
         };
-        let (current, ports, pvids) = if table.rows.is_empty() && names.rows.is_empty() {
+        let bridge = [&table, &names, &states]
+            .into_iter()
+            .any(|table| !table.rows.is_empty());
+        let (current, ports, pvids) = if !bridge {
             (unread(), unread(), unread())
         } else {
             (
@@ -73,6 +79,7 @@ impl Query<'_> {
         let mapped = !table.rows.is_empty();
         let by_vlans = mapped && vlan_aware;
         let databases = (by_vlans && current.cut.is_none()).then(|| vlans_of(&current.rows));
+        let found = entries(&table, vlan_aware, databases.as_ref(), &ports);
         let mut cut = table.cut;
         if mapped {
             cut = cut.or(ports.cut.clone());
@@ -80,33 +87,6 @@ impl Query<'_> {
         if by_vlans {
             cut = cut.or(current.cut.clone());
         }
-        let found: Vec<Forwarding> = table
-            .rows
-            .iter()
-            .map(|(index, row)| {
-                let (vlan, address) = if vlan_aware {
-                    index
-                        .split_first()
-                        .map_or((0, index.as_slice()), |(database, address)| {
-                            let vlan = databases.as_ref().and_then(|d| d.get(database).copied());
-                            (vlan.unwrap_or(0), address)
-                        })
-                } else {
-                    (0, index.as_slice())
-                };
-                let bridge_port = number(row[0].as_ref());
-                Forwarding {
-                    mac: mac_of_index(address),
-                    interface_index: ports
-                        .rows
-                        .get([bridge_port].as_slice())
-                        .map_or(0, |row| number(row[0].as_ref())),
-                    bridge_port,
-                    vlan,
-                    status: bridge::status(row[1].as_ref().map_or(0, integer)).into(),
-                }
-            })
-            .collect();
         let empty = Some(Forwarding::default());
         self.close(kinds::FORWARDING, STEP, &found, empty, cut);
         // Each list a cut leaves incomplete sends a failure of its own step, a cut of the current
@@ -125,14 +105,24 @@ impl Query<'_> {
             current: &current_lists,
             configured: &configured_lists,
             pvids: &pvids,
+            states: &states,
             vlans_cut: vlan_cut.is_some(),
         });
         let empty = Some(Vlan::default());
         let cut = names.cut.or(current.cut);
         self.close(kinds::VLAN, vlans::STEP, &vlans, empty, cut);
         let empty = Some(BridgePort::default());
-        let cut = vlan_cut.or(ports.cut).or(pvids.cut);
-        self.close(kinds::BRIDGE_PORT, bridge_ports::STEP, &found, empty, cut);
+        let cut = [&ports, &pvids, &states]
+            .into_iter()
+            .find_map(|table| table.cut.clone());
+        self.close(
+            kinds::BRIDGE_PORT,
+            bridge_ports::STEP,
+            &found,
+            empty,
+            vlan_cut.or(cut),
+        );
+        self.spanning_tree(&states, &ports);
     }
 
     /// The rows of `dot1qTpFdbTable`, each indexed by its filtering database and its MAC address,
@@ -147,6 +137,44 @@ impl Query<'_> {
         }
         (vlan_aware, true)
     }
+}
+
+/// The forwarding entries of the rows of the forwarding table, each with the VLAN of its
+/// filtering database where the table is of Q-BRIDGE-MIB and `databases` maps it, and the
+/// interface of its bridge port where the map `ports` gives one.
+fn entries(
+    table: &Table,
+    vlan_aware: bool,
+    databases: Option<&BTreeMap<u32, u32>>,
+    ports: &Table,
+) -> Vec<Forwarding> {
+    table
+        .rows
+        .iter()
+        .map(|(index, row)| {
+            let (vlan, address) = if vlan_aware {
+                index
+                    .split_first()
+                    .map_or((0, index.as_slice()), |(database, address)| {
+                        let vlan = databases.and_then(|d| d.get(database).copied());
+                        (vlan.unwrap_or(0), address)
+                    })
+            } else {
+                (0, index.as_slice())
+            };
+            let bridge_port = number(row[0].as_ref());
+            Forwarding {
+                mac: mac_of_index(address),
+                interface_index: ports
+                    .rows
+                    .get([bridge_port].as_slice())
+                    .map_or(0, |row| number(row[0].as_ref())),
+                bridge_port,
+                vlan,
+                status: bridge::status(row[1].as_ref().map_or(0, integer)).into(),
+            }
+        })
+        .collect()
 }
 
 /// The VLAN of each filtering database that exactly one VLAN maps to, from the rows of

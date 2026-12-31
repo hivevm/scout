@@ -14,6 +14,7 @@ use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::address::v1::Address;
@@ -66,6 +67,8 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Vlans => of_kind(observations, kinds::VLAN),
         Path::BridgePorts => of_kind(observations, kinds::BRIDGE_PORT),
         Path::Aggregates | Path::StackedAggregates => of_kind(observations, kinds::AGGREGATE_PORT),
+        Path::SpanningTreePorts => of_kind(observations, kinds::BRIDGE_PORT),
+        Path::SpanningTree => of_kind(observations, kinds::SPANNING_TREE),
         Path::Resolution | Path::MediaResolution => of_kind(observations, kinds::RESOLUTION),
     };
     payloads.any(|payload| match path {
@@ -81,6 +84,8 @@ fn reaches(path: Path, observations: &[Observation]) -> bool {
         Path::Aggregates | Path::StackedAggregates => {
             AggregatePort::decode(payload).is_ok_and(|p| p.aggregate_index != 0)
         }
+        Path::SpanningTreePorts => BridgePort::decode(payload).is_ok_and(|p| !p.state.is_empty()),
+        Path::SpanningTree => SpanningTree::decode(payload).is_ok_and(|t| t.priority != 0),
         Path::Resolution | Path::MediaResolution => {
             Resolution::decode(payload).is_ok_and(|r| !r.address.is_empty() && !r.mac.is_empty())
         }
@@ -249,6 +254,54 @@ fn the_seeds_of_the_stack_table_replay_with_two_ports_of_aggregate_100() {
     assert_eq!(
         seeded_aggregate_ports(Path::StackedAggregates),
         [port(1), port(2)]
+    );
+}
+
+/// The observations of the kind that the seeds of the path give, decoded.
+fn seeded<M: Message + Default>(path: Path, kind: (&str, u32)) -> Vec<M> {
+    inputs(path)
+        .into_iter()
+        .filter(|(name, _)| name.starts_with("seed-"))
+        .flat_map(|(_, bytes)| observe(path, &bytes))
+        .filter(|o| o.kind == Some(Kind::of(kind.0, kind.1)))
+        .map(|o| M::decode(o.payload.as_slice()).unwrap())
+        .collect()
+}
+
+/// The seeds of the spanning tree port table replay: bridge port 1 blocking on interface 101, and
+/// bridge port 2 forwarding on interface 102.
+// Verifies: API-bridge-and-resolution-entries G-11 Q-8
+#[test]
+fn the_seeds_of_the_spanning_tree_port_table_replay_with_the_state_of_each_port() {
+    let port = |bridge_port: u32, interface_index: u32, state: &str| BridgePort {
+        bridge_port,
+        interface_index,
+        state: state.into(),
+        ..BridgePort::default()
+    };
+    assert_eq!(
+        seeded::<BridgePort>(Path::SpanningTreePorts, kinds::BRIDGE_PORT),
+        [port(1, 101, "blocking"), port(2, 102, "forwarding")]
+    );
+}
+
+/// The seeds of the group `dot1dStp` replay: a rapid spanning tree of the priority 32768, whose
+/// root of the priority 4096 and the MAC address `00:00:5e:00:53:01` lies at the cost 4 beyond
+/// bridge port 1, which no map gives an interface.
+// Verifies: API-bridge-and-resolution-entries G-11 Q-8
+#[test]
+fn the_seeds_of_the_spanning_tree_group_replay_with_its_root() {
+    assert_eq!(
+        seeded::<SpanningTree>(Path::SpanningTree, kinds::SPANNING_TREE),
+        [SpanningTree {
+            version: "rapid".into(),
+            priority: 32_768,
+            root_priority: 4_096,
+            root_mac: "00:00:5e:00:53:01".into(),
+            root_cost: 4,
+            root_port: 1,
+            root_interface_index: 0,
+        }]
     );
 }
 

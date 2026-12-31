@@ -107,6 +107,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "snmp_spanning_tree_ports"
+path = "fuzz_targets/snmp_spanning_tree_ports.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "snmp_spanning_tree"
+path = "fuzz_targets/snmp_spanning_tree.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "snmp_resolution"
 path = "fuzz_targets/snmp_resolution.rs"
 test = false

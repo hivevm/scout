@@ -31,7 +31,7 @@ use core_model::Observation;
 use proto_snmp::{Oid, Operation, Value, VarBind};
 
 use crate::mib::{
-    addresses, bridge, cdp, entity, interfaces, lag, lldp, q_bridge, resolution, stack,
+    addresses, bridge, cdp, entity, interfaces, lag, lldp, q_bridge, resolution, stack, stp,
 };
 use crate::read;
 use crate::session::Agent;
@@ -70,6 +70,12 @@ pub enum Path {
     /// The aggregate ports of the stack table of IF-MIB, read where `dot3adAggPortTable` has no
     /// row: the types of the interfaces, and the rows of `ifStackTable`.
     StackedAggregates,
+    /// The states of the bridge ports of `dot1dStpPortTable`, beside the map of the bridge ports
+    /// read since the table has a row.
+    SpanningTreePorts,
+    /// The spanning tree of the group `dot1dStp` and of `dot1dStpVersion`, read in one Get where
+    /// `dot1dStpPortTable` has a row.
+    SpanningTree,
     /// The resolution table `ipNetToPhysicalTable` of IP-MIB.
     Resolution,
     /// The deprecated resolution table `ipNetToMediaTable` of IP-MIB, which the query reads where
@@ -79,7 +85,7 @@ pub enum Path {
 
 impl Path {
     /// Every path, in the order of a query.
-    pub const ALL: [Path; 14] = [
+    pub const ALL: [Path; 16] = [
         Path::System,
         Path::Components,
         Path::Interfaces,
@@ -92,6 +98,8 @@ impl Path {
         Path::BridgePorts,
         Path::Aggregates,
         Path::StackedAggregates,
+        Path::SpanningTreePorts,
+        Path::SpanningTree,
         Path::Resolution,
         Path::MediaResolution,
     ];
@@ -112,6 +120,8 @@ impl Path {
             Path::BridgePorts => "snmp_bridge_ports",
             Path::Aggregates => "snmp_aggregates",
             Path::StackedAggregates => "snmp_stacked_aggregates",
+            Path::SpanningTreePorts => "snmp_spanning_tree_ports",
+            Path::SpanningTree => "snmp_spanning_tree",
             Path::Resolution => "snmp_resolution",
             Path::MediaResolution => "snmp_media_resolution",
         }
@@ -192,6 +202,8 @@ impl Path {
             ],
             Path::Aggregates => &[lag::ATTACHED_AGG_ID, lag::PARTNER_OPER_SYSTEM_ID],
             Path::StackedAggregates => &[interfaces::TYPE, stack::STATUS],
+            Path::SpanningTreePorts => &[stp::PORT_STATE, bridge::BASE_PORT_IF_INDEX],
+            Path::SpanningTree => &[stp::PORT_STATE],
             Path::Resolution => &[resolution::PHYSICAL_PHYS_ADDRESS, resolution::PHYSICAL_TYPE],
             Path::MediaResolution => &[resolution::MEDIA_PHYS_ADDRESS, resolution::MEDIA_TYPE],
         }
@@ -217,7 +229,16 @@ struct Scripted<'a> {
 impl Agent for Scripted<'_> {
     fn request(&self, operation: &Operation) -> Result<Vec<VarBind>, String> {
         let (asked, scripted) = match operation {
-            Operation::Get(oids) => (oids.first(), self.path == Path::System),
+            Operation::Get(oids) => {
+                let asked = oids.first();
+                let group = asked.is_some_and(|oid| oid.arcs() == stp::PRIORITY);
+                let scripted = match self.path {
+                    Path::System => true,
+                    Path::SpanningTree => group,
+                    _ => false,
+                };
+                (asked, scripted)
+            }
             Operation::GetBulk { oids, .. } => {
                 let asked = oids.first();
                 let owned = asked.is_some_and(|oid| {

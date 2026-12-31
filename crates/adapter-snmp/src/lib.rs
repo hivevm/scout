@@ -18,6 +18,7 @@ mod resolution;
 mod session;
 #[cfg(feature = "simulator")]
 pub mod simulator;
+mod spanning_tree;
 mod vendors;
 mod vlans;
 

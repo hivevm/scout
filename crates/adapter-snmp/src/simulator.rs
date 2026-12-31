@@ -78,6 +78,18 @@ mod oid {
     /// `dot1qPvid` of `dot1qPortVlanEntry` `1.3.6.1.2.1.17.7.1.4.5.1`, indexed by `dot1dBasePort`.
     pub const DOT1Q_PVID: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 5, 1, 1];
 
+    /// BRIDGE-MIB, RFC 4188, `dot1dStp` `{ dot1dBridge 2 }` `1.3.6.1.2.1.17.2`: the scalars
+    /// `dot1dStpPriority` `{ dot1dStp 2 }`, `dot1dStpDesignatedRoot` `{ dot1dStp 5 }`,
+    /// `dot1dStpRootCost` `{ dot1dStp 6 }`, and `dot1dStpRootPort` `{ dot1dStp 7 }`; and
+    /// `dot1dStpPortState` of `dot1dStpPortEntry` `1.3.6.1.2.1.17.2.15.1`, indexed by
+    /// `dot1dStpPort`. RSTP-MIB, RFC 4318: the scalar `dot1dStpVersion` `{ dot1dStp 16 }`.
+    pub const DOT1D_STP_PRIORITY: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 2, 0];
+    pub const DOT1D_STP_DESIGNATED_ROOT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 5, 0];
+    pub const DOT1D_STP_ROOT_COST: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 6, 0];
+    pub const DOT1D_STP_ROOT_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 7, 0];
+    pub const DOT1D_STP_PORT_STATE: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 15, 1, 3];
+    pub const DOT1D_STP_VERSION: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 16, 0];
+
     /// IEEE8023-LAG-MIB, `lagMIB` `1.2.840.10006.300.43`: `dot3adAggPortPartnerOperSystemID` and
     /// `dot3adAggPortAttachedAggID` of `dot3adAggPortEntry` `1.2.840.10006.300.43.1.2.1.1`,
     /// indexed by `dot3adAggPortIndex`.
@@ -758,6 +770,61 @@ fn port_list(ports: &[u32]) -> Value {
         octets[bit / 8] |= 0x80 >> (bit % 8);
     }
     Value::Octets(octets)
+}
+
+/// The spanning tree of a bridge the agents of a test simulate, served by BRIDGE-MIB and RSTP-MIB
+/// beside the objects of its [`Device`], and of its [`Bridge`] where it has one.
+#[derive(Clone, Debug, Default)]
+pub struct SpanningTree {
+    /// `dot1dStpPriority`.
+    pub priority: u32,
+    /// The octets of `dot1dStpDesignatedRoot`, a `BridgeId` of eight: the root's priority, then
+    /// its MAC address.
+    pub root: Vec<u8>,
+    /// `dot1dStpRootCost`.
+    pub root_cost: u32,
+    /// `dot1dStpRootPort`, a bridge port, 0 for none.
+    pub root_port: u32,
+    /// `dot1dStpVersion`, such as rstp(2); none where the agent gives none.
+    pub version: Option<i64>,
+    /// Each bridge port of `dot1dStpPortTable`, with its `dot1dStpPortState`, such as
+    /// forwarding(5).
+    pub states: Vec<(u32, i64)>,
+}
+
+impl SpanningTree {
+    /// The objects of the group: its scalars, each with the instance 0, and `dot1dStpPortState`,
+    /// indexed by the bridge port.
+    #[must_use]
+    pub fn objects(&self) -> Objects {
+        let mut objects = Objects::new();
+        objects.insert(
+            oid::DOT1D_STP_PRIORITY.to_vec(),
+            Value::Integer(i64::from(self.priority)),
+        );
+        objects.insert(
+            oid::DOT1D_STP_DESIGNATED_ROOT.to_vec(),
+            Value::Octets(self.root.clone()),
+        );
+        objects.insert(
+            oid::DOT1D_STP_ROOT_COST.to_vec(),
+            Value::Integer(i64::from(self.root_cost)),
+        );
+        objects.insert(
+            oid::DOT1D_STP_ROOT_PORT.to_vec(),
+            Value::Integer(i64::from(self.root_port)),
+        );
+        if let Some(version) = self.version {
+            objects.insert(oid::DOT1D_STP_VERSION.to_vec(), Value::Integer(version));
+        }
+        for (port, state) in &self.states {
+            objects.insert(
+                [oid::DOT1D_STP_PORT_STATE, &[*port]].concat(),
+                Value::Integer(*state),
+            );
+        }
+        objects
+    }
 }
 
 /// The aggregates of a device the agents of a test simulate, served by IEEE8023-LAG-MIB and by the

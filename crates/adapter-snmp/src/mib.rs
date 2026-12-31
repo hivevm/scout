@@ -177,6 +177,48 @@ pub(crate) mod bridge {
     }
 }
 
+/// BRIDGE-MIB, RFC 4188, `dot1dStp` `{ dot1dBridge 2 }` `1.3.6.1.2.1.17.2`: the scalars
+/// `dot1dStpPriority`, `dot1dStpDesignatedRoot`, a `BridgeId` of eight octets, the priority in the
+/// first two in network byte order and a MAC address in the last six, `dot1dStpRootCost`, and
+/// `dot1dStpRootPort`, a bridge port; and the column `dot1dStpPortState` of `dot1dStpPortEntry`
+/// `1.3.6.1.2.1.17.2.15.1`, indexed by `dot1dStpPort`, the bridge port. RSTP-MIB, RFC 4318, adds
+/// the scalar `dot1dStpVersion` `{ dot1dStp 16 }` to the group.
+pub(crate) mod stp {
+    pub const PRIORITY: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 2, 0];
+    pub const DESIGNATED_ROOT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 5, 0];
+    pub const ROOT_COST: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 6, 0];
+    pub const ROOT_PORT: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 7, 0];
+    pub const PORT_STATE: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 15, 1, 3];
+    pub const VERSION: &[u32] = &[1, 3, 6, 1, 2, 1, 17, 2, 16, 0];
+
+    /// The state of `inventory.bridge-port/1` for a `dot1dStpPortState`: disabled(1),
+    /// blocking(2), listening(3), learning(4), forwarding(5), broken(6), and every other value as
+    /// `other`.
+    pub fn port_state(number: i32) -> &'static str {
+        use core_model::kinds::port_state;
+        match number {
+            1 => port_state::DISABLED,
+            2 => port_state::BLOCKING,
+            3 => port_state::LISTENING,
+            4 => port_state::LEARNING,
+            5 => port_state::FORWARDING,
+            6 => port_state::BROKEN,
+            _ => port_state::OTHER,
+        }
+    }
+
+    /// The version of `inventory.spanning-tree/1` for a `dot1dStpVersion`: stpCompatible(0) as
+    /// `compatible`, rstp(2) as `rapid`, and every other value as `other`.
+    pub fn version(number: i32) -> &'static str {
+        use core_model::kinds::spanning_tree_version;
+        match number {
+            0 => spanning_tree_version::COMPATIBLE,
+            2 => spanning_tree_version::RAPID,
+            _ => spanning_tree_version::OTHER,
+        }
+    }
+}
+
 /// Q-BRIDGE-MIB, RFC 4363, `qBridgeMIB` `{ dot1dBridge 7 }` `1.3.6.1.2.1.17.7`: the columns of
 /// `dot1qTpFdbEntry` `1.3.6.1.2.1.17.7.1.2.2.1`, indexed by `dot1qFdbId` and `dot1qTpFdbAddress`,
 /// the filtering database and the six octets of a MAC address, with the statuses of

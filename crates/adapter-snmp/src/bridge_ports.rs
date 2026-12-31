@@ -1,21 +1,24 @@
 //! The bridge ports a bridge gives by BRIDGE-MIB and Q-BRIDGE-MIB, each an
-//! `inventory.bridge-port/1` observation (API-bridge-and-resolution-entries §18, §21, §23, §24).
+//! `inventory.bridge-port/1` observation (API-bridge-and-resolution-entries §18, §21, §23, §24,
+//! §27).
 //!
 //! A bridge port is one entry, however many of the map of the bridge ports, the port lists of the
-//! VLAN tables, and `dot1qPortVlanTable` name it. A VLAN's member ports come from
-//! `dot1qVlanCurrentEgressPorts` and `dot1qVlanCurrentUntaggedPorts`, or, where the current table
-//! gives no egress list for the VLAN, from `dot1qVlanStaticEgressPorts` and
+//! VLAN tables, `dot1qPortVlanTable`, and `dot1dStpPortTable` name it. A VLAN's member ports come
+//! from `dot1qVlanCurrentEgressPorts` and `dot1qVlanCurrentUntaggedPorts`, or, where the current
+//! table gives no egress list for the VLAN, from `dot1qVlanStaticEgressPorts` and
 //! `dot1qVlanStaticUntaggedPorts`. A port in the egress list and not in the untagged list is a
 //! tagged member; one in both is an untagged member. A port in the untagged list alone is no
 //! member. A VLAN whose current table gives an egress list and no untagged list has every member
 //! tagged: the static untagged list does not stand beside a current egress list. A port's native
-//! VLAN is its `dot1qPvid`.
+//! VLAN is its `dot1qPvid`, and its state its `dot1dStpPortState`, empty where the port table
+//! does not list it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use proto_snmp::Value;
 
+use crate::mib::stp;
 use crate::read::{Table, integer, octets, unsigned};
 
 /// The step of a query a failure of the bridge ports names.
@@ -31,6 +34,8 @@ pub(crate) struct Tables<'a> {
     pub(crate) configured: &'a Table,
     /// `dot1qPvid`, indexed by the bridge port.
     pub(crate) pvids: &'a Table,
+    /// `dot1dStpPortState`, indexed by the bridge port.
+    pub(crate) states: &'a Table,
     /// Whether a VLAN table was cut off, in a column of the lists or before them.
     pub(crate) vlans_cut: bool,
 }
@@ -38,8 +43,8 @@ pub(crate) struct Tables<'a> {
 /// The bridge ports of the tables, in the order of their numbers.
 ///
 /// - A VLAN table cut off gives no bridge port: a list it did not read may name any port.
-/// - Where the map or the PVID table was cut off, a port is sent only if its row of that table was
-///   read.
+/// - Where the map, the PVID table, or the port table of the spanning tree was cut off, a port is
+///   sent only if its row of that table was read.
 /// - The lists of a VLAN under several time marks are those of its last row that gives an egress
 ///   list. A row whose index is not of its table's form names nothing.
 pub(crate) fn bridge_ports(tables: &Tables<'_>) -> Vec<BridgePort> {
@@ -83,12 +88,23 @@ pub(crate) fn bridge_ports(tables: &Tables<'_>) -> Vec<BridgePort> {
         let [number] = index.as_slice() else { continue };
         entry(&mut ports, *number).native_vlan = row[0].as_ref().map_or(0, unsigned);
     }
+    for (index, row) in &tables.states.rows {
+        let [number] = index.as_slice() else { continue };
+        entry(&mut ports, *number).state = row[0]
+            .as_ref()
+            .map(|v| stp::port_state(integer(v)).to_owned())
+            .unwrap_or_default();
+    }
     let read = |table: &Table, number: u32| {
         table.cut.is_none() || table.rows.contains_key([number].as_slice())
     };
     ports
         .into_values()
-        .filter(|port| read(tables.map, port.bridge_port) && read(tables.pvids, port.bridge_port))
+        .filter(|port| {
+            [tables.map, tables.pvids, tables.states]
+                .into_iter()
+                .all(|table| read(table, port.bridge_port))
+        })
         .collect()
 }
 
