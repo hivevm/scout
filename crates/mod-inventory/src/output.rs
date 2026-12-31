@@ -6,6 +6,7 @@ use core_model::kinds::identifier::{self, Strength, strength};
 use core_model::object_id::enterprise;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::{
     AddressSeen, Conflict, Device, DeviceId, Identifier, MacLookup, Merge, Observation, Resolved,
     lists,
@@ -270,6 +271,7 @@ fn device(
             .into_iter()
             .collect(),
         interfaces: lists.interfaces.into_values().map(|(_, i)| i).collect(),
+        vlans: lists.vlans.into_values().map(|(_, v)| v).collect(),
         components,
         addresses,
         resolved: Vec::new(),
@@ -315,13 +317,13 @@ fn in_force<'a>(seen: &[&'a Sighting], observations: &'a [Observation]) -> Vec<(
 }
 
 /// The entries in force of the lists of a device, those of its subjects together
-/// (API-subject-data-ends-after-absence §29): each component and interface by its key, as the entry
-/// of the
-/// latest place in the order stored named it, and the addresses it lists.
+/// (API-subject-data-ends-after-absence §29): each component, interface, and VLAN by its key, as
+/// the entry of the latest place in the order stored named it, and the addresses it lists.
 #[derive(Default)]
 struct Lists {
     components: BTreeMap<(String, String, String), (usize, Component)>,
     interfaces: BTreeMap<u32, (usize, Interface)>,
+    vlans: BTreeMap<u32, (usize, Vlan)>,
     listed: BTreeSet<String>,
 }
 
@@ -343,6 +345,7 @@ impl Lists {
                 later(&mut self.components, key, place, c);
             }
             Entry::Interface(i) => later(&mut self.interfaces, i.index, place, i),
+            Entry::Vlan(v) => later(&mut self.vlans, v.vlan, place, v),
             Entry::Address(address) => {
                 self.listed.insert(address.clone());
             }

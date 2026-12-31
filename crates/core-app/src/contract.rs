@@ -15,6 +15,7 @@ use core_model::schema::discovery::reachable::v1::Reachable;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::topology::correction::v1::{
     Correction as LinkCorrection, End as LinkEnd, Port as LinkPort,
     correction::Action as LinkAction,
@@ -297,6 +298,17 @@ pub fn device(id: &str, scope: &str) -> Device {
             Interface {
                 index: 2,
                 ..Interface::default()
+            },
+        ],
+        vlans: vec![
+            Vlan {
+                vlan: 10,
+                name: "alpha".into(),
+                status: "permanent".into(),
+            },
+            Vlan {
+                vlan: 4_094,
+                ..Vlan::default()
             },
         ],
         addresses: vec!["192.0.2.10".into(), "198.51.100.1".into()],

@@ -4,6 +4,7 @@ use crate::Identifier;
 use crate::kinds::identifier;
 use crate::schema::inventory::component::v1::Component;
 use crate::schema::inventory::interface::v1::Interface;
+use crate::schema::inventory::vlan::v1::Vlan;
 
 /// The identifier of a derived device. A device gets it when it is first seen and keeps it
 /// (API-subject-data-ends-after-absence): when it gains a stronger identifier, when a stack
@@ -50,6 +51,9 @@ pub struct Device {
     pub components: Vec<Component>,
     /// Its interfaces, by index.
     pub interfaces: Vec<Interface>,
+    /// Its VLANs, by number: the entries in force of the VLAN lists of its subjects, as its
+    /// interfaces are (API-bridge-and-resolution-entries §32).
+    pub vlans: Vec<Vlan>,
     /// The addresses it holds now: each address it was asked at that no other device was asked at
     /// later, and the addresses its latest answer lists of its own, as it lists them. A listed
     /// address recognizes no device, so several devices may list it. Its own list leaves out the

@@ -29,6 +29,7 @@ pub(crate) fn device(device: &Device) -> Value {
         firmware,
         components,
         interfaces,
+        vlans,
         addresses,
         resolved,
         address_history,
@@ -67,6 +68,11 @@ pub(crate) fn device(device: &Device) -> Value {
             "admin_state": i.admin_state,
             "oper_state": i.oper_state,
             "description": i.description,
+        })).collect::<Vec<_>>(),
+        "vlans": vlans.iter().map(|v| json!({
+            "vlan": v.vlan,
+            "name": v.name,
+            "status": v.status,
         })).collect::<Vec<_>>(),
         "addresses": addresses,
         "resolved": resolved.iter().map(|r| json!({
