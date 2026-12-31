@@ -257,9 +257,9 @@ fn an_aggregate_port_table_cut_off_is_incomplete_with_a_failure_that_says_the_ta
     let batch = dispatch_stalling(aggregated(), |oid| {
         past_the_first_row_of(&ATTACHED_AGG_ID, oid)
     });
-    let listed = aggregate_ports(&batch);
-    // The first row was read before the cut; its partner column was not read.
-    assert_eq!(listed, [(port(1, 100, ""), false)], "{batch:?}");
+    // The first row was read before the cut, but not its partner: no port is sent, so that none
+    // replaces an earlier entry of the same interface that named its partner.
+    assert_eq!(aggregate_ports(&batch), [], "{batch:?}");
     let [failure] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "aggregates");
     assert!(failure.answered, "{failure:?}");
@@ -303,4 +303,40 @@ fn a_stack_table_cut_off_is_incomplete_with_a_failure_of_the_aggregates() {
     let [failure] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "aggregates");
     assert!(failure.answered, "{failure:?}");
+}
+
+/// The steps of the failures of the batch, in their order.
+fn failed_steps(batch: &Batch) -> Vec<String> {
+    failures(batch).into_iter().map(|f| f.step).collect()
+}
+
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn an_interface_table_cut_off_makes_the_list_of_the_stack_table_incomplete() {
+    // No aggregate port table; the interface table is cut off after interface 1, before the
+    // aggregate 100: no stack table is read, and the empty list is not complete.
+    let mut objects = device();
+    with_interface(&mut objects, 1, ETHERNET);
+    with_interface(&mut objects, 100, LAG);
+    with_stack(&mut objects, 100, 1);
+    with_stack(&mut objects, 100, 2);
+    let batch = dispatch_stalling(objects, |oid| past_the_first_row_of(&IF_TYPE, oid));
+    assert_eq!(aggregate_ports(&batch), [], "{batch:?}");
+    assert_eq!(failed_steps(&batch), ["interfaces", "aggregates"]);
+
+    // The cut falls after the aggregate 100 and before the aggregate 200: the stack table is read,
+    // its rows under 100 are sent, and the list is not complete.
+    let mut objects = device();
+    with_interface(&mut objects, 100, LAG);
+    with_interface(&mut objects, 200, LAG);
+    with_stack(&mut objects, 100, 1);
+    with_stack(&mut objects, 200, 2);
+    let lag = oid(&IF_TYPE, &[100]);
+    let batch = dispatch_stalling(objects, move |seen| seen == lag);
+    assert_eq!(
+        aggregate_ports(&batch),
+        [(port(1, 100, ""), false)],
+        "{batch:?}"
+    );
+    assert_eq!(failed_steps(&batch), ["interfaces", "aggregates"]);
 }

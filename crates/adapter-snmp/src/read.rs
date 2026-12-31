@@ -84,6 +84,9 @@ pub(crate) struct Query<'a> {
     subject: Vec<Identifier>,
     /// The interfaces of IANA type `ieee8023adLag(161)` the interface table gave, by index.
     pub(crate) aggregate_interfaces: BTreeSet<u32>,
+    /// Why the interface table was cut off, if it was: the interfaces of type 161 it did not
+    /// reach are unknown.
+    pub(crate) interfaces_cut: Option<String>,
     out: Vec<Observation>,
 }
 
@@ -102,6 +105,7 @@ impl<'a> Query<'a> {
             address,
             subject,
             aggregate_interfaces: BTreeSet::new(),
+            interfaces_cut: None,
             out: Vec::new(),
         }
     }
@@ -204,6 +208,7 @@ impl<'a> Query<'a> {
                 description: row_text(row, 8),
             });
         }
+        self.interfaces_cut.clone_from(&table.cut);
         self.close(kinds::INTERFACE, STEP_INTERFACES, &found, None, table.cut);
     }
 
