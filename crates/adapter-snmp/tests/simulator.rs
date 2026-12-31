@@ -4,7 +4,8 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
-use adapter_snmp::simulator::{Agent, Device, Neighbour, Resolver, Vlans};
+use adapter_snmp::simulator::Vlans;
+use adapter_snmp::simulator::{Agent, Device, Neighbour, Resolver};
 use adapter_snmp::{Settings, Snmp};
 use collector::{Collector, Rates};
 use core_app::ScanDispatch;
