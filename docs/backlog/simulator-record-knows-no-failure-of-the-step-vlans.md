@@ -9,5 +9,10 @@ name the new step. Until both are done, `simulator record` refuses such a databa
 device sends at least one `inventory.vlan/1` ("a kind not anonymized"), and a cut VLAN table also
 a failure of `vlans`. The review of ticket 01 found it by reading the code; it was not run.
 
+From ticket 02 on, the reader also sends a failure of the step `bridge-ports` where the map of the
+bridge ports, a VLAN table, or `dot1qPortVlanTable` is cut off, and each queried device sends at
+least one `inventory.bridge-port/1`. `STEPS` lacks `bridge-ports` too. Ticket 02 found it by
+reading the code; it was not run.
+
 **Where:** `STEPS` and the check of a failure's step in `crates/simulator/src/recording.rs`;
 `docs/plan/vlans-aggregates-and-spanning-tree/06-a-recording-anonymizes-the-bridge-entries.md`.
