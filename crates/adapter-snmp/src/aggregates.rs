@@ -50,9 +50,10 @@ impl Query<'_> {
         self.close(kinds::AGGREGATE_PORT, STEP, &found, empty, cut);
     }
 
-    /// The ports of the rows of `ifStackStatus`, each indexed by its higher and its lower interface,
-    /// whose higher interface is of type `ieee8023adLag(161)` and whose lower interface is one, in
-    /// the order of their indexes. A port stacked under two aggregates stands under the later.
+    /// The ports of the rows of `ifStackStatus`, each indexed by its higher and its lower
+    /// interface, whose higher interface is of type `ieee8023adLag(161)` and whose lower interface
+    /// is one, in the order of their indexes. A port stacked under two aggregates stands under the
+    /// later.
     fn stacked_ports(&self, stacked: &Table) -> Vec<AggregatePort> {
         let mut ports: BTreeMap<u32, AggregatePort> = BTreeMap::new();
         for index in stacked.rows.keys() {
