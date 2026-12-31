@@ -1,8 +1,7 @@
 //! The forwarding table a bridge gives by Q-BRIDGE-MIB, or by BRIDGE-MIB where Q-BRIDGE-MIB gives
-//! no row, each entry a `topology.forwarding/1` observation
-//! (API-bridge-and-resolution-entries), read beside the other tables of the bridge, of which
-//! [`crate::vlans`] decodes the VLANs, [`crate::bridge_ports`] the bridge ports, and
-//! [`crate::spanning_tree`] the spanning tree (API-bridge-and-resolution-entries).
+//! no row, each entry a `topology.forwarding/1` observation, read beside the other tables of the
+//! bridge, of which [`crate::vlans`] decodes the VLANs, [`crate::bridge_ports`] the bridge ports,
+//! and [`crate::spanning_tree`] the spanning tree (API-bridge-and-resolution-entries).
 //!
 //! The table read to its end is a complete list. One read to its end with no rows, as of a device
 //! that gives neither MIB, is one complete observation with an empty payload.
