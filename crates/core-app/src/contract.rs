@@ -240,6 +240,14 @@ fn resolved(address: &str, evidence: &[&str]) -> Resolved {
     }
 }
 
+fn vlan(number: u32, name: &str, status: &str) -> Vlan {
+    Vlan {
+        vlan: number,
+        name: name.into(),
+        status: status.into(),
+    }
+}
+
 /// A device of the given identifier and scope with every field set, each list with more than one
 /// item where order could be lost, and a merge with and one without the identifier that decided
 /// it. An adapter's own tests may store it too.
@@ -300,17 +308,7 @@ pub fn device(id: &str, scope: &str) -> Device {
                 ..Interface::default()
             },
         ],
-        vlans: vec![
-            Vlan {
-                vlan: 10,
-                name: "alpha".into(),
-                status: "permanent".into(),
-            },
-            Vlan {
-                vlan: 4_094,
-                ..Vlan::default()
-            },
-        ],
+        vlans: vec![vlan(10, "alpha", "permanent"), vlan(4_094, "", "")],
         addresses: vec!["192.0.2.10".into(), "198.51.100.1".into()],
         resolved: vec![
             resolved("192.0.2.40", &["o4", "o5"]),
