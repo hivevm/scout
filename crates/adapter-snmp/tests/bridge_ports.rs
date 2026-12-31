@@ -4,13 +4,13 @@
 //!
 //! The tables are this project's own test data, in the layout of RFC 4188 and RFC 4363:
 //! `dot1dBasePortIfIndex` of `dot1dBasePortEntry` `1.3.6.1.2.1.17.1.4.1`, indexed by
-//! `dot1dBasePort`; `dot1qVlanCurrentEgressPorts` and `dot1qVlanCurrentUntaggedPorts`, columns 4 and
-//! 5 of `dot1qVlanCurrentEntry` `1.3.6.1.2.1.17.7.1.4.2.1`, indexed by `dot1qVlanTimeMark` and
-//! `dot1qVlanIndex`; `dot1qVlanStaticEgressPorts` and `dot1qVlanStaticUntaggedPorts`, columns 2 and
-//! 4 of `dot1qVlanStaticEntry` `1.3.6.1.2.1.17.7.1.4.3.1`, indexed by `dot1qVlanIndex`; and
+//! `dot1dBasePort`; `dot1qVlanCurrentEgressPorts` and `dot1qVlanCurrentUntaggedPorts`, columns 4
+//! and 5 of `dot1qVlanCurrentEntry` `1.3.6.1.2.1.17.7.1.4.2.1`, indexed by `dot1qVlanTimeMark` and
+//! `dot1qVlanIndex`; `dot1qVlanStaticEgressPorts` and `dot1qVlanStaticUntaggedPorts`, columns 2
+//! and 4 of `dot1qVlanStaticEntry` `1.3.6.1.2.1.17.7.1.4.3.1`, indexed by `dot1qVlanIndex`; and
 //! `dot1qPvid`, column 1 of `dot1qPortVlanEntry` `1.3.6.1.2.1.17.7.1.4.5.1`, which augments
-//! `dot1dBasePortEntry`. A `PortList` gives bridge port 1 by the most significant bit of its first
-//! octet.
+//! `dot1dBasePortEntry`. A `PortList` gives bridge port 1 by the most significant bit of its
+//! first octet.
 
 mod support;
 
@@ -28,7 +28,8 @@ const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
 /// `dot1dBasePortIfIndex`: `{ dot1dBasePortEntry 2 }`.
 const BASE_PORT_IF_INDEX: [u32; 11] = [1, 3, 6, 1, 2, 1, 17, 1, 4, 1, 2];
 /// `dot1qVlanCurrentEntry`: `{ dot1qVlanCurrentTable 1 }`, `dot1qVlanCurrentTable` being
-/// `{ dot1qVlan 2 }`, and `dot1qVlan` `{ qBridgeMIBObjects 4 }` of `qBridgeMIB` `{ dot1dBridge 7 }`.
+/// `{ dot1qVlan 2 }`, and `dot1qVlan` `{ qBridgeMIBObjects 4 }` of `qBridgeMIB`
+/// `{ dot1dBridge 7 }`.
 const VLAN_CURRENT: [u32; 12] = [1, 3, 6, 1, 2, 1, 17, 7, 1, 4, 2, 1];
 /// `dot1qVlanStaticEntry`: `{ dot1qVlanStaticTable 1 }`, `dot1qVlanStaticTable` being
 /// `{ dot1qVlan 3 }`.
