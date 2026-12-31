@@ -138,9 +138,10 @@ fn a_vlan_under_two_time_marks_is_one_entry() {
     let mut objects = device();
     with_static(&mut objects, 10, "alpha");
     with_current(&mut objects, 0, 10, PERMANENT);
-    with_current(&mut objects, 500, 10, PERMANENT);
+    with_current(&mut objects, 500, 10, DYNAMIC_GVRP);
     let batch = dispatch(&Agent::start(objects));
-    assert_eq!(vlans(&batch), [(vlan(10, "alpha", "permanent"), true)]);
+    // The status of its last row stands.
+    assert_eq!(vlans(&batch), [(vlan(10, "alpha", "dynamic"), true)]);
 }
 
 // Verifies: API-bridge-and-resolution-entries
