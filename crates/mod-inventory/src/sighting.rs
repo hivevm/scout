@@ -102,6 +102,7 @@ pub(crate) enum Entry {
     /// An address the device lists of its own. It recognizes nothing: several devices may list one
     /// address, such as a virtual router address.
     Address(String),
+    /// A VLAN the device lists, by its number (API-bridge-and-resolution-entries §32).
     Vlan(Vlan),
 }
 
