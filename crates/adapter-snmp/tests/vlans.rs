@@ -319,3 +319,43 @@ fn a_vlan_the_cut_static_table_did_not_reach_is_not_sent_without_its_name() {
     let [failure] = failures(&batch).try_into().unwrap();
     assert_eq!(failure.step, "vlans");
 }
+
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn a_row_of_the_current_table_read_to_its_end_without_a_status_is_other() {
+    let mut objects = device();
+    with_static(&mut objects, 10, "alpha");
+    with_current(&mut objects, 0, 10, PERMANENT);
+    objects.insert(oid(&VLAN_CURRENT, &[3, 0, 30]), Value::Gauge32(30));
+    let batch = dispatch(&Agent::start(objects));
+    assert_eq!(failures(&batch), []);
+    assert_eq!(
+        vlans(&batch),
+        [
+            (vlan(10, "alpha", "permanent"), true),
+            (vlan(30, "", "other"), true),
+        ]
+    );
+}
+
+/// `dot1dTpFdbEntry` of RFC 4188: `{ dot1dTpFdbTable 1 }`, `dot1dTpFdbTable` being
+/// `{ dot1dTp 3 }`, and `dot1dTp` `{ dot1dBridge 4 }`.
+const FDB: [u32; 10] = [1, 3, 6, 1, 2, 1, 17, 4, 3, 1];
+
+// Verifies: API-bridge-and-resolution-entries
+#[test]
+fn a_current_vlan_table_cut_off_beside_bridge_mib_alone_is_a_failure_of_the_vlans() {
+    let mut objects = two_vlans_in_both_tables();
+    objects.insert(oid(&FDB, &[2, 0, 0, 0x5e, 0, 0x53, 1]), Value::Integer(1));
+    objects.insert(oid(&FDB, &[3, 0, 0, 0x5e, 0, 0x53, 1]), Value::Integer(3));
+    let status: Vec<u32> = [&VLAN_CURRENT[..], &[6]].concat();
+    let batch = dispatch_stalling(objects, move |oid| past_the_first_row_of(&status, oid));
+    // The forwarding table of BRIDGE-MIB reads no VLAN: its list is complete, and the cut is the
+    // VLANs' failure.
+    let forwarding = of_kind(&batch, "topology.forwarding");
+    assert!(!forwarding.is_empty(), "{batch:?}");
+    assert!(forwarding.iter().all(|o| o.complete), "{forwarding:?}");
+    assert_eq!(vlans(&batch), [(vlan(10, "alpha", "permanent"), false)]);
+    let [failure] = failures(&batch).try_into().unwrap();
+    assert_eq!(failure.step, "vlans");
+}
