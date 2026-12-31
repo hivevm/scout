@@ -339,7 +339,8 @@ fn an_interface_table_cut_off_makes_the_list_of_the_stack_table_incomplete() {
     with_stack(&mut objects, 100, 2);
     let batch = dispatch_stalling(objects, |oid| past_the_first_row_of(&IF_TYPE, oid));
     assert_eq!(aggregate_ports(&batch), [], "{batch:?}");
-    assert_eq!(failed_steps(&batch), ["interfaces", "aggregates"]);
+    // The failure of the interface table names the cut: the list has no failure of its own.
+    assert_eq!(failed_steps(&batch), ["interfaces"]);
 
     // The cut falls after the aggregate 100 and before the aggregate 200: the stack table is read,
     // its rows under 100 are sent, and the list is not complete.
@@ -355,5 +356,5 @@ fn an_interface_table_cut_off_makes_the_list_of_the_stack_table_incomplete() {
         [(port(1, 100, ""), false)],
         "{batch:?}"
     );
-    assert_eq!(failed_steps(&batch), ["interfaces", "aggregates"]);
+    assert_eq!(failed_steps(&batch), ["interfaces"]);
 }

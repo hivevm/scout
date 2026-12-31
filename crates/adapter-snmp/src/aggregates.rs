@@ -9,7 +9,8 @@
 //! interface is of that type stacks its lower interface, the port, under the aggregate, with no
 //! partner. A row whose lower interface is 0 names no port. Where the aggregate port table has no
 //! row, a cut of the interface table makes the list incomplete: the types that decide the stack
-//! table were not all read. A static aggregate that only a vendor's table shows stays unknown.
+//! table were not all read, and the failure of that table names the cut. A static aggregate that
+//! only a vendor's table shows stays unknown.
 
 use std::collections::BTreeMap;
 
@@ -25,24 +26,33 @@ pub(crate) const STEP: &str = "aggregates";
 impl Query<'_> {
     /// The aggregate ports of the device, from the aggregate port table or else the stack table.
     ///
-    /// A cut of either table makes the list incomplete, and so does a cut of the interface table
-    /// where the aggregate port table has no row, since the types that decide the stack table
-    /// were not all read. Where the attached column was cut off, no port is sent; where the
-    /// partner column was cut off, a port is sent only if its partner was read.
+    /// A cut of either table makes the list incomplete, with a failure of the step `aggregates`.
+    /// Where the attached column was cut off, no port is sent; where the partner column was cut
+    /// off, a port is sent only if its partner was read. Where the aggregate port table has no
+    /// row, a cut of the interface table makes the list incomplete too, since the types that
+    /// decide the stack table were not all read: the ports found are sent incomplete, and the
+    /// failure of the step `interfaces` names the cut
+    /// (API-bridge-and-resolution-entries §6, §21).
     pub(crate) fn aggregates(&mut self) {
         let attached = self.table(&[lag::ATTACHED_AGG_ID]);
+        let by_stack = attached.rows.is_empty() && attached.cut.is_none();
         let (found, cut) = if attached.cut.is_some() {
             (Vec::new(), attached.cut)
-        } else if !attached.rows.is_empty() {
+        } else if !by_stack {
             let partners = self.table(&[lag::PARTNER_OPER_SYSTEM_ID]);
             (attached_ports(&attached, &partners), partners.cut)
         } else if self.aggregate_interfaces.is_empty() {
-            (Vec::new(), self.interfaces_cut.clone())
+            (Vec::new(), None)
         } else {
             let stacked = self.table(&[stack::STATUS]);
-            let cut = stacked.cut.clone().or_else(|| self.interfaces_cut.clone());
-            (self.stacked_ports(&stacked), cut)
+            (self.stacked_ports(&stacked), stacked.cut)
         };
+        if by_stack && cut.is_none() && self.interfaces_cut {
+            for port in &found {
+                self.push(kinds::AGGREGATE_PORT, false, port);
+            }
+            return;
+        }
         let empty = Some(AggregatePort::default());
         self.close(kinds::AGGREGATE_PORT, STEP, &found, empty, cut);
     }
