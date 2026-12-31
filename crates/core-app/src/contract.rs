@@ -308,7 +308,7 @@ pub fn device(id: &str, scope: &str) -> Device {
                 ..Interface::default()
             },
         ],
-        vlans: vec![vlan(10, "alpha", "permanent"), vlan(4_094, "", "")],
+        vlans: vec![vlan(10, "alpha", "permanent"), vlan(4_094, "", "inactive")],
         addresses: vec!["192.0.2.10".into(), "198.51.100.1".into()],
         resolved: vec![
             resolved("192.0.2.40", &["o4", "o5"]),
