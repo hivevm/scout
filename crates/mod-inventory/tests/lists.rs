@@ -3,6 +3,7 @@
 //! complete list with no entries is one complete observation of its kind with an empty payload.
 
 use core_app::{DeriveInput, Deriver};
+use core_model::Aggregate;
 use core_model::bridge::trunk;
 use core_model::schema::collect::failure::v1::Failure;
 use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
@@ -12,7 +13,7 @@ use core_model::schema::inventory::interface::v1::Interface;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::address::v1::Address;
-use core_model::{Aggregate, Device, Identifier, Kind, Observation, Source, kinds};
+use core_model::{Device, Identifier, Kind, Observation, Source, kinds};
 use mod_inventory::Inventory;
 use prost::Message;
 
