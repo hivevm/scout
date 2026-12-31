@@ -400,9 +400,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   VLANs are complete where both tables were read to their end; a cut of the static table is a
   failure of the step `vlans`, and a cut of the current table is a failure of `vlans` too, and
   also of the forwarding table where that table read it for its VLANs: each list a cut leaves
-  incomplete sends a failure of its own step. Where a
-  VLAN table was cut off, it sends only the VLANs whose row of that table it read, so that an
-  incomplete list states no status and no name it did not read. Last it reads the resolution
+  incomplete sends a failure of its own step. Where a VLAN table was cut off, it sends only the
+  VLANs whose row of that table it read, so that an incomplete list states no status and no name
+  it did not read. Last it reads the resolution
   table `ipNetToPhysicalTable` of IP-MIB, IPv4 and IPv6, and also the
   deprecated `ipNetToMediaTable` where the first holds no IPv4 row, and sends each entry as one
   `net.resolution/1`, whatever its type, a local(5) as `local` in both tables. An entry's MAC
