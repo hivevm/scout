@@ -1458,9 +1458,10 @@ fn anonymizing_refuses_more_virtual_macs_than_it_makes_up() {
 const PARTNER_MAC: &str = "00:00:5e:00:53:20";
 
 /// What a database stores of the bridge of the switch of `entries`: two VLANs, one of them listed
-/// twice by its name, and one without a name; a bridge port; a port of an aggregate whose partner
-/// system is given, and one without; a spanning tree whose designated root is the switch's own
-/// MAC address, as its interfaces hold it; and a failure of each step of the four kinds.
+/// twice by its name, and one without a name; a bridge port, and one without a state; a port of an
+/// aggregate whose partner system is given, and one without; a spanning tree whose designated root
+/// is the switch's own MAC address, as its interfaces hold it, and one without a version and a
+/// designated root; and a failure of each step of the four kinds.
 fn bridge_entries() -> Vec<Observation> {
     use core_model::kinds;
     use core_model::schema::collect::failure::v1::Failure;
@@ -1494,11 +1495,20 @@ fn bridge_entries() -> Vec<Observation> {
             kinds::BRIDGE_PORT,
             BridgePort {
                 bridge_port: 5,
-                interface_index: 5,
+                interface_index: 7,
                 tagged: vec![20, 30],
                 untagged: vec![10],
                 native_vlan: 10,
                 state: "forwarding".into(),
+            }
+            .encode_to_vec(),
+        ),
+        (
+            kinds::BRIDGE_PORT,
+            BridgePort {
+                bridge_port: 6,
+                interface_index: 8,
+                ..BridgePort::default()
             }
             .encode_to_vec(),
         ),
@@ -1516,7 +1526,15 @@ fn bridge_entries() -> Vec<Observation> {
                 root_mac: SWITCH_MAC.into(),
                 root_cost: 20_000,
                 root_port: 5,
-                root_interface_index: 5,
+                root_interface_index: 7,
+            }
+            .encode_to_vec(),
+        ),
+        (
+            kinds::SPANNING_TREE,
+            SpanningTree {
+                priority: 32_768,
+                ..SpanningTree::default()
             }
             .encode_to_vec(),
         ),
@@ -1585,10 +1603,10 @@ fn a_recording_makes_up_the_names_and_the_macs_of_the_bridge_entries() {
             },
         ]
     );
-    let mut tree = of_kind::<SpanningTree>(&real, kinds::SPANNING_TREE).remove(0);
-    // The switch's own MAC address is the first made up, at its interfaces.
-    tree.root_mac = "02:00:00:00:00:01".into();
-    assert_eq!(of_kind::<SpanningTree>(&made, kinds::SPANNING_TREE), [tree]);
+    let mut trees = of_kind::<SpanningTree>(&real, kinds::SPANNING_TREE);
+    // The switch's own MAC address is made up as at its interfaces; an empty root stays empty.
+    trees[0].root_mac = of_kind::<Interface>(&made, kinds::INTERFACE)[0].mac.clone();
+    assert_eq!(of_kind::<SpanningTree>(&made, kinds::SPANNING_TREE), trees);
     let failures = |observations: &[Observation]| -> Vec<_> {
         use core_model::schema::collect::failure::v1::Failure;
         of_kind::<Failure>(observations, kinds::FAILURE)
