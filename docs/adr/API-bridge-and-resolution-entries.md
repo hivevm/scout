@@ -204,6 +204,8 @@ device.
     - The spanning tree of a bridge is one entry.
     - A list read from several tables must be complete only where each of those tables was read
       to its end. One table cut off makes the list incomplete.
+    - Where a table of a list was cut off, the reader must send only the entries whose row of
+      that table it read.
     - A table that clauses 9, 10, 24, 26, or 28 leave unread counts as read to its end with no
       entry.
 
