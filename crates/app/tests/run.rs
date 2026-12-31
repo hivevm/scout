@@ -509,8 +509,8 @@ fn a_run_over_a_switch_lists_its_aggregate_with_its_ports() {
 // Verifies: G-11 G-16 API-bridge-and-resolution-entries
 /// A switch at 127.0.0.1 under a rapid spanning tree of the priority 32768, whose root of the
 /// priority 4096 and the MAC address `00:00:5e:00:53:01` lies at the cost 4 beyond bridge port 3,
-/// and whose bridge ports 1 to 3 forward: the API lists the switch with its spanning tree and port
-/// 3's state.
+/// and whose bridge ports 1 to 3 on its interfaces 101 to 103 forward: the API lists the switch
+/// with its spanning tree, its root port on interface 103, and port 3's state.
 #[test]
 fn a_run_over_a_switch_lists_its_spanning_tree_and_the_state_of_its_ports() {
     let tree = SpanningTree {
@@ -522,7 +522,7 @@ fn a_run_over_a_switch_lists_its_spanning_tree_and_the_state_of_its_ports() {
         states: (1..=3).map(|port| (port, 5)).collect(),
     };
     let bridge = Bridge {
-        ports: (1..=3).map(|port| (port, port)).collect(),
+        ports: (1..=3).map(|port| (port, 100 + port)).collect(),
         learned: Vec::new(),
     };
     let mut objects = switch(1, &[]).objects();
@@ -555,7 +555,7 @@ fn a_run_over_a_switch_lists_its_spanning_tree_and_the_state_of_its_ports() {
             "root_mac": "00:00:5e:00:53:01",
             "root_cost": 4,
             "root_port": 3,
-            "root_interface_index": 3,
+            "root_interface_index": 103,
         }),
         "{switch}"
     );
