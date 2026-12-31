@@ -6,7 +6,10 @@
 //! `dot1qVlanCurrentEgressPorts` and `dot1qVlanCurrentUntaggedPorts`, or, where the current table
 //! gives no egress list for the VLAN, from `dot1qVlanStaticEgressPorts` and
 //! `dot1qVlanStaticUntaggedPorts`. A port in the egress list and not in the untagged list is a
-//! tagged member; one in both is an untagged member. A port's native VLAN is its `dot1qPvid`.
+//! tagged member; one in both is an untagged member. A port in the untagged list alone is no
+//! member. A VLAN whose current table gives an egress list and no untagged list has every member
+//! tagged: the static untagged list does not stand beside a current egress list. A port's native
+//! VLAN is its `dot1qPvid`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
