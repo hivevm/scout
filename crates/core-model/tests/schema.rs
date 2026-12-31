@@ -10,6 +10,7 @@ use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::component::v1::Component;
 use core_model::schema::inventory::correction::v1::{Correction, correction::Action};
 use core_model::schema::inventory::interface::v1::Interface;
+use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
 use core_model::schema::inventory::system::v1::System;
 use core_model::schema::inventory::vlan::v1::Vlan;
 use core_model::schema::net::address::v1::Address;
@@ -300,6 +301,25 @@ fn recorded_inventory_aggregate_port_v1_still_decodes() {
             interface_index: 1,
             aggregate_index: 100,
             partner_system: "00:00:5e:00:53:01".into(),
+        }
+    );
+}
+
+// Verifies: ARC-protobuf-schemas API-bridge-and-resolution-entries G-11
+#[test]
+fn recorded_inventory_spanning_tree_v1_still_decodes() {
+    let bytes = recorded("scout.inventory.spanning_tree.v1");
+    let tree = SpanningTree::decode(bytes.as_slice()).unwrap();
+    assert_eq!(
+        tree,
+        SpanningTree {
+            version: "rapid".into(),
+            priority: 32_768,
+            root_priority: 4_096,
+            root_mac: "00:00:5e:00:53:01".into(),
+            root_cost: 4,
+            root_port: 3,
+            root_interface_index: 3,
         }
     );
 }

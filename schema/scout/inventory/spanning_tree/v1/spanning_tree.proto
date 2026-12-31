@@ -1,0 +1,25 @@
+// inventory.spanning-tree/1: the spanning tree of a device, a bridge, as the one instance its
+// standard tables show (ARC-protobuf-schemas, API-bridge-and-resolution-entries §20). The subject
+// names the reporting device, as every observation of its query does.
+// Within this version, fields are only added; a removed field reserves its number and name.
+syntax = "proto3";
+
+package scout.inventory.spanning_tree.v1;
+
+message SpanningTree {
+  // One of `compatible`, `rapid`, and `other`; empty where it is not known.
+  string version = 1;
+  // The bridge's priority.
+  uint32 priority = 2;
+  // The priority of the designated root.
+  uint32 root_priority = 3;
+  // The MAC address of the designated root, six lowercase hexadecimal pairs separated by colons;
+  // empty where it is not known.
+  string root_mac = 4;
+  // The cost of the path to the root.
+  uint32 root_cost = 5;
+  // The bridge port toward the root, 0 for none.
+  uint32 root_port = 6;
+  // The interface index of that port, 0 where it is not known.
+  uint32 root_interface_index = 7;
+}
