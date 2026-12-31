@@ -35,9 +35,26 @@ rejected v3 credential still ends in a timeout, as under 0.18, so the reader sti
 from a silent device.
 
 Whether 0.20 still keeps 100 000 engines, the premise of `MOST_ENGINES`, is not stated in the
-note. The note does not say either whether 0.20.2 reads a 3DES answer padded with a whole block.
-The ADR's *Context* records that 0.20.0 refuses it, and
-`crates/adapter-snmp/tests/des_padding.rs` decides it. IMEdge names the pacing as a candidate for
+note. The ADR's *Context* records that 0.20.0 accepts a whole block of padding after DES and
+still refuses it after 3DES, and `crates/adapter-snmp/tests/des_padding.rs` decides both. A
+second note of the IMEdge session, also of 2026-12-31, says that 0.20.2 reads both:
+
+- 0.20.2 (tag v0.20.2, 49026fb) accepts eight octets of padding after a scoped PDU that ends on
+  a block boundary, for DES and 3DES: `accepts_nonstandard_padding` in `src/message/v3.rs`, by
+  the switch `scoped_pdu_nonstandard_padding`. The default decode configuration turns it on
+  (`src/compatibility.rs`), and a strict one turns it off.
+- IMEdge's ADR `OPS-async-snmp-from-its-release` decides, in its section 3, that proto-snmp
+  decodes v3 answers with a configuration that accepts the padding and must not turn the strict
+  one on.
+- IMEdge's test `des_and_3des_answers_with_a_whole_padding_block_are_read` in
+  `crates/proto-snmp/tests/des_padding.rs` fails where async-snmp drops such an answer.
+  The note says that `cargo test -p proto-snmp` runs it in a consumer's workspace too.
+  `check-build.sh` does not run that command.
+
+So, the note says, the copy's padding change has no successor, and Scout must keep the default
+configuration if it sets async-snmp's decoding itself. Nothing of the second note is verified
+here: neither 0.20.2 nor IMEdge's tree was read. The note does not say whether Scout's own test
+stays. The superseding ADR decides that. IMEdge names the pacing as a candidate for
 the SNMP crate once the protocol crates move to hivevm/netproto. The dispatcher filed this entry
 on the maintainer's instruction of 2026-12-31, to be taken up after
 vlans-aggregates-and-spanning-tree.
