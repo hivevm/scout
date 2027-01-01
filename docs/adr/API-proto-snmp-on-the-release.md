@@ -58,7 +58,8 @@ read with `gh` on 2027-01-01:
 - `docs/adr/OPS-async-snmp-released-unpatched.md` of IMEdge: `proto-snmp` depends on the release
   at 0.20.2 or later, no `[patch]` table holds async-snmp, and `proto-snmp` must decode SNMPv3
   answers with a configuration that accepts a whole padding block. It must not turn the strict
-  configuration on. IMEdge's normalization of 2027-01-01 gave this ADR its name. Before it, the
+  configuration on. Its *Consequences* say that 0.18 truncated an INTEGER or an Unsigned32 out
+  of its range. IMEdge's normalization of 2027-01-01 gave this ADR its name. Before it, the
   planning of this change read it as `OPS-async-snmp-from-its-release` at commit `dc432e28`.
   Between `dc432e28` and `7c7c62a7`, the files of `crates/proto-snmp/` changed in comments alone.
 
@@ -77,8 +78,9 @@ read with `gh` on 2027-01-01:
   client that holds its engine, and reads the cache only otherwise.
 - `src/compatibility.rs`: `DecodeConfig::DEFAULT` sets `scoped_pdu_nonstandard_padding`, and
   `DecodeConfig::STRICT` clears it.
-- `src/ber/decode.rs`: `read_integer_in_range` fails with `IntegerOutOfRange` under both
-  configurations, whatever the configuration says.
+- `src/ber/decode.rs`: `read_integer_in_range` fails with `IntegerOutOfRange`, and
+  `read_unsigned32_value` fails with `UnsignedIntegerOutOfRange`. Neither range check reads
+  the configuration.
 - `src/client/mod.rs`: `get_bulk` checks its two parameters and returns the bindings received,
   with no check of their number, order, or values.
 - `Cargo.toml`: version 0.20.2, MIT or Apache-2.0.
@@ -113,9 +115,10 @@ What follows for this workspace:
   serves the trap receiver of `proto-snmp`, which the adapter does not use.
   [OPS-rust-toolchain-gated-by-nuc §8](OPS-rust-toolchain-gated-by-nuc.md) holds `deny.toml` to
   licenses compatible with Apache-2.0, and MIT is on the list.
-- **The fuzz targets.** The seventh item of the *Latitude* of
-  [OPS-rust-toolchain-gated-by-nuc](OPS-rust-toolchain-gated-by-nuc.md)
-  says that a crash in the BER decoding of async-snmp is fixed in IMEdge's copy. With this ADR
+- **The fuzz targets.** The *Context* of
+  [OPS-rust-toolchain-gated-by-nuc](OPS-rust-toolchain-gated-by-nuc.md) lists the choices that
+  ADR carries over. The seventh, *What the targets reach*, says that a crash in the BER
+  decoding of async-snmp is fixed in IMEdge's copy. With this ADR
   that copy is gone, and the item turns stale. This ADR leaves that ADR untouched, as the
   maintainer decided on 2027-01-01. A backlog entry takes the item to the next design revision.
 
@@ -285,6 +288,9 @@ async-snmp release from crates.io.
   ([ARC-synchronous-core §4](ARC-synchronous-core.md)).
 - Negative / trade-offs: until this ADR's acceptance, `main` departs from clauses 3 and 4 of
   API-snmp-through-proto-snmp, as the order of the work says.
+- Negative / trade-offs: a raise to a newer async-snmp needs no ADR, so no decision reads
+  again the 300 seconds of its engine cache, on which the 240 seconds of the v3 pace rest.
+  Review reads `DEFAULT_ENGINE_CACHE_TTL` at such a raise.
 - Follow-ups: the stale item of OPS-rust-toolchain-gated-by-nuc on IMEdge's copy, for the next
   design revision.
 - Follow-ups: the specification's assumption on the SNMP part, reworded by the maintainer with
