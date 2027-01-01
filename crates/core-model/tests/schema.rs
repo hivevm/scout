@@ -639,7 +639,7 @@ fn recorded_bytes_compare_neither_a_list_a_text_the_value_0_nor_two_messages() {
     let port = BridgePort {
         bridge_port: 10,
         interface_index: 0,
-        tagged: vec![10],
+        tagged: vec![10, 10],
         untagged: vec![10],
         native_vlan: 0,
         state: "bridge_port: 10,".into(),
