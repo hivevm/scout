@@ -106,6 +106,7 @@ followed as a management address.
    query holds the neighbour's address within its prefix.
    - Where no interface or more than one holds it, `interface_index` must be 0.
    - Where the addresses of the same query are not a complete list, `interface_index` must be 0.
+   - An address whose prefix length is 0 must hold no neighbour.
 9. The reader must read `ospfv3NbrState` of `ospfv3NbrTable` of OSPFV3-MIB on every device.
    - It must read `ospfv3NbrAddress` and the scalar `ospfv3RouterId` only where that column has a
      row.
