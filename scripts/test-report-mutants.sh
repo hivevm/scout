@@ -44,8 +44,8 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=../.agents/lib/selftest.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/selftest.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 SENSOR="$ROOT/scripts/report-mutants.sh"
 # CI sets MUTANTS_REPORT_FILE to a file its job summary reads and MUTANTS_REPORT_ROOT to its work
 # tree; a case of this self-test names its own file and root, so that no fixture's report reaches

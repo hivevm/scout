@@ -23,8 +23,8 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=../.agents/lib/selftest.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/selftest.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 CHECK="$ROOT/scripts/check-secrets.sh"
 
 # The caller's config would reach every case.

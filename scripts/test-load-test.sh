@@ -39,8 +39,8 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=../.agents/lib/selftest.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/selftest.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 SCRIPT="$ROOT/scripts/load-test.sh"
 # The cases without the variable run without it, whatever the caller's environment sets.
 unset LOAD_TEST_ENDPOINTS

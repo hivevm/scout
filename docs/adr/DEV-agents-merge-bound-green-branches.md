@@ -99,7 +99,7 @@ What must stay under an instruction per action, and why:
   script, a skill, the Dev Container, or a configuration a check or hook reads would be judged by
   its own changed judges. `nuc gate` runs the `[[check]]` tables of `nuc.toml`. They call scripts
   under `scripts/` and `.github/scripts/`, and the self-test of a script under `.agents/skills/`.
-  Those scripts source `.agents/lib/` and `scripts/lib/`, so no edge between these paths holds.
+  Those scripts source `scripts/lib/`, so no edge between these paths holds.
   `nuc.toml` also turns on the rules of `nuc check` and of the hooks, and `.gitleaks.toml`
   configures the secret scan. `clippy.toml` and `rust-toolchain.toml` configure the build check, and
   `.claude/` configures every later session.
@@ -183,7 +183,7 @@ instruction per action.
      with the maintainer, a path that the *Applies to* of
      [SEC-credentials-sealed-in-sqlite](SEC-credentials-sealed-in-sqlite.md) names included,
      `Cargo.toml` and `deny.toml` among them;
-   - changes a file under `scripts/`, `.agents/skills/`, `.agents/lib/`, `.githooks/`,
+   - changes a file under `scripts/`, `.agents/skills/`, `.githooks/`,
      `.github/`, `.github/scripts/` included, or `.devcontainer/`;
    - changes `nuc.toml`, `.gitleaks.toml`, `clippy.toml`, or `rust-toolchain.toml`;
    - changes a file under `.cargo/` or `.claude/`.
