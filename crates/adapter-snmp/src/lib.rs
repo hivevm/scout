@@ -6,6 +6,7 @@
 //! and GetBulk, never Set. Its public items name no type of `proto-snmp` or async-snmp.
 
 mod aggregates;
+mod bridge;
 mod bridge_ports;
 mod forwarding;
 #[cfg(feature = "fuzzing")]

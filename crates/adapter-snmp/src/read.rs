@@ -2,7 +2,7 @@
 //! answered, then its components, interfaces, addresses, neighbours, the tables of its bridge and
 //! its spanning tree, its aggregates, and its resolution table with that credential.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use collector::Pace;
@@ -82,11 +82,6 @@ pub(crate) struct Query<'a> {
     agent: &'a dyn Agent,
     address: &'a str,
     subject: Vec<Identifier>,
-    /// The interfaces of IANA type `ieee8023adLag(161)` the interface table gave, by index.
-    pub(crate) aggregate_interfaces: BTreeSet<u32>,
-    /// Why the interface table was cut off, if it was: the interfaces of type 161 it did not
-    /// reach are unknown.
-    pub(crate) interfaces_cut: Option<String>,
     out: Vec<Observation>,
 }
 
@@ -104,8 +99,6 @@ impl<'a> Query<'a> {
             agent,
             address,
             subject,
-            aggregate_interfaces: BTreeSet::new(),
-            interfaces_cut: None,
             out: Vec::new(),
         }
     }
@@ -129,11 +122,11 @@ impl<'a> Query<'a> {
         };
         self.push(kinds::SYSTEM, true, &system);
         self.components();
-        self.interfaces();
+        let lags = self.interfaces();
         self.addresses();
         self.neighbours();
         self.bridge();
-        self.aggregates();
+        self.aggregates(&lags);
         self.resolution();
         self.out
     }
@@ -165,7 +158,9 @@ impl<'a> Query<'a> {
         self.close(kinds::COMPONENT, STEP_COMPONENTS, &found, empty, table.cut);
     }
 
-    fn interfaces(&mut self) {
+    /// The interfaces of the interface table; it gives the rows of type `ieee8023adLag(161)`
+    /// with the table's cut, for the aggregate ports.
+    fn interfaces(&mut self) -> Table {
         let columns = [
             interfaces::DESCR,
             interfaces::TYPE,
@@ -178,6 +173,10 @@ impl<'a> Query<'a> {
             interfaces::ALIAS,
         ];
         let table = self.table(&columns);
+        let mut lags = Table {
+            rows: BTreeMap::new(),
+            cut: table.cut.clone(),
+        };
         let mut found = Vec::new();
         for (index, row) in &table.rows {
             let [index] = index.as_slice() else { continue };
@@ -191,7 +190,7 @@ impl<'a> Query<'a> {
                 .as_ref()
                 .map_or(0, |v| u32::try_from(integer(v)).unwrap_or(0));
             if r#type == stack::IEEE8023AD_LAG {
-                self.aggregate_interfaces.insert(*index);
+                lags.rows.insert(vec![*index], row.clone());
             }
             found.push(Interface {
                 index: *index,
@@ -208,8 +207,8 @@ impl<'a> Query<'a> {
                 description: row_text(row, 8),
             });
         }
-        self.interfaces_cut.clone_from(&table.cut);
         self.close(kinds::INTERFACE, STEP_INTERFACES, &found, None, table.cut);
+        lags
     }
 
     fn addresses(&mut self) {
@@ -346,10 +345,32 @@ impl<'a> Query<'a> {
 }
 
 /// The rows of a table by their index, each with one value per column, and why it was cut off,
-/// if it was.
+/// if it was. A table left unread is the default: read to its end with no row
+/// (API-bridge-and-resolution-entries §21).
+#[derive(Default)]
 pub(crate) struct Table {
     pub(crate) rows: BTreeMap<Vec<u32>, Vec<Option<Value>>>,
     pub(crate) cut: Option<String>,
+}
+
+impl Table {
+    /// Whether the row of the index was read: every row of a table read to its end, and of one
+    /// cut off, a row with a value in its last column. The columns are read in order, and a cut
+    /// stops them, so a row without that value may lie beyond the cut.
+    pub(crate) fn read(&self, index: &[u32]) -> bool {
+        self.cut.is_none()
+            || self
+                .rows
+                .get(index)
+                .and_then(|row| row.last())
+                .is_some_and(Option::is_some)
+    }
+}
+
+/// Why the first of the tables of a list was cut off, if one was: a list is complete only where
+/// each of its tables was read to its end (API-bridge-and-resolution-entries §21).
+pub(crate) fn cut<'t>(tables: impl IntoIterator<Item = &'t Table>) -> Option<String> {
+    tables.into_iter().find_map(|table| table.cut.clone())
 }
 
 /// One failure of the query's failure list, with whether the target answered. It names no subject:
