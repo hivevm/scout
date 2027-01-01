@@ -14,5 +14,10 @@ setting on the tree of `main` at 637bc512, scattered the other way: the prune af
 11,246.8 ms and that after run 2 3,447.9 ms. Q-5 passed again, run 1 in 2,022.1 s, over 3,250,000
 observations against 2,400,000.
 
+The load test of ticket 04 of proto-snmp-on-the-async-snmp-release on 2027-01-01, with the
+same setting on the tree of `main` at 56a4fd92, the reader built on async-snmp 0.20.2,
+scattered little: the prune after run 1 took 5,813.0 ms and that after run 2 5,324.6 ms.
+Q-5 passed again, run 1 in 1,641.1 s, over 3,250,000 observations.
+
 **Where:** the prune after a run, `prune_then_derive` in `crates/app/src/run.rs`, and the store's
 `prune` in `crates/adapter-sqlite/src/lib.rs`.
