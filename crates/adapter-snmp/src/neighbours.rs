@@ -15,8 +15,8 @@ use crate::mib::{cdp, lldp};
 use crate::read::{Query, hex, integer, mac, octets, row_identifier, row_text, text_or_hex};
 
 /// The protocols as `topology.neighbor/1` names them, and the steps of a query a failure names.
-const LLDP: &str = "lldp";
-const CDP: &str = "cdp";
+pub(crate) const LLDP: &str = "lldp";
+pub(crate) const CDP: &str = "cdp";
 
 impl Query<'_> {
     pub(crate) fn neighbours(&mut self) {

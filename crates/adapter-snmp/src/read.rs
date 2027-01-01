@@ -32,10 +32,10 @@ const FIRST: [&[u32]; 6] = [
 ];
 
 /// The steps of a query, as a failure names them.
-const STEP_SYSTEM: &str = "system";
-const STEP_COMPONENTS: &str = "components";
-const STEP_INTERFACES: &str = "interfaces";
-const STEP_ADDRESSES: &str = "addresses";
+pub(crate) const STEP_SYSTEM: &str = "system";
+pub(crate) const STEP_COMPONENTS: &str = "components";
+pub(crate) const STEP_INTERFACES: &str = "interfaces";
+pub(crate) const STEP_ADDRESSES: &str = "addresses";
 
 pub(crate) fn read(
     client: &Client,

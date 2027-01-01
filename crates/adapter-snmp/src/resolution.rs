@@ -17,7 +17,7 @@ use crate::mib::resolution as mib;
 use crate::read::{Query, integer, mac, octets};
 
 /// The step of a query a failure names.
-const STEP: &str = "resolution";
+pub(crate) const STEP: &str = "resolution";
 
 impl Query<'_> {
     pub(crate) fn resolution(&mut self) {

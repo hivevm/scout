@@ -19,7 +19,7 @@ use crate::read::{Query, Table, integer};
 use crate::{bridge_ports, vlans};
 
 /// The step of a query a failure names.
-const STEP: &str = "forwarding";
+pub(crate) const STEP: &str = "forwarding";
 
 impl Query<'_> {
     /// The tables of the bridge, and the lists sent from them: the forwarding table, the VLANs,
