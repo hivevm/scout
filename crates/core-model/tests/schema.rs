@@ -26,10 +26,13 @@ fn schema_root() -> PathBuf {
 
 /// The bytes of a recorded file: hexadecimal digits, with `#` starting a comment.
 fn recorded(package: &str) -> Vec<u8> {
-    let path = schema_root()
+    hex(&schema_root()
         .join("recorded")
-        .join(format!("{package}.hex"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        .join(format!("{package}.hex")))
+}
+
+fn hex(path: &Path) -> Vec<u8> {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
         panic!(
             "{}: {e} — every version of every kind needs recorded bytes",
             path.display()
@@ -444,4 +447,225 @@ fn recorded_topology_correction_v1_still_decodes() {
             }),
         })
     );
+}
+
+/// The text of the message a recorded file decodes to, by the package its name starts with, such
+/// as `scout.collect.failure.v1` for `scout.collect.failure.v1.answered.hex`; `None` for a package
+/// this test does not know.
+fn decoded(stem: &str, bytes: &[u8]) -> Option<Result<String, prost::DecodeError>> {
+    fn text<M: Message + Default + std::fmt::Debug>(
+        bytes: &[u8],
+    ) -> Option<Result<String, prost::DecodeError>> {
+        Some(M::decode(bytes).map(|message| format!("{message:?}")))
+    }
+    use core_model::schema::topology::correction::v1::Correction as LinkCorrection;
+    let segments: Vec<&str> = stem.split('.').collect();
+    let version = segments.iter().position(|segment| {
+        segment.len() > 1
+            && segment.starts_with('v')
+            && segment[1..].bytes().all(|b| b.is_ascii_digit())
+    })?;
+    match segments[..=version].join(".").as_str() {
+        "scout.envelope.v1" => text::<Batch>(bytes),
+        "scout.job.v1" => text::<Job>(bytes),
+        "scout.discovery.reachable.v1" => text::<Reachable>(bytes),
+        "scout.collect.failure.v1" => text::<Failure>(bytes),
+        "scout.inventory.system.v1" => text::<System>(bytes),
+        "scout.inventory.component.v1" => text::<Component>(bytes),
+        "scout.inventory.interface.v1" => text::<Interface>(bytes),
+        "scout.inventory.bridge_port.v1" => text::<BridgePort>(bytes),
+        "scout.inventory.aggregate_port.v1" => text::<AggregatePort>(bytes),
+        "scout.inventory.spanning_tree.v1" => text::<SpanningTree>(bytes),
+        "scout.inventory.vlan.v1" => text::<Vlan>(bytes),
+        "scout.inventory.correction.v1" => text::<Correction>(bytes),
+        "scout.net.address.v1" => text::<Address>(bytes),
+        "scout.net.resolution.v1" => text::<Resolution>(bytes),
+        "scout.topology.correction.v1" => text::<LinkCorrection>(bytes),
+        "scout.topology.forwarding.v1" => text::<Forwarding>(bytes),
+        "scout.topology.neighbor.v1" => text::<Neighbor>(bytes),
+        _ => None,
+    }
+}
+
+/// Each pair of integer fields of one message that hold the same value other than 0, read from
+/// the `Debug` text of a generated type: `name: 3` inside the braces of its message. A text, a
+/// list, a `bool`, and an enum name are no integer there.
+fn equal_integers(text: &str) -> Vec<(String, String, String)> {
+    let mut tokens = Vec::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '"' {
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' => _ = chars.next(),
+                    '"' => break,
+                    _ => {}
+                }
+            }
+            tokens.push("\"".to_owned());
+        } else if c.is_alphanumeric() || c == '_' || c == '-' {
+            let mut word = c.to_string();
+            while let Some(&c) = chars.peek().filter(|c| c.is_alphanumeric() || **c == '_') {
+                word.push(c);
+                chars.next();
+            }
+            tokens.push(word);
+        } else if !c.is_whitespace() {
+            tokens.push(c.to_string());
+        }
+    }
+    let mut found = Vec::new();
+    let mut messages: Vec<Vec<(&str, &str)>> = Vec::new();
+    for (i, token) in tokens.iter().enumerate() {
+        match token.as_str() {
+            "{" => messages.push(Vec::new()),
+            "}" => {
+                let fields = messages.pop().expect("balanced braces");
+                for (j, (first, value)) in fields.iter().enumerate() {
+                    for (second, other) in &fields[j + 1..] {
+                        if value == other {
+                            found.push((first.to_string(), second.to_string(), value.to_string()));
+                        }
+                    }
+                }
+            }
+            value
+                if value.parse::<i128>().is_ok_and(|v| v != 0)
+                    && i >= 2
+                    && tokens[i - 1] == ":" =>
+            {
+                if let Some(fields) = messages.last_mut() {
+                    fields.push((tokens[i - 2].as_str(), value));
+                }
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// What fails in the recorded files of `dir`: a file of a kind this test cannot decode, and two
+/// integer fields of one message with the same value other than 0.
+fn recorded_failures(dir: &Path) -> Vec<String> {
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    paths.sort();
+    let mut failures = Vec::new();
+    for path in paths {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let decoded = name
+            .strip_suffix(".hex")
+            .and_then(|stem| decoded(stem, &hex(&path)));
+        match decoded {
+            None => failures.push(format!("{name}: of no kind this test decodes")),
+            Some(Err(e)) => failures.push(format!("{name}: does not decode: {e}")),
+            Some(Ok(text)) => {
+                for (first, second, value) in equal_integers(&text) {
+                    failures.push(format!("{name}: {first} and {second} both hold {value}"));
+                }
+            }
+        }
+    }
+    failures
+}
+
+/// An empty directory of its own under the target's temporary directory.
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+// Verifies: ARC-protobuf-schemas
+/// Two integer fields of one message with the same value pass with their tags swapped in the
+/// schema, and a recorded file cannot be corrected once it has merged. So each field of the
+/// recorded bytes holds a value of its own, other than 0, which the encoding leaves out.
+#[test]
+fn each_integer_field_of_the_recorded_bytes_holds_a_value_of_its_own() {
+    let failures = recorded_failures(&schema_root().join("recorded"));
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn recorded_bytes_with_the_root_port_under_the_root_interface_too_fail_naming_both() {
+    let dir = scratch("recorded-equal-integers");
+    let name = "scout.inventory.spanning_tree.v1.hex";
+    let recorded = SpanningTree::decode(&*recorded("scout.inventory.spanning_tree.v1")).unwrap();
+    let tree = SpanningTree {
+        root_interface_index: recorded.root_port,
+        ..recorded
+    };
+    std::fs::write(dir.join(name), digits(&tree)).unwrap();
+    assert_eq!(
+        recorded_failures(&dir),
+        [format!(
+            "{name}: root_port and root_interface_index both hold 3"
+        )]
+    );
+}
+
+// Verifies: ARC-protobuf-schemas
+#[test]
+fn recorded_bytes_of_a_kind_the_test_cannot_decode_fail_naming_the_file() {
+    let dir = scratch("recorded-unknown-kind");
+    let name = "scout.inventory.unknown.v1.hex";
+    std::fs::write(dir.join(name), "08 01\n").unwrap();
+    assert_eq!(
+        recorded_failures(&dir),
+        [format!("{name}: of no kind this test decodes")]
+    );
+}
+
+/// The hexadecimal digits of a message, as a recorded file holds them.
+fn digits(message: &impl Message) -> String {
+    message
+        .encode_to_vec()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+// Verifies: ARC-protobuf-schemas
+/// A list, a text, the value 0, and a field of another message are no integer field of the
+/// message beside them, so equal to one of its fields they pass. Two fields of 0 are left out by
+/// the encoding.
+#[test]
+fn recorded_bytes_compare_neither_a_list_a_text_the_value_0_nor_two_messages() {
+    use core_model::schema::topology::correction::v1::{
+        Correction as LinkCorrection, End, Port, correction::Action,
+    };
+    let dir = scratch("recorded-not-compared");
+    let port = BridgePort {
+        bridge_port: 10,
+        interface_index: 0,
+        tagged: vec![10, 10],
+        untagged: vec![10],
+        native_vlan: 0,
+        state: "bridge_port: 10,".into(),
+    };
+    std::fs::write(
+        dir.join("scout.inventory.bridge_port.v1.hex"),
+        digits(&port),
+    )
+    .unwrap();
+    let end = |device: &str| End {
+        device: device.into(),
+        placeholder: String::new(),
+        port: Some(Port {
+            interface: 2,
+            name: String::new(),
+        }),
+    };
+    let link = LinkCorrection {
+        action: Action::Set.into(),
+        first: Some(end("lab/a")),
+        second: Some(end("lab/b")),
+    };
+    std::fs::write(dir.join("scout.topology.correction.v1.hex"), digits(&link)).unwrap();
+    let failures = recorded_failures(&dir);
+    assert!(failures.is_empty(), "{failures:#?}");
 }
