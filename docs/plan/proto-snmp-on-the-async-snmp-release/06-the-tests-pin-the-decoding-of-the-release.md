@@ -21,9 +21,9 @@ ADR `API-proto-snmp-on-the-release` says under *Enforcement* and *Consequences*:
 
 It lands on its own after ticket 02: until then the padding test still fails on an async-snmp
 that drops a padded answer, so Q-3 stays pinned. Tickets 06 and 07 touch different files and
-together pass the limit, about 500 lines, so they stay two tickets. The estimate is about 320
+together pass the limit, about 500 lines, so they stay two tickets. The estimate is about 330
 changed lines: the strict decoding in `des_padding.rs` about 20, the new test file with its
-responder about 230, and the deletion of this file, 69.
+responder about 230, and the deletion of this file, 80.
 
 ## Acceptance criteria
 
@@ -61,9 +61,20 @@ responder about 230, and the deletion of this file, 69.
 
 ## Mode
 
-with the human. It implements an ADR that is still proposed, and its finding, an error or a
-timeout, answers a follow-up of that ADR that the maintainer reads before the acceptance in
-ticket 05. Stop: where the strict decoding accepts the padded answer, or where a value out of
-range gives a list that is complete or an observation with a wrong value, the session writes the
-case into this file, commits it on the branch, and hands off, since the premise of decision 4 or
-of the ADR's *Consequences* would then not hold.
+unattended, as NUC-large-work-is-planned §10 allows:
+
+- a test decides its criteria: the padding test with its strict decoding and the new test of a
+  value out of range, each on the reader after ticket 02;
+- its scope is test files alone, under `crates/adapter-snmp/tests/`, and a wrong result costs one
+  revert;
+- it touches no credential code of the reader and no ADR, so DEV-agent-harness-of-three keeps
+  nothing of it with the human, and it counts toward the cap of three like any ticket;
+- a wrong test is noticed by the review, which reads the responder's bytes against the test's
+  claim, and undone by a revert; the strict decoding that fails, the reader that still reads both
+  padded answers, and the incomplete list with its reason prove it right;
+- the spec and the ADR accept either outcome, an error or a timeout; the test names which, and the
+  maintainer reads it in the hand-off before ticket 05;
+- stop: where the strict decoding accepts the padded answer, or where a value out of range gives
+  a list that is complete or an observation with a wrong value, the session writes the case into
+  this file, commits it on the branch, and hands off, since the premise of decision 4 or of the
+  ADR's *Consequences* would then not hold; so too after three attempts at a failing test.
