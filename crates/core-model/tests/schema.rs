@@ -642,7 +642,7 @@ fn recorded_bytes_compare_neither_a_list_a_text_the_value_0_nor_two_messages() {
         tagged: vec![10],
         untagged: vec![10],
         native_vlan: 0,
-        state: "10".into(),
+        state: "bridge_port: 10,".into(),
     };
     std::fs::write(
         dir.join("scout.inventory.bridge_port.v1.hex"),
