@@ -12,7 +12,7 @@ table, `dot3adAggPortTable`, and `ifStackTable`. Clause 21 of
 [API-bridge-and-resolution-entries](../../adr/API-bridge-and-resolution-entries.md) decides what
 a cut does, as in ticket 01. The interface table feeds the aggregate ports only where
 `dot3adAggPortTable` has no row, so the walk runs over a second device that shows the aggregate
-in `ifStackTable` alone.
+in `ifStackTable` alone. Each cut of ticket 01 then asserts the aggregate ports complete as well.
 
 The review of ticket 03 of G-11 found a cut interface table that gave a complete aggregate list.
 After this ticket the walk finds such a cut, and `Query`'s fields `aggregate_interfaces` and
@@ -32,19 +32,21 @@ The test changes no code of the reader. Where it finds a cut the reader handles 
 
 ## Acceptance criteria
 
-- [ ] Given the bridge of ticket 01 with one aggregate of two ports in `dot3adAggPortTable`, and
-  a second device that shows the same aggregate in `ifStackTable` alone, when the test cuts each
-  column the reader reads for the aggregate ports after each of its rows, the columns of the
-  interface table included, then for every cut each list that clause 21 leaves incomplete sends
-  a failure of its own step, and every other list is complete and sends none. The interface
-  table feeds the aggregate ports only where `dot3adAggPortTable` has no row.
+- [ ] Given the bridge of ticket 01 with one aggregate of two ports in
+  `dot3adAggPortTable`, and a second device that shows the same aggregate in
+  `ifStackTable` alone, when the test cuts each column the reader reads for the five
+  lists after each of its rows, the columns of ticket 01 and of the interface table
+  included, then for every cut each of the five lists that clause 21 leaves incomplete
+  sends a failure of its own step, and every other of the five is complete and sends
+  none. The interface table feeds the aggregate ports only where `dot3adAggPortTable` has
+  no row.
 - [ ] Given the same cuts, when the reader sends an aggregate port of an incomplete list, then
   the test finds each of the port's rows of the cut table among the rows the agent answered
   before the cut.
 - [ ] Given the test with the filter of the rows read in `crates/adapter-snmp/src/aggregates.rs`
   taken out, when it runs, then it fails; the hand-off names the case that failed.
-- [ ] Given the cases of ticket 01, when the test runs after the change, then each passes
-  unchanged.
+- [ ] Given the cases of ticket 01, when the test runs after the change, then each passes,
+  changed only in that it asserts the aggregate ports complete as well.
 - [ ] Given the change, when `nuc gate` runs, then it passes, and the time the walk adds, with
   ticket 01's, stays within ten seconds of the gate's run before ticket 01.
 
