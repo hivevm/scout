@@ -168,7 +168,8 @@ followed as a management address.
     - It must query the address in the same run, once, within the hop limit, where the address
       lies in an allowed range.
     - It must name an address outside the allowed ranges and must not query it.
-    - It must drop an address that names no device, as for a management address.
+    - It must not query an address that names no device. It must name the neighbour as not
+      queried for having no address, as for a management address.
     - It must not read `router_id`, `local_router_id`, or `local_address`.
 
 **Out of scope:**
