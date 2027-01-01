@@ -93,7 +93,7 @@ needs, stand in `ROUTES` of
 
 ## Template
 
-- **Template release:** v0.19.0 — the release of [NUC](https://github.com/hivevm/nuc) this
+- **Template release:** v0.20.0 — the release of [NUC](https://github.com/hivevm/nuc) this
   repository carries; a project moves the line when it takes up a later one
   ([NUC-releases-are-semver-tags §5](docs/adr/NUC-releases-are-semver-tags.md)).
 
