@@ -7,6 +7,9 @@
 //! (API-proto-snmp-on-the-release). The agent of async-snmp never pads so, so this responder does,
 //! on the public interface of async-snmp.
 //!
+//! The strict decoding of async-snmp refuses such an answer, which a client of async-snmp with
+//! that configuration shows; so the test cannot pass on an answer that needs no leniency.
+//!
 //! After `crates/proto-snmp/tests/des_padding.rs` of proto-snmp of IMEdge, MIT, see NOTICE: the
 //! global data, the signed and encrypted answer, and the search for an aligned sysDescr follow it.
 
@@ -21,8 +24,8 @@ use async_snmp::message::{MsgFlags, MsgGlobalData, ScopedPdu, V3Message, V3Messa
 use async_snmp::v3::auth::authenticate_message;
 use async_snmp::v3::{DesSaltState, LocalizedKey, PrivKey, UsmSecurityParams, report_oids};
 use async_snmp::{
-    AuthProtocol, DecodeConfig, MessageSize, Oid, PduType, PrivProtocol, ResponsePdu,
-    SecurityLevel, Value, VarBind, Version,
+    AuthProtocol, Client, DecodeConfig, MessageSize, Oid, PduType, PrivProtocol, ResponsePdu,
+    Retry, SecurityLevel, UsmConfig, Value, VarBind, Version,
 };
 use collector::Rates;
 use core_app::ScanDispatch;
@@ -293,7 +296,44 @@ fn systems(batch: &Batch) -> Vec<System> {
         .collect()
 }
 
-// Verifies: API-proto-snmp-on-the-release
+/// What a client of async-snmp with the decode configuration reads of the responder's sysDescr as
+/// the user, with its cipher: the value, or the error of the request. The responder answers the
+/// Get with a scoped PDU that the padding follows as a whole block.
+fn descr_read_with(
+    address: SocketAddr,
+    user: &str,
+    cipher: PrivProtocol,
+    config: DecodeConfig,
+) -> Result<Value, String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let usm = UsmConfig::new(user.to_owned())
+            .auth_priv(
+                AuthProtocol::Md5,
+                support::AUTH_PASSWORD,
+                cipher,
+                support::PRIV_PASSWORD,
+            )
+            .unwrap();
+        let client = Client::builder(address, usm)
+            .request_timeout(Duration::from_secs(2))
+            .retry(Retry::none())
+            .decode_config(config)
+            .des_salt_state(DesSaltState::install(|_| Ok::<(), Infallible>(())).unwrap())
+            .connect()
+            .await
+            .unwrap();
+        let response = client.get(&Oid::from_slice(&SYS_DESCR)).await;
+        response
+            .map(|r| r.varbinds[0].value.clone())
+            .map_err(|e| e.to_string())
+    })
+}
+
+// Verifies: API-proto-snmp-on-the-release Q-3
 #[test]
 fn des_and_3des_answers_padded_with_a_whole_block_are_read_into_observations() {
     let address = start();
@@ -309,7 +349,24 @@ fn des_and_3des_answers_padded_with_a_whole_block_are_read_into_observations() {
         target: "127.0.0.1".into(),
         hop: 0,
     };
-    for (user, cipher) in [("md5-des", Cipher::Des), ("md5-3des", Cipher::TripleDes)] {
+    for (user, cipher, privacy) in [
+        ("md5-des", Cipher::Des, PrivProtocol::Des),
+        ("md5-3des", Cipher::TripleDes, PrivProtocol::Des3),
+    ] {
+        // The answer needs the leniency: the default decoding reads it, the strict one refuses it.
+        let lenient = descr_read_with(address, user, privacy, DecodeConfig::DEFAULT);
+        assert!(
+            matches!(&lenient, Ok(Value::OctetString(d)) if d.iter().all(|b| *b == b'd')),
+            "{user}: {lenient:?}"
+        );
+        let strict = descr_read_with(address, user, privacy, DecodeConfig::STRICT);
+        // It ends as a timeout that names the rejected answer and its eight octets of padding.
+        assert!(
+            strict
+                .as_ref()
+                .is_err_and(|e| e.starts_with("timeout") && e.contains("8 unconsumed bytes")),
+            "{user}: {strict:?}"
+        );
         let credential = support::user_with(user, Digest::Md5, cipher, support::AUTH_PASSWORD);
         let batch = collector.dispatch(&job, &[credential]);
         let [system] = systems(&batch)
