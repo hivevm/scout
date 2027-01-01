@@ -297,6 +297,8 @@ The tests cite this ADR with `Verifies: API-routing-neighbours`:
 - A test of `mod-inventory`, from generated observations, lists each protocol's neighbours in
   force with the device. A complete list of one protocol leaves the others (clause 18).
 - A test of `mod-inventory` finds two devices with the same router ID kept apart (clause 19).
+- A test of `mod-topology` derives no link between two devices that report each other as routing
+  neighbours (clause 20).
 - The architecture test fails on each name of clause 21 in a core crate.
 - A test of `adapter-sqlite` reads a device body stored without the field and finds it empty
   (clause 22).
@@ -309,6 +311,5 @@ The tests cite this ADR with `Verifies: API-routing-neighbours`:
   cites this ADR and Q-8 (clause 16).
 
 **Not mechanically decidable:** that the reader reads no vendor table, no BGP4V2 table, no virtual
-neighbour table, and no table per routing instance (clause 13). The same holds for the rule that
-no rule of the topology reads the kind (clause 20). No test sees a request the agents do not
-answer, nor a rule not written. Review reads the reader and the topology.
+neighbour table, and no table per routing instance (clause 13). No test sees a request the agents
+do not answer. Review reads the reader.
