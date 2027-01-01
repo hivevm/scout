@@ -4,8 +4,9 @@
      acts of the maintainer that one review decides: the specification change of decision 7 names
      API-snmp-through-proto-snmp, whose basis it moves, and NUC-documents-are-fixed §2 has the
      human supersede such an ADR in the same review. It comes after the real device and the load
-     test, so that the maintainer accepts with their results in hand; the maintainer confirmed
-     that order on 2027-01-01 (decision 13 of the answers to the plan's review). -->
+     test, and the tests of tickets 06 and 07, so that the maintainer accepts with their results
+     in hand; the maintainer confirmed the order after the real device and the load test on
+     2027-01-01 (decision 13 of the answers to the plan's review). -->
 
 ## What to build
 
@@ -29,7 +30,7 @@ The maintainer accepts `API-proto-snmp-on-the-release` by section 5 of the skill
   The commit of the change names API-snmp-through-proto-snmp, whose basis it moves, and its
   successor.
 
-Where ticket 03 or 04 found a difference that bears on the ADR, the maintainer decides first
+Where ticket 03, 04, or 06 found a difference that bears on the ADR, the maintainer decides first
 whether the ADR takes a revision before the acceptance; the session does not accept around it.
 A finding after the acceptance needs a further ADR, not a revision (decision 13).
 
@@ -56,7 +57,8 @@ A finding after the acceptance needs a further ADR, not a revision (decision 13)
   (*Assumptions*, reused crates), and every file outside `docs/adr/` that cites the old ADR,
   which `git grep -l API-snmp-through-proto-snmp` lists.
 - `.agents/skills/propose-adr/SKILL.md`, section 5; `nuc remap`.
-- The hand-offs of tickets 03 and 04, for what the real device and the load test found.
+- The hand-offs of tickets 03, 04, and 06, for what the real device, the load test, and the test
+  of the stricter decoding found.
 - The golden path: ticket 03 of subject-data-lifetime, the acceptance of
   API-subject-data-ends-after-absence.
 
