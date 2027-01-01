@@ -34,26 +34,42 @@ holds it.
 
 The maintainer chose the first on 2027-01-01 (point 34 of the decisions): a check, through a
 proposed ADR the maintainer accepts, that fails a pull request whose head no longer matches its
-`Reviewed-tree` or `Reviewed-base`. The ticket builds that check, and no step of the dispatcher.
+`Reviewed-tree` or `Reviewed-base`. No step of the dispatcher is built.
+
+This ticket proposes that ADR and hands it to the maintainer. It lands as proposed once
+the maintainer has agreed to its decision. Ticket 09 of this revision builds the check,
+and the maintainer's flip to accepted lands with it: `nuc check` fails on an accepted ADR
+that no test cites
+([NUC-decisions-cite-tests §3](../../adr/NUC-decisions-cite-tests.md)), and the self-test
+that cites this ADR is ticket 09's. The ADR and the check together were estimated at about 420
+changed lines, above the 400 of
+[NUC-large-work-is-planned §3](../../adr/NUC-large-work-is-planned.md), and the check must not be
+built before the maintainer has agreed to the ADR's decision. This ticket's estimate is about
+150 lines: the ADR, about 145, between the lengths of `SEC-action-references-by-nuc-sense` (104
+lines) and `OPS-mutants-as-declared-sensor` (162), the two that made a sensor a check before;
+and its line of the index in `docs/adr/README.md`.
 
 ## Acceptance criteria
 
-- [ ] Given the maintainer's choice of point 34, when the session starts, then it proposes the
-  ADR that makes the sensor a check, and the maintainer accepts it before the check is built.
-- [ ] Given a branch whose hand-off names a base other than its merge base with `main`, when the
-  check runs, then it fails and names the reviewed and the actual base.
-- [ ] Given a branch whose head keeps the reviewed tree and base, when the check runs, then it
-  passes.
-- [ ] Given a branch with a commit after the reviewed tree, when the check runs, then it
-  names that commit, so that the case of the hand-off is checked against
-  [NUC-main-only-via-pr §8](../../adr/NUC-main-only-via-pr.md).
-- [ ] Given the change, when `nuc gate` runs, then it passes.
+- [ ] Given the maintainer's choice of point 34, when the session proposes the ADR that makes
+  the sensor a check, then the ADR decides, each in a clause of its own:
+  - that the check fails where the hand-off names a base other than the branch's merge base
+    with `main`, and names the reviewed and the actual base;
+  - what the check does where a commit follows the reviewed tree: it names that commit, so
+    that the case of the hand-off is checked against
+    [NUC-main-only-via-pr §8](../../adr/NUC-main-only-via-pr.md), and the ADR says whether
+    it fails on it;
+  - where the check runs, in CI on the pull request or in the local `nuc gate` as well, and what
+    it does on a branch that has no hand-off commit yet.
+- [ ] Given the proposed ADR, when the maintainer has reviewed it, then the hand-off names
+  the commit of ADRs the maintainer agreed to, and the ADR stays proposed; or the session
+  hands off with the maintainer's objection, and nothing lands.
+- [ ] Given the change, when `nuc check` and `nuc gate` run, then both pass.
 
 ## Read first
 
-- Touches: `docs/adr/` (the proposed ADR), `nuc.toml`, `scripts/` (a check of the project's own
-  and its self-test).
-- The ADRs that bind the paths, by `nuc sense binding-adrs --compact` with a `--path` for each;
+- Touches: `docs/adr/` (the proposed ADR and its line of `docs/adr/README.md`).
+- The ADRs that bind the path, by `nuc sense binding-adrs --compact --path docs/adr`;
   NUC-main-only-via-pr §2 and §8, NUC-checks-run-by-nuc §2 and §4, and
   DEV-agent-harness-of-three, the harness ADR.
 - `CONTRIBUTING.md`, *Integration branches*, step 7, on what `nuc branch ready` rebases.
@@ -61,6 +77,7 @@ proposed ADR the maintainer accepts, that fails a pull request whose head no lon
 - `docs/adr/DEV-agents-merge-bound-green-branches.md`, rejected on 2026-12-30, whose clause 2
   made the report of `nuc sense review-binding` a condition of the merge: context for the
   maintainer's choice and for the new ADR.
+- The skill `propose-adr`.
 
 ## Blocked by
 

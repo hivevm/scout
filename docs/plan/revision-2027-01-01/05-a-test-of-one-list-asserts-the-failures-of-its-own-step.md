@@ -30,8 +30,14 @@ list a cut leaves incomplete"), keep the whole set.
 The maintainer decided on 2027-01-01 (point 35 of the decisions) that the convention "A test of
 one list asserts the failures of its own step" lands with the revision, and that this ticket may
 narrow the existing tests of main that assert every failure of a batch, each only to the failures
-of the steps its rule decides, except the tests of clause 21. The ticket waits for ticket 01 of
-this revision, whose walk of the cuts pins what the whole sets pinned before they narrow.
+of the steps its rule decides, except the tests of clause 21. The ticket waits for tickets 01 and
+08 of this revision, whose walk of the cuts pins what the whole sets pinned before they narrow,
+`crates/adapter-snmp/tests/aggregates.rs` included.
+
+The estimate is about 200 changed lines, all in the tests: the six files hold 61 calls of
+`failures`, of which about 30 assert the failures of a cut, each narrowed by about 6 lines
+counted as removed and added; and a helper of `crates/adapter-snmp/tests/support/` that gives
+the failures of one step, about 15.
 
 ## Acceptance criteria
 
@@ -61,13 +67,15 @@ this revision, whose walk of the cuts pins what the whole sets pinned before the
 ## Blocked by
 
 - docs/plan/revision-2027-01-01/01-a-cut-of-any-bridge-table-leaves-each-list-it-feeds-incomplete.md
+- docs/plan/revision-2027-01-01/08-the-walk-of-the-cuts-reaches-the-aggregate-ports.md
 
 ## Mode
 
 unattended, since the maintainer approved the change of these tests of main in advance (point
 35):
 
-- the tests of criteria 3 and 4 decide it, beside the walk of ticket 01, which stays unchanged;
+- the tests of criteria 3 and 4 decide it, beside the walk of tickets 01 and 08, which stays
+  unchanged;
 - a wrong result costs one revert of the changed tests;
 - it touches no credential code and no path the harness ADR keeps with the human;
 - the reader with a failure of a new step, and the mutants sensor, prove it right;

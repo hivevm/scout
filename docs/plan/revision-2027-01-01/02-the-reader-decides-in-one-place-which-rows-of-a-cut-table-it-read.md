@@ -40,11 +40,27 @@ After this ticket:
 - the aggregate step takes the interface table's types and cut as an argument, not as fields of
   `Query`.
 
+The estimate is about 360 changed lines, within the 400 of
+[NUC-large-work-is-planned §3](../../adr/NUC-large-work-is-planned.md), with little to spare:
+
+- the move of `bridge` and its doc comment out of `forwarding.rs` into the module of the
+  bridge's tables, rewritten on the way, about 105 removed and 95 added;
+- `read.rs`: the answer of `Table` whether a row was read, the one function of a list's cut, and
+  the two fields of `Query` gone, about 50;
+- `vlans.rs`, `bridge_ports.rs`, `aggregates.rs`, and `spanning_tree.rs`: each list asks its
+  tables, about 90 together;
+- `lib.rs`, the module documentation, and the entry of `adapter-snmp` in
+  `docs/ARCHITECTURE.md`, about 20.
+
+A session whose diff passes the limit names it in the doubts of its hand-off, as clause 3
+says; the move and the refactor are not cut apart, since the move alone would leave
+`forwarding.rs` and the new module each holding a half of the rule this ticket makes one.
+
 Nothing the reader sends changes: no observation, no failure, and no request.
 
 ## Acceptance criteria
 
-- [ ] Given the tests of `crates/adapter-snmp/tests/` and the test of ticket 01 of this
+- [ ] Given the tests of `crates/adapter-snmp/tests/` and the walk of tickets 01 and 08 of this
   revision, when they run after the change, then each passes unchanged.
 - [ ] Given the change, when `git grep -n` runs over `crates/adapter-snmp/src` with the pattern
   `"names_cut\|current_cut\|vlans_cut\|interfaces_cut\|aggregate_interfaces"`, then it finds
@@ -76,12 +92,13 @@ Nothing the reader sends changes: no observation, no failure, and no request.
 ## Blocked by
 
 - docs/plan/revision-2027-01-01/01-a-cut-of-any-bridge-table-leaves-each-list-it-feeds-incomplete.md
+- docs/plan/revision-2027-01-01/08-the-walk-of-the-cuts-reaches-the-aggregate-ports.md
 
 ## Mode
 
 unattended:
 
-- the tests of main and the test of ticket 01 decide it, each unchanged;
+- the tests of main and the walk of tickets 01 and 08 decide it, each unchanged;
 - a wrong result costs one revert, since the change sends nothing new;
 - it touches no credential code and no path the harness ADR keeps with the human;
 - a test that fails, or a mutant the old tests caught that now survives, shows a wrong result;

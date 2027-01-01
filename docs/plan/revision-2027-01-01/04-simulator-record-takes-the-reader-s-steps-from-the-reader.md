@@ -24,6 +24,10 @@ step that the list lacks fails a test of the reader, not a recording on the day 
 The kinds stay as they are: `simulator record` decides per kind what it makes up, a choice that
 stays by hand.
 
+The estimate is about 100 changed lines: the list of the steps behind the feature `simulator`
+and the constants it names, about 35 over `lib.rs` and the modules that name a step; `STEPS` of
+`recording.rs`, about 15; the test of criterion 1, about 50.
+
 ## Acceptance criteria
 
 - [ ] Given the reader, when its failures of every step are sent in the tests of
