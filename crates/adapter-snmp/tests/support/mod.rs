@@ -168,6 +168,15 @@ impl Agent {
         objects: Objects,
         stall: impl Fn(&[u32]) -> bool + Send + Sync + 'static,
     ) -> Self {
+        Self::serving(objects, stall, &USERS)
+    }
+
+    /// The same, with the community and these users alone.
+    fn serving(
+        objects: Objects,
+        stall: impl Fn(&[u32]) -> bool + Send + Sync + 'static,
+        users: &[(&str, Digest, Cipher)],
+    ) -> Self {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -195,7 +204,7 @@ impl Agent {
             for prefix in SUBTREES.into_iter().chain([LAG_MIB]) {
                 builder = builder.read_handler(Oid::from_slice(prefix), Arc::clone(&handler) as _);
             }
-            for (user, digest, cipher) in USERS {
+            for &(user, digest, cipher) in users {
                 let user = UsmUser::new(user.as_bytes().to_vec())
                     .auth_priv(
                         auth_protocol(digest),
@@ -436,10 +445,11 @@ pub struct Cut {
 }
 
 /// A query of an agent of the objects whose GetNext or GetBulk after the object `after` stays
-/// unanswered: one row per request, the timeout of 300 ms of the cut tests, and no retry.
+/// unanswered: one row per request, the timeout of 300 ms of the cut tests, and no retry. The
+/// agent has no user, whose keys would take most of the query's time to derive.
 pub fn dispatch_cut(objects: Objects, after: Vec<u32>) -> Cut {
     let stalled = after.clone();
-    let agent = Agent::stalling(objects.clone(), move |oid| oid == stalled.as_slice());
+    let agent = Agent::serving(objects.clone(), move |oid| oid == stalled.as_slice(), &[]);
     let state = tempfile::tempdir().unwrap();
     let batch = agent
         .collector_with(&state, Rates::default(), |s| {
