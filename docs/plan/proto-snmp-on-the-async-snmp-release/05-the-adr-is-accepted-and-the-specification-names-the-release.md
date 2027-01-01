@@ -9,7 +9,7 @@
 
 ## What to build
 
-The maintainer accepts `API-snmp-through-proto-snmp-on-the-release` by section 5 of the skill
+The maintainer accepts `API-proto-snmp-on-the-release` by section 5 of the skill
 `propose-adr`, and lands the reworded assumption of the specification in the same change:
 
 - the new ADR flips to accepted, and API-snmp-through-proto-snmp to superseded by it, in their
@@ -51,7 +51,7 @@ A finding after the acceptance needs a further ADR, not a revision (decision 13)
 
 ## Read first
 
-- Touches: `docs/adr/API-snmp-through-proto-snmp-on-the-release.md`,
+- Touches: `docs/adr/API-proto-snmp-on-the-release.md`,
   `docs/adr/API-snmp-through-proto-snmp.md`, `docs/adr/README.md`, `docs/SPECIFICATION.md`
   (*Assumptions*, reused crates), and every file outside `docs/adr/` that cites the old ADR,
   which `git grep -l API-snmp-through-proto-snmp` lists.

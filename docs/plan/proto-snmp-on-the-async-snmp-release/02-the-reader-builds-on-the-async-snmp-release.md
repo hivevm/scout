@@ -8,7 +8,7 @@
 ## What to build
 
 The SNMP reader builds on `proto-snmp` of IMEdge's `main` and on the async-snmp 0.20.2 release
-from crates.io, as the proposed ADR `API-snmp-through-proto-snmp-on-the-release` decides, and
+from crates.io, as the proposed ADR `API-proto-snmp-on-the-release` decides, and
 reads what it read before.
 
 - The pin of `proto-snmp` moves to the head of IMEdge's `main` when this ticket starts, read with
@@ -84,7 +84,7 @@ reads what it read before.
   `crates/adapter-snmp/tests/` (the support module, `des_padding.rs`, each file that names
   async-snmp, a new test file), `crates/app/tests/architecture.rs`, `NOTICE`, `deny.toml`,
   `docs/ARCHITECTURE.md`. The ADRs that bind them, by `nuc sense binding-adrs --compact` with a
-  `--path` for each, the proposed `API-snmp-through-proto-snmp-on-the-release` among them.
+  `--path` for each, the proposed `API-proto-snmp-on-the-release` among them.
 - The spec, *Implementation decisions*, for what the planning session read in 0.20.2.
 - IMEdge at the pinned commit, read with `gh`: `crates/proto-snmp/tests/des_padding.rs`,
   `crates/imedge-adapter-snmp/tests/common/agent.rs`, `crates/proto-snmp/LICENSE`.

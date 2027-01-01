@@ -95,7 +95,7 @@ from the library's errors.
 
 ## Implementation decisions
 
-- **The rules of the build** are the superseding ADR `API-snmp-through-proto-snmp-on-the-release`,
+- **The rules of the build** are the superseding ADR `API-proto-snmp-on-the-release`,
   which ticket 01 proposed (#206). Its clauses, as the maintainer answered:
   - only the reader names the SNMP libraries, as before;
   - `proto-snmp` by git from IMEdge, pinned by rev to a commit of IMEdge's `main` that holds the
@@ -180,7 +180,7 @@ from the library's errors.
 
 ## ADR impact
 
-- **New:** `API-snmp-through-proto-snmp-on-the-release`, proposed by ticket 01 (#206) and
+- **New:** `API-proto-snmp-on-the-release`, proposed by ticket 01 (#206) and
   superseding API-snmp-through-proto-snmp, whose clause 8 asks for it. Ticket 02 implements it while
   it is proposed. Ticket 05 is its acceptance, after tickets 03 and 04 and with the specification
   change of decision 7, which only the maintainer decides (decision 13). From the merge of ticket 02
