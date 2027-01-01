@@ -77,7 +77,6 @@ We will fail a pull request whose hand-off commit no longer binds its head, by a
    request. The check must read a pull request only in that run.
    - Every other run includes the git hooks and a local `nuc gate`.
    - In every other run, the check must say in one line that it reads no pull request, and pass.
-   - A session may run it by hand on a base and a head it names.
 8. **Fail closed.** The check must fail where it cannot read the report.
    - This covers a missing `nuc`, an exit of the sensor other than 0, and a verdict or a finding
      it does not know.
