@@ -126,7 +126,7 @@ We will fail a pull request whose hand-off commit no longer binds its head, by a
   a binding hand-off: it compares the trailer with the merge base, not with the base it is given.
 - `nuc sense review-binding --require`: nuc 0.16.14 answers with its usage and exit 2.
 - The hand-off commits `2355dcc7` (#193), `4620af6c` (#191), `ecaebcdb` (#221), and those of
-  #223, #224, and #226, read on 2027-01-01.
+  #222, #223, #224, and #226, read on 2027-01-01.
 - `.github/workflows/checks.yml`: the gate step hands the checks the base and the head of a pull
   request, and the checkout fetches the whole history.
 - `CONTRIBUTING.md`, *Integration branches*, step 7: `nuc branch ready` rebases the branch onto
