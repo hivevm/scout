@@ -232,7 +232,9 @@ followed as a management address.
   <https://www.rfc-editor.org/rfc/rfc5643.txt>: root `1.3.6.1.2.1.191`; `ospfv3RouterId`, an
   Unsigned32; `ospfv3NbrTable` indexed by `ospfv3NbrIfIndex`, `ospfv3NbrIfInstId`, and
   `ospfv3NbrRtrId`; `ospfv3NbrAddress`, the neighbour's IPv6 address on the local link;
-  `ospfv3NbrState` with the same eight states.
+  `ospfv3NbrState` with the same eight states. `ospfv3NbrAddressType` expects only IPv6 addresses
+  without a zone index. The zone bullet of clause 12 is a rule for what the MIB excludes, as
+  API-bridge-and-resolution-entries has one.
 - RFC 4273, *Definitions of Managed Objects for BGP-4* (BGP4-MIB),
   <https://www.rfc-editor.org/rfc/rfc4273.txt>: root `1.3.6.1.2.1.15`; `bgpLocalAs`, Integer32
   (0..65535); `bgpIdentifier`; `bgpPeerTable` indexed by `bgpPeerRemoteAddr`, an IpAddress;
