@@ -572,9 +572,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([OPS-rust-toolchain-gated-by-nuc](adr/OPS-rust-toolchain-gated-by-nuc.md)). It alone may
   depend on libfuzzer-sys. Their seeds, and each input a run failed on, live under
   `crates/adapter-snmp/tests/fuzz/<target>/`, where a regular test replays them.
-  The BER decoding of an SNMP answer, by the async-snmp release, is to be fuzzed in IMEdge, not
-  here (maintainer, 2026-12-24). IMEdge held no such target at its commit 212aaa4 of 2026-12-24,
-  so Q-8 is not measured for that parser until IMEdge has one. The seventh item of the list "The
+  The BER decoding of an SNMP answer, by the async-snmp release, is not fuzzed here; the
+  maintainer left it to IMEdge on 2026-12-24, when IMEdge held the copy. IMEdge held no such
+  target at its commit 212aaa4 of 2026-12-24, so Q-8 is not measured for that parser until
+  IMEdge has one. The seventh item of the list "The
   choices this ADR carries over" in the *Context* of OPS-rust-toolchain-gated-by-nuc, "What the
   targets reach", still names IMEdge's copy and is stale since
   [API-proto-snmp-on-the-release](adr/API-proto-snmp-on-the-release.md); the next design revision
