@@ -100,6 +100,7 @@ followed as a management address.
 7. The reader must read `ospfNbrState` of `ospfNbrTable` of OSPF-MIB on every device.
    - It must read `ospfNbrRtrId` and the scalar `ospfRouterId` only where that column has a row.
    - It must take `address` from the index `ospfNbrIpAddr`.
+   - It must take `router_id` from `ospfNbrRtrId` and `local_router_id` from `ospfRouterId`.
    - Where the index `ospfNbrAddressLessIndex` is not zero, it must take `interface_index` from it.
    - Where that index is zero, it must take `interface_index` from clause 8.
 8. The local interface of a numbered OSPF neighbour is the one interface whose address of the same
@@ -112,11 +113,15 @@ followed as a management address.
      row.
    - It must take `interface_index` from the index `ospfv3NbrIfIndex`.
    - It must take `router_id` from the index `ospfv3NbrRtrId`.
+   - It must take `address` from `ospfv3NbrAddress` and `local_router_id` from `ospfv3RouterId`.
    - It must write an OSPFv3 router ID as the four octets of its value, most significant first.
 10. The reader must read `bgpPeerState` of `bgpPeerTable` of BGP4-MIB on every device.
     - It must read `bgpPeerIdentifier`, `bgpPeerLocalAddr`, `bgpPeerRemoteAs`, and the scalars
       `bgpLocalAs` and `bgpIdentifier` only where that column has a row.
     - It must take `address` from the index `bgpPeerRemoteAddr`.
+    - It must take `router_id` from `bgpPeerIdentifier`, `local_address` from `bgpPeerLocalAddr`,
+      `remote_as` from `bgpPeerRemoteAs`, `local_as` from `bgpLocalAs`, and `local_router_id`
+      from `bgpIdentifier`.
     - It must set `interface_index` to 0.
 11. The reader must send `state` as the MIB's own name of the value:
     - for OSPF and OSPFv3, `down`, `attempt`, `init`, `twoWay`, `exchangeStart`, `exchange`,
