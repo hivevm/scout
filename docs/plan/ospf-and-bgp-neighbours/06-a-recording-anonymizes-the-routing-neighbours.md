@@ -15,7 +15,7 @@ implements API-routing-neighbours, clause 17:
 - each `router_id` and `local_router_id` is made up in the same way, the same value by the same
   made-up one throughout;
 - each AS number is made up within the ranges of RFC 5398, the same number by the same made-up
-  one throughout, and 0 stays 0;
+  one throughout, and 0 stays 0; more AS numbers than 64496 to 64511 hold are refused;
 - the protocol, the interface index, and the state stay as the device answered them;
 - the anonymizer still fails on a kind it does not know.
 
@@ -35,6 +35,9 @@ too. The size is about 230 lines with this file's deletion.
       the same made-up value.
 - [ ] Given the protocol, the interface index, and the state, when anonymized, then each stays as
       given.
+- [ ] Given seventeen AS numbers other than 0, when anonymized, then the anonymizer refuses them,
+      since 64496 to 64511 hold sixteen, as it refuses more IPv4 addresses than it makes up
+      (clause 17).
 - [ ] Given a recording with routing neighbours, when the check for real-looking data reads it,
       then it reports nothing, as `the_check_finds_real_looking_data_and_anonymizing_leaves_none`
       decides for the other kinds.
@@ -61,7 +64,7 @@ too. The size is about 230 lines with this file's deletion.
 
 unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 5, a diff and `nuc gate` the last.
+- Tests decide criteria 1 to 6, a diff and `nuc gate` the last.
 - The scope is the anonymizer of one crate and its tests. A wrong result costs one revert.
 - It changes no ADR, not the specification, and no recording, and touches no credential code
   (DEV-agent-harness-of-three §1 and §11). One open ticket, worked in sequence.
