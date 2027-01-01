@@ -23,7 +23,7 @@ merged four times out of twelve:
   review saw the base `82568dcf` or `44ae597f`; the head stood on `b8f50740` or `a832839f`. No
   review read the new base.
 - #193: the commit `2b1a499f` follows the reviewed tree. The hand-off describes the fixes as the
-  reviewer's wording and names no commit. The commit also renamed a test and added a line of its
+  reviewer's wording and names no commit. The commit renamed a test and added a line of its
   fixture.
 - #191: no commit of the branch has the reviewed tree. The hand-off says the fixes take the
   reviewer's wording; they also added citations and a rewrap.
