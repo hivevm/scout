@@ -16,7 +16,8 @@ implements API-routing-neighbours, clause 24:
 - Discovery reads the observations of `routing.neighbor/1` of the run's targets beside the
   neighbour reports. Each is a report with the one address `address`, one hop beyond its reporter,
   by the same rules as a management address: the allowed ranges, the exclusions, the hop limit,
-  one job per device, and the address that names no device dropped.
+  one job per address, and the address that names no device dropped. A router is queried once per
+  address its neighbours name (the ADR's *Consequences*).
 - It reads no other field of the kind, and no protocol name (Q-4).
 - The entry of `mod-discovery` in `docs/ARCHITECTURE.md` names the routing neighbour beside the
   reported neighbour.
@@ -38,6 +39,9 @@ The size is about 260 lines with this file's deletion.
 - [ ] Given a hop limit of 0, when discovery yields the targets, then no routing neighbour is
       followed. Given a routing neighbour whose address a neighbour report names too, then one job
       names it.
+- [ ] Given two targets that each report the same router as a routing neighbour under another
+      address in the allowed ranges, when discovery yields the targets, then one job names each
+      address, as for two neighbour reports that share no address. The test is a pin.
 - [ ] Given a run over two agents of the simulator, each a router that names the other as an OSPF
       neighbour and neither serving LLDP, when the run starts from the first alone, then both are
       done, and the second is queried once. A test in `crates/app/tests/run.rs` cites the ADR and
@@ -68,7 +72,7 @@ The size is about 260 lines with this file's deletion.
 
 unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 6, a diff and `nuc gate` the last.
+- Tests decide criteria 1 to 7, a diff and `nuc gate` the last.
 - The scope is the targets of a run in one domain module. A wrong result costs one revert.
 - It changes no ADR and not the specification, which ticket 09 has changed before it. A followed
   address takes the credentials of its scope by the existing path, so it touches no credential code
