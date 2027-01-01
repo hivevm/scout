@@ -28,8 +28,9 @@ reads what it read before.
 - `NOTICE` drops its async-snmp entry and names the new commit (decision 6). `deny.toml` gives the
   git source its new reason.
 - `docs/ARCHITECTURE.md` names the release instead of IMEdge's copy, in the entry of
-  `adapter-snmp` and in that of the fuzz targets, where it names clause 7 of
-  OPS-rust-toolchain-gated-by-nuc as stale (decision 8).
+  `adapter-snmp` and in that of the fuzz targets, where it names as stale the seventh item of the
+  list "The choices this ADR carries over" in the *Context* of OPS-rust-toolchain-gated-by-nuc,
+  "What the targets reach" (decisions 8 and 18).
 - The v3 pace stays as it is: the planning session read the engine cache of 0.20.2, and the spec
   says why its premises hold. `ENGINE_KNOWN_FOR`, `MOST_ENGINES`, and `Engines` do not change. A
   comment of them that names the library's behaviour may cite 0.20.2.
