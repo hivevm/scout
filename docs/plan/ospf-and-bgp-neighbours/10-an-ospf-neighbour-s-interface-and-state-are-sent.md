@@ -1,9 +1,9 @@
 # Ticket: An OSPF neighbour's local interface is sent, and no state or row is guessed
 
-<!-- Cut from docs/plan/ospf-and-bgp-neighbours/spec.md on 2027-01-01. The rules of clause 7 that
-     ticket 01 leaves out to stay within the limit: the local interface, by the index or by the
-     prefix, the state no MIB names, and the row cut in a later column. Every value here is a
-     documentation value. -->
+<!-- Cut from docs/plan/ospf-and-bgp-neighbours/spec.md on 2027-01-01. The rule of clause 7 that
+     ticket 01 leaves out: the local interface, by the index or by the prefix. It pins the state no
+     MIB names, the row cut in a later column, and the router ID of another length, which ticket
+     01 builds. Every value here is a documentation value. -->
 
 ## What to build
 
@@ -16,9 +16,9 @@ clauses 6, 7, 8, 11, and 12 for the OSPF reading of ticket 01:
 - A numbered neighbour takes the one interface whose address of the same query holds the
   neighbour's address within its prefix. Where none or more than one does, or where the addresses
   of the query are not a complete list, it takes 0 (clause 8).
-- A state the MIB does not name is sent as `other` (clause 11).
-- A row that a cut in `ospfNbrRtrId` did not reach is not sent (clause 6).
-- A router ID of another length than four octets is sent empty (clause 12).
+- Ticket 01 builds three rules, and this ticket adds their tests as pins: a state the MIB does
+  not name is sent as `other` (clause 11), a row that a cut in `ospfNbrRtrId` did not reach is not
+  sent (clause 6), and a router ID of another length than four octets is sent empty (clause 12).
 - The entry of `adapter-snmp` in `docs/ARCHITECTURE.md` names the rule of the prefix and its known
   limit.
 
@@ -35,9 +35,14 @@ The size is about 300 lines with this file's deletion.
       `interface_index` 0 (clause 8).
 - [ ] Given a neighbour whose `ospfNbrAddressLessIndex` is 5, when read, then it is sent with
       `interface_index` 5 (clause 7).
-- [ ] Given a state value the MIB does not name, when read, then it is sent as `other` (clause 11).
-- [ ] Given an agent that stops answering inside `ospfNbrRtrId`, when read, then no row whose router
-      ID was not read is sent, and the list is incomplete (clause 6).
+- [ ] Given each of the eight states and a value the MIB does not name, when read, then each
+      is sent by its name and the last as `other`. A pin: the hand-off names the edit to the
+      reading that makes it fail (clause 11).
+- [ ] Given an agent that stops answering inside `ospfNbrRtrId`, when read, then no row whose
+      router ID was not read is sent, and the list is incomplete. A pin, in the same way
+      (clause 6).
+- [ ] Given a neighbour whose `ospfNbrRtrId` is not four octets, when read, then it is sent
+      with `router_id` empty. A pin, in the same way (clause 12).
 - [ ] Given the change, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md` shows
       nothing, `git diff <base>...HEAD -- crates/*/tests/` removes no line, and `nuc gate` passes.
 
@@ -61,7 +66,7 @@ The size is about 300 lines with this file's deletion.
 
 unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 5, a diff and `nuc gate` the last.
+- Tests decide criteria 1 to 6, a diff and `nuc gate` the last.
 - The scope is one reading of the adapter. A wrong result costs one revert.
 - It changes no ADR, not the specification, and not the store, and touches no credential code
   (DEV-agent-harness-of-three §1 and §11). One open ticket, worked in sequence.

@@ -33,8 +33,10 @@ The size is about 370 lines with this file's deletion.
 - [ ] Given an agent that stops answering inside `ospfv3NbrTable`, when read, then the OSPFv3 list
       is incomplete with a `collect.failure/1` of its step that says the target answered, and
       given a cut in `ospfv3NbrAddress`, no row whose address was not read is sent (clauses 5, 6).
-- [ ] Given a neighbour address of another length than an IPv6 address, when read, then it is sent
-      with `address` empty (clause 12).
+- [ ] Given a neighbour address of another length than an IPv6 address with or without a zone,
+      when read, then it is sent with `address` empty (clause 12).
+- [ ] Given a neighbour address of the type IPv6 with a zone, when read, then `address` is
+      the address without its zone (clause 12).
 - [ ] Given the change, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md` shows
       nothing, `git diff <base>...HEAD -- crates/*/tests/` removes no line, and `nuc gate` passes.
 
@@ -59,7 +61,7 @@ The size is about 370 lines with this file's deletion.
 
 unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 4, a diff and `nuc gate` the last.
+- Tests decide criteria 1 to 5, a diff and `nuc gate` the last.
 - The scope is one reading of the adapter and its agent. A wrong result costs one revert.
 - It changes no ADR, not the specification, and not the store, and touches no credential code
   (DEV-agent-harness-of-three §1 and §11). One open ticket, worked in sequence.

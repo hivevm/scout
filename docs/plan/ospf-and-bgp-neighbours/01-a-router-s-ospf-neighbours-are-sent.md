@@ -20,7 +20,9 @@ and 21, through the kind, the reader, and the agents:
 - The reader reads `ospfNbrState` on every device, and `ospfNbrRtrId` and `ospfRouterId` only
   where it has a row (clause 7). It sends `protocol` `ospf`, `address` from the index, and the
   state by the MIB's name (clause 11). It sends `interface_index` 0; ticket 10 adds the local
-  interface, the states' `other`, and the row cut in a later column.
+  interface. From the start it decides the rows of a cut table in the reader's one place
+  (clause 6), sends a state the MIB does not name as `other` (clause 11), and sends a router ID
+  of another length empty (clause 12). Ticket 10 adds the tests of these three as pins.
 - The reader's new step joins its list of steps.
 - `ADAPTER_NAMES` of the architecture test gains `ospf` and `bgp` (clause 21, decision 9).
 - The entry of `adapter-snmp` in `docs/ARCHITECTURE.md` names the OSPF neighbour table.
