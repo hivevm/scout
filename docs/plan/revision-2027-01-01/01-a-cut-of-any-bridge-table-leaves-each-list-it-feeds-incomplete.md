@@ -24,10 +24,25 @@ status it never read, a cut before the port lists, a cut interface table that ga
 aggregate list, and a map cut before the root port. Each took a round of review, and four of them
 a decision of the maintainer.
 
-After this ticket one test walks the cuts instead. For each table and column the reader reads for
-these five lists, and for a cut after each row of a fixture of the simulator's agents, it checks
-clause 21 against what the reader sends. A later list that reads a bridge table joins the test by
-one line of its table of columns.
+After this ticket one test walks the cuts instead, over the tables of the bridge. For each
+column the reader reads for four of the lists, the forwarding entries, the VLANs, the bridge
+ports, and the spanning tree, and for a cut after each row of a fixture of the simulator's
+agents, it checks clause 21 against what the reader sends. A later list that reads a bridge
+table joins the test by one line of its table of columns.
+
+This ticket is the tracer bullet of the walk. Ticket 08 of this revision extends it to the
+aggregate ports: the interface table, `dot3adAggPortTable`, `ifStackTable`, and a second device.
+The walk over all five lists was estimated at about 500 changed lines, above the 400 of
+[NUC-large-work-is-planned §3](../../adr/NUC-large-work-is-planned.md). This ticket's estimate
+is about 340 lines, all in the new test file:
+
+- the doc comment and the OIDs of the 14 columns, about 55;
+- the fixture of one bridge, about 60;
+- the table of columns with the lists each feeds, and the rule of which lists a cut leaves
+  incomplete, about 60;
+- the walk and its assertions of the failures and of completeness, about 50;
+- the rows read of each entry of the four lists, and the VLAN cut, about 95;
+- a helper shared with ticket 08 in `crates/adapter-snmp/tests/support/`, about 20.
 
 The maintainer decided on 2027-01-01 (point 37 of the decisions) that the test holds two cases as
 they stand. It expects the complete spanning tree of a `dot1dStpPortState` cut after its first row
@@ -42,16 +57,12 @@ The test changes no code of the reader. Where it finds a cut the reader handles 
 
 ## Acceptance criteria
 
-- [ ] Given the agents of the simulator serving a bridge with two VLANs, one trunk, one
-  aggregate of two ports in `dot3adAggPortTable`, and a spanning tree, and a second device
-  that shows the same aggregate in `ifStackTable` alone, when the test cuts each column the
-  reader reads for the five lists after each of its rows, then for every cut each list that
-  clause 21 leaves incomplete sends a failure of its own step, and every other list is
-  complete and sends none. Two rules decide which lists a cut leaves incomplete beyond the
-  tables a list reads:
-  - the spanning tree reads `dot1dStpPortState` only for whether it has a row, so a cut after
-    its first row leaves the spanning tree complete;
-  - the interface table feeds the aggregate ports only where `dot3adAggPortTable` has no row.
+- [ ] Given the agents of the simulator serving a bridge with two VLANs, one trunk, and a
+  spanning tree, when the test cuts each column the reader reads for the forwarding entries,
+  the VLANs, the bridge ports, and the spanning tree after each of its rows, then for every cut
+  each list that clause 21 leaves incomplete sends a failure of its own step, and every other
+  list is complete and sends none. The spanning tree reads `dot1dStpPortState` only for whether
+  it has a row, so a cut after its first row leaves the spanning tree complete.
 - [ ] Given the same cuts, when the reader sends an entry of an incomplete list, then the test
   finds each of the entry's rows of the cut table among the rows the agent answered before the
   cut. A forwarding entry whose later column the cut did not reach is outside this criterion: the
@@ -60,7 +71,7 @@ The test changes no code of the reader. Where it finds a cut the reader handles 
 - [ ] Given a cut of any VLAN table, when the reader sends its lists, then it sends no bridge
   port.
 - [ ] Given the test with the rule of one list taken out, such as the filter of the rows read in
-  `crates/adapter-snmp/src/aggregates.rs`, when it runs, then it fails; the hand-off names the
+  `crates/adapter-snmp/src/bridge_ports.rs`, when it runs, then it fails; the hand-off names the
   rule taken out and the case that failed.
 - [ ] Given the change, when `nuc gate` runs, then it passes, and the time the test adds stays
   within ten seconds of the gate's run before it.
@@ -73,7 +84,7 @@ The test changes no code of the reader. Where it finds a cut the reader handles 
 - `docs/CONVENTIONS.md`: "A test's oracle is its own" and "A test decides by what it sees, never
   by the clock".
 - The golden path: the cut tests of `crates/adapter-snmp/tests/bridge_ports.rs` and
-  `crates/adapter-snmp/tests/aggregates.rs`, and the stalling agent of
+  `crates/adapter-snmp/tests/spanning_tree.rs`, and the stalling agent of
   `crates/adapter-snmp/tests/support/`.
 
 ## Blocked by

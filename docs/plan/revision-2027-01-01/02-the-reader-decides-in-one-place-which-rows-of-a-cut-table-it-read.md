@@ -44,7 +44,7 @@ Nothing the reader sends changes: no observation, no failure, and no request.
 
 ## Acceptance criteria
 
-- [ ] Given the tests of `crates/adapter-snmp/tests/` and the test of ticket 01 of this
+- [ ] Given the tests of `crates/adapter-snmp/tests/` and the walk of tickets 01 and 08 of this
   revision, when they run after the change, then each passes unchanged.
 - [ ] Given the change, when `git grep -n` runs over `crates/adapter-snmp/src` with the pattern
   `"names_cut\|current_cut\|vlans_cut\|interfaces_cut\|aggregate_interfaces"`, then it finds
@@ -76,12 +76,13 @@ Nothing the reader sends changes: no observation, no failure, and no request.
 ## Blocked by
 
 - docs/plan/revision-2027-01-01/01-a-cut-of-any-bridge-table-leaves-each-list-it-feeds-incomplete.md
+- docs/plan/revision-2027-01-01/08-the-walk-of-the-cuts-reaches-the-aggregate-ports.md
 
 ## Mode
 
 unattended:
 
-- the tests of main and the test of ticket 01 decide it, each unchanged;
+- the tests of main and the walk of tickets 01 and 08 decide it, each unchanged;
 - a wrong result costs one revert, since the change sends nothing new;
 - it touches no credential code and no path the harness ADR keeps with the human;
 - a test that fails, or a mutant the old tests caught that now survives, shows a wrong result;
