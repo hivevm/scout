@@ -36,9 +36,9 @@ read before.
   The old ADR stays accepted; ticket 05 moves the citations that remain.
 
 This must stay one ticket: once the patch goes, the architecture test fails, the test agents on
-0.18.1 do not compile on 0.20.2, and clause 7 of the ADR moves the pin and `NOTICE` in one
-commit. The estimate, read at `main` 5c5f2db7 and in IMEdge from `163a4ede` to `7c7c62a7`, is
-about 390 changed lines without `Cargo.lock`:
+0.18.1 do not compile on 0.20.2, and clause 7 of `API-proto-snmp-on-the-release` moves the pin
+and `NOTICE` in one commit. The estimate, read at `main` 5c5f2db7 and in IMEdge from `163a4ede`
+to `7c7c62a7`, is about 390 changed lines without `Cargo.lock`:
 
 - `crates/app/tests/architecture.rs` about 140: the check of the patch and its tests replaced, the
   requirement made exact, six `Verifies:` lines;
@@ -47,7 +47,7 @@ about 390 changed lines without `Cargo.lock`:
   their comments), which the reader's module does not have;
 - the other test files about 15, as IMEdge's padding test moved in comments alone;
 - `NOTICE` 22, `docs/ARCHITECTURE.md` 10, the manifests and `deny.toml` 15, comments of `src/` 6;
-- the deletion of this file, 120.
+- the deletion of this file, 119.
 
 ## Acceptance criteria
 
@@ -60,8 +60,7 @@ about 390 changed lines without `Cargo.lock`:
 - [ ] Given the architecture test, when it runs on the workspace, then each of its rules of the
       build passes, and for each a test that hands the check a violation sees it fail: a patch of
       async-snmp under its name, a dev-dependency requirement that is not exact, and a normal or
-      build dependency on async-snmp. Each cites the successor
-      ADR.
+      build dependency on async-snmp. Each cites the successor ADR.
 - [ ] Given a responder that answers a DES and a 3DES query with a whole block of padding after a
       scoped PDU a multiple of eight octets long, when the reader queries it, then it reads both
       answers into observations.
