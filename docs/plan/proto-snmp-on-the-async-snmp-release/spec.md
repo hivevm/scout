@@ -6,8 +6,10 @@
      of the planning round the same day, each by its recommendation; a number in parentheses, such
      as (decision 3), cites that answer. Under decision 3 the planning session read async-snmp at
      its tag v0.20.2 before the tickets were cut; what it found is under *Implementation
-     decisions*, and ticket 01 carries its sources. The maintainer answered the three questions of
-     the plan's review the same day; decisions 12 to 14 cite those answers. -->
+     decisions*, and the ADR of ticket 01 carries its sources. The maintainer answered the three
+     questions of the plan's review the same day; decisions 12 to 14 cite those answers. On
+     2027-01-01 the maintainer asked to recut ticket 02 to the limit of 400 lines of template
+     v0.19.0; tickets 06 and 07 came out of it. -->
 
 ## Problem
 
@@ -95,8 +97,8 @@ from the library's errors.
 
 ## Implementation decisions
 
-- **The rules of the build** are the superseding ADR `API-snmp-through-proto-snmp-on-the-release`,
-  which ticket 01 proposes. Its clauses, as the maintainer answered:
+- **The rules of the build** are the superseding ADR `API-proto-snmp-on-the-release`,
+  which ticket 01 proposed (#206). Its clauses, as the maintainer answered:
   - only the reader names the SNMP libraries, as before;
   - `proto-snmp` by git from IMEdge, pinned by rev to a commit of IMEdge's `main` that holds the
     merge of IMEdge's pull request #77 (decision 1);
@@ -136,13 +138,14 @@ from the library's errors.
     received, with no check of their number, order, or values. So the reader's own checks of a
     column stay what decides an incomplete list.
   - Not read: whether an answer that fails to decode ends as a request error or is dropped and
-    ends as a timeout. Either ends as an incomplete list with a reason; ticket 02's test pins
+    ends as a timeout. Either ends as an incomplete list with a reason; ticket 06's test pins
     which.
 - **The new transitive dependency** `nix`, under MIT, enters through `proto-snmp`'s trap receiver,
   which the reader does not use. The license and source checks decide it.
-- **The fuzzing ADR stays untouched** (decision 8): its clause on IMEdge's copy becomes stale, the
-  new ADR and the architecture overview name it, and a backlog entry takes it to the next design
-  revision.
+- **The fuzzing ADR stays untouched** (decision 8): the seventh item of the list "The choices this
+  ADR carries over" in its *Context*, "What the targets reach", names IMEdge's copy and becomes
+  stale; the new ADR and the architecture overview name it, and a backlog entry takes it to the
+  next design revision.
 - **The architecture overview** names the release instead of the copy, in the entry of the reader
   and in that of the fuzz targets.
 - **The specification's assumption** on the SNMP part is reworded as a drafted change that the
@@ -180,15 +183,15 @@ from the library's errors.
 
 ## ADR impact
 
-- **New:** `API-snmp-through-proto-snmp-on-the-release`, proposed by ticket 01 and superseding
-  API-snmp-through-proto-snmp, whose clause 8 asks for it. Ticket 02 implements it while it is
-  proposed. Ticket 05 is its acceptance, after tickets 03 and 04 and with the specification
-  change of decision 7, which only the maintainer decides (decision 13). From the merge of
-  ticket 02 until then, `main` departs from clauses 3 and 4 of the accepted
-  API-snmp-through-proto-snmp, which ask for the patch and for `=0.18.1`; the maintainer took that
-  with the order (decision 13). A finding of the
-  device or the load test is a revision of the ADR while it is proposed, and a further ADR once
-  it is accepted (decision 13).
+- **New:** `API-proto-snmp-on-the-release`, proposed by ticket 01 (#206) and superseding
+  API-snmp-through-proto-snmp, whose clause 8 asks for it. Ticket 02, the switch, and tickets 06 and
+  07, the tests of the decoding and of the lock file it leaves, implement it while it is proposed.
+  Ticket 05 is its acceptance, after tickets 03, 04, 06, and 07 and with the specification change of
+  decision 7, which only the maintainer decides (decision 13). From the merge of ticket 02 until
+  then, `main` departs from clauses 3 and 4 of the accepted API-snmp-through-proto-snmp, which ask
+  for the patch and for `=0.18.1`; the maintainer took that with the order (decision 13). A finding
+  of the device or the load test is a revision of the ADR while it is proposed, and a further ADR
+  once it is accepted (decision 13).
 - **Bind this work, unchanged:** ARC-ports-and-adapters, ARC-synchronous-core,
   ARC-collector-between-core-and-protocols, OPS-rust-toolchain-gated-by-nuc (the commands of the
   build, and the license and source checks), SEC-credentials-sealed-in-sqlite (the whole client
