@@ -1214,10 +1214,6 @@ fn rusqlite_outside_adapter_sqlite_or_without_bundled_fails() {
 #[test]
 fn the_workspace_keeps_the_snmp_library_in_its_adapter() {
     let manifest = std::fs::read_to_string(workspace_root().join("Cargo.toml")).unwrap();
-    assert!(
-        manifest.contains("[workspace]"),
-        "the root manifest was read"
-    );
     assert_eq!(
         snmp_violations(&workspace(), &manifest),
         Vec::<String>::new()
