@@ -38,7 +38,8 @@ FRRouting serves the three standard tables, how it fills them, and what an idle 
 **Why it passes 400 lines.** The committed recording is one file that `simulator record` writes
 whole, about as long as the Zyxel's of G-11, some 370 lines. With its derive tests and this file's
 deletion the ticket comes to about 550 lines. A recording cannot be cut, and the v3 recording is
-already left out of the commit for the limit.
+already left out of the commit for the limit. The session names the diff's size in the doubts of
+its hand-off ([NUC-large-work-is-planned §3](../../adr/NUC-large-work-is-planned.md)).
 
 ## Acceptance criteria
 

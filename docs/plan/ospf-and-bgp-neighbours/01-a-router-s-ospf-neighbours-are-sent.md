@@ -25,9 +25,13 @@ and 21, through the kind, the reader, and the agents:
 - `ADAPTER_NAMES` of the architecture test gains `ospf` and `bgp` (clause 21, decision 9).
 - The entry of `adapter-snmp` in `docs/ARCHITECTURE.md` names the OSPF neighbour table.
 
-The size is about 390 lines with this file's deletion, at the limit. The cut keeps it there by
-leaving the fields of clause 7 that need their own rules to ticket 10. Where the diff still passes
-400 lines, the session names it in the doubts of its hand-off
+The size is about 480 lines with this file's deletion, past the limit: the kind with its
+schema and recorded bytes about 75, the reading with its columns and its step about 115, the
+agent and its test about 70, the three tests of the reading about 170, the names of the
+architecture test about 35, the overview about 15, and this file 91. It cannot be cut below. A
+tracer bullet is the kind, one reading, and its agent proven together, and none of the three
+is verifiable alone. The fields of clause 7 that need rules of their own are already left to
+ticket 10. The session names the diff's size in the doubts of its hand-off
 ([NUC-large-work-is-planned §3](../../adr/NUC-large-work-is-planned.md)).
 
 ## Acceptance criteria
