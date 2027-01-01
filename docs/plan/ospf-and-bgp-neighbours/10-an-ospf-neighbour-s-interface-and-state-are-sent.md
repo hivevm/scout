@@ -15,7 +15,7 @@ clauses 6, 7, 8, 11, and 12 for the OSPF reading of ticket 01:
   `interface_index` from it (clause 7).
 - A numbered neighbour takes the one interface whose address of the same query holds the
   neighbour's address within its prefix. Where none or more than one does, or where the addresses
-  of the query are not a complete list, it takes 0 (clause 8).
+  of the query are not a complete list, it takes 0. A prefix of length 0 holds none (clause 8).
 - Ticket 01 builds three rules, and this ticket adds their tests as pins: a state the MIB does
   not name is sent as `other` (clause 11), a row that a cut in `ospfNbrRtrId` did not reach is not
   sent (clause 6), and a router ID of another length than four octets is sent empty (clause 12).
@@ -31,8 +31,8 @@ The size is about 300 lines with this file's deletion.
       2. A test in `crates/adapter-snmp/tests/` cites `Verifies: API-routing-neighbours G-12` and
       is seen to fail before the rule exists (clause 8).
 - [ ] Given the same neighbour where no interface's prefix holds it, where two interfaces' prefixes
-      hold it, or where the address table is cut off, when read, then it is sent with
-      `interface_index` 0 (clause 8).
+      hold it, where the one address that would hold it has the prefix length 0, or where the
+      address table is cut off, when read, then it is sent with `interface_index` 0 (clause 8).
 - [ ] Given a neighbour whose `ospfNbrAddressLessIndex` is 5, when read, then it is sent with
       `interface_index` 5 (clause 7).
 - [ ] Given each of the eight states and a value the MIB does not name, when read, then each
