@@ -29,7 +29,7 @@ read before.
 - `docs/ARCHITECTURE.md` names the release instead of IMEdge's copy, in the entry of
   `adapter-snmp` and in that of the fuzz targets, where it names as stale the seventh item of the
   list "The choices this ADR carries over" in the *Context* of OPS-rust-toolchain-gated-by-nuc,
-  "What the targets reach" (decisions 8 and 18).
+  "What the targets reach" (decision 8).
 - The v3 pace stays as it is, as the spec says why. `ENGINE_KNOWN_FOR`, `MOST_ENGINES`, and
   `Engines` do not change. A comment of them that names the library's behaviour may cite 0.20.2.
 - Each test, comment, and manifest line this ticket writes that cites the ADR cites the successor.

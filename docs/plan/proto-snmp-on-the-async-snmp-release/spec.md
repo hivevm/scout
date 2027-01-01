@@ -145,7 +145,7 @@ from the library's errors.
 - **The fuzzing ADR stays untouched** (decision 8): the seventh item of the list "The choices this
   ADR carries over" in its *Context*, "What the targets reach", names IMEdge's copy and becomes
   stale; the new ADR and the architecture overview name it, and a backlog entry takes it to the
-  next design revision (decision 18).
+  next design revision.
 - **The architecture overview** names the release instead of the copy, in the entry of the reader
   and in that of the fuzz targets.
 - **The specification's assumption** on the SNMP part is reworded as a drafted change that the
