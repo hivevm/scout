@@ -532,10 +532,7 @@ fn equal_integers(text: &str) -> Vec<(String, String, String)> {
             value
                 if value.parse::<i128>().is_ok_and(|v| v != 0)
                     && i >= 2
-                    && tokens[i - 1] == ":"
-                    && tokens
-                        .get(i + 1)
-                        .is_some_and(|next| next == "," || next == "}") =>
+                    && tokens[i - 1] == ":" =>
             {
                 if let Some(fields) = messages.last_mut() {
                     fields.push((tokens[i - 2].as_str(), value));
