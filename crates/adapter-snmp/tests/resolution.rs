@@ -24,7 +24,9 @@ use core_app::ScanDispatch;
 use core_model::schema::net::resolution::v1::Resolution;
 use core_model::{Batch, Identifier};
 use prost::Message;
-use support::{Agent, Objects, TARGET, dispatch, failures, job, of_kind, oid, text};
+use support::{
+    Agent, Objects, TARGET, assert_cut_off, dispatch, failures, job, of_kind, oid, text,
+};
 
 const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
 /// `ipNetToPhysicalEntry` of RFC 4293: `{ ipNetToPhysicalTable 1 }`, `ipNetToPhysicalTable` being
@@ -248,10 +250,7 @@ fn a_resolution_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_
     let listed = entries(&batch);
     assert!(!listed.is_empty(), "{batch:?}");
     assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "resolution");
-    assert!(failure.answered, "{failure:?}");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_cut_off(&batch, "resolution");
 }
 
 // Verifies: API-bridge-and-resolution-entries G-10
@@ -289,8 +288,7 @@ fn the_media_table_is_read_after_a_physical_table_cut_off_and_the_list_stays_inc
         listed,
         [("2001:db8::30".into(), false), ("192.0.2.31".into(), false)]
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "resolution");
+    assert_cut_off(&batch, "resolution");
 }
 
 // Verifies: API-bridge-and-resolution-entries G-10
