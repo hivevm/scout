@@ -21,7 +21,8 @@ in place of
 
 A routing address is the address of an OSPF or BGP neighbour that the router reports: the
 neighbour's interface address on the shared link, or the address its BGP session runs to. It is
-never a router ID (decision 2).
+never a router ID (decision 2). The ticket adds *Routing address* to `docs/GLOSSARY.md` with this
+definition, so that G-2 uses a term the glossary holds.
 
 **The ADRs whose basis it moves.** The draft finds none among the accepted ADRs, and the maintainer
 judges it in the same review, since an agent must not judge that alone
@@ -41,7 +42,8 @@ The tests that cite G-2 stay valid, since the new wording keeps the management a
 
 - [ ] Given `docs/SPECIFICATION.md`, when `git diff <base>...HEAD -- docs/SPECIFICATION.md` runs,
       then it changes the lines of G-2 alone, as drafted or as the maintainer words it, and the
-      maintainer landed it.
+      maintainer landed it. `git diff <base>...HEAD -- docs/GLOSSARY.md` adds *Routing address*
+      alone.
 - [ ] Given the commit of the change, when its message is read, then it names API-routing-neighbours
       as resting on it, and names each accepted ADR the maintainer finds moved, or says that none
       is.
@@ -52,7 +54,7 @@ The tests that cite G-2 stay valid, since the new wording keeps the management a
 
 ## Read first
 
-- Touches: `docs/SPECIFICATION.md` (G-2).
+- Touches: `docs/SPECIFICATION.md` (G-2), `docs/GLOSSARY.md` (*Routing address*).
 - `docs/adr/NUC-documents-are-fixed.md` clause 2.
 - `docs/adr/API-routing-neighbours.md` clause 24; the *Out of scope* of
   `docs/adr/API-endpoints-joined-by-one-device.md`;
