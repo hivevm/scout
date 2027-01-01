@@ -169,12 +169,22 @@ check "a run without nuc fails" fails_naming "nuc is not on PATH"
 stub="$work/stub"
 mkdir -p "$stub"
 # shellcheck disable=SC2016 # the stub expands them
-printf '%s\n' '#!/usr/bin/env bash' 'echo "Review binding sensor: ${NUC_STUB_LINE:-}"' \
+printf '%s\n' '#!/usr/bin/env bash' \
+  'echo "${NUC_STUB_REPORT:-Review binding sensor: ${NUC_STUB_LINE:-}}"' \
   'exit "${NUC_STUB_RC:-0}"' > "$stub/nuc"
 chmod +x "$stub/nuc"
 run PATH="$stub:$PATH" NUC_STUB_LINE="a verdict of a later release."
 check "a report it cannot read fails" fails_naming \
   "a line of the report it does not know: 'Review binding sensor: a verdict of a later release.'"
+hand="$(short HEAD)"
+run PATH="$stub:$PATH" NUC_STUB_REPORT="Review binding sensor: 4 commits since ${REVIEWED:0:7}, \
+bound only by the hand-off commit $hand; 1 finding below.
+  - the hand-off commit $hand: the review saw ${TREE:0:7}; these commits change the tree after it:
+    commit 0123456 fix: z
+    z | 1 +
+    1 file changed, 1 insertion(+)"
+check "a commit of a finding in a form it does not know fails" fails_naming \
+  "a line of the report it does not know: '    commit 0123456 fix: z'"
 run PATH="$stub:$PATH" NUC_STUB_RC=2
 check "a sensor that exits other than 0 fails" fails_naming "the sensor exited 2"
 # shellcheck disable=SC2016 # the inner shell expands them

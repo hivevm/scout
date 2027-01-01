@@ -144,9 +144,11 @@ while IFS= read -r line; do
       fail 4 "${BASH_REMATCH[1]} ${BASH_REMATCH[2]} changes the tree after the reviewed tree," \
         "and the hand-off does not name it by its hash"
     fi
-  elif [[ "$block" =~ ^(after|merge)$ && "$line" =~ ^\ {4} ]] \
+  elif [[ "$block" == after && "$line" =~ ^\ {4}[^\ ].*\ \|\ +(Bin|[0-9]+) ]] \
+    || [[ "$block" == after && "$line" =~ ^\ {4}[0-9]+\ files?\ changed ]] \
+    || [[ "$block" == merge && "$line" =~ ^\ {4}$h\  ]] \
     || [[ "$block" == adr && "$line" =~ ^\ \ -\ $h\  ]]; then
-    : # a commit of a merge or an ADR finding, or the diffstat after the commits
+    : # a line of the diffstat after the commits, or a commit of a merge or an ADR finding
   else
     fail 8 "a line of the report it does not know: '$line'"
   fi
