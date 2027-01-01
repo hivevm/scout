@@ -76,4 +76,5 @@ unattended, as ticket 01:
 - stop: where the test finds a cut the reader handles against clause 21, the session writes the
   cut and the failing case into this file, commits both on the branch, and hands off without a
   merge, since the fix changes the reader's behaviour and the maintainer decides it; stop as
-  well where the walk cannot stay within the ten seconds of criterion 5.
+  well where a case needs a timeout above the 300 ms the existing cut tests use, or where the
+  walk cannot stay within the ten seconds of criterion 5.
