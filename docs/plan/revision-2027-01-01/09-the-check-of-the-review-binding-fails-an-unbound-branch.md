@@ -24,15 +24,18 @@ The estimate is about 270 changed lines:
 ## Acceptance criteria
 
 - [ ] Given a branch whose hand-off names a base other than its merge base with `main`, when the
-  check runs, then it fails and names the reviewed and the actual base.
+  check runs, then it fails and names the reviewed and the actual base, and a case of the
+  self-test decides it.
 - [ ] Given a branch whose head keeps the reviewed tree and base, when the check runs, then it
-  passes.
+  passes, and a case of the self-test decides it.
 - [ ] Given a branch with a commit after the reviewed tree, when the check runs, then it names
   that commit, and it fails or passes as the ADR of ticket 06 decides for that commit under
-  [NUC-main-only-via-pr §8](../../adr/NUC-main-only-via-pr.md).
+  [NUC-main-only-via-pr §8](../../adr/NUC-main-only-via-pr.md), and a case of the self-test
+  decides it.
 - [ ] Given a branch without a hand-off commit, when the check runs where the ADR says it runs,
-  then it does what the ADR decides for that case.
-- [ ] Given the self-test, when it runs, then it holds a case for each criterion above.
+  then it does what the ADR decides for that case, and a case of the self-test decides it.
+- [ ] Given the check with its comparison of the base taken out, when the self-test runs, then it
+  fails; the hand-off names the case that failed.
 - [ ] Given the check and its self-test, which cites the ADR of ticket 06 by `Verifies:`,
   when the maintainer flips that ADR to accepted, then the flip changes its header line
   and its line of `docs/adr/README.md` alone, in a commit of `docs/adr/` only, and
