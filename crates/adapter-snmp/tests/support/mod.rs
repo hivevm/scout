@@ -4,6 +4,9 @@
 //! The objects are this project's own test data. The tests that build on this module write their
 //! identifiers as literals of their own, read from the MIBs and RFCs themselves, never through the
 //! constants of `src/mib.rs`: a wrong identifier of the adapter then fails them.
+//!
+//! The start of the agent, its users, and its writer follow `tests/common/agent.rs` of
+//! imedge-adapter-snmp of IMEdge, MIT, see NOTICE.
 
 #![allow(dead_code, clippy::missing_panics_doc)]
 
@@ -19,10 +22,13 @@ use std::time::{Duration, Instant};
 use adapter_snmp::{Settings, Snmp};
 use async_snmp::agent::Agent as SnmpAgent;
 use async_snmp::handler::{
-    BoxFuture, GetNextResult, GetResult, HandlerResult, MibHandler, RequestContext, SetTestResult,
+    BoxFuture, GetNextResult, GetResult, HandlerResult, MibHandler, RequestContext, SetHandler,
+    SetRequest, SetResult, SetValidationError,
 };
 use async_snmp::v3::{AuthoritativeEngine, DesSaltState};
-use async_snmp::{AuthProtocol, Oid, PduType, PrivProtocol, Value, VarBind};
+use async_snmp::{
+    AuthProtocol, ListenerSource, Oid, PduType, PrivProtocol, UsmUser, UsmUserEntry, Value, VarBind,
+};
 use collector::{Collector, Rates};
 use core_app::ScanDispatch;
 use core_model::schema::collect::failure::v1::Failure;
@@ -76,9 +82,8 @@ pub struct Seen {
 /// Whether the agent leaves the GetNext after an object unanswered for a while.
 type Stall = dyn Fn(&[u32]) -> bool + Send + Sync;
 
-/// The handler of one subtree; the handlers of an agent share its objects.
+/// The handler of the subtrees of an agent, and the writer of its sets, which writes nothing.
 struct Handler {
-    prefix: Vec<u32>,
     objects: Arc<Mutex<Objects>>,
     seen: Arc<Mutex<Vec<Seen>>>,
     stall: Arc<Stall>,
@@ -112,7 +117,9 @@ impl MibHandler for Handler {
     fn get_next<'a>(
         &'a self,
         ctx: &'a RequestContext,
+        prefix: &'a Oid,
         oid: &'a Oid,
+        before: Option<&'a Oid>,
     ) -> BoxFuture<'a, HandlerResult<GetNextResult>> {
         self.record(ctx, oid);
         let stall = (self.stall)(oid.arcs());
@@ -121,7 +128,8 @@ impl MibHandler for Handler {
             .lock()
             .unwrap()
             .range::<[u32], _>((Bound::Excluded(oid.arcs()), Bound::Unbounded))
-            .find(|(oid, _)| oid.starts_with(&self.prefix))
+            .find(|(oid, _)| oid.starts_with(prefix.arcs()))
+            .filter(|(oid, _)| before.is_none_or(|bound| oid.as_slice() < bound.arcs()))
             .map(|(oid, value)| VarBind::new(Oid::from_slice(oid), value.clone()));
         Box::pin(async move {
             if stall {
@@ -130,15 +138,13 @@ impl MibHandler for Handler {
             Ok(next.map_or(GetNextResult::EndOfMibView, GetNextResult::Value))
         })
     }
+}
 
-    fn test_set<'a>(
-        &'a self,
-        ctx: &'a RequestContext,
-        oid: &'a Oid,
-        _: &'a Value,
-    ) -> BoxFuture<'a, SetTestResult> {
-        self.record(ctx, oid);
-        Box::pin(async { Err(async_snmp::handler::SetTestError::NotWritable) })
+impl SetHandler for Handler {
+    fn set<'a>(&'a self, request: SetRequest<'a>) -> BoxFuture<'a, SetResult> {
+        let first = request.bindings().next().expect("a set has a binding");
+        self.record(request.context(), first.oid());
+        Box::pin(async move { Err(first.reject(SetValidationError::NotWritable)) })
     }
 }
 
@@ -170,45 +176,46 @@ impl Agent {
         let objects = Arc::new(Mutex::new(objects));
         let seen = Arc::new(Mutex::new(Vec::new()));
         let stall: Arc<Stall> = Arc::new(stall);
-        let handler = |prefix: &[u32]| -> Arc<dyn MibHandler> {
-            Arc::new(Handler {
-                prefix: prefix.to_vec(),
-                objects: Arc::clone(&objects),
-                seen: Arc::clone(&seen),
-                stall: Arc::clone(&stall),
-            })
-        };
-        let agent = runtime.block_on(async {
+        let handler = Arc::new(Handler {
+            objects: Arc::clone(&objects),
+            seen: Arc::clone(&seen),
+            stall,
+        });
+        let (agent, runner, _) = runtime.block_on(async {
             let mut builder = SnmpAgent::builder()
-                .bind("127.0.0.1:0")
+                .listener(ListenerSource::udp("127.0.0.1:0"))
                 .community(COMMUNITY.as_bytes())
                 .authoritative_engine(
                     AuthoritativeEngine::install(ENGINE_ID.to_vec(), |_| Ok::<(), Infallible>(()))
                         .unwrap(),
                 )
                 .des_salt_state(DesSaltState::install(|_| Ok::<(), Infallible>(())).unwrap())
-                .allow_all_access();
-            for prefix in SUBTREES {
-                builder = builder.handler(Oid::from_slice(prefix), handler(prefix));
+                .allow_all_access()
+                .set_handler(Arc::clone(&handler) as _);
+            for prefix in SUBTREES.into_iter().chain([LAG_MIB]) {
+                builder = builder.read_handler(Oid::from_slice(prefix), Arc::clone(&handler) as _);
             }
-            builder = builder.handler(Oid::from_slice(LAG_MIB), handler(LAG_MIB));
             for (user, digest, cipher) in USERS {
-                builder = builder
-                    .usm_user(user, |u| {
-                        u.auth_priv(
-                            auth_protocol(digest),
-                            AUTH_PASSWORD,
-                            priv_protocol(cipher),
-                            PRIV_PASSWORD,
-                        )
-                    })
+                let user = UsmUser::new(user.as_bytes().to_vec())
+                    .auth_priv(
+                        auth_protocol(digest),
+                        AUTH_PASSWORD,
+                        priv_protocol(cipher),
+                        PRIV_PASSWORD,
+                    )
+                    .unwrap()
+                    .localize(ENGINE_ID.to_vec())
                     .unwrap();
+                builder = builder.usm_user(UsmUserEntry::for_engine(ENGINE_ID, user).unwrap());
             }
-            Arc::new(builder.build().await.unwrap())
+            builder.prepare().await.unwrap().into_parts()
         });
-        let address = agent.local_addr();
-        let running = Arc::clone(&agent);
-        runtime.spawn(async move { running.run().await });
+        let address = agent.bound_addresses()[0].local_addr;
+        // The runner serves while the handle of the agent lives.
+        runtime.spawn(async move {
+            let _agent = agent;
+            runner.run().await
+        });
         Self {
             runtime: Some(runtime),
             address,

@@ -2,9 +2,10 @@
 //! scoped PDU whose length is a multiple of 8 gets a whole block of 8.
 //!
 //! RFC 3414 §8.1.1.2 pads "as necessary" and the BER length of the scoped PDU marks its end, so
-//! such an answer is valid. async-snmp 0.18.1 accepts at most 7 octets and drops it; IMEdge's copy,
-//! which the root Cargo.toml patches in, accepts 8 (API-snmp-through-proto-snmp). The agent of
-//! async-snmp never pads so, so this responder does, on the public interface of async-snmp.
+//! such an answer is valid. async-snmp 0.18.1 accepts at most 7 octets and drops it; the release
+//! 0.20.2, which proto-snmp builds on, accepts 8 by its default decoding
+//! (API-proto-snmp-on-the-release). The agent of async-snmp never pads so, so this responder does,
+//! on the public interface of async-snmp.
 //!
 //! After `crates/proto-snmp/tests/des_padding.rs` of proto-snmp of IMEdge, MIT, see NOTICE: the
 //! global data, the signed and encrypted answer, and the search for an aligned sysDescr follow it.
@@ -292,7 +293,7 @@ fn systems(batch: &Batch) -> Vec<System> {
         .collect()
 }
 
-// Verifies: API-snmp-through-proto-snmp
+// Verifies: API-proto-snmp-on-the-release
 #[test]
 fn des_and_3des_answers_padded_with_a_whole_block_are_read_into_observations() {
     let address = start();
