@@ -21,3 +21,5 @@ became ticket 03 of docs/plan/triage-2026-12-30/.
 **Where:** the *Enforcement* of `docs/adr/NUC-checks-run-by-nuc.md`, lines 176 and 177 (the rule
 `shell/mode`) and line 190 (the list of what no rule reaches), as on e12adca9. Found by the review
 of ticket 03 of triage-2026-12-29 (#164).
+
+Drafted: 2027-01-01
