@@ -42,8 +42,8 @@ Two ADRs of this project turned a sensor into a check before.
 script must read the report. [OPS-mutants-as-declared-sensor](OPS-mutants-as-declared-sensor.md)
 declares a table that `nuc gate` starts on every run, and its script decides where it works.
 
-The quality goal is **Q-3**: a security team acts on what `main` holds, so what reaches `main` is
-the tree that a review read, or a fix the hand-off names.
+The quality goal is **Q-3**: a security team acts on what `main` holds, so the branch that
+reaches `main` is the one a review read, or carries a fix the hand-off names.
 
 ## Decision
 
@@ -139,8 +139,11 @@ Not confirmed: that the remote's ruleset requires a branch up to date with `main
 
 ## Consequences
 
-- Positive: a pull request whose base moved since its review fails. The class of #192 and #198
-  cannot merge on green checks, by a session or by hand.
+- Positive: a pull request whose branch was rebased onto a moved `main` since its review
+  fails. The class of #192 and #198 cannot merge on green checks, by a session or by hand.
+- Negative / trade-offs: a branch that is not rebased keeps its merge base while `main`
+  moves, and the check passes. #212, #217, and #220 merged so. Only the ruleset of `main`
+  holds that, and this ADR did not confirm it.
 - Positive: each fix after the review stands named at the pull request, where the one who merges
   reads it.
 - Negative / trade-offs: each rebase onto a moved `main` costs a review of the whole branch
