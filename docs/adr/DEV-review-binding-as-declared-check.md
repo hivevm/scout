@@ -31,7 +31,8 @@ merged four times out of twelve:
 No check read any of it, and the dispatching session merged on green checks. In this revision's
 own merges #221 to #226 the sensor reports a binding hand-off at each head but one. At #221 it
 lists `98448ddc` after the reviewed tree, and the hand-off names that commit and its case. The
-branches of #223, #224, and #226 took a further round after the rebase by `nuc branch ready`.
+branches of #222, #223, #224, and #226 took a further round after the rebase by
+`nuc branch ready`.
 
 On 2027-01-01 the maintainer chose a check over a step of the dispatching session. The check
 fails a pull request whose head no longer matches its `Reviewed-tree:` or `Reviewed-base:`.
@@ -148,7 +149,7 @@ Not confirmed: that the remote's ruleset requires a branch up to date with `main
   reads it.
 - Negative / trade-offs: each rebase onto a moved `main` costs a review of the whole branch
   before the check passes. Under the cap of three tickets at once, each merge moves the base of
-  the others. This revision already paid it at #223, #224, and #226.
+  the others. This revision already paid it at #222, #223, #224, and #226.
 - Negative / trade-offs: a pull request of Dependabot fails until a session adds its hand-off,
   on an instruction for the push.
 - Negative / trade-offs: the check rests on the wording of the sensor. A release of `nuc` that
