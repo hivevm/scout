@@ -428,6 +428,42 @@ pub fn dispatch_with(agent: &Agent, rates: Rates, credentials: &[Credential]) ->
     agent.collector(&state, rates).dispatch(&job(), credentials)
 }
 
+/// What a query of an agent cut off after one object gave: the batch, and each object the agent
+/// answered, beside the object of the request it answered.
+pub struct Cut {
+    pub batch: Batch,
+    pub answered: Vec<(Vec<u32>, Vec<u32>)>,
+}
+
+/// A query of an agent of the objects whose GetNext or GetBulk after the object `after` stays
+/// unanswered: one row per request, the timeout of 300 ms of the cut tests, and no retry.
+pub fn dispatch_cut(objects: Objects, after: Vec<u32>) -> Cut {
+    let stalled = after.clone();
+    let agent = Agent::stalling(objects.clone(), move |oid| oid == stalled.as_slice());
+    let state = tempfile::tempdir().unwrap();
+    let batch = agent
+        .collector_with(&state, Rates::default(), |s| {
+            s.repetitions = 1;
+            s.timeout = Duration::from_millis(300);
+            s.retries = 0;
+        })
+        .dispatch(&job(), &[community()]);
+    let walks = [PduType::GetNextRequest, PduType::GetBulkRequest];
+    let answered = agent
+        .seen()
+        .into_iter()
+        .filter(|seen| walks.contains(&seen.pdu) && seen.oid != after)
+        .filter_map(|seen| {
+            let after = Bound::Excluded(seen.oid.as_slice());
+            let (next, _) = objects
+                .range::<[u32], _>((after, Bound::Unbounded))
+                .next()?;
+            Some((seen.oid, next.clone()))
+        })
+        .collect();
+    Cut { batch, answered }
+}
+
 /// The observations of the batch of that kind, of version 1.
 pub fn of_kind<'a>(batch: &'a Batch, name: &str) -> Vec<&'a Observation> {
     batch
