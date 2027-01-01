@@ -83,20 +83,8 @@ risky = [
   "crates/core-app/src/sealer.rs",
 ]
 
-# The checks the list does not carry, which nuc gate runs beside it: the self-tests of the scripts
-# under .agents/ and .github/scripts/, and ShellCheck on those scripts.
-
-[[check]]
-label = "Repository settings sensor self-test (adapter)"
-run = ["bash", ".github/scripts/test-sensor-repo-settings.sh"]
-
-[[check]]
-label = "ShellCheck"
-run = [
-  "shellcheck", "-x",
-  ".agents/lib/bash.sh", ".agents/lib/root.sh", ".agents/lib/selftest.sh",
-  ".github/scripts/sensor-repo-settings.sh", ".github/scripts/test-sensor-repo-settings.sh",
-]
+# The checks the list does not carry go in [[check]] tables, which nuc gate runs beside it. The
+# template declares none, since nuc carries each of its former scripts as a command.
 
 # The project's own checks, which nuc gate runs beside the template's on every run
 # (NUC-checks-run-by-nuc §2):
