@@ -22,12 +22,12 @@ rows of the store. The conventions ask that few entries hold rather than many be
 nothing.
 
 After this ticket the entry is gone from `docs/CONVENTIONS.md`. The ADR's clause and its test
-stay.
+stay. The maintainer said yes to the drop on 2027-01-01 (point 33 of the decisions).
 
 ## Acceptance criteria
 
-- [ ] Given the maintainer's yes to the drop, when `docs/CONVENTIONS.md` is read, then it holds
-  no entry on an invariant over several rows.
+- [ ] Given the maintainer's yes to the drop of point 33, when `docs/CONVENTIONS.md` is read,
+  then it holds no entry on an invariant over several rows.
 - [ ] Given the tree, when `git grep -n "decided in the store's transaction"` runs, then it finds
   no sentence that points to the dropped entry.
 - [ ] Given the change, when `nuc check` and `nuc gate` run, then both pass.
@@ -45,5 +45,11 @@ stay.
 
 ## Mode
 
-with the human: the maintainer decides every drop (NUC-design-is-revised §7). Where the
-maintainer says no, the session deletes this file and changes nothing else.
+unattended, since the maintainer decided the drop (NUC-design-is-revised §7) on 2027-01-01:
+
+- `git grep` and `nuc check` decide the criteria;
+- a wrong result costs one revert of `docs/CONVENTIONS.md`;
+- it touches no credential code and no path the harness ADR keeps with the human;
+- the review notices an entry or a sentence dropped beyond the one entry;
+- stop: where a document other than `docs/CONVENTIONS.md` relies on the entry, the session writes
+  where it stands into this file and hands off.

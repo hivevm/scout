@@ -12,8 +12,8 @@ The SNMP reader names the step of each failure it sends by a private constant of
 `STEP` in `crates/adapter-snmp/src/vlans.rs` and its siblings, and `STEP_SYSTEM` to
 `STEP_ADDRESSES` in `crates/adapter-snmp/src/read.rs`. `simulator record` refuses a failure whose
 step it does not know, by its list `STEPS` in `crates/simulator/src/recording.rs`. That list
-copies the reader's steps as literals. Ticket 01 of G-11 added the step `vlans` to the reader, and
-the recording refused every database queried since, until ticket 06 copied four more literals.
+copies the reader's steps as literals. Ticket 01 of G-11 added the step `vlans` to the reader,
+and the recording refused each failure of that step until ticket 06 copied four more literals.
 Every new step of a later spec, such as a router's neighbours for G-12, meets the same gap.
 
 After this ticket the reader gives its steps as one list, behind its feature `simulator`, which

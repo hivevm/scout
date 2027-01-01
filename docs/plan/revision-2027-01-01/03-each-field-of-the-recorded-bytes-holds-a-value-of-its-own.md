@@ -19,8 +19,10 @@ simulator's test, and, in ticket 06, the fixture of the anonymizer. A check cann
 fixture, but it can judge the recorded bytes, where a mistake is permanent.
 
 After this ticket a test reads every file under `schema/recorded/`, decodes it by its kind, and
-fails where two scalar number fields of one message hold the same value other than 0. A repeated
-field, a text, and the value 0, which the encoding leaves out, are not compared.
+fails where two integer fields of one message hold the same value other than 0. A `bool`, a
+repeated field, a text, and the value 0, which the encoding leaves out, are not compared. The
+review of this revision parsed the 19 files under `schema/recorded/` at 34aa890a, message by
+message, and found no such pair.
 
 ## Acceptance criteria
 

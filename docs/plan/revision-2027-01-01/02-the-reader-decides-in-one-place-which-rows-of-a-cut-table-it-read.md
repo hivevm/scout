@@ -46,8 +46,11 @@ Nothing the reader sends changes: no observation, no failure, and no request.
 
 - [ ] Given the tests of `crates/adapter-snmp/tests/` and the test of ticket 01 of this
   revision, when they run after the change, then each passes unchanged.
-- [ ] Given the change, when `git grep -n "_cut: bool\|vlans_cut" crates/adapter-snmp/src` runs,
-  then it finds nothing.
+- [ ] Given the change, when `git grep -n` runs over `crates/adapter-snmp/src` with the pattern
+  `"names_cut\|current_cut\|vlans_cut\|interfaces_cut\|aggregate_interfaces"`, then it finds
+  nothing.
+- [ ] Given the change, when `git grep -n "fn bridge\b" crates/adapter-snmp/src/forwarding.rs`
+  runs, then it finds nothing.
 - [ ] Given the change, when the mutants sensor runs by hand on the lines it changes, then no
   mutant survives that the tests before the change caught; the hand-off shows the report.
 - [ ] Given the module documentation and `docs/ARCHITECTURE.md`, when they name the module of the
@@ -67,7 +70,8 @@ Nothing the reader sends changes: no observation, no failure, and no request.
   contract; pin first, then change behind it.
 - The backlog entry
   `docs/backlog/a-table-cut-off-in-a-later-column-sends-its-unread-values-by-default.md`, as
-  context only: its fix changes behaviour and stays out of this ticket.
+  context only: its fix changes behaviour and stays out of this ticket. The maintainer decided on
+  2027-01-01 that it becomes a ticket only after this ticket and ticket 01 (point 37).
 
 ## Blocked by
 

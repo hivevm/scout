@@ -29,19 +29,33 @@ these five lists, and for a cut after each row of a fixture of the simulator's a
 clause 21 against what the reader sends. A later list that reads a bridge table joins the test by
 one line of its table of columns.
 
+The maintainer decided on 2027-01-01 that the test leaves two cases outside: the complete
+spanning tree of a cut `dot1dStpPortState` (point 28 of the decisions, pinned by
+`a_port_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answered` of
+`crates/adapter-snmp/tests/spanning_tree.rs`), and the forwarding entry whose later column the cut
+did not reach, which the backlog entry named in criterion 2 holds. That entry becomes a ticket only
+after this ticket and ticket 02 of this revision.
+
 The test changes no code of the reader. Where it finds a cut the reader handles against clause
 21, that finding is a defect, not a test to relax.
 
 ## Acceptance criteria
 
 - [ ] Given the agents of the simulator serving a bridge with two VLANs, one trunk, one
-  aggregate of two ports, and a spanning tree, when the test cuts each column the reader reads
-  for the five lists after each of its rows, then for every cut each list that reads that column
-  is incomplete and sends a failure of its own step, and every list that does not read it is
-  complete.
+  aggregate of two ports in `dot3adAggPortTable`, and a spanning tree, and a second device
+  that shows the same aggregate in `ifStackTable` alone, when the test cuts each column the
+  reader reads for the five lists after each of its rows, then for every cut each list that
+  clause 21 leaves incomplete sends a failure of its own step, and every other list is
+  complete and sends none. Two rules decide which lists a cut leaves incomplete beyond the
+  tables a list reads:
+  - the spanning tree reads `dot1dStpPortState` only for whether it has a row, so a cut after
+    its first row leaves the spanning tree complete;
+  - the interface table feeds the aggregate ports only where `dot3adAggPortTable` has no row.
 - [ ] Given the same cuts, when the reader sends an entry of an incomplete list, then the test
   finds each of the entry's rows of the cut table among the rows the agent answered before the
-  cut.
+  cut. A forwarding entry whose later column the cut did not reach is outside this criterion: the
+  backlog entry `a-table-cut-off-in-a-later-column-sends-its-unread-values-by-default.md`
+  holds it, and the test names that entry where it leaves the case out.
 - [ ] Given a cut of any VLAN table, when the reader sends its lists, then it sends no bridge
   port.
 - [ ] Given the test with the rule of one list taken out, such as the filter of the rows read in
@@ -73,7 +87,8 @@ unattended:
 - a wrong result costs one revert of that file;
 - it touches no credential code and no path the harness ADR keeps with the human;
 - the mutation of criterion 4 proves it right, and the review notices a cut it leaves out;
-- stop: where the test finds a cut the reader handles against clause 21, the session writes the
-  cut and the failing case into this file, commits both on the branch, and hands off without a
-  merge, since the fix changes the reader's behaviour and the maintainer decides it; stop as well
-  where a case needs a timeout above the 300 ms the existing cut tests use.
+- stop: where the test finds a cut the reader handles against clause 21, other than the
+  forwarding case the criteria name, the session writes the cut and the failing case into this
+  file, commits both on the branch, and hands off without a merge, since the fix changes the
+  reader's behaviour and the maintainer decides it; stop as well where a case needs a timeout
+  above the 300 ms the existing cut tests use.

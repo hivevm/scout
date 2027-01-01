@@ -22,10 +22,16 @@ The next list that reads an existing table, such as a router's neighbours for G-
 same tests again.
 
 After this ticket each of these tests asserts the failures of the steps its rule decides, and
-no failure of a step it does not name. The tests whose rule is the count of failures itself,
+nothing about the failures of other steps. The tests whose rule is the count of failures itself,
 those of clause 21 of
 [API-bridge-and-resolution-entries](../../adr/API-bridge-and-resolution-entries.md) ("For each
 list a cut leaves incomplete"), keep the whole set.
+
+The maintainer decided on 2027-01-01 (point 35 of the decisions) that the convention "A test of
+one list asserts the failures of its own step" lands with the revision, and that this ticket may
+narrow the existing tests of main that assert every failure of a batch, each only to the failures
+of the steps its rule decides, except the tests of clause 21. The ticket waits for ticket 01 of
+this revision, whose walk of the cuts pins what the whole sets pinned before they narrow.
 
 ## Acceptance criteria
 
@@ -54,10 +60,18 @@ list a cut leaves incomplete"), keep the whole set.
 
 ## Blocked by
 
-- None (can start immediately)
+- docs/plan/revision-2027-01-01/01-a-cut-of-any-bridge-table-leaves-each-list-it-feeds-incomplete.md
 
 ## Mode
 
-with the human: the ticket changes tests of main, and the maintainer decides, test by test,
-whether each keeps the whole set. The session lists the tests and its proposal first, and
-changes none before the maintainer's answer.
+unattended, since the maintainer approved the change of these tests of main in advance (point
+35):
+
+- the tests of criteria 3 and 4 decide it, beside the walk of ticket 01, which stays unchanged;
+- a wrong result costs one revert of the changed tests;
+- it touches no credential code and no path the harness ADR keeps with the human;
+- the reader with a failure of a new step, and the mutants sensor, prove it right;
+- stop: where a test would change beyond narrowing its assertion to the failures of the steps
+  its rule decides, where a test of clause 21 would change, or where the session cannot tell
+  whether a test is one of clause 21, the session writes the test and its proposal into this file
+  and hands off.
