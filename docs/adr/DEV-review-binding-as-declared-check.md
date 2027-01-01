@@ -153,7 +153,8 @@ Not confirmed: that the remote's ruleset requires a branch up to date with `main
 - Negative / trade-offs: a fix amended into a reviewed commit leaves no commit with the
   reviewed tree, and clause 3 fails it. Such a fix must be a commit of its own.
 - Negative / trade-offs: a pull request of Dependabot fails until a session adds its hand-off,
-  on an instruction for the push.
+  on an instruction for the push. A draft pull request of a `feat/` branch shows a red `checks`
+  until its hand-off.
 - Negative / trade-offs: the check rests on the wording of the sensor. A release of `nuc` that
   rewords it fails every pull request until the check follows.
 - Negative / trade-offs: a commit the hand-off names passes, even where it goes beyond the
