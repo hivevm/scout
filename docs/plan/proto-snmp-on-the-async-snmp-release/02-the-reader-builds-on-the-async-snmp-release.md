@@ -42,10 +42,12 @@ about 390 changed lines without `Cargo.lock`:
 
 - `crates/app/tests/architecture.rs` about 140: the check of the patch and its tests replaced, the
   requirement made exact, six `Verifies:` lines;
-- the support module about 60, as IMEdge's agent took +61 −43 for the same move;
+- the support module about 65: IMEdge's agent took +61 −43 for the same move, 104 lines, of
+  which about 35 serve its recording agent (the writer of sets, the handler under `1.3`, and
+  their comments), which the reader's module does not have;
 - the other test files about 15, as IMEdge's padding test moved in comments alone;
 - `NOTICE` 22, `docs/ARCHITECTURE.md` 10, the manifests and `deny.toml` 15, comments of `src/` 6;
-- the deletion of this file, 118.
+- the deletion of this file, 120.
 
 ## Acceptance criteria
 
