@@ -20,8 +20,8 @@
 
 set -uo pipefail
 
-# shellcheck source-path=SCRIPTDIR source=../.agents/lib/selftest.sh
-source "$(dirname "${BASH_SOURCE[0]}")/../.agents/lib/selftest.sh"
+# shellcheck source-path=SCRIPTDIR source=lib/selftest.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/selftest.sh"
 CHECK="$ROOT/scripts/check-avoided-terms.sh"
 TABLE="$ROOT/scripts/fixtures/check-avoided-terms.txt"
 

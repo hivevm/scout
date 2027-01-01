@@ -90,8 +90,6 @@ scripts/              # the project's own checks, sensors, and self-tests, which
 .gitignore            # what git leaves out, .scratch/ for session artifacts among it
 .agents/skills/       # the procedures of AGENTS.md as Agent Skills, one directory each,
                       # with their templates (ticket.md)
-.agents/lib/          # the project's own library, once the template's, that its scripts under
-                      # scripts/ and .github/scripts/ source
 .claude/CLAUDE.md     # pointer for Claude Code to read AGENTS.md
 .claude/skills/       # pointers (one symlink per skill) for Claude Code to read .agents/skills/
 .claude/settings.json # Claude Code permissions: deny reading .env files (see SECURITY.md)
@@ -113,8 +111,9 @@ The template ships no script of a skill, `.agents/skills/<name>/*.sh`, or of the
 (`OPS-template-bash-moves-into-nuc §4` of hivevm/nuc-tools). A project's own script there does
 what [NUC-checks-run-by-nuc §6](docs/adr/NUC-checks-run-by-nuc.md) asks, with a library of its
 own for the floor, and the review holds the rest. This project keeps the library the template
-shipped until v0.18.0 under `.agents/lib/` as its own: its scripts under `scripts/` and
-`.github/scripts/` source `bash.sh` and `root.sh` of it, and their self-tests `selftest.sh`.
+shipped until v0.18.0 as its own, under `scripts/lib/` beside `git.sh` and `rules.sh`: its
+scripts under `scripts/` and `.github/scripts/` source `bash.sh` and `root.sh` of it, and their
+self-tests `selftest.sh`.
 The rule `shell/mode` fails on a tracked script `scripts/*.sh`,
 `.agents/skills/<name>/*.sh`, or `.github/scripts/*.sh` whose mode in the index is not 100755.
 The rule `shell/sed-in-place` fails on a `sed -i` without a suffix, and the rule
