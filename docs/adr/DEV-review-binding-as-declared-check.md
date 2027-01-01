@@ -69,14 +69,17 @@ We will fail a pull request whose hand-off commit no longer binds its head, by a
    - It must say that the head carries no `Reviewed-tree:` and `Reviewed-base:` trailers.
    - It must name each commit after a hand-off commit that stands below the head.
    - This holds for a draft pull request, and for a pull request that a bot opens.
-6. **Where it runs.** The gate step of CI hands the checks the base and the head of a pull
+6. **Other findings.** The sensor also reports a merge between the base and the head. It
+   reports a commit that changes the text of an ADR together with another path. The check
+   must print each such finding. It must not fail on it.
+7. **Where it runs.** The gate step of CI hands the checks the base and the head of a pull
    request. The check must read a pull request only in that run.
    - Every other run includes the git hooks and a local `nuc gate`.
    - In every other run, the check must say in one line that it reads no pull request, and pass.
    - A session may run it by hand on a base and a head it names.
-7. **Fail closed.** The check must fail where it cannot read the report.
-   - This covers a missing `nuc`, an exit of the sensor other than 0, and a wording it does not
-     know.
+8. **Fail closed.** The check must fail where it cannot read the report.
+   - This covers a missing `nuc`, an exit of the sensor other than 0, and a verdict or a finding
+     it does not know.
    - It must print the report as the sensor gave it.
 
 **Out of scope:**
