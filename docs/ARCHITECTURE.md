@@ -514,8 +514,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   function `respond`, which answers a message as
   such an agent does.
 - **`simulator`** — the binary of the load test of Q-5 and of the recordings of real devices, of
-  the role other. One run of the load test over 50,000 simulated devices took 31 minutes on 24
-  cores at 15c04cd (2026-12-24), so Q-5 holds on SQLite and no PostgreSQL adapter follows.
+  the role other. The last run of the load test over 50,000 simulated devices, ten endpoints
+  each, took 2022 s, 34 minutes, at 637bc512 (2026-12-31), with the bridge tables of G-11 read,
+  so Q-5 holds on SQLite and no PostgreSQL adapter follows.
   `simulator serve` answers SNMPv2c for a network of generated devices on consecutive loopback
   addresses and one UDP port they all use, each on a UDP socket of its own that tokio waits on,
   through `respond` of `adapter-snmp`, so it needs a limit of open files above the devices; a
