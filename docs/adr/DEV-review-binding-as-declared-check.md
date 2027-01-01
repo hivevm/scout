@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2027-01-01
 - **Deciders:** the maintainer
-- **Applies to:** `scripts/check-review-binding.sh` and its self-test `scripts/test-check-review-binding.sh`, the `[[check]]` tables of `nuc.toml` that run them, the `env:` of the gate step of `.github/workflows/checks.yml`, the hand-off commit of every branch that goes into `main` by a pull request
+- **Applies to:** `scripts/check-review-binding.sh` and its self-test `scripts/test-check-review-binding.sh`, the `[[check]]` tables of `nuc.toml` that run them, the `env:` of the gate step of `.github/workflows/checks.yml`, the hand-off commit of every branch that a pull request carries
 - **Extends:** NUC-main-only-via-pr §8
 
 ## Context
