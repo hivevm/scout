@@ -68,5 +68,5 @@ proposed ADR the maintainer accepts, that fails a pull request whose head no lon
 
 ## Mode
 
-with the human: it proposes the ADR that makes a sensor a check, the maintainer accepts it, and
-it touches what the harness ADR keeps with the maintainer, the merge of a branch.
+with the human: it proposes the ADR that makes a sensor a check, and the maintainer decides every
+ADR (DEV-agent-harness-of-three, clause 1).

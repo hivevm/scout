@@ -29,12 +29,13 @@ these five lists, and for a cut after each row of a fixture of the simulator's a
 clause 21 against what the reader sends. A later list that reads a bridge table joins the test by
 one line of its table of columns.
 
-The maintainer decided on 2027-01-01 that the test leaves two cases outside: the complete
-spanning tree of a cut `dot1dStpPortState` (point 28 of the decisions, pinned by
+The maintainer decided on 2027-01-01 (point 37 of the decisions) that the test holds two cases as
+they stand. It expects the complete spanning tree of a `dot1dStpPortState` cut after its first row
+(point 28 of the decisions, pinned by
 `a_port_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answered` of
-`crates/adapter-snmp/tests/spanning_tree.rs`), and the forwarding entry whose later column the cut
-did not reach, which the backlog entry named in criterion 2 holds. That entry becomes a ticket only
-after this ticket and ticket 02 of this revision.
+`crates/adapter-snmp/tests/spanning_tree.rs`). It leaves out the forwarding entry whose later column
+the cut did not reach, which the backlog entry named in criterion 2 holds. That entry becomes a
+ticket only after this ticket and ticket 02 of this revision.
 
 The test changes no code of the reader. Where it finds a cut the reader handles against clause
 21, that finding is a defect, not a test to relax.
@@ -91,4 +92,5 @@ unattended:
   forwarding case the criteria name, the session writes the cut and the failing case into this
   file, commits both on the branch, and hands off without a merge, since the fix changes the
   reader's behaviour and the maintainer decides it; stop as well where a case needs a timeout
-  above the 300 ms the existing cut tests use.
+  above the 300 ms the existing cut tests use, or where the walk cannot stay within the ten
+  seconds of criterion 5.

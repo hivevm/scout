@@ -8,11 +8,11 @@
 
 ## What to build
 
-Several tests of `crates/adapter-snmp/tests/` assert the whole set of failures a batch sends,
-such as `a_table_cut_off_by_a_timeout_is_marked_incomplete` of `inventory.rs` and the eight tests
-of a cut VLAN table or bridge port map that point 25 names. Each list G-11 added sent one more
-failure on the same cut. So each of tickets 01, 02, and 03 had to change tests of main, which its
-*Mode* stopped on, and each change waited for the maintainer:
+Several tests of `crates/adapter-snmp/tests/` assert the whole set of failures a batch sends, such
+as `a_table_cut_off_by_a_timeout_is_marked_incomplete` of `inventory.rs` and the eight tests of a
+cut VLAN table or bridge port map that point 25 names. Each list G-11 added sent one more failure on
+the same cut. So the change before ticket 02 and each of tickets 02 and 03 had to change tests of
+main, and each change waited for the maintainer:
 
 - the plan of ticket 02 was reworked before it started, since its criteria could not all hold;
 - ticket 03 first chose a weaker rule to keep two tests green, and then reverted it;
