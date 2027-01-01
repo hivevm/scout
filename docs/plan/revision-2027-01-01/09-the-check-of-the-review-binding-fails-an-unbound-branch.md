@@ -30,9 +30,9 @@ maintainer's instruction (point 69 of the decisions). It confirms or refutes tha
 
 ## Acceptance criteria
 
-- [ ] Given a branch whose hand-off names a base other than its merge base with `main`, when the
-  check runs, then it fails and names the reviewed and the actual base, and a case of the
-  self-test decides it.
+- [ ] Given a branch whose hand-off names a base other than its merge base with the branch the
+  pull request goes into, when the check runs, then it fails and names the reviewed and the
+  actual base, and a case of the self-test decides it.
 - [ ] Given a branch whose head keeps the reviewed tree and base, when the check runs, then it
   passes, and a case of the self-test decides it.
 - [ ] Given a branch with a commit after the reviewed tree, when the check runs, then it names
