@@ -14,13 +14,16 @@ This implements API-routing-neighbours, clauses 4 to 6, 10 to 12, and 15 for BGP
   (clause 15).
 - The reader reads `bgpPeerState` on every device, and `bgpPeerIdentifier`, `bgpPeerLocalAddr`,
   `bgpPeerRemoteAs`, `bgpLocalAs`, and `bgpIdentifier` only where it has a row (clause 10). It
-  sends `protocol` `bgp`, `address` from the index, and `interface_index` 0.
+  sends `protocol` `bgp`, `address` from the index, and `interface_index` 0. From the start it
+  sends a state the MIB does not name as `other` (clause 11), and a peer identifier of another
+  length than four octets empty (clause 12). Ticket 12 adds the tests of these two as pins.
 - The reader's new step joins its list of steps.
 - The entry of `adapter-snmp` in `docs/ARCHITECTURE.md` names the BGP peer table and the known
   limits of the readings (decision 10): IPv6 BGP peers, four-octet AS numbers and the failure of
   a value out of its range, routing instances and VRFs, and virtual OSPF neighbours.
 
-The size is about 370 lines with this file's deletion.
+The size is about 380 lines with this file's deletion. Ticket 12 carries the tests of the states
+and of the identifier's length.
 
 ## Acceptance criteria
 
@@ -31,15 +34,11 @@ The size is about 370 lines with this file's deletion.
       the state `established`. A test in `crates/adapter-snmp/tests/` cites
       `Verifies: API-routing-neighbours G-12` and is seen to fail before the reading exists
       (clauses 4, 5, 10, 11).
-- [ ] Given each of the six states and a value the MIB does not name, when read, then each is sent
-      by its name and the last as `other` (clause 11).
 - [ ] Given an agent without `bgpPeerTable`, when read, then one complete observation sets
       `protocol` `bgp` alone, and no request reads another column or a scalar (clauses 5, 10).
 - [ ] Given an agent that stops answering inside `bgpPeerTable`, when read, then the BGP list is
       incomplete with a `collect.failure/1` of its step that says the target answered, and given a
       cut in `bgpPeerRemoteAs`, no row whose AS was not read is sent (clauses 5, 6).
-- [ ] Given a peer identifier of another length than four octets, when read, then it is sent with
-      `router_id` empty (clause 12).
 - [ ] Given the change, `git diff --stat <base>...HEAD -- docs/adr/ docs/SPECIFICATION.md` shows
       nothing, `git diff <base>...HEAD -- crates/*/tests/` removes no line, and `nuc gate` passes.
 
@@ -66,7 +65,7 @@ The size is about 370 lines with this file's deletion.
 
 unattended. The conditions of NUC-large-work-is-planned §10, each answered:
 
-- Tests decide criteria 1 to 5, a diff and `nuc gate` the last.
+- Tests decide criteria 1 to 3, a diff and `nuc gate` the last.
 - The scope is one reading of the adapter and its agent. A wrong result costs one revert.
 - It changes no ADR, not the specification, and not the store, and touches no credential code
   (DEV-agent-harness-of-three §1 and §11). One open ticket, worked in sequence.

@@ -51,6 +51,7 @@ The size is about 230 lines with this file's deletion, the binary seeds not coun
 - docs/plan/ospf-and-bgp-neighbours/03-a-router-s-ospfv3-neighbours-are-sent.md
 - docs/plan/ospf-and-bgp-neighbours/04-a-router-s-bgp-peers-are-sent.md
 - docs/plan/ospf-and-bgp-neighbours/10-an-ospf-neighbour-s-interface-and-state-are-sent.md
+- docs/plan/ospf-and-bgp-neighbours/12-a-bgp-peer-s-state-and-identifier-are-not-guessed.md
 
 ## Mode
 

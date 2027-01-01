@@ -82,6 +82,7 @@ its hand-off ([NUC-large-work-is-planned §3](../../adr/NUC-large-work-is-planne
 - docs/plan/ospf-and-bgp-neighbours/04-a-router-s-bgp-peers-are-sent.md
 - docs/plan/ospf-and-bgp-neighbours/06-a-recording-anonymizes-the-routing-neighbours.md
 - docs/plan/ospf-and-bgp-neighbours/10-an-ospf-neighbour-s-interface-and-state-are-sent.md
+- docs/plan/ospf-and-bgp-neighbours/12-a-bgp-peer-s-state-and-identifier-are-not-guessed.md
 
 ## Mode
 

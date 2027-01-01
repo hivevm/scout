@@ -201,7 +201,7 @@ outside the ranges and does not query it. It never queries a router ID.
 ## ADR impact
 
 - **New:** API-routing-neighbours, proposed with this plan. Ticket 01 implements it first. Tickets
-  02 to 06, 10, and 11 implement the rest. Ticket 07 is its acceptance, which the maintainer
+  02 to 06 and 10 to 12 implement the rest. Ticket 07 is its acceptance, which the maintainer
   decides after the tests that cite it and the lab router of ticket 08.
 - **Bind this work, unchanged:** API-bridge-and-resolution-entries (the pattern of lists it
   copies, and the addresses of a query), API-subject-data-ends-after-absence (the lists in force,
