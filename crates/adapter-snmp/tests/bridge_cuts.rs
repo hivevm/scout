@@ -10,8 +10,8 @@
 //!   answered;
 //! - a cut of a VLAN table sends no bridge port.
 //!
-//! A later list that reads a bridge table joins the walk by its step in the lines of
-//! [`COLUMNS`].
+//! A later list that reads a bridge table joins the walk by a line of [`LISTS`], its step in the
+//! lines of [`COLUMNS`], and an arm of [`rows`].
 //!
 //! The tables are this project's own test data, in the layout of RFC 4188 and RFC 4363: the entry
 //! of each table below, with the number of each column the reader reads, and the group `dot1dStp`
@@ -98,8 +98,8 @@ const COLUMNS: [Column; 14] = [
     (CURRENT, 5, &[BRIDGE_PORTS]),
     (BASE_PORT, 2, &[FORWARDING, BRIDGE_PORTS, SPANNING_TREE]),
     (PORT_VLAN, 1, &[BRIDGE_PORTS]),
-    // The spanning tree reads the port table only for whether it has a row: a cut after a row
-    // leaves it complete (point 28 of the maintainer's decisions of 2026-12-31).
+    // The spanning tree reads the port table only for whether it has a row (§28): a cut after a
+    // row leaves it complete, as the test of a port table cut off in `spanning_tree.rs` pins.
     (STP_PORT, 3, &[BRIDGE_PORTS]),
 ];
 
