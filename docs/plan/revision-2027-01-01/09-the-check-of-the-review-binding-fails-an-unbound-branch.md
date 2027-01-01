@@ -12,14 +12,21 @@ the check stands: a check of the project's own that `nuc.toml` declares, run whe
 fails a branch whose hand-off no longer binds its head, and names why. It runs the sensor and
 reads its report. It decides nothing the ADR leaves open.
 
-The estimate is about 270 changed lines:
+The estimate is about 350 changed lines. The review of ticket 06 (its finding 13) raised it
+from 270: beyond the 48 lines of `.github/scripts/check-action-refs.sh` and a missing hand-off,
+the check matches hash prefixes against the message of the hand-off, names the commits after a
+hand-off commit below the head, reads the run it is in, and fails closed.
 
-- the check under `scripts/`, about 75: `.github/scripts/check-action-refs.sh` has 48 lines,
-  and the cases of a missing hand-off come on top;
-- its self-test, about 180, which builds a repository per case with a hand-off commit and its
-  trailers, as `.github/scripts/test-check-pins.sh` (213) builds its cases;
+- the check under `scripts/`, about 125;
+- its self-test, about 210 for nine or ten cases, which builds a repository per case with a
+  hand-off commit and its trailers; `scripts/test-check-avoided-terms.sh` has 225 lines;
 - the two tables of the check and its self-test in `nuc.toml`, and the two scripts in the list
-  of the ShellCheck table, about 15.
+  of the ShellCheck table, about 15;
+- the header of `.github/workflows/checks.yml`, which says the sensor reports for the reviewer.
+
+Before the maintainer accepts the ADR, `nuc sense repo-settings` runs with this ticket, on the
+maintainer's instruction (point 69 of the decisions). It confirms or refutes that the ruleset of
+`main` holds a branch up to date, which the ADR names as not confirmed.
 
 ## Acceptance criteria
 
@@ -45,7 +52,8 @@ The estimate is about 270 changed lines:
 ## Read first
 
 - Touches: `nuc.toml`, `scripts/` (the check and its self-test),
-  `docs/adr/` (the status of the ADR of ticket 06 and its line of the index).
+  `.github/workflows/checks.yml` (its header, and the `env:` of the gate step that the ADR
+  names), `docs/adr/` (the status of the ADR of ticket 06 and its line of the index).
 - The ADRs that bind the paths, by `nuc sense binding-adrs --compact` with a `--path` for each;
   the ADR of ticket 06, NUC-main-only-via-pr §8, and NUC-checks-run-by-nuc §2 and §4.
 - `nuc explain review-binding`.
