@@ -121,8 +121,7 @@ The record's mechanics bound the form:
   deletion widens the clause past its "only". Read plainly, it contradicts the clause.
 - A project that must contradict a `NUC-` clause forks the template
   ([NUC-base-is-fixed §1](NUC-base-is-fixed.md)). The template corrects its own clause in place,
-  and a release ships it
-  ([NUC-decisions-are-proposed-then-accepted §6](NUC-decisions-are-proposed-then-accepted.md)).
+  and a release ships it (`OPS-template-corrects-in-place §2` of hivevm/nuc-tools).
 
 So this ADR is written as an extension of [NUC-main-only-via-pr §2](NUC-main-only-via-pr.md).
 Its clause 7 holds the grant back until the template's clause admits it. The ADR stays proposed

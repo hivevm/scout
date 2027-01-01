@@ -8,10 +8,11 @@ name: Checks
 # CONTRIBUTING.md name this job; the rule checks/declared holds that this job runs each declared
 # check. nuc gate runs every declared check, the self-tests among them, on every run
 # (NUC-checks-run-by-nuc §2). With --verbose, nuc gate shows all each check and sensor printed,
-# for the reviewer. Each rule's 'nuc explain' text, or each script's header, says what it checks.
+# for the reviewer. Each rule's 'nuc explain' text, or each own script's header, says what it
+# checks.
 #
 # The template's job installs nothing but nuc; this project's toolchain steps below add its tools.
-# ShellCheck, which the checks "ShellCheck" and "Own ShellCheck" of nuc.toml need, is one of them:
+# ShellCheck, which the check "Own ShellCheck" of nuc.toml needs, is one of them:
 # its step installs the release and checksum the Dev Container installs, not the package of the
 # runner image, whose release moves with the image. The git hooks hand their work to nuc, and
 # nuc gate runs the checks, so the job installs nuc first by the Action of hivevm/nuc-tools, which
@@ -30,8 +31,10 @@ name: Checks
 # so that a large diff ends in a report and not in a cancelled job; its header says how the bound
 # leaves the other checks room.
 # A push to main, the weekly run, and a run started by hand name no pull request, and nuc gate
-# reads as it does locally, but for the mutants sensor. The scripts that run on a human's
-# instruction run here only as their self-tests (NUC-checks-run-by-nuc §5).
+# reads as it does locally, but for the mutants sensor. The commands that run on a human's
+# instruction, 'nuc sense repo-settings' and 'nuc setup', do not run here. The project's script
+# that runs on instruction, scripts/load-test.sh, runs here only as its self-test
+# (NUC-checks-run-by-nuc §5).
 #
 # A project sets its toolchain up as steps of this job, before the gate step, or splits the checks
 # across gate jobs, each with an --only <label> on its gate step for each check it runs; nuc.toml

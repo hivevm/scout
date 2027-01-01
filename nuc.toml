@@ -1,8 +1,9 @@
 # The nuc the git hooks hand their work to (NUC-hooks-and-index-run-nuc §3): the minimum release,
 # at least the one the shims under .githooks/ come from, and the rules it runs: every hook/ rule of
-# it, none of which a project removes, and each rule of the list nuc carries for the template
-# release.
-minimum = "0.16.7"
+# it, none of which a project removes, each rule of the list nuc carries for the template release,
+# and the rules shell/grep-q-pipefail and shell/sed-in-place, which that list leaves off until
+# nuc.toml names them.
+minimum = "0.16.10"
 rules = [
   "boundary/core",
   "budget/list",
@@ -82,22 +83,10 @@ risky = [
   "crates/core-app/src/sealer.rs",
 ]
 
-# The checks the list does not carry, which nuc gate runs beside it: the self-tests of the scripts
-# under .agents/ and .github/scripts/, and ShellCheck on those scripts.
+# The checks the list does not carry go in [[check]] tables, which nuc gate runs beside it. The
+# template declares none, since nuc carries each of its former scripts as a command.
 
-[[check]]
-label = "Repository settings sensor self-test (adapter)"
-run = ["bash", ".github/scripts/test-sensor-repo-settings.sh"]
-
-[[check]]
-label = "ShellCheck"
-run = [
-  "shellcheck", "-x",
-  ".agents/lib/bash.sh", ".agents/lib/root.sh", ".agents/lib/selftest.sh",
-  ".github/scripts/sensor-repo-settings.sh", ".github/scripts/test-sensor-repo-settings.sh",
-]
-
-# The project's own checks, which nuc gate runs beside the template's on every run
+# The project's own checks, which nuc gate runs beside that list on every run
 # (NUC-checks-run-by-nuc §2):
 # - the secret scan (SEC-secret-scan-as-declared-check);
 # - the private values sensor, which reads the maintainer's list of the values of the
@@ -116,7 +105,7 @@ run = [
 #   their major tags and Dependabot's entry for them, and a check of the GitHub adapter of the
 #   project's own, under .github/scripts/ (NUC-host-is-an-adapter §2), their owners;
 # - the adapter's second check, of the pins the Dev Container and CI agree on;
-# - each self-test of these scripts, and ShellCheck on them and on scripts/lib/.
+# - each self-test of these scripts, and ShellCheck on them, on scripts/lib/, and on .agents/lib/.
 # The load test of Q-5 builds the binaries in release and runs the server over thousands of
 # simulated devices. It runs on a human's instruction for its cost, which the Latitude of
 # NUC-checks-run-by-nuc leaves to a project for a script of its own, so no table declares
@@ -198,6 +187,7 @@ run = [
   "scripts/test-check-secrets.sh", "scripts/test-load-test.sh", "scripts/test-report-mutants.sh",
   "scripts/test-report-private-values.sh",
   "scripts/lib/git.sh", "scripts/lib/rules.sh",
+  ".agents/lib/bash.sh", ".agents/lib/root.sh", ".agents/lib/selftest.sh",
   ".github/scripts/check-action-refs.sh", ".github/scripts/check-pins.sh",
   ".github/scripts/test-check-action-refs.sh", ".github/scripts/test-check-pins.sh",
 ]
