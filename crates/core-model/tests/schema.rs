@@ -594,9 +594,12 @@ fn each_integer_field_of_the_recorded_bytes_holds_a_value_of_its_own() {
 fn recorded_bytes_with_the_root_port_under_the_root_interface_too_fail_naming_both() {
     let dir = scratch("recorded-equal-integers");
     let name = "scout.inventory.spanning_tree.v1.hex";
-    let text = std::fs::read_to_string(schema_root().join("recorded").join(name)).unwrap();
-    // Field 7, root_interface_index, as a varint holding 3, the root port's value.
-    std::fs::write(dir.join(name), format!("{text}38 03\n")).unwrap();
+    let recorded = SpanningTree::decode(&*recorded("scout.inventory.spanning_tree.v1")).unwrap();
+    let tree = SpanningTree {
+        root_interface_index: recorded.root_port,
+        ..recorded
+    };
+    std::fs::write(dir.join(name), digits(&tree)).unwrap();
     assert_eq!(
         recorded_failures(&dir),
         [format!(
