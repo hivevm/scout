@@ -105,7 +105,7 @@ risky = [
 #   their major tags and Dependabot's entry for them, and a check of the GitHub adapter of the
 #   project's own, under .github/scripts/ (NUC-host-is-an-adapter §2), their owners;
 # - the adapter's second check, of the pins the Dev Container and CI agree on;
-# - each self-test of these scripts, and ShellCheck on them and on scripts/lib/.
+# - each self-test of these scripts, and ShellCheck on them, on scripts/lib/, and on .agents/lib/.
 # The load test of Q-5 builds the binaries in release and runs the server over thousands of
 # simulated devices. It runs on a human's instruction for its cost, which the Latitude of
 # NUC-checks-run-by-nuc leaves to a project for a script of its own, so no table declares
@@ -187,6 +187,7 @@ run = [
   "scripts/test-check-secrets.sh", "scripts/test-load-test.sh", "scripts/test-report-mutants.sh",
   "scripts/test-report-private-values.sh",
   "scripts/lib/git.sh", "scripts/lib/rules.sh",
+  ".agents/lib/bash.sh", ".agents/lib/root.sh", ".agents/lib/selftest.sh",
   ".github/scripts/check-action-refs.sh", ".github/scripts/check-pins.sh",
   ".github/scripts/test-check-action-refs.sh", ".github/scripts/test-check-pins.sh",
 ]
