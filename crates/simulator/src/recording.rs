@@ -220,25 +220,14 @@ impl Known {
     }
 }
 
-/// The steps a failure may name: those of `adapter-snmp` and of the collector, or none, for the
-/// empty list of a target that answered.
-const STEPS: &[&str] = &[
-    "",
-    core_model::kinds::step::CLIENT,
-    "target",
-    "system",
-    "components",
-    "interfaces",
-    "addresses",
-    "lldp",
-    "cdp",
-    "forwarding",
-    "resolution",
-    "vlans",
-    "bridge-ports",
-    "aggregates",
-    "spanning-tree",
-];
+/// The steps a failure may name: none, for the empty list of a target that answered, and the
+/// collector's own; and the reader's, which `adapter-snmp` gives.
+const STEPS: [&[&str]; 2] = [&["", "target"], adapter_snmp::STEPS];
+
+/// Whether a failure may name the step.
+fn is_step(step: &str) -> bool {
+    STEPS.iter().any(|steps| steps.contains(&step))
+}
 
 /// The protocols a neighbour may be seen by.
 const PROTOCOLS: &[&str] = &["lldp", "cdp"];
@@ -635,7 +624,7 @@ impl Made {
             reason,
             answered,
         } = failure;
-        if !STEPS.contains(&step.as_str()) {
+        if !is_step(&step) {
             return Err(error(format!("a failure of a step not known: {step:?}")));
         }
         if !reason.is_empty() {
@@ -1395,7 +1384,7 @@ fn unmade_payload(
                 reason,
                 answered: _,
             } = decoded_or::<Failure>(kind, payload, check);
-            check(STEPS.contains(&step.as_str()), "step", &step);
+            check(is_step(&step), "step", &step);
             check(reason.is_empty(), "reason", &reason);
         }
         Some(Known::Reachable | Known::Address) => {}
