@@ -143,6 +143,7 @@ followed as a management address.
 17. `simulator record` must make up each router ID, each address, and each AS number of the kind.
     - An address that is an address of a recorded interface must be made up as that address is.
     - An AS number must be made up within the ranges of RFC 5398.
+    - It must refuse more AS numbers than 64496 to 64511 hold.
 
 **The device.**
 
