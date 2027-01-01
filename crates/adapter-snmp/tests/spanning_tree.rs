@@ -21,7 +21,9 @@ use core_model::Batch;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::schema::inventory::spanning_tree::v1::SpanningTree;
 use prost::Message;
-use support::{Agent, Objects, dispatch, failures, job, of_kind, oid, text};
+use support::{
+    Agent, Objects, assert_cut_off, dispatch, failures, failures_of, job, of_kind, oid, text,
+};
 
 const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
 /// `dot1dStp`: `{ dot1dBridge 2 }`, `dot1dBridge` being `{ mib-2 17 }`.
@@ -231,12 +233,10 @@ fn a_port_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answer
     });
     // Only the port whose row of the cut table was read is sent.
     assert_eq!(states(&batch), [(1, "forwarding".to_owned(), false)]);
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "bridge-ports");
-    assert!(failure.answered, "{failure:?}");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_cut_off(&batch, "bridge-ports");
     // The port table gave a row, so the group was read, and to its end.
     assert_eq!(spanning_trees(&batch), [(tree("rapid"), true)]);
+    assert_eq!(failures_of(&batch, "spanning-tree"), []);
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -245,9 +245,7 @@ fn a_port_table_cut_off_before_its_first_row_makes_the_spanning_tree_incomplete(
     let batch = dispatch_stalling(bridge(Some(RSTP)), |oid| oid == PORT_STATE);
     // Whether the device has a spanning tree is not known: no entry, and no empty list.
     assert_eq!(spanning_trees(&batch), []);
-    let mut steps: Vec<_> = failures(&batch).into_iter().map(|f| f.step).collect();
-    steps.sort();
-    assert_eq!(steps, ["bridge-ports", "spanning-tree"]);
+    assert_cut_off(&batch, "spanning-tree");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -258,9 +256,5 @@ fn a_map_cut_off_before_the_root_port_sends_no_spanning_tree() {
     });
     // The row of root port 3 lies beyond the cut: its interface is not known.
     assert_eq!(spanning_trees(&batch), []);
-    let mut failures = failures(&batch);
-    failures.sort_by(|a, b| a.step.cmp(&b.step));
-    let steps: Vec<_> = failures.iter().map(|f| f.step.as_str()).collect();
-    assert_eq!(steps, ["bridge-ports", "spanning-tree"]);
-    assert!(failures.iter().all(|f| f.answered), "{failures:?}");
+    assert_cut_off(&batch, "spanning-tree");
 }

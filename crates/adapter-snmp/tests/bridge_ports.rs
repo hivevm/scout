@@ -22,7 +22,10 @@ use core_app::ScanDispatch;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use core_model::{Batch, Identifier};
 use prost::Message;
-use support::{Agent, Objects, TARGET, dispatch, failures, job, of_kind, oid, text};
+use support::{
+    Agent, Objects, TARGET, assert_cut_off, dispatch, failures, failures_of, job, of_kind, oid,
+    text,
+};
 
 const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
 /// `dot1dBasePortIfIndex`: `{ dot1dBasePortEntry 2 }`.
@@ -281,10 +284,7 @@ fn a_pvid_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_answer
         bridge_ports(&batch),
         [(native(port(1, 101, &[], &[10]), 10), false)]
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "bridge-ports");
-    assert!(failure.answered, "{failure:?}");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_cut_off(&batch, "bridge-ports");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -297,9 +297,7 @@ fn a_map_cut_off_sends_only_the_ports_whose_row_of_it_was_read() {
         bridge_ports(&batch),
         [(native(port(1, 101, &[], &[10]), 10), false)]
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "bridge-ports");
-    assert!(failure.answered, "{failure:?}");
+    assert_cut_off(&batch, "bridge-ports");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -314,9 +312,8 @@ fn a_port_list_column_cut_off_sends_no_bridge_port_and_a_failure() {
         // The VLANs read no port list: their list stays complete.
         let vlans = of_kind(&batch, "inventory.vlan");
         assert!(vlans.iter().all(|o| o.complete), "{vlans:?}");
-        let [failure] = failures(&batch).try_into().unwrap();
-        assert_eq!(failure.step, "bridge-ports");
-        assert!(failure.answered, "{failure:?}");
+        assert_eq!(failures_of(&batch, "vlans"), []);
+        assert_cut_off(&batch, "bridge-ports");
     }
     let mut objects = switch();
     with_static_ports(&mut objects, 10, &[1], &[1]);
@@ -329,8 +326,7 @@ fn a_port_list_column_cut_off_sends_no_bridge_port_and_a_failure() {
             past_the_first_row_of(&column, oid)
         });
         assert_eq!(bridge_ports(&batch), [], "{batch:?}");
-        let [failure] = failures(&batch).try_into().unwrap();
-        assert_eq!(failure.step, "bridge-ports");
+        assert_cut_off(&batch, "bridge-ports");
     }
 }
 

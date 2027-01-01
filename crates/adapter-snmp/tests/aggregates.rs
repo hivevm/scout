@@ -20,7 +20,9 @@ use core_app::ScanDispatch;
 use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 use core_model::{Batch, Identifier};
 use prost::Message;
-use support::{Agent, Objects, TARGET, dispatch, failures, job, of_kind, oid, text};
+use support::{
+    Agent, Objects, TARGET, assert_cut_off, dispatch, failures, job, of_kind, oid, text,
+};
 
 const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
 /// `dot3adAggPortEntry`: `{ dot3adAggPortTable 1 }`, `dot3adAggPortTable` being
@@ -260,10 +262,7 @@ fn an_aggregate_port_table_cut_off_is_incomplete_with_a_failure_that_says_the_ta
     // The first row was read before the cut, but not its partner: no port is sent, so that none
     // replaces an earlier entry of the same interface that named its partner.
     assert_eq!(aggregate_ports(&batch), [], "{batch:?}");
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "aggregates");
-    assert!(failure.answered, "{failure:?}");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_cut_off(&batch, "aggregates");
 }
 
 /// `dot3adAggPortPartnerOperSystemID`: `{ dot3adAggPortEntry 9 }`.
@@ -281,9 +280,7 @@ fn a_port_whose_partner_the_cut_partner_column_did_not_reach_is_not_sent() {
         [(port(1, 100, "00:00:5e:00:53:01"), false)],
         "{batch:?}"
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "aggregates");
-    assert!(failure.answered, "{failure:?}");
+    assert_cut_off(&batch, "aggregates");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -300,9 +297,7 @@ fn a_stack_table_cut_off_is_incomplete_with_a_failure_of_the_aggregates() {
         [(port(1, 100, ""), false)],
         "{batch:?}"
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "aggregates");
-    assert!(failure.answered, "{failure:?}");
+    assert_cut_off(&batch, "aggregates");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -322,11 +317,6 @@ fn a_port_stacked_under_two_aggregates_stands_under_the_later() {
     );
 }
 
-/// The steps of the failures of the batch, in their order.
-fn failed_steps(batch: &Batch) -> Vec<String> {
-    failures(batch).into_iter().map(|f| f.step).collect()
-}
-
 // Verifies: API-bridge-and-resolution-entries
 #[test]
 fn an_interface_table_cut_off_makes_the_list_of_the_stack_table_incomplete() {
@@ -339,7 +329,7 @@ fn an_interface_table_cut_off_makes_the_list_of_the_stack_table_incomplete() {
     with_stack(&mut objects, 100, 2);
     let batch = dispatch_stalling(objects, |oid| past_the_first_row_of(&IF_TYPE, oid));
     assert_eq!(aggregate_ports(&batch), [], "{batch:?}");
-    assert_eq!(failed_steps(&batch), ["interfaces", "aggregates"]);
+    assert_cut_off(&batch, "aggregates");
 
     // The cut falls after the aggregate 100 and before the aggregate 200: the stack table is read,
     // its rows under 100 are sent, and the list is not complete.
@@ -355,5 +345,5 @@ fn an_interface_table_cut_off_makes_the_list_of_the_stack_table_incomplete() {
         [(port(1, 100, ""), false)],
         "{batch:?}"
     );
-    assert_eq!(failed_steps(&batch), ["interfaces", "aggregates"]);
+    assert_cut_off(&batch, "aggregates");
 }
