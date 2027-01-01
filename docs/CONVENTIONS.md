@@ -48,7 +48,26 @@ none. Few entries that hold beat many that are skimmed; which go is
   09). It still recurs: in ticket 01 of `subject-data-lifetime`, two subjects that ended at one
   prune would have hidden a step that writes the wrong subject, and no fixture stored a link set
   by hand, or a correction under the subject of an answer, so one round found the exemption
-  missing for a link and the next found it untested for an answer.
+  missing for a link and the next found it untested for an answer. In
+  `vlans-aggregates-and-spanning-tree` it was a must-fix in tickets 02, 04, and 06: a root port
+  and its interface both 3 in a test of `app` and in the recorded bytes, and beside them in a
+  contract and the simulator's test, then both 5 in the fixture of the anonymizer, and the one
+  port list that crossed an octet removed, so a mutant survived. A check of the recorded bytes is
+  filed (`revision-2027-01-01`, ticket 03).
+- **A test's example of the unknown is one no plan names** — a test that shows what a rule
+  refuses, such as a kind or a step the anonymizer does not know, takes an example no reader sends
+  and no spec plans, such as the kind `inventory.rack/1` and the step `racks`. An example taken
+  from the next feature breaks when that feature lands: three tests of `simulator record` used
+  `inventory.vlan/1` and `vlans`, and ticket 06 of `vlans-aggregates-and-spanning-tree` stopped on
+  them for the maintainer.
+- **A test of one list asserts the failures of its own step** — a test of a cut or a timeout
+  finds the `collect.failure/1` of each step its rule decides, by that step, and asserts it.
+  It asserts nothing about the failures of other steps, neither that one is sent nor that
+  none is. Only a test of the count of failures itself, such as one of clause 21 of
+  API-bridge-and-resolution-entries, asserts every failure of the batch. Tests that asserted
+  every failure broke on each list that read a table they cut: in the change before ticket 02
+  and in tickets 02 and 03 of `vlans-aggregates-and-spanning-tree` the maintainer approved
+  changing twelve of them, in four decisions.
 - **A test of a recording pins what its rule decides, not what the file happens to hold** — a
   test that shows a rule on a recording of a real device finds the device or the entry it
   asserts by its identifier, and asserts a count or a position only where its rule decides
