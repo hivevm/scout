@@ -176,6 +176,7 @@ Not confirmed: that the remote's ruleset requires a branch up to date with `main
   - a head without a hand-off commit fails;
   - a head above a hand-off commit fails and names the commits after that hand-off commit;
   - a run without a pull request passes with its line;
+  - a run of CI on a pull request without a base or a head fails;
   - a report it cannot read fails.
 - `nuc gate` runs the two `[[check]]` tables on every run, and the required check `checks` of
   CI holds them on the remote.
