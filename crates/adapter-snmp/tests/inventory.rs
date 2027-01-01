@@ -546,22 +546,18 @@ fn a_table_cut_off_by_a_timeout_is_marked_incomplete() {
 }
 
 // Verifies: API-subject-data-ends-after-absence
-/// The failure of a table cut off in a query that answered names the asked address alone, as
+/// Each failure of a table cut off in a query that answered names the asked address alone, as
 /// every failure of the list does, and says that the target answered.
 #[test]
 fn a_table_cut_off_in_a_query_that_answered_is_a_failure_of_a_target_that_answered() {
     let batch = cut_off_interfaces();
-    let [(observation, failure)] = of_kind(&batch, "collect.failure")
-        .into_iter()
-        .map(|o| (o, Failure::decode(o.payload.as_slice()).unwrap()))
-        .filter(|(_, failure)| failure.step == "interfaces")
-        .collect::<Vec<_>>()
-        .try_into()
-        .unwrap();
-    assert_eq!(observation.subject, [Identifier::of("address", TARGET)]);
-    assert!(observation.complete);
-    assert!(failure.answered, "{failure:?}");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    for observation in of_kind(&batch, "collect.failure") {
+        assert_eq!(observation.subject, [Identifier::of("address", TARGET)]);
+        assert!(observation.complete);
+        let failure = Failure::decode(observation.payload.as_slice()).unwrap();
+        assert!(failure.answered, "{failure:?}");
+    }
+    assert_cut_off(&batch, "interfaces");
 }
 
 // Verifies: G-17
