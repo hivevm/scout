@@ -19,13 +19,17 @@ use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use proto_snmp::Value;
 
 use crate::mib::stp;
-use crate::read::{Table, integer, octets, unsigned};
+use crate::read::{self, Table, integer, octets, unsigned};
 
 /// The step of a query a failure of the bridge ports names.
 pub(crate) const STEP: &str = "bridge-ports";
 
 /// The tables the bridge ports are read from.
 pub(crate) struct Tables<'a> {
+    /// `dot1qVlanStaticName`, indexed by a VLAN.
+    pub(crate) names: &'a Table,
+    /// `dot1qVlanFdbId` and `dot1qVlanStatus`, indexed by a time mark and a VLAN.
+    pub(crate) statuses: &'a Table,
     /// `dot1dBasePortIfIndex`, indexed by the bridge port.
     pub(crate) map: &'a Table,
     /// The egress and untagged lists of `dot1qVlanCurrentTable`, indexed by a time mark and a VLAN.
@@ -36,20 +40,27 @@ pub(crate) struct Tables<'a> {
     pub(crate) pvids: &'a Table,
     /// `dot1dStpPortState`, indexed by the bridge port.
     pub(crate) states: &'a Table,
-    /// Whether a VLAN table was cut off, in a column of the lists or before them.
-    pub(crate) vlans_cut: bool,
 }
 
-/// The bridge ports of the tables, in the order of their numbers.
+/// The bridge ports of the tables, in the order of their numbers, and why their list is
+/// incomplete, if it is.
 ///
 /// - A VLAN table cut off gives no bridge port: a list it did not read may name any port.
 /// - Where the map, the PVID table, or the port table of the spanning tree was cut off, a port is
 ///   sent only if its row of that table was read.
 /// - The lists of a VLAN under several time marks are those of its last row that gives an egress
 ///   list. A row whose index is not of its table's form names nothing.
-pub(crate) fn bridge_ports(tables: &Tables<'_>) -> Vec<BridgePort> {
-    if tables.vlans_cut {
-        return Vec::new();
+pub(crate) fn bridge_ports(tables: &Tables<'_>) -> (Vec<BridgePort>, Option<String>) {
+    let vlans = [
+        tables.names,
+        tables.statuses,
+        tables.current,
+        tables.configured,
+    ];
+    let by_port = [tables.map, tables.pvids, tables.states];
+    let cut = read::cut(vlans.into_iter().chain(by_port));
+    if read::cut(vlans).is_some() {
+        return (Vec::new(), cut);
     }
     let mut lists: BTreeMap<u32, (&Value, Option<&Value>)> = BTreeMap::new();
     for (index, row) in &tables.current.rows {
@@ -95,17 +106,11 @@ pub(crate) fn bridge_ports(tables: &Tables<'_>) -> Vec<BridgePort> {
             .map(|v| stp::port_state(integer(v)).to_owned())
             .unwrap_or_default();
     }
-    let read = |table: &Table, number: u32| {
-        table.cut.is_none() || table.rows.contains_key([number].as_slice())
-    };
-    ports
+    let found = ports
         .into_values()
-        .filter(|port| {
-            [tables.map, tables.pvids, tables.states]
-                .into_iter()
-                .all(|table| read(table, port.bridge_port))
-        })
-        .collect()
+        .filter(|port| by_port.iter().all(|table| table.read(&[port.bridge_port])))
+        .collect();
+    (found, cut)
 }
 
 /// The bridge port of the number, a new one where the ports hold none yet.

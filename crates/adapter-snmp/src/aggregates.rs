@@ -18,47 +18,50 @@ use core_model::kinds;
 use core_model::schema::inventory::aggregate_port::v1::AggregatePort;
 
 use crate::mib::{lag, stack};
-use crate::read::{Query, Table, integer, mac, octets};
+use crate::read::{self, Query, Table, integer, mac, octets};
 
 /// The step of a query a failure of the aggregate ports names.
 pub(crate) const STEP: &str = "aggregates";
 
 impl Query<'_> {
-    /// The aggregate ports of the device, from the aggregate port table or else the stack table.
+    /// The aggregate ports of the device, from the aggregate port table or else the stack table;
+    /// `lags` holds the rows of the interface table of type `ieee8023adLag(161)`, with its cut.
     ///
     /// A cut of either table makes the list incomplete, and so does a cut of the interface table
     /// where the aggregate port table has no row, since the types that decide the stack table
     /// may not all have been read. Where the attached column was cut off, no port is sent; where
     /// the partner column was cut off, a port is sent only if its partner was read.
-    pub(crate) fn aggregates(&mut self) {
+    pub(crate) fn aggregates(&mut self, lags: &Table) {
         let attached = self.table(&[lag::ATTACHED_AGG_ID]);
         let (found, cut) = if attached.cut.is_some() {
             (Vec::new(), attached.cut)
         } else if !attached.rows.is_empty() {
             let partners = self.table(&[lag::PARTNER_OPER_SYSTEM_ID]);
             (attached_ports(&attached, &partners), partners.cut)
-        } else if self.aggregate_interfaces.is_empty() {
-            (Vec::new(), self.interfaces_cut.clone())
+        } else if lags.rows.is_empty() {
+            (Vec::new(), lags.cut.clone())
         } else {
             let stacked = self.table(&[stack::STATUS]);
-            let cut = stacked.cut.clone().or_else(|| self.interfaces_cut.clone());
-            (self.stacked_ports(&stacked), cut)
+            (
+                Self::stacked_ports(&stacked, lags),
+                read::cut([&stacked, lags]),
+            )
         };
         let empty = Some(AggregatePort::default());
         self.close(kinds::AGGREGATE_PORT, STEP, &found, empty, cut);
     }
 
     /// The ports of the rows of `ifStackStatus`, each indexed by its higher and its lower
-    /// interface, whose higher interface is of type `ieee8023adLag(161)` and whose lower interface
-    /// is one, in the order of their indexes. A port stacked under two aggregates stands under the
-    /// later.
-    fn stacked_ports(&self, stacked: &Table) -> Vec<AggregatePort> {
+    /// interface, whose higher interface is of type `ieee8023adLag(161)`, a row of `lags`, and
+    /// whose lower interface is one, in the order of their indexes. A port stacked under two
+    /// aggregates stands under the later.
+    fn stacked_ports(stacked: &Table, lags: &Table) -> Vec<AggregatePort> {
         let mut ports: BTreeMap<u32, AggregatePort> = BTreeMap::new();
         for index in stacked.rows.keys() {
             let [higher, lower] = index.as_slice() else {
                 continue;
             };
-            if *lower == 0 || !self.aggregate_interfaces.contains(higher) {
+            if *lower == 0 || !lags.rows.contains_key([*higher].as_slice()) {
                 continue;
             }
             ports.insert(
@@ -87,7 +90,7 @@ fn attached_ports(attached: &Table, partners: &Table) -> Vec<AggregatePort> {
                 return None;
             };
             let partner = partners.rows.get(index).and_then(|row| row[0].as_ref());
-            if partners.cut.is_some() && partner.is_none() {
+            if !partners.read(index) {
                 return None;
             }
             Some(AggregatePort {

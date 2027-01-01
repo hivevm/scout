@@ -45,9 +45,7 @@ impl Query<'_> {
             Err(reason) => (Vec::new(), Some(reason)),
             Ok(values) => {
                 let found = tree(&values, ports);
-                let read = found.root_port == 0
-                    || ports.cut.is_none()
-                    || ports.rows.contains_key([found.root_port].as_slice());
+                let read = found.root_port == 0 || ports.read(&[found.root_port]);
                 (
                     read.then_some(found).into_iter().collect(),
                     ports.cut.clone(),

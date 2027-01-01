@@ -7,20 +7,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::mib::q_bridge;
+use crate::read::{self, Table, integer, row_text};
 use core_model::kinds::vlan_status;
 use core_model::schema::inventory::vlan::v1::Vlan;
-use proto_snmp::Value;
-
-use crate::mib::q_bridge;
-use crate::read::{integer, row_text};
 
 /// The step of a query a failure of the VLANs names.
 pub(crate) const STEP: &str = "vlans";
 
 /// The VLANs of the rows of `dot1qVlanStaticName`, each indexed by its VLAN, and of the rows of
 /// `dot1qVlanCurrentTable` whose second column is `dot1qVlanStatus`, each indexed by a time mark
-/// and its VLAN, in the order of their numbers. `names_cut` and `current_cut` say whether each
-/// table was cut off.
+/// and its VLAN, in the order of their numbers, and why their list is incomplete, if it is.
 ///
 /// - A VLAN counts once, however many time marks the current table gives it under; the status of
 ///   its last row stands.
@@ -28,33 +25,27 @@ pub(crate) const STEP: &str = "vlans";
 ///   read to its end. Where a table was cut off, a VLAN is sent only if its row of that table was
 ///   read: its status of the current table, its row of the static table.
 /// - A row whose index is not of its table's form names no VLAN.
-pub(crate) fn vlans(
-    names: &BTreeMap<Vec<u32>, Vec<Option<Value>>>,
-    names_cut: bool,
-    current: &BTreeMap<Vec<u32>, Vec<Option<Value>>>,
-    current_cut: bool,
-) -> Vec<Vlan> {
+pub(crate) fn vlans(names: &Table, current: &Table) -> (Vec<Vlan>, Option<String>) {
     let mut named: BTreeMap<u32, String> = BTreeMap::new();
-    for (index, row) in names {
+    for (index, row) in &names.rows {
         let [vlan] = index.as_slice() else { continue };
         named.insert(*vlan, row_text(row, 0));
     }
     let mut statuses: BTreeMap<u32, &str> = BTreeMap::new();
-    for (index, row) in current {
+    for (index, row) in &current.rows {
         let [_, vlan] = index.as_slice() else {
             continue;
         };
-        match row.get(1).and_then(Option::as_ref) {
-            Some(value) => statuses.insert(*vlan, q_bridge::vlan_status(integer(value))),
-            None if !current_cut => statuses.insert(*vlan, vlan_status::OTHER),
-            None => continue,
-        };
+        if current.read(index) {
+            let status = row[1].as_ref().map(|v| q_bridge::vlan_status(integer(v)));
+            statuses.insert(*vlan, status.unwrap_or(vlan_status::OTHER));
+        }
     }
     let numbers: BTreeSet<u32> = named.keys().chain(statuses.keys()).copied().collect();
-    numbers
+    let found = numbers
         .into_iter()
-        .filter(|vlan| !names_cut || named.contains_key(vlan))
-        .filter(|vlan| !current_cut || statuses.contains_key(vlan))
+        .filter(|vlan| names.read(&[*vlan]))
+        .filter(|vlan| current.cut.is_none() || statuses.contains_key(vlan))
         .map(|vlan| Vlan {
             vlan,
             name: named.get(&vlan).cloned().unwrap_or_default(),
@@ -64,5 +55,6 @@ pub(crate) fn vlans(
                 .unwrap_or(vlan_status::INACTIVE)
                 .into(),
         })
-        .collect()
+        .collect();
+    (found, read::cut([names, current]))
 }
