@@ -22,7 +22,9 @@ name: Checks
 # On a pull request nuc gate gets its range with --ci: the branch it goes into, its base, and its
 # head. The tests-kept, binding ADRs, plain rules, and review binding sensors read it, and the
 # fixups check fails a pull request into main that carries a fixup commit. The review binding
-# sensor reads the hand-off commit at the head (AGENTS.md, section 5) and reports for the reviewer.
+# sensor reads the hand-off commit at the head (AGENTS.md, section 5) and reports for the reviewer;
+# the review binding check, declared in nuc.toml, reads its report and fails a pull request whose
+# hand-off no longer binds its head (DEV-review-binding-as-declared-check).
 # The mutants sensor runs cargo-mutants only in CI: on a pull request on its diff against the base
 # the gate step hands it in BASE, and on a run started by hand on the branch's diff against main.
 # It reports the survivors and the counts in the log and in the job summary, and never fails the
@@ -153,7 +155,9 @@ jobs:
           shellcheck --version
       # The checkout of a pull request is the merge of its head into the target, which the
       # sensors read as their head; the review binding sensor and the fixups check read the
-      # pull request's own head.
+      # pull request's own head. The review binding check reads a pull request only where
+      # PULL_REQUEST is true, and fails there without INTO, BASE, or HEAD_SHA; PULL_REQUEST is
+      # false on every other event (DEV-review-binding-as-declared-check).
       # The mutants sensor appends its report to the file MUTANTS_REPORT_FILE names, here a file
       # in the runner's temporary directory, where MUTANTS_REPORT_ROOT names the tree it reads,
       # here the job's workspace, into which the checkout puts the repository; a fixture a
@@ -172,6 +176,7 @@ jobs:
           INTO: ${{ github.base_ref }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
           MUTANTS_REPORT_FILE: ${{ runner.temp }}/mutants-report.md
           MUTANTS_REPORT_ROOT: ${{ github.workspace }}
       - name: Put the report of the mutants sensor on the job summary

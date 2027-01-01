@@ -105,6 +105,9 @@ risky = [
 #   their major tags and Dependabot's entry for them, and a check of the GitHub adapter of the
 #   project's own, under .github/scripts/ (NUC-host-is-an-adapter §2), their owners;
 # - the adapter's second check, of the pins the Dev Container and CI agree on;
+# - the review binding (DEV-review-binding-as-declared-check), which reads the report of
+#   nuc sense review-binding on a pull request in CI only, and fails one whose hand-off no longer
+#   binds its head; in any other run it says so in one line and passes;
 # - each self-test of these scripts, and ShellCheck on them and on scripts/lib/.
 # The load test of Q-5 builds the binaries in release and runs the server over thousands of
 # simulated devices. It runs on a human's instruction for its cost, which the Latitude of
@@ -134,6 +137,14 @@ run = ["bash", "scripts/test-check-avoided-terms.sh"]
 [[check]]
 label = "Avoided terms check"
 run = ["bash", "scripts/check-avoided-terms.sh"]
+
+[[check]]
+label = "Review binding check self-test"
+run = ["bash", "scripts/test-check-review-binding.sh"]
+
+[[check]]
+label = "Review binding check"
+run = ["bash", "scripts/check-review-binding.sh"]
 
 [[check]]
 label = "Load test self-test"
@@ -181,10 +192,12 @@ run = ["bash", ".github/scripts/check-pins.sh"]
 label = "Own ShellCheck"
 run = [
   "shellcheck", "-x",
-  "scripts/check-avoided-terms.sh", "scripts/check-build.sh", "scripts/check-secrets.sh",
-  "scripts/load-test.sh", "scripts/report-mutants.sh", "scripts/report-private-values.sh",
+  "scripts/check-avoided-terms.sh", "scripts/check-build.sh", "scripts/check-review-binding.sh",
+  "scripts/check-secrets.sh", "scripts/load-test.sh", "scripts/report-mutants.sh",
+  "scripts/report-private-values.sh",
   "scripts/test-check-avoided-terms.sh", "scripts/test-check-build.sh",
-  "scripts/test-check-secrets.sh", "scripts/test-load-test.sh", "scripts/test-report-mutants.sh",
+  "scripts/test-check-review-binding.sh", "scripts/test-check-secrets.sh",
+  "scripts/test-load-test.sh", "scripts/test-report-mutants.sh",
   "scripts/test-report-private-values.sh",
   "scripts/lib/bash.sh", "scripts/lib/git.sh", "scripts/lib/root.sh", "scripts/lib/rules.sh",
   "scripts/lib/selftest.sh",

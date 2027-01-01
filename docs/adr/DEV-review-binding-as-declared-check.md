@@ -1,6 +1,6 @@
 # DEV-review-binding-as-declared-check: A check that nuc.toml declares fails a pull request whose hand-off no longer binds its head
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2027-01-01
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `scripts/check-review-binding.sh` and its self-test `scripts/test-check-review-binding.sh`, the `[[check]]` tables of `nuc.toml` that run them, the `env:` of the gate step of `.github/workflows/checks.yml`, the hand-off commit of every branch that a pull request carries
@@ -134,9 +134,12 @@ We will fail a pull request whose hand-off commit no longer binds its head, by a
 - The rejected [DEV-agents-merge-bound-green-branches](DEV-agents-merge-bound-green-branches.md),
   whose clause 2 made the report a condition of an unattended merge.
 
-Not confirmed: that the remote's ruleset requires a branch up to date with `main`. The merges
-#212, #217, and #220 each took a head whose merge base lay behind `main`.
-`nuc sense repo-settings` runs only on a human's instruction, and it did not run.
+`nuc sense repo-settings`, run on 2027-01-01 on the maintainer's instruction, reported no
+ruleset in effect on `main`. The merges #212, #217, and #220 each took a head whose merge
+base lay behind `main`. The maintainer then set up the ruleset of
+[Repository settings](../../CONTRIBUTING.md#repository-settings): it requires the check
+`checks` and a branch up to date with `main`. It does not require the review of Code Owners,
+since the project has one maintainer.
 
 ## Consequences
 
@@ -144,7 +147,7 @@ Not confirmed: that the remote's ruleset requires a branch up to date with `main
   fails. The class of #192 and #198 cannot merge on green checks, by a session or by hand.
 - Negative / trade-offs: a branch that is not rebased keeps its merge base while `main`
   moves, and the check passes. #212, #217, and #220 merged so. Only the ruleset of `main`
-  holds that, and this ADR did not confirm it.
+  holds that.
 - Positive: each fix after the review stands named at the pull request, where the one who merges
   reads it.
 - Negative / trade-offs: each rebase onto a moved `main` costs a review of the whole branch
@@ -160,8 +163,7 @@ Not confirmed: that the remote's ruleset requires a branch up to date with `main
 - Negative / trade-offs: a commit the hand-off names passes, even where it goes beyond the
   reviewer's wording, as `98448ddc` could. The one who merges the pull request reads it.
 - Follow-ups:
-  - a finding for the template that asks for a `--require` of `review-binding`;
-  - whether the remote's ruleset holds a branch up to date with `main`.
+  - a finding for the template that asks for a `--require` of `review-binding`.
 
 ## Enforcement
 
