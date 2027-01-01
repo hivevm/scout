@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2027-01-01
 - **Deciders:** Markus Brigl (maintainer)
-- **Applies to:** `schema/scout/routing/neighbor/v1/`, the kind `routing.neighbor` of `crates/core-model/src/kinds.rs`, the reading of OSPF-MIB, OSPFV3-MIB, and BGP4-MIB in `crates/adapter-snmp/`, the agents of the simulator in `crates/adapter-snmp/src/simulator.rs`, the fuzz targets of those readings in `crates/fuzz/`, the routing neighbours of `Device` in `crates/core-model/`, their listing in `crates/mod-inventory/`, their store in `crates/adapter-sqlite/`, their output in `crates/adapter-rest/`, the following of their addresses in `crates/mod-discovery/`, their anonymizing in `crates/simulator/`, the names of the architecture test in `crates/app/tests/`
+- **Applies to:** `schema/scout/routing/neighbor/v1/`, its recorded bytes under `schema/recorded/`, the kind `routing.neighbor` of `crates/core-model/src/kinds.rs`, the reading of OSPF-MIB, OSPFV3-MIB, and BGP4-MIB in `crates/adapter-snmp/`, the agents of the simulator in `crates/adapter-snmp/src/simulator.rs`, the fuzz targets of those readings in `crates/fuzz/`, the routing neighbours of `Device` in `crates/core-model/`, their listing in `crates/mod-inventory/`, their store in `crates/adapter-sqlite/`, the contract device of `crates/core-app/`, their output in `crates/adapter-rest/`, the following of their addresses in `crates/mod-discovery/`, their anonymizing in `crates/simulator/`, the names of the architecture test in `crates/app/tests/`
 
 ## Context
 
