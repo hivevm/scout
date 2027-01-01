@@ -44,7 +44,7 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 allow-git = [
-  # proto-snmp and its patched async-snmp, pinned by rev in Cargo.toml
-  # (API-snmp-through-proto-snmp §5).
+  # proto-snmp, pinned by rev in crates/adapter-snmp/Cargo.toml
+  # (API-proto-snmp-on-the-release §5).
   "https://github.com/mbrigl/imedge",
 ]

@@ -384,8 +384,8 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   since the tests of its API part cite it. A spec that runs the collector in a process of its own
   takes the part up, with enrolment.
 - **`adapter-snmp`** — the SNMP reader of the collector, on `proto-snmp` of IMEdge by git, pinned
-  by rev, with IMEdge's copy of async-snmp as the workspace's patch
-  ([API-snmp-through-proto-snmp](adr/API-snmp-through-proto-snmp.md)). With the first credential
+  by rev, on the async-snmp release from crates.io, 0.20.2 today, with no patch
+  ([API-proto-snmp-on-the-release](adr/API-proto-snmp-on-the-release.md)). With the first credential
   of the job that the target answers, it reads the system group and the engine ID, then the
   ENTITY-MIB, IF-MIB, and IP-MIB tables, then the neighbour tables of LLDP-MIB and CISCO-CDP-MIB,
   then the forwarding table `dot1qTpFdbTable` of Q-BRIDGE-MIB, or `dot1dTpFdbTable` of BRIDGE-MIB
@@ -572,9 +572,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   ([OPS-rust-toolchain-gated-by-nuc](adr/OPS-rust-toolchain-gated-by-nuc.md)). It alone may
   depend on libfuzzer-sys. Their seeds, and each input a run failed on, live under
   `crates/adapter-snmp/tests/fuzz/<target>/`, where a regular test replays them.
-  The BER decoding of an SNMP answer, async-snmp in IMEdge's copy, is to be fuzzed in IMEdge,
-  where it lives, not here (maintainer, 2026-12-24). IMEdge held no such target at its commit
-  212aaa4 of 2026-12-24, so Q-8 is not measured for that parser until IMEdge has one.
+  The BER decoding of an SNMP answer, by the async-snmp release, is to be fuzzed in IMEdge, not
+  here (maintainer, 2026-12-24). IMEdge held no such target at its commit 212aaa4 of 2026-12-24,
+  so Q-8 is not measured for that parser until IMEdge has one. The seventh item of the list "The
+  choices this ADR carries over" in the *Context* of OPS-rust-toolchain-gated-by-nuc, "What the
+  targets reach", still names IMEdge's copy and is stale since
+  [API-proto-snmp-on-the-release](adr/API-proto-snmp-on-the-release.md); the next design revision
+  takes it up.
 - **`adapter-secrets-file`** — the Sealer: XChaCha20-Poly1305 of RustCrypto under the key of a key
   file of the server, the one crate that names the cipher
   ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)). A sealed value

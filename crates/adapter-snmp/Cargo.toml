@@ -12,17 +12,17 @@ publish.workspace = true
 core-model.workspace = true
 collector.workspace = true
 prost.workspace = true
-# API-snmp-through-proto-snmp §1, §2: only this crate names proto-snmp, from IMEdge by git, pinned
-# by rev to a commit of IMEdge's main. The rev moves with the patch of the root Cargo.toml and
-# NOTICE in one commit (§7).
-proto-snmp = { git = "https://github.com/mbrigl/imedge", rev = "163a4edef8f5f96c8afe34b0567e0be8b697bb89" }
+# API-proto-snmp-on-the-release §1, §2: only this crate names proto-snmp, from IMEdge by git,
+# pinned by rev to a commit of IMEdge's main. The rev moves with NOTICE, and with the requirement
+# of async-snmp below where the lock file's async-snmp moves, in one commit (§7).
+proto-snmp = { git = "https://github.com/mbrigl/imedge", rev = "7c7c62a78bce723f27b6debb0495f6bc2384ea23" }
 
 [dev-dependencies]
 core-app.workspace = true
 tempfile.workspace = true
-# API-snmp-through-proto-snmp §4: the agents and the responder of the tests; the patch of the root
-# Cargo.toml makes it IMEdge's copy.
-async-snmp = { version = "=0.18.1", default-features = false, features = ["agent", "crypto-rustcrypto"] }
+# API-proto-snmp-on-the-release §3, §4: the agents and the responder of the tests, exact and equal
+# to the one async-snmp of the lock file, the release from crates.io that proto-snmp builds on.
+async-snmp = { version = "=0.20.2", default-features = false, features = ["agent", "crypto-rustcrypto"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "sync"] }
 
 [lints]
