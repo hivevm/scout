@@ -66,7 +66,7 @@ We will fail a pull request whose hand-off commit no longer binds its head, by a
      name.
    - The check must not fail on a commit that the message names.
    - The check must not judge whether a named commit is one of the two cases of
-     NUC-main-only-via-pr §8. The review of the pull request judges it.
+     NUC-main-only-via-pr §8. The one who merges the pull request judges it.
 5. **No hand-off.** The check must fail where the head of the pull request is no hand-off commit.
    - It must say that the head carries no `Reviewed-tree:` and `Reviewed-base:` trailers.
    - It must name each commit after a hand-off commit that stands below the head.
@@ -157,7 +157,7 @@ Not confirmed: that the remote's ruleset requires a branch up to date with `main
 - Negative / trade-offs: the check rests on the wording of the sensor. A release of `nuc` that
   rewords it fails every pull request until the check follows.
 - Negative / trade-offs: a commit the hand-off names passes, even where it goes beyond the
-  reviewer's wording, as `98448ddc` could. The review of the pull request reads it.
+  reviewer's wording, as `98448ddc` could. The one who merges the pull request reads it.
 - Follow-ups:
   - a finding for the template that asks for a `--require` of `review-binding`;
   - whether the remote's ruleset holds a branch up to date with `main`.
@@ -179,4 +179,4 @@ Not confirmed: that the remote's ruleset requires a branch up to date with `main
   CI holds them on the remote.
 
 **Not mechanically decidable:** whether a commit the hand-off names is one of the two cases of
-NUC-main-only-via-pr §8. The review of the pull request reads it.
+NUC-main-only-via-pr §8. The one who merges the pull request judges it.
