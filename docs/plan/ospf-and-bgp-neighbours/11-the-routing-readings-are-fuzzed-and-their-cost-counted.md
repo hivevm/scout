@@ -15,7 +15,8 @@ a device that runs neither protocol. This implements API-routing-neighbours, cla
 - A test counts, from what the agent sees, that a device without any of the three tables costs one
   request for each state column and none for another column or a scalar (clause 14).
 
-The size is about 230 lines with this file's deletion, the binary seeds not counted.
+The size is about 270 to 360 lines with this file's deletion, the binary seeds not counted: 50 to
+80 lines per target with its replay, three times, the counting test, and this file.
 
 ## Acceptance criteria
 

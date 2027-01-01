@@ -17,7 +17,8 @@ listing. This implements API-routing-neighbours, clauses 4 to 6, 9, 11, 12, and 
 - The reader's new step joins its list of steps.
 - The entry of `adapter-snmp` in `docs/ARCHITECTURE.md` names the OSPFv3 neighbour table.
 
-The size is about 370 lines with this file's deletion.
+The size is about 370 lines with this file's deletion, where its tests share the helpers of
+ticket 01's tests.
 
 ## Acceptance criteria
 
