@@ -15,7 +15,8 @@ The maintainer accepts `API-snmp-through-proto-snmp-on-the-release` by section 5
 - the new ADR flips to accepted, and API-snmp-through-proto-snmp to superseded by it, in their
   header lines and their index rows;
 - the citations of the old ADR outside `docs/adr/` move to the successor by a map under
-  `.scratch/`, clause by clause as the successor's *Context* or ticket 01's hand-off maps them;
+  `.scratch/`, clause by clause as the successor's *Context* or ticket 01's hand-off, commit
+  7f3b769d, maps them;
 - the assumption on reused crates in `docs/SPECIFICATION.md` is reworded, as this draft proposes
   and the maintainer lands (decision 7):
 

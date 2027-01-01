@@ -94,7 +94,7 @@ reads what it read before.
 
 ## Blocked by
 
-- docs/plan/proto-snmp-on-the-async-snmp-release/01-the-superseding-adr-is-proposed.md
+- None (can start immediately)
 
 ## Mode
 
