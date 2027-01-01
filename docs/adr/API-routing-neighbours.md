@@ -254,6 +254,10 @@ verified, since their pages did not load.
 - Negative: every queried device costs three requests more (Q-5). It also stores three
   observations more, one empty complete list per protocol. Decision 11 runs no load test. A test
   counts the requests.
+- Negative: a router is queried once per address its neighbours name, not once per router. An
+  OSPF neighbour's address is its address on the shared link, so each neighbour of a router
+  names another one. Discovery joins two reports only where they share an address. The
+  inventory merges the sightings, and each query costs its requests (Q-5).
 - Negative: a device that sends a four-octet AS number in `bgpPeerRemoteAs`, out of its range, may
   fail the BGP step as a timeout, as the backlog entry on values out of range describes. Its BGP
   list is then incomplete with a failure that says timeout.
