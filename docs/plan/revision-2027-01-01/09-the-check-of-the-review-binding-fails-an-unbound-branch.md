@@ -14,8 +14,8 @@ reads its report. It decides nothing the ADR leaves open.
 
 The estimate is about 270 changed lines:
 
-- the check under `scripts/`, about 75, as long as `.github/scripts/check-action-refs.sh` (48
-  lines) with its cases of a missing hand-off;
+- the check under `scripts/`, about 75: `.github/scripts/check-action-refs.sh` has 48 lines,
+  and the cases of a missing hand-off come on top;
 - its self-test, about 180, which builds a repository per case with a hand-off commit and its
   trailers, as `.github/scripts/test-check-pins.sh` (213) builds its cases;
 - the two tables of the check and its self-test in `nuc.toml`, and the two scripts in the list
