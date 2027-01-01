@@ -200,8 +200,16 @@ fn is_exact(req: &str) -> bool {
     })
 }
 
-/// Whether a `[patch]` table of the root manifest names async-snmp under its name, as a key of
-/// the table or as a table of its own.
+/// Whether a line of a manifest sets `package = "async-snmp"`, on its own or in an inline table.
+fn renames_to_async_snmp(line: &str) -> bool {
+    let compact: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+    compact
+        .split(['{', ',', '}'])
+        .any(|part| matches!(part, "package=\"async-snmp\"" | "package='async-snmp'"))
+}
+
+/// Whether a `[patch]` table of the root manifest names async-snmp: under its name, as a key of
+/// the table or as a table of its own, or under another key with `package = "async-snmp"`.
 fn patches_async_snmp(manifest: &str) -> bool {
     let mut in_patch = false;
     for line in manifest.lines().map(str::trim) {
@@ -213,11 +221,12 @@ fn patches_async_snmp(manifest: &str) -> bool {
             }
             in_patch = table.starts_with("patch.");
         } else if in_patch
-            && line
+            && (line
                 .split('=')
                 .next()
                 .map(|key| key.trim().trim_matches('"'))
                 == Some("async-snmp")
+                || renames_to_async_snmp(line))
         {
             return true;
         }
@@ -228,7 +237,7 @@ fn patches_async_snmp(manifest: &str) -> bool {
 /// Each violation of the dependency rules of API-proto-snmp-on-the-release:
 /// - a crate but `adapter-snmp` on an SNMP library (§1);
 /// - proto-snmp not pinned by rev in IMEdge (§2);
-/// - a patch of async-snmp under its name (§3);
+/// - a patch of async-snmp under its name or under another key (§3);
 /// - async-snmp other than a dev-dependency with an exact requirement (§4).
 fn snmp_violations(crates: &[Krate], manifest: &str) -> Vec<String> {
     let mut found = Vec::new();
@@ -259,6 +268,57 @@ fn snmp_violations(crates: &[Krate], manifest: &str) -> Vec<String> {
     }
     if patches_async_snmp(manifest) {
         found.push("the root Cargo.toml patches async-snmp".to_owned());
+    }
+    found
+}
+
+/// The source a lock file names for a package from crates.io.
+const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
+
+/// The version and the source of each package async-snmp of a lock file.
+fn locked_async_snmp(lock: &str) -> Vec<(String, Option<String>)> {
+    let locked = lock.split("[[package]]").filter_map(|package| {
+        let field = |key: &str| {
+            package.lines().find_map(|line| {
+                let value = line.strip_prefix(key)?.strip_prefix(" = \"")?;
+                value.strip_suffix('"').map(str::to_owned)
+            })
+        };
+        (field("name").as_deref() == Some("async-snmp"))
+            .then(|| (field("version").unwrap_or_default(), field("source")))
+    });
+    locked.collect()
+}
+
+/// Each violation of the lock file's rules of API-proto-snmp-on-the-release:
+/// - not exactly one async-snmp, or one not from crates.io (§3);
+/// - a requirement of async-snmp other than `=` and the version of that one (§4).
+fn lock_violations(crates: &[Krate], lock: &str) -> Vec<String> {
+    let locked = locked_async_snmp(lock);
+    let [(version, source)] = locked.as_slice() else {
+        return vec![format!(
+            "Cargo.lock holds {} packages async-snmp, not one",
+            locked.len()
+        )];
+    };
+    let mut found = Vec::new();
+    if source.as_deref() != Some(CRATES_IO) {
+        let source = source.as_deref().unwrap_or("no source");
+        found.push(format!(
+            "Cargo.lock takes async-snmp from {source}, not from crates.io"
+        ));
+    }
+    let adapter = crates.iter().filter(|c| c.name == "adapter-snmp");
+    for dep in adapter
+        .flat_map(|c| &c.deps)
+        .filter(|d| d.name == "async-snmp")
+    {
+        if dep.req != format!("={version}") {
+            found.push(format!(
+                "adapter-snmp requires async-snmp {}, but Cargo.lock holds {version}",
+                dep.req
+            ));
+        }
     }
     found
 }
@@ -1347,6 +1407,105 @@ fn a_normal_or_build_dependency_on_async_snmp_fails() {
             "{kind:?}"
         );
     }
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn a_patch_of_async_snmp_under_another_key_fails() {
+    for manifest in [
+        "[patch.crates-io]\nsnmp = { git = \"https://example.org/x\", package = \"async-snmp\" }\n",
+        "[patch.crates-io]\nsnmp = {path=\"x\",package='async-snmp'}\n",
+        "[patch.crates-io.snmp]\npath = \"vendor/async-snmp\"\npackage = \"async-snmp\"\n",
+    ] {
+        assert_eq!(
+            snmp_violations(&[sound_snmp_adapter()], manifest),
+            ["the root Cargo.toml patches async-snmp"],
+            "{manifest}"
+        );
+    }
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn the_lock_file_holds_the_one_async_snmp_of_the_requirement() {
+    let lock = std::fs::read_to_string(workspace_root().join("Cargo.lock")).unwrap();
+    assert!(
+        lock.contains("name = \"async-snmp\""),
+        "the lock file was read"
+    );
+    assert_eq!(lock_violations(&workspace(), &lock), Vec::<String>::new());
+}
+
+/// A lock file of the tests' own data, with a package of each name, version, and source given.
+fn lock(packages: &[(&str, &str, &str)]) -> String {
+    let mut lock = "version = 4\n".to_owned();
+    for (name, version, source) in packages {
+        lock.push_str(&format!(
+            "\n[[package]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"{source}\"\n\
+             dependencies = [\n \"async-snmp\",\n]\n"
+        ));
+    }
+    lock
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn the_sound_lock_file_passes() {
+    let sound = lock(&[
+        ("proto-snmp", "0.1.0", &imedge_source(REV)),
+        ("async-snmp", "0.20.2", CRATES_IO),
+    ]);
+    assert_eq!(
+        lock_violations(&[sound_snmp_adapter()], &sound),
+        Vec::<String>::new()
+    );
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn a_lock_file_with_no_async_snmp_fails() {
+    let none = lock(&[("proto-snmp", "0.1.0", &imedge_source(REV))]);
+    assert_eq!(
+        lock_violations(&[sound_snmp_adapter()], &none),
+        ["Cargo.lock holds 0 packages async-snmp, not one"]
+    );
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn a_lock_file_with_two_async_snmp_fails() {
+    let two = lock(&[
+        ("async-snmp", "0.18.1", CRATES_IO),
+        ("async-snmp", "0.20.2", CRATES_IO),
+    ]);
+    assert_eq!(
+        lock_violations(&[sound_snmp_adapter()], &two),
+        ["Cargo.lock holds 2 packages async-snmp, not one"]
+    );
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn a_lock_file_with_async_snmp_from_a_git_source_fails() {
+    let source = format!("{}#{REV}", imedge_source(REV));
+    let git = lock(&[("async-snmp", "0.20.2", &source)]);
+    assert_eq!(
+        lock_violations(&[sound_snmp_adapter()], &git),
+        [format!(
+            "Cargo.lock takes async-snmp from {source}, not from crates.io"
+        )]
+    );
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn a_requirement_that_differs_from_the_lock_file_fails() {
+    let locked = lock(&[("async-snmp", "0.20.2", CRATES_IO)]);
+    let adapter = snmp_adapter(Some(&imedge_source(REV)), DepKind::Dev, "=0.20.1");
+    assert_eq!(
+        lock_violations(&[adapter], &locked),
+        ["adapter-snmp requires async-snmp =0.20.1, but Cargo.lock holds 0.20.2"]
+    );
 }
 
 /// The HTTP and TLS libraries only `adapter-rest` may name, in any kind
