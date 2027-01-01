@@ -55,8 +55,10 @@ and its line of the index in `docs/adr/README.md`.
   the sensor a check, then the ADR decides, each in a clause of its own:
   - that the check fails where the hand-off names a base other than the branch's merge base
     with `main`, and names the reviewed and the actual base;
-  - that it fails where a commit after the reviewed tree is not of a kind
-    [NUC-main-only-via-pr §8](../../adr/NUC-main-only-via-pr.md) exempts, and names the commit;
+  - what the check does where a commit follows the reviewed tree: it names that commit, so
+    that the case of the hand-off is checked against
+    [NUC-main-only-via-pr §8](../../adr/NUC-main-only-via-pr.md), and the ADR says whether
+    it fails on it;
   - where the check runs, in CI on the pull request or in the local `nuc gate` as well, and what
     it does on a branch that has no hand-off commit yet.
 - [ ] Given the proposed ADR, when the maintainer has reviewed it, then the hand-off names
