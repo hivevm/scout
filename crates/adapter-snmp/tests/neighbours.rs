@@ -15,7 +15,10 @@ use core_app::ScanDispatch;
 use core_model::schema::topology::neighbor::v1::{Neighbor, Port};
 use core_model::{Batch, Identifier};
 use prost::Message;
-use support::{Agent, Objects, TARGET, dispatch, failures, job, of_kind, oid, text};
+use support::{
+    Agent, Objects, TARGET, assert_cut_off, dispatch, failures, failures_of, job, of_kind, oid,
+    text,
+};
 
 const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
 const LLDP_LOC_PORT: [u32; 10] = [1, 0, 8802, 1, 1, 2, 1, 3, 7, 1];
@@ -310,9 +313,7 @@ fn an_lldp_table_cut_off_is_incomplete_and_a_failure_of_its_step() {
     assert!(!lldp.is_empty(), "{batch:?}");
     assert!(lldp.iter().all(|(_, complete)| !complete), "{lldp:?}");
     assert_eq!(complete(&batch, "cdp").len(), 1);
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "lldp");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_cut_off(&batch, "lldp");
 }
 
 /// One LLDP neighbour at local port 49 by its port name, under each time mark of `marks` with the
@@ -432,16 +433,23 @@ fn dispatch_stalled_under(objects: Objects, prefix: &'static [u32]) -> Batch {
         .dispatch(&job(), &[support::community()])
 }
 
-/// Asserts that the LLDP list is incomplete, that CDP's is not, and that the one failure is of
-/// step `lldp`.
+/// Asserts that the LLDP list is incomplete, that CDP's is not, and that step `lldp` has one
+/// failure, of a cut.
 fn assert_lldp_cut_off(batch: &Batch) {
     let lldp = neighbours(batch, "lldp");
     assert!(!lldp.is_empty(), "{batch:?}");
     assert!(lldp.iter().all(|(_, complete)| !complete), "{lldp:?}");
     assert_eq!(complete(batch, "cdp").len(), 1);
-    let [failure] = failures(batch).try_into().unwrap();
-    assert_eq!(failure.step, "lldp");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_cut_off(batch, "lldp");
+}
+
+/// Asserts that the step has one failure, of a row of an unreadable index of a target that
+/// answered.
+#[track_caller]
+fn assert_unreadable(batch: &Batch, step: &str) {
+    let [failure] = failures_of(batch, step).try_into().unwrap();
+    assert!(failure.answered, "{failure:?}");
+    assert!(failure.reason.contains("index"), "{failure:?}");
 }
 
 // Verifies: G-8
@@ -634,8 +642,8 @@ fn a_neighbour_table_with_a_row_of_an_unreadable_index_is_incomplete_and_a_failu
         assert_eq!(names, [name], "{listed:?}");
         assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
     }
-    let steps: Vec<String> = failures(&batch).into_iter().map(|f| f.step).collect();
-    assert_eq!(steps, ["lldp", "cdp"]);
+    assert_unreadable(&batch, "lldp");
+    assert_unreadable(&batch, "cdp");
 }
 
 // Verifies: G-17
@@ -653,8 +661,8 @@ fn a_neighbour_table_with_only_rows_of_an_unreadable_index_is_a_failure_and_no_e
     let batch = dispatch(&Agent::start(objects));
     assert_eq!(neighbours(&batch, "lldp"), [], "{batch:?}");
     assert_eq!(neighbours(&batch, "cdp"), [], "{batch:?}");
-    let steps: Vec<String> = failures(&batch).into_iter().map(|f| f.step).collect();
-    assert_eq!(steps, ["lldp", "cdp"]);
+    assert_unreadable(&batch, "lldp");
+    assert_unreadable(&batch, "cdp");
 }
 
 // Verifies: G-17
@@ -673,7 +681,7 @@ fn an_lldp_neighbour_table_cut_off_leaves_the_local_port_and_address_tables_unas
             s.retries = 0;
         })
         .dispatch(&job(), &[support::community()]);
-    assert_eq!(failures(&batch).len(), 1, "{batch:?}");
+    assert_cut_off(&batch, "lldp");
     let asked: Vec<Vec<u32>> = agent
         .seen()
         .into_iter()
@@ -732,9 +740,7 @@ fn the_neighbours_read_before_a_cut_keep_their_local_port_number_alone_and_no_ad
             ),
         ]
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "lldp");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_cut_off(&batch, "lldp");
     let asked: Vec<Vec<u32>> = agent
         .seen()
         .into_iter()

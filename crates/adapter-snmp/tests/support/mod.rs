@@ -499,3 +499,23 @@ pub fn failures(batch: &Batch) -> Vec<Failure> {
         .filter(|f| !f.step.is_empty())
         .collect()
 }
+
+/// The failures of the batch of one step. A test of one list asserts the failures of its own
+/// step, and nothing about those of other steps (docs/CONVENTIONS.md).
+pub fn failures_of(batch: &Batch, step: &str) -> Vec<Failure> {
+    failures(batch)
+        .into_iter()
+        .filter(|f| f.step == step)
+        .collect()
+}
+
+/// Asserts that the batch holds one failure of the step, of a table cut off by a timeout of a
+/// target that answered.
+#[track_caller]
+pub fn assert_cut_off(batch: &Batch, step: &str) {
+    let [failure] = failures_of(batch, step)
+        .try_into()
+        .unwrap_or_else(|f| panic!("one failure of {step}: {f:?}"));
+    assert!(failure.answered, "{failure:?}");
+    assert!(failure.reason.contains("timeout"), "{failure:?}");
+}

@@ -30,7 +30,7 @@ use core_app::ScanDispatch;
 use core_model::Batch;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
 use prost::Message;
-use support::{Objects, failures, job, of_kind, oid, text};
+use support::{Objects, failures_of, job, of_kind, oid, text};
 
 const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
 /// `dot1dStp`: `{ dot1dBridge 2 }`, `dot1dBridge` being `{ mib-2 17 }`.
@@ -170,8 +170,7 @@ fn a_get_answered_with_an_integer_out_of_range_sends_its_list_incomplete_with_a_
     let batch = dispatch(bridge(&oid(&STP, &[6, 0])));
     // The Get of the group feeds the spanning tree: no entry, so no root cost of any value.
     assert_eq!(of_kind(&batch, "inventory.spanning-tree"), Vec::<&_>::new());
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "spanning-tree");
+    let [failure] = failures_of(&batch, "spanning-tree").try_into().unwrap();
     assert!(failure.answered, "{failure:?}");
     assert_eq!(failure.reason, TIMEOUT);
     // The port table, read by GetBulk, is complete.
@@ -188,8 +187,7 @@ fn a_getbulk_answered_with_an_integer_out_of_range_sends_its_list_incomplete_wit
     // Only the port whose row was read before the value out of range is sent: port 2 carries no
     // state of any value.
     assert_eq!(states(&batch), [(1, "forwarding".to_owned(), false)]);
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "bridge-ports");
+    let [failure] = failures_of(&batch, "bridge-ports").try_into().unwrap();
     assert!(failure.answered, "{failure:?}");
     assert_eq!(failure.reason, TIMEOUT);
 }

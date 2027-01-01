@@ -22,7 +22,9 @@ use core_app::ScanDispatch;
 use core_model::schema::topology::forwarding::v1::Forwarding;
 use core_model::{Batch, Identifier};
 use prost::Message;
-use support::{Agent, Objects, TARGET, dispatch, failures, job, of_kind, oid, text};
+use support::{
+    Agent, Objects, TARGET, assert_cut_off, dispatch, failures, job, of_kind, oid, text,
+};
 
 const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
 /// `dot1dBasePortEntry` of RFC 4188: `{ dot1dBasePortTable 1 }`, `dot1dBasePortTable` being
@@ -173,10 +175,7 @@ fn a_forwarding_table_cut_off_is_incomplete_with_a_failure_that_says_the_target_
     let listed = entries(&batch);
     assert!(!listed.is_empty(), "{batch:?}");
     assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "forwarding");
-    assert!(failure.answered, "{failure:?}");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_cut_off(&batch, "forwarding");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -320,10 +319,7 @@ fn a_map_of_the_bridge_ports_cut_off_makes_every_entry_incomplete() {
     let listed = entries(&batch);
     assert_eq!(listed.len(), 2, "{batch:?}");
     assert!(listed.iter().all(|(_, complete)| !complete), "{listed:?}");
-    let [failure, bridge_ports] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "forwarding");
-    assert!(failure.answered, "{failure:?}");
-    assert_eq!(bridge_ports.step, "bridge-ports");
+    assert_cut_off(&batch, "forwarding");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -342,9 +338,7 @@ fn a_forwarding_table_cut_off_still_maps_its_bridge_ports_and_stays_incomplete()
             .all(|(entry, complete)| entry.interface_index == 4 && !complete),
         "{listed:?}"
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "forwarding");
-    assert!(failure.answered, "{failure:?}");
+    assert_cut_off(&batch, "forwarding");
 }
 
 /// One entry of `dot1qTpFdbTable` in the filtering database, indexed by it and the arcs given, at
@@ -518,13 +512,7 @@ fn a_vlan_map_cut_off_makes_every_entry_incomplete() {
         listed.iter().all(|(entry, _)| entry.vlan == 0),
         "{listed:?}"
     );
-    // The cut leaves the forwarding list and the VLANs incomplete: a failure of each list's step.
-    let [forwarding, vlans, bridge_ports] = failures(&batch).try_into().unwrap();
-    assert_eq!(forwarding.step, "forwarding");
-    assert!(forwarding.answered, "{forwarding:?}");
-    assert_eq!(vlans.step, "vlans");
-    assert!(vlans.answered, "{vlans:?}");
-    assert_eq!(bridge_ports.step, "bridge-ports");
+    assert_cut_off(&batch, "forwarding");
 }
 
 /// The batch of an agent that leaves each GetNext under `dot1qTpFdbEntry` the `stall` names
@@ -560,9 +548,7 @@ fn a_vlan_table_cut_off_after_its_first_row_makes_every_entry_incomplete() {
             .all(|(entry, complete)| entry.vlan == 10 && !complete),
         "{listed:?}"
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "forwarding");
-    assert!(failure.answered, "{failure:?}");
+    assert_cut_off(&batch, "forwarding");
 }
 
 // Verifies: API-bridge-and-resolution-entries
@@ -582,9 +568,7 @@ fn a_vlan_table_cut_off_before_its_first_row_reads_the_bridge_table_and_stays_in
             (learned("00:00:5e:00:53:02", 2, 2), false),
         ]
     );
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "forwarding");
-    assert!(failure.answered, "{failure:?}");
+    assert_cut_off(&batch, "forwarding");
 }
 
 // Verifies: API-bridge-and-resolution-entries

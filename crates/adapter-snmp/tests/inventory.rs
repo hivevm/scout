@@ -19,8 +19,8 @@ use core_model::schema::net::address::v1::Address;
 use core_model::{Batch, Cipher, Credential, Digest, Identifier, Secret};
 use prost::Message;
 use support::{
-    Agent, Objects, Relay, TARGET, decoded, dispatch, dispatch_with, failures, job, of_kind, oid,
-    text,
+    Agent, Objects, Relay, TARGET, assert_cut_off, decoded, dispatch, dispatch_with, failures, job,
+    of_kind, oid, text,
 };
 
 const SYSTEM: [u32; 7] = [1, 3, 6, 1, 2, 1, 1];
@@ -542,14 +542,7 @@ fn a_table_cut_off_by_a_timeout_is_marked_incomplete() {
             .iter()
             .all(|o| o.complete)
     );
-    // The cut leaves the aggregate list incomplete too, read by the stack table from the types.
-    let mut failures = failures(&batch);
-    failures.sort_by(|a, b| a.step.cmp(&b.step));
-    let steps: Vec<_> = failures.iter().map(|f| f.step.as_str()).collect();
-    assert_eq!(steps, ["aggregates", "interfaces"], "{failures:?}");
-    for failure in &failures {
-        assert!(failure.reason.contains("timeout"), "{failure:?}");
-    }
+    assert_cut_off(&batch, "interfaces");
 }
 
 // Verifies: API-subject-data-ends-after-absence
@@ -558,17 +551,13 @@ fn a_table_cut_off_by_a_timeout_is_marked_incomplete() {
 #[test]
 fn a_table_cut_off_in_a_query_that_answered_is_a_failure_of_a_target_that_answered() {
     let batch = cut_off_interfaces();
-    let observations = of_kind(&batch, "collect.failure");
-    let mut steps = Vec::new();
-    for observation in observations {
+    for observation in of_kind(&batch, "collect.failure") {
         assert_eq!(observation.subject, [Identifier::of("address", TARGET)]);
         assert!(observation.complete);
         let failure = Failure::decode(observation.payload.as_slice()).unwrap();
         assert!(failure.answered, "{failure:?}");
-        steps.push(failure.step);
     }
-    steps.sort();
-    assert_eq!(steps, ["aggregates", "interfaces"]);
+    assert_cut_off(&batch, "interfaces");
 }
 
 // Verifies: G-17
@@ -634,9 +623,7 @@ fn a_component_table_cut_off_before_its_first_row_is_a_failure_and_no_empty_list
         .dispatch(&job(), &[support::community()]);
     let listed = of_kind(&batch, "inventory.component");
     assert!(listed.is_empty(), "{listed:?}");
-    let [failure] = failures(&batch).try_into().unwrap();
-    assert_eq!(failure.step, "components");
-    assert!(failure.reason.contains("timeout"), "{failure:?}");
+    assert_cut_off(&batch, "components");
 }
 
 // Verifies: Q-2
