@@ -9,5 +9,10 @@ from 1,000 to 10,000 devices the prune after run 2 took between 0.1 and 14 times
 Nobody found why the prune after run 2 at 50,000 took so long; a single run does not tell a cause
 from the load of the machine.
 
+The load test of ticket 08 of vlans-aggregates-and-spanning-tree on 2026-12-31, with the same
+setting on the tree of `main` at 637bc512, scattered the other way: the prune after run 1 took
+11,246.8 ms and that after run 2 3,447.9 ms. Q-5 passed again, run 1 in 2,022.1 s, over 3,250,000
+observations against 2,400,000.
+
 **Where:** the prune after a run, `prune_then_derive` in `crates/app/src/run.rs`, and the store's
 `prune` in `crates/adapter-sqlite/src/lib.rs`.
