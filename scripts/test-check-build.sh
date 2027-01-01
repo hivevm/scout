@@ -28,6 +28,7 @@ mkdir -p "$stub"
 cat > "$stub/cargo" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$CARGO_LOG"
+pwd -P > "$CARGO_LOG.cwd"
 [[ -n "${CARGO_FAIL:-}" && "$*" == "$CARGO_FAIL"* ]] && exit 101
 [[ -n "${CARGO_NO_DENY:-}" && "$*" == "deny --version" ]] && exit 101
 exit 0
@@ -61,6 +62,8 @@ d="$(dir green)"
 run "$d"
 check "with every step green the check passes" test "$rc" -eq 0
 check "the check runs the five steps in their order" test "$log" == "$steps"
+check "the check runs in the root --root names" \
+  test "$(cat "$d.log.cwd")" == "$(cd "$d" && pwd -P)"
 
 d="$(dir red)"
 run "$d" clippy
