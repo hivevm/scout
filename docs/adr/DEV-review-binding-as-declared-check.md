@@ -173,6 +173,7 @@ Not confirmed: that the remote's ruleset requires a branch up to date with `main
     it does;
   - a branch without a commit of the reviewed tree fails;
   - a head without a hand-off commit fails;
+  - a head above a hand-off commit fails and names the commits after that hand-off commit;
   - a run without a pull request passes with its line;
   - a report it cannot read fails.
 - `nuc gate` runs the two `[[check]]` tables on every run, and the required check `checks` of
