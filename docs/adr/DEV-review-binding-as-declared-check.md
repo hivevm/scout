@@ -3,7 +3,7 @@
 - **Status:** 🟡 proposed
 - **Date:** 2027-01-01
 - **Deciders:** the maintainer
-- **Applies to:** `scripts/check-review-binding.sh` and its self-test `scripts/test-check-review-binding.sh`, the `[[check]]` tables of `nuc.toml` that run them, the hand-off commit of every branch that goes into `main` by a pull request
+- **Applies to:** `scripts/check-review-binding.sh` and its self-test `scripts/test-check-review-binding.sh`, the `[[check]]` tables of `nuc.toml` that run them, the `env:` of the gate step of `.github/workflows/checks.yml`, the hand-off commit of every branch that goes into `main` by a pull request
 - **Extends:** NUC-main-only-via-pr §8
 
 ## Context
@@ -81,6 +81,7 @@ We will fail a pull request whose hand-off commit no longer binds its head, by a
 8. **Fail closed.** The check must fail where it cannot read the report.
    - This covers a missing `nuc`, an exit of the sensor other than 0, and a verdict or a finding
      it does not know.
+   - This covers a run of CI on a pull request that hands the check no base or no head.
    - It must print the report as the sensor gave it.
 
 **Out of scope:**
