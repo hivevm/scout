@@ -4,8 +4,11 @@
 //! (API-bridge-and-resolution-entries).
 //!
 //! Each list decodes its entries from the tables it reads, and its cut is the first cut of those
-//! tables, by [`crate::read::cut`]. Where a table of a list was cut off, the list sends only the
-//! entries whose row of that table [`crate::read::Table::read`] says was read (§21).
+//! tables; the forwarding entries, the VLANs, and the bridge ports take it by
+//! [`crate::read::cut`]. Where a table of the VLANs, the bridge ports, or the spanning tree was
+//! cut off, that list sends only the entries whose row of that table
+//! [`crate::read::Table::read`] says was read (§21). A forwarding entry is sent whatever the
+//! maps read of it, with interface 0 or VLAN 0 where a map gives none (§9, §10).
 
 use core_model::kinds;
 use core_model::schema::inventory::bridge_port::v1::BridgePort;
