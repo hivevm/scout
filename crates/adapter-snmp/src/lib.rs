@@ -31,6 +31,25 @@ use std::time::Duration;
 use collector::{Pace, Reader};
 use core_model::{Credential, Observation};
 
+/// The steps a failure of the reader names, for `simulator record`, which refuses a failure of a
+/// step it does not know.
+#[cfg(feature = "simulator")]
+pub const STEPS: &[&str] = &[
+    core_model::kinds::step::CLIENT,
+    read::STEP_SYSTEM,
+    read::STEP_COMPONENTS,
+    read::STEP_INTERFACES,
+    read::STEP_ADDRESSES,
+    neighbours::LLDP,
+    neighbours::CDP,
+    forwarding::STEP,
+    resolution::STEP,
+    vlans::STEP,
+    bridge_ports::STEP,
+    aggregates::STEP,
+    spanning_tree::STEP,
+];
+
 /// How the adapter queries.
 #[derive(Clone, Debug)]
 pub struct Settings {
