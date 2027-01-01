@@ -237,7 +237,9 @@ followed as a management address.
   <https://www.rfc-editor.org/rfc/rfc4273.txt>: root `1.3.6.1.2.1.15`; `bgpLocalAs`, Integer32
   (0..65535); `bgpIdentifier`; `bgpPeerTable` indexed by `bgpPeerRemoteAddr`, an IpAddress;
   `bgpPeerIdentifier`, `bgpPeerState` with the six states of clause 11, `bgpPeerLocalAddr`, and
-  `bgpPeerRemoteAs`, Integer32 (0..65535).
+  `bgpPeerRemoteAs`, Integer32 (0..65535). `bgpPeerIdentifier` is 0.0.0.0 unless the peer is in
+  the state openconfirm or established, so an idle peer's `router_id` is `0.0.0.0`, and the reader
+  sends it as read.
 - draft-ietf-idr-bgp4-mibv2-15 (BGP4V2-MIB), expired 2014-07-27, root `{ mib-2 XXX }`: an
   address-family independent peer table with a routing instance in its index, never assigned an
   OID. Read through a subagent from the draft's text.
