@@ -64,6 +64,8 @@ A finding after the acceptance needs a further ADR, not a revision (decision 13)
 
 - docs/plan/proto-snmp-on-the-async-snmp-release/03-the-zyxel-gives-its-lists-after-the-switch.md
 - docs/plan/proto-snmp-on-the-async-snmp-release/04-the-load-test-holds-q-5-after-the-switch.md
+- docs/plan/proto-snmp-on-the-async-snmp-release/06-the-tests-pin-the-decoding-of-the-release.md
+- docs/plan/proto-snmp-on-the-async-snmp-release/07-the-lock-file-holds-the-one-async-snmp.md
 
 ## Mode
 
