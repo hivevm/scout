@@ -1,8 +1,9 @@
 # Ticket: A recording makes up every value of a routing neighbour that could name a device
 
 <!-- Cut from docs/plan/ospf-and-bgp-neighbours/spec.md on 2027-01-01. The anonymizer of the
-     recordings learns the new kind before the lab router is recorded in ticket 08. Every value
-     here is a documentation value. -->
+     recordings learns the new kind before the lab router is recorded in ticket 08. From ticket 01
+     on, `simulator record` refuses every database until this ticket, so it is best worked right
+     after ticket 02. Every value here is a documentation value. -->
 
 ## What to build
 

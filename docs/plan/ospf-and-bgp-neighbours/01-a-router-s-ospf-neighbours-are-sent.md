@@ -27,6 +27,10 @@ and 21, through the kind, the reader, and the agents:
 - `ADAPTER_NAMES` of the architecture test gains `ospf` and `bgp` (clause 21, decision 9).
 - The entry of `adapter-snmp` in `docs/ARCHITECTURE.md` names the OSPF neighbour table.
 
+From this ticket until ticket 06, `simulator record` refuses every database, since each device
+sends an empty list of a kind the anonymizer does not know. No ticket between them records, so it
+costs nothing, and ticket 06 is best worked right after ticket 02.
+
 The size is about 480 lines with this file's deletion, past the limit: the kind with its
 schema and recorded bytes about 75, the reading with its columns and its step about 115, the
 agent and its test about 70, the three tests of the reading about 170, the names of the
