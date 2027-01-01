@@ -1,6 +1,6 @@
 # DEV-review-binding-as-declared-check: A check that nuc.toml declares fails a pull request whose hand-off no longer binds its head
 
-- **Status:** 🟡 proposed
+- **Status:** 🟢 accepted
 - **Date:** 2027-01-01
 - **Deciders:** Markus Brigl (maintainer)
 - **Applies to:** `scripts/check-review-binding.sh` and its self-test `scripts/test-check-review-binding.sh`, the `[[check]]` tables of `nuc.toml` that run them, the `env:` of the gate step of `.github/workflows/checks.yml`, the hand-off commit of every branch that a pull request carries
