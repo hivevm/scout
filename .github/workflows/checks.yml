@@ -32,8 +32,9 @@ name: Checks
 # leaves the other checks room.
 # A push to main, the weekly run, and a run started by hand name no pull request, and nuc gate
 # reads as it does locally, but for the mutants sensor. The commands that run on a human's
-# instruction, 'nuc sense repo-settings' and 'nuc setup', do not run here, and the project's
-# scripts that do run here only as their self-tests (NUC-checks-run-by-nuc §5).
+# instruction, 'nuc sense repo-settings' and 'nuc setup', do not run here. The project's script
+# that runs on instruction, scripts/load-test.sh, runs here only as its self-test
+# (NUC-checks-run-by-nuc §5).
 #
 # A project sets its toolchain up as steps of this job, before the gate step, or splits the checks
 # across gate jobs, each with an --only <label> on its gate step for each check it runs; nuc.toml

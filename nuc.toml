@@ -86,7 +86,7 @@ risky = [
 # The checks the list does not carry go in [[check]] tables, which nuc gate runs beside it. The
 # template declares none, since nuc carries each of its former scripts as a command.
 
-# The project's own checks, which nuc gate runs beside the template's on every run
+# The project's own checks, which nuc gate runs beside that list on every run
 # (NUC-checks-run-by-nuc §2):
 # - the secret scan (SEC-secret-scan-as-declared-check);
 # - the private values sensor, which reads the maintainer's list of the values of the
