@@ -131,7 +131,8 @@ followed as a management address.
     - `ospfVirtNbrTable`, `ospfv3VirtNbrTable`, an area, a link state database, or a route;
     - a table per routing instance by a community or a context.
 14. A device that gives none of the three tables must cost three requests, one for each column of
-    clauses 7, 9, and 10. It must read no scalar and no other column of them.
+    clauses 7, 9, and 10. The reader must read no scalar and no other column of them on such a
+    device.
 
 **The simulator and the parsers.**
 
