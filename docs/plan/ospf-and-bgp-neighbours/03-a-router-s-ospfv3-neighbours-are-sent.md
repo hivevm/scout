@@ -13,7 +13,8 @@ listing. This implements API-routing-neighbours, clauses 4 to 6, 9, 11, 12, and 
 - The reader reads `ospfv3NbrState` on every device, and `ospfv3NbrAddress` and `ospfv3RouterId`
   only where it has a row (clause 9). It sends `protocol` `ospfv3`, `interface_index` and
   `router_id` from the index, and each router ID as four octets, most significant first. It drops
-  the zone of a zoned address (clause 12).
+  the zone of a zoned address (clause 12). It sends the state by ticket 01's map of states, whose
+  `other` ticket 10 pins, so no test of this ticket repeats `other` (clause 11).
 - The reader's new step joins its list of steps.
 - The entry of `adapter-snmp` in `docs/ARCHITECTURE.md` names the OSPFv3 neighbour table.
 
