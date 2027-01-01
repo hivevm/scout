@@ -75,7 +75,7 @@ followed as a management address.
    - `router_id`: the neighbour's router ID, as four dotted decimal octets;
    - `local_router_id`: the reporting router's own router ID, in the same form;
    - `remote_as` and `local_as`: the neighbour's and the reporting router's AS number, 0 for OSPF;
-   - `state`: the state of the neighbour, by clause 10.
+   - `state`: the state of the neighbour, by clause 11.
 2. The subject of each observation must be the subject of the query's other observations: the
    reporting device.
 3. The kind must have recorded bytes under `schema/` that a test of `core-model` decodes
