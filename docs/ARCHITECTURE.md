@@ -510,9 +510,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   PVIDs of the bridge ports (`Members`), of the aggregate port table of IEEE8023-LAG-MIB and the
   stack table of IF-MIB with the aggregates' interfaces (`Aggregates`), of the group `dot1dStp`,
   its version, and its port table (`SpanningTree`), and of the two resolution
-  tables of IP-MIB (`Resolver`), and its
-  function `respond`, which answers a message as
-  such an agent does.
+  tables of IP-MIB (`Resolver`), its function `respond`, which answers a message as such an
+  agent does, and `STEPS`, the steps a failure of the reader names, which `simulator record`
+  takes to refuse a failure of a step it does not know.
 - **`simulator`** — the binary of the load test of Q-5 and of the recordings of real devices, of
   the role other. The last run of the load test over 50,000 simulated devices, ten endpoints
   each, took 1641 s, 27 minutes, at 56a4fd92 (2027-01-01), with the bridge tables of G-11 read
