@@ -36,13 +36,18 @@ The maintainer chose the first on 2027-01-01 (point 34 of the decisions): a chec
 proposed ADR the maintainer accepts, that fails a pull request whose head no longer matches its
 `Reviewed-tree` or `Reviewed-base`. No step of the dispatcher is built.
 
-This ticket proposes that ADR, and the maintainer accepts it. Ticket 09 of this revision builds
-the check. The ADR and the check together were estimated at about 420 changed lines, above the
-400 of [NUC-large-work-is-planned §3](../../adr/NUC-large-work-is-planned.md), and the check must
-not be built before the maintainer accepts the ADR. This ticket's estimate is about 150 lines:
-the ADR, about 145, between the lengths of `SEC-action-references-by-nuc-sense` (104 lines) and
-`OPS-mutants-as-declared-sensor` (162), the two that made a sensor a check before; and its line
-of the index in `docs/adr/README.md`.
+This ticket proposes that ADR and hands it to the maintainer. It lands as proposed once
+the maintainer has agreed to its decision. Ticket 09 of this revision builds the check,
+and the maintainer's flip to accepted lands with it: `nuc check` fails on an accepted ADR
+that no test cites
+([NUC-decisions-cite-tests §3](../../adr/NUC-decisions-cite-tests.md)), and the self-test
+that cites this ADR is ticket 09's. The ADR and the check together were estimated at about 420
+changed lines, above the 400 of
+[NUC-large-work-is-planned §3](../../adr/NUC-large-work-is-planned.md), and the check must not be
+built before the maintainer has agreed to the ADR's decision. This ticket's estimate is about
+150 lines: the ADR, about 145, between the lengths of `SEC-action-references-by-nuc-sense` (104
+lines) and `OPS-mutants-as-declared-sensor` (162), the two that made a sensor a check before;
+and its line of the index in `docs/adr/README.md`.
 
 ## Acceptance criteria
 
@@ -54,8 +59,9 @@ of the index in `docs/adr/README.md`.
     [NUC-main-only-via-pr §8](../../adr/NUC-main-only-via-pr.md) exempts, and names the commit;
   - where the check runs, in CI on the pull request or in the local `nuc gate` as well, and what
     it does on a branch that has no hand-off commit yet.
-- [ ] Given the proposed ADR, when the maintainer has decided it, then it stands as accepted, or
-  the session hands off with the maintainer's objection.
+- [ ] Given the proposed ADR, when the maintainer has reviewed it, then the hand-off names
+  the commit of ADRs the maintainer agreed to, and the ADR stays proposed; or the session
+  hands off with the maintainer's objection, and nothing lands.
 - [ ] Given the change, when `nuc check` and `nuc gate` run, then both pass.
 
 ## Read first

@@ -6,11 +6,11 @@
 
 ## What to build
 
-Ticket 06 of this revision proposes the ADR that makes `nuc sense review-binding` a check, and
-the maintainer accepts it (point 34 of the decisions of 2027-01-01). After this ticket the check
-stands: a check of the project's own that `nuc.toml` declares, run where the ADR says, fails a
-branch whose hand-off no longer binds its head, and names why. It runs the sensor and reads its
-report. It decides nothing the ADR leaves open.
+Ticket 06 of this revision proposes the ADR that makes `nuc sense review-binding` a check,
+and the maintainer agrees to it (point 34 of the decisions of 2027-01-01). After this ticket
+the check stands: a check of the project's own that `nuc.toml` declares, run where the ADR says,
+fails a branch whose hand-off no longer binds its head, and names why. It runs the sensor and
+reads its report. It decides nothing the ADR leaves open.
 
 The estimate is about 270 changed lines:
 
@@ -33,11 +33,16 @@ The estimate is about 270 changed lines:
 - [ ] Given a branch without a hand-off commit, when the check runs where the ADR says it runs,
   then it does what the ADR decides for that case.
 - [ ] Given the self-test, when it runs, then it holds a case for each criterion above.
+- [ ] Given the check and its self-test, which cites the ADR of ticket 06 by `Verifies:`,
+  when the maintainer flips that ADR to accepted, then the flip changes its header line
+  and its line of `docs/adr/README.md` alone, in a commit of `docs/adr/` only, and
+  `nuc check` passes.
 - [ ] Given the change, when `nuc gate` runs, then it passes.
 
 ## Read first
 
-- Touches: `nuc.toml`, `scripts/` (the check and its self-test).
+- Touches: `nuc.toml`, `scripts/` (the check and its self-test),
+  `docs/adr/` (the status of the ADR of ticket 06 and its line of the index).
 - The ADRs that bind the paths, by `nuc sense binding-adrs --compact` with a `--path` for each;
   the ADR of ticket 06, NUC-main-only-via-pr §8, and NUC-checks-run-by-nuc §2 and §4.
 - `nuc explain review-binding`.
