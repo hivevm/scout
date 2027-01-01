@@ -51,9 +51,9 @@ reaches `main` is the one a review read, or carries a fix the hand-off names.
 We will fail a pull request whose hand-off commit no longer binds its head, by a check that
 `nuc.toml` declares and that reads the report of `nuc sense review-binding`.
 
-1. **The check.** The script `scripts/check-review-binding.sh` must run the sensor on the base
-   and the head of a pull request and read its report. One `[[check]]` table of `nuc.toml` must
-   run the script, and another its self-test.
+1. **The check.** The script `scripts/check-review-binding.sh` must run the sensor on the branch
+   the pull request goes into and on the head of the pull request, and read its report. One
+   `[[check]]` table of `nuc.toml` must run the script, and another its self-test.
 2. **Base.** The actual base is the merge base of the head with the branch the pull request goes
    into. The check must fail where the `Reviewed-base:` trailer names another commit. It must
    name the reviewed base and the actual one.
