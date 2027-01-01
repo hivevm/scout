@@ -40,6 +40,22 @@ After this ticket:
 - the aggregate step takes the interface table's types and cut as an argument, not as fields of
   `Query`.
 
+The estimate is about 360 changed lines, within the 400 of
+[NUC-large-work-is-planned §3](../../adr/NUC-large-work-is-planned.md), with little to spare:
+
+- the move of `bridge` and its doc comment out of `forwarding.rs` into the module of the
+  bridge's tables, rewritten on the way, about 105 removed and 95 added;
+- `read.rs`: the answer of `Table` whether a row was read, the one function of a list's cut, and
+  the two fields of `Query` gone, about 50;
+- `vlans.rs`, `bridge_ports.rs`, `aggregates.rs`, and `spanning_tree.rs`: each list asks its
+  tables, about 90 together;
+- `lib.rs`, the module documentation, and the entry of `adapter-snmp` in
+  `docs/ARCHITECTURE.md`, about 20.
+
+A session whose diff passes the limit names it in the doubts of its hand-off, as clause 3
+says; the move and the refactor are not cut apart, since the move alone would leave
+`forwarding.rs` and the new module each holding a half of the rule this ticket makes one.
+
 Nothing the reader sends changes: no observation, no failure, and no request.
 
 ## Acceptance criteria

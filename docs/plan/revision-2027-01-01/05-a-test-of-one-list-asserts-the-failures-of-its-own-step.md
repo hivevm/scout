@@ -34,6 +34,11 @@ of the steps its rule decides, except the tests of clause 21. The ticket waits f
 08 of this revision, whose walk of the cuts pins what the whole sets pinned before they narrow,
 `crates/adapter-snmp/tests/aggregates.rs` included.
 
+The estimate is about 200 changed lines, all in the tests: the six files hold 61 calls of
+`failures`, of which about 30 assert the failures of a cut, each narrowed by about 6 lines
+counted as removed and added; and a helper of `crates/adapter-snmp/tests/support/` that gives
+the failures of one step, about 15.
+
 ## Acceptance criteria
 
 - [ ] Given the tests of `crates/adapter-snmp/tests/` that assert every failure of a batch, when

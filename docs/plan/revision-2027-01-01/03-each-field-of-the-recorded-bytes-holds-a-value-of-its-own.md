@@ -24,6 +24,10 @@ repeated field, a text, and the value 0, which the encoding leaves out, are not 
 review of this revision parsed the 19 files under `schema/recorded/` at 34aa890a, message by
 message, and found no such pair.
 
+The estimate is about 250 changed lines, in the test alone: the walk of `schema/recorded/`
+and the comparison, about 60; the integer fields of each of the 17 kinds, read from its
+generated type, about 120; the cases of criteria 2 and 3 and the doc comment, about 70.
+
 ## Acceptance criteria
 
 - [ ] Given every file under `schema/recorded/` on `main`, when the new test runs, then it
