@@ -16,8 +16,8 @@ implements API-routing-neighbours, clause 24:
 - Discovery reads the observations of `routing.neighbor/1` of the run's targets beside the
   neighbour reports. Each is a report with the one address `address`, one hop beyond its reporter,
   by the same rules as a management address: the allowed ranges, the exclusions, the hop limit,
-  one job per address, and the address that names no device dropped. A router is queried once per
-  address its neighbours name (the ADR's *Consequences*).
+  one job per address, and the address that names no device named as not queried. A router is
+  queried once per address its neighbours name (the ADR's *Consequences*).
 - It reads no other field of the kind, and no protocol name (Q-4).
 - The entry of `mod-discovery` in `docs/ARCHITECTURE.md` names the routing neighbour beside the
   reported neighbour.
@@ -35,7 +35,9 @@ The size is about 260 lines with this file's deletion.
       the targets, then no job names it, and it is named as not followed, with the reason of a
       neighbour outside the ranges.
 - [ ] Given a routing neighbour at a link-local address, or with `address` empty, when discovery
-      yields the targets, then no job names it.
+      yields the targets, then no job names it, and it is named as not queried for having no
+      address. The one observation of an empty complete list, which sets `protocol` alone, is such
+      a neighbour with `address` empty, as the one entry of an empty list of neighbour reports is.
 - [ ] Given a hop limit of 0, when discovery yields the targets, then no routing neighbour is
       followed. Given a routing neighbour whose address a neighbour report names too, then one job
       names it.
