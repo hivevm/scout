@@ -61,8 +61,9 @@ We will fail a pull request whose hand-off commit no longer binds its head, by a
 4. **Commits after the reviewed tree.** The check must name each commit after the last commit
    with the reviewed tree that changes the tree.
    - The hand-off names such a commit by a prefix of its hash of seven characters or more.
-   - The check must fail where the message of the hand-off commit does not name such a commit.
-   - The check must not fail on a commit that the hand-off names so.
+   - The check must fail on each such commit that the message of the hand-off commit does not
+     name.
+   - The check must not fail on a commit that the message names.
    - The check must not judge whether a named commit is one of the two cases of
      NUC-main-only-via-pr §8. The review of the pull request judges it.
 5. **No hand-off.** The check must fail where the head of the pull request is no hand-off commit.
