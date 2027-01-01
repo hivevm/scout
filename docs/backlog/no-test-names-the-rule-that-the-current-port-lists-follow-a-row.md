@@ -8,5 +8,5 @@ round 3, and the maintainer decided to record it here. Read from the tests, not 
 
 A fix adds a test in `crates/adapter-snmp/tests/bridge_ports.rs` that cites the ADR.
 
-**Where:** `bridge` in `crates/adapter-snmp/src/forwarding.rs`, where it reads the current port
+**Where:** `bridge` in `crates/adapter-snmp/src/bridge.rs`, where it reads the current port
 lists; `crates/adapter-snmp/tests/bridge_ports.rs`.
