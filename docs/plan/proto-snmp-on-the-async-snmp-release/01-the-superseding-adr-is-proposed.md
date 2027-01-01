@@ -64,8 +64,9 @@ Its *Context* or *Consequences* also names:
   the clause names the rule instead: a raise of `proto-snmp` that asks for a newer async-snmp
   moves the pin, the requirement, and `NOTICE` together, with no new ADR (decision 12);
 - the order of acceptance: the ADR stays proposed through tickets 02 to 04 and is accepted in
-  ticket 05, with the specification change of decision 7; until then `main` builds against
-  clauses 3 and 4 of the accepted API-snmp-through-proto-snmp (decision 13);
+  ticket 05, with the specification change of decision 7; from the merge of ticket 02 until
+  then, `main` departs from clauses 3 and 4 of the accepted API-snmp-through-proto-snmp
+  (decision 13);
 - the stricter decoding, accepted: a value out of range gives an incomplete list with its reason
   (decision 4);
 - the new transitive dependency `nix` under MIT;
@@ -96,9 +97,10 @@ The *Applies to* keeps every path of the old ADR that the new *Decision* still b
 - [ ] Given the *Decision*, when the spec's list of clauses is held against it, then each clause
       of the list stands in it, and the hand-off maps each clause of the old ADR to the new clause
       that carries it or to its removal.
-- [ ] Given the maintainer's review of the proposal, when the session hands off, then the
-      hand-off records that the maintainer confirmed the order of decision 13: acceptance in
-      ticket 05, after tickets 03 and 04, with the specification change of decision 7.
+- [ ] Given the hand-off, when the maintainer reviews the proposal, then the hand-off asks for
+      the confirmation of the order of decision 13 by name: acceptance in ticket 05, after
+      tickets 03 and 04, with the specification change of decision 7. Ticket 02 starts only
+      after that confirmation.
 - [ ] Given the change, when `nuc gate` runs, then it passes.
 
 `<base>` is the commit this ticket's branch was cut from.

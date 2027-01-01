@@ -54,9 +54,10 @@ sends.
       number of observations differs.
 - [ ] Given a v3 user with privacy, when the device allows none, then the hand-off says so and the
       criteria above hold for the two other runs.
-- [ ] Given a difference under the criteria above, when the session hands off, then a backlog
-      entry names it by table and run, with no value of the real device in it, and the ticket's
-      branch holds that entry and the deletion of this file alone.
+- [ ] Given a difference under the criteria on failures and kinds, or a test of `recorded` that
+      fails for another reason than the device's configuration, when the session hands off, then
+      a backlog entry names it by table and run, with no value of the real device in it, and the
+      ticket's branch holds that entry and the deletion of this file alone.
 - [ ] Given the branch, when `git diff --stat <base>...HEAD` runs, then it lists only the deletion
       of this file and any backlog entry, `nuc gate` passes, and the hand-off asks the maintainer
       to rotate the credentials.

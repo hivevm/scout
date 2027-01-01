@@ -183,8 +183,10 @@ from the library's errors.
 - **New:** `API-snmp-through-proto-snmp-on-the-release`, proposed by ticket 01 and superseding
   API-snmp-through-proto-snmp, whose clause 8 asks for it. Ticket 02 implements it while it is
   proposed. Ticket 05 is its acceptance, after tickets 03 and 04 and with the specification
-  change of decision 7, which only the maintainer decides (decision 13). Until then `main`
-  builds against clauses 3 and 4 of the accepted API-snmp-through-proto-snmp. A finding of the
+  change of decision 7, which only the maintainer decides (decision 13). From the merge of
+  ticket 02 until then, `main` departs from clauses 3 and 4 of the accepted
+  API-snmp-through-proto-snmp, which ask for the patch and for `=0.18.1`; the maintainer took that
+  with the order (decision 13). A finding of the
   device or the load test is a revision of the ADR while it is proposed, and a further ADR once
   it is accepted (decision 13).
 - **Bind this work, unchanged:** ARC-ports-and-adapters, ARC-synchronous-core,
