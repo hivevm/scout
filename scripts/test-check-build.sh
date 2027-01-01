@@ -6,8 +6,7 @@
 # writes each command it is given to a log and fails on the step a case names, so the cases decide
 # what the check runs, in which order, and where it stops, without building anything:
 #
-#   - without a Cargo.toml the check passes and runs nothing;
-#   - with one it runs the five steps of OPS-rust-toolchain-gated-by-nuc in their order;
+#   - it runs the five steps of OPS-rust-toolchain-gated-by-nuc in their order;
 #   - a failing step fails the check, and no later step runs;
 #   - without cargo or cargo-deny it skips with a notice outside CI and fails in CI;
 #   - an argument it does not read exits 2.
@@ -36,11 +35,10 @@ EOF
 chmod +x "$stub/cargo"
 bare="/usr/bin:/bin"
 
-# dir <name> [workspace] — a fixture directory, with a Cargo.toml when asked, printed as its path.
+# dir <name> — a fixture directory, printed as its path.
 dir() {
   local d="$work/$1"
   mkdir -p "$d"
-  [[ -z "${2:-}" ]] || printf '[workspace]\nmembers = ["crates/*"]\n' > "$d/Cargo.toml"
   echo "$d"
 }
 
@@ -59,36 +57,29 @@ build --workspace --locked
 test --workspace --locked
 deny --locked check licenses advisories bans sources"
 
-d="$(dir empty)"
-run "$d"
-check "without a Cargo.toml the check passes" test "$rc" -eq 0
-check "without a Cargo.toml the check says there is nothing to run" \
-  test -n "$(grep -F 'nothing to run' <<< "$out")"
-check "without a Cargo.toml no cargo command runs" test -z "$log"
-
-d="$(dir green workspace)"
+d="$(dir green)"
 run "$d"
 check "with every step green the check passes" test "$rc" -eq 0
 check "the check runs the five steps in their order" test "$log" == "$steps"
 
-d="$(dir red workspace)"
+d="$(dir red)"
 run "$d" clippy
 check "a failing clippy fails the check" test "$rc" -eq 1
 check "the check names the step that failed" test -n "$(grep -F 'FAILED at: cargo clippy' <<< "$out")"
 check "no step after a failing one runs" test "$log" == "$(head -n 2 <<< "$steps")"
 
-d="$(dir deny workspace)"
+d="$(dir deny)"
 run "$d" "deny --locked"
 check "a failing cargo-deny fails the check" test "$rc" -eq 1
 
-d="$(dir notool workspace)"
+d="$(dir notool)"
 out="$(PATH="$bare" CI=false bash "$CHECK" --root "$d" 2>&1)"; rc=$?
 check "without cargo the check skips with a notice outside CI" \
   test "$rc" -eq 0 -a -n "$(grep -F 'build skipped' <<< "$out")"
 PATH="$bare" CI=true bash "$CHECK" --root "$d" > /dev/null 2>&1; rc=$?
 check "without cargo the check fails in CI" test "$rc" -eq 1
 
-d="$(dir nodeny workspace)"
+d="$(dir nodeny)"
 : > "$d.log"
 out="$(CARGO_LOG="$d.log" CARGO_NO_DENY=1 PATH="$stub:$bare" CI=false bash "$CHECK" --root "$d" 2>&1)"; rc=$?
 check "without cargo-deny the check skips with a notice outside CI" \

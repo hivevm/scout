@@ -10,15 +10,13 @@
 #   4. cargo test --workspace --locked
 #   5. cargo deny --locked check licenses advisories bans sources
 #
-# Until the root holds a Cargo.toml there is nothing to build, and the check passes with a line
-# that says so. Without cargo or cargo-deny on PATH the check skips with a notice outside CI; in
-# a CI run (CI=true) a missing tool is an error, never a silent skip, as the secret scan does.
+# Without cargo or cargo-deny on PATH the check skips with a notice outside CI; in a CI run
+# (CI=true) a missing tool is an error, never a silent skip, as the secret scan does.
 # Cargo writes only under target/, which no other check reads.
 #
 # Usage:
 #     scripts/check-build.sh [--root <dir>]
-# Exit code 0 when every step passes or nothing is to build, 1 otherwise, and 2 on an argument it
-# does not read.
+# Exit code 0 when every step passes, 1 otherwise, and 2 on an argument it does not read.
 
 set -uo pipefail
 
@@ -30,11 +28,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/root.sh"
 usage="scripts/check-build.sh [--root <dir>]"
 enter_root "${BASH_SOURCE[0]}" "$usage" "$@"
 rest_args "${BASH_SOURCE[0]}" "$usage" 0 "${ARGS[@]}"
-
-if [[ ! -f Cargo.toml ]]; then
-  echo "No Cargo.toml at the root yet — the build has nothing to run."
-  exit 0
-fi
 
 # missing <tool> — the notice outside CI, the error in CI.
 missing() {
