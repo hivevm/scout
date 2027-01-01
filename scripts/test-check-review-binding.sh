@@ -6,14 +6,15 @@
 # with two commits on it, and a hand-off commit at its head whose trailers name the tree of the
 # second and the base. The case changes the fixture, runs the check on it as the gate step of CI
 # runs it, with nuc's sensor on PATH, and asserts the exit code and the lines of the check's own
-# verdict, not those of the report it prints: a moved base fails and names both bases; a binding
-# head passes; a commit after the reviewed tree fails where the hand-off does not name it by seven
-# characters of its hash, and passes where it does; no commit of the reviewed tree fails; a head
-# without a hand-off commit fails, and one above a hand-off commit names the commits after it; a
-# merge on the branch and a commit of ADR text with another path pass. The other cases need no
-# fixture of a pull request: a run outside CI, and one of CI on no pull request, pass with one
-# line; a run of CI on a pull request without a base, a head, or PULL_REQUEST fails, and so do a
-# missing nuc, a sensor that exits other than 0, and a report the check does not know.
+# verdict: a moved base fails and names both bases; a binding head passes; a commit after the
+# reviewed tree fails where the hand-off does not name it by a prefix of seven characters of its
+# hash, and passes where it does; no commit of the reviewed tree fails; a head without a hand-off
+# commit fails, and one above a hand-off commit names the commits after it; a merge on the branch
+# and a commit of ADR text with another path pass, and the report the check prints names them. The
+# other cases need no fixture of a pull request: a run outside CI, and one of CI on no pull
+# request, pass with one line; a run of CI on a pull request without a base, a head, the branch it
+# goes into, or PULL_REQUEST fails, and so do a missing nuc, a sensor that exits other than 0, and
+# a report the check does not know.
 #
 # Verifies: DEV-review-binding-as-declared-check NUC-checks-run-by-nuc
 #
@@ -73,6 +74,8 @@ fails_naming() { ((RC == 1)) && [[ "$OUT" == *"Review binding check: "*"$1"* ]];
 # shellcheck disable=SC2317,SC2329 # run by check
 passes_naming() { passes && [[ "$OUT" == *"Review binding check: "*"$1"* ]]; }
 # shellcheck disable=SC2317,SC2329 # run by check
+passes_printing() { passes && [[ "$OUT" == *"$1"* ]]; }
+# shellcheck disable=SC2317,SC2329 # run by check
 passes_with_one_line() { ((RC == 0)) && [[ -n "$OUT" && "$OUT" != *$'\n'* ]]; }
 
 repo moved
@@ -112,12 +115,21 @@ run
 check "a prefix of six characters names no commit" fails_naming \
   "changes the tree after the reviewed tree, and the hand-off does not name it"
 
+repo middle
+commit z "fix: z"
+full="$(git_in rev-parse HEAD)"
+handoff "The fix after the review: ${full:1:7} takes the reviewer's wording."
+run
+check "seven characters from the middle of a hash name no commit" fails_naming \
+  "changes the tree after the reviewed tree, and the hand-off does not name it"
+
 repo lost
 TREE=0123456789abcdef0123456789abcdef01234567
 handoff "The change."
 run
 check "a branch without a commit of the reviewed tree fails" fails_naming \
-  "no commit since the base has the reviewed tree 0123456"
+  "no commit since the base has the reviewed tree 0123456 — only a review of the whole branch \
+binds (DEV-review-binding-as-declared-check §3)"
 
 repo none
 git_in reset -q --hard HEAD~1
@@ -140,7 +152,8 @@ git_in merge -q --no-edit side
 TREE="$(git_in rev-parse 'HEAD^{tree}')"
 handoff "The change."
 run
-check "a merge on the branch is printed and passes" passes
+check "a merge on the branch is printed and passes" \
+  passes_printing "1 merge between the base and the head"
 
 repo adr
 git_in reset -q --hard HEAD~1
@@ -150,7 +163,8 @@ commit q "docs: an ADR and another path"
 TREE="$(git_in rev-parse 'HEAD^{tree}')"
 handoff "The change."
 run
-check "a commit of ADR text with another path is printed and passes" passes
+check "a commit of ADR text with another path is printed and passes" \
+  passes_printing "1 commit mixing ADR text with other paths"
 
 repo plain
 OUT="$(env -u CI -u PULL_REQUEST bash "$CHECK" --root "$REPO" 2>&1)"; RC=$?
@@ -161,6 +175,9 @@ run HEAD_SHA=
 check "a run of CI on a pull request without a head fails" fails_naming "hands no HEAD_SHA"
 run BASE=
 check "a run of CI on a pull request without a base fails" fails_naming "hands no BASE"
+run INTO=
+check "a run of CI on a pull request without the branch it goes into fails" fails_naming \
+  "hands no INTO"
 run PULL_REQUEST=
 check "a run of CI without PULL_REQUEST fails" fails_naming "hands no PULL_REQUEST"
 run PATH="$(path_without nuc)"
