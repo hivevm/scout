@@ -7,10 +7,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::mib::q_bridge;
-use crate::read::{self, Table, integer, row_text};
 use core_model::kinds::vlan_status;
 use core_model::schema::inventory::vlan::v1::Vlan;
+
+use crate::mib::q_bridge;
+use crate::read::{self, Table, integer, row_text};
 
 /// The step of a query a failure of the VLANs names.
 pub(crate) const STEP: &str = "vlans";
@@ -37,7 +38,10 @@ pub(crate) fn vlans(names: &Table, current: &Table) -> (Vec<Vlan>, Option<String
             continue;
         };
         if current.read(index) {
-            let status = row[1].as_ref().map(|v| q_bridge::vlan_status(integer(v)));
+            let status = row
+                .get(1)
+                .and_then(Option::as_ref)
+                .map(|v| q_bridge::vlan_status(integer(v)));
             statuses.insert(*vlan, status.unwrap_or(vlan_status::OTHER));
         }
     }
