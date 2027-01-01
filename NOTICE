@@ -13,8 +13,8 @@ proto-snmp
            7c7c62a78bce723f27b6debb0495f6bc2384ea23
   License: MIT
 
-  This product also holds code taken from IMEdge at that commit, under the
-  license below, which IMEdge's LICENSE states for the whole repository:
+  This product also holds code taken from IMEdge, under the license below,
+  which IMEdge's LICENSE at that commit states for the whole repository:
   - crates/core-model/src/credential.rs, the type Secret, after Secret of
     proto-snmp's src/words.rs;
   - crates/adapter-snmp/tests/des_padding.rs, the responder that pads DES
