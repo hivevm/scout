@@ -39,7 +39,8 @@ deletion.
 - `docs/adr/API-routing-neighbours.md`: clauses 10 to 12, and *Enforcement*.
 - RFC 4273 (<https://www.rfc-editor.org/rfc/rfc4273.txt>) for `bgpPeerState` and its labels, and
   `bgpPeerIdentifier`.
-- The golden path: ticket 04's BGP reading and its tests; ticket 10's pins of the OSPF reading.
+- The golden path: ticket 04's BGP reading and its tests; ticket 10's pins of the OSPF reading,
+  where they have merged.
 - The seam: the reader against the agents of the simulator.
 
 ## Blocked by
