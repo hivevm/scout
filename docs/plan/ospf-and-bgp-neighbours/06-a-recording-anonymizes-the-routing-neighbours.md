@@ -15,7 +15,7 @@ implements API-routing-neighbours, clause 17:
   address that is a recorded interface's address keeps naming that interface;
 - each `router_id` and `local_router_id` is made up in the same way, the same value by the same
   made-up one throughout;
-- each AS number is made up within the ranges of RFC 5398, the same number by the same made-up
+- each AS number is made up within 64496 to 64511 of RFC 5398, the same number by the same made-up
   one throughout, and 0 stays 0; more AS numbers than 64496 to 64511 hold are refused;
 - the protocol, the interface index, and the state stay as the device answered them;
 - the anonymizer still fails on a kind it does not know.
