@@ -4,7 +4,7 @@
 //! A target names one [`Path`], the decoding of one part of a query. The script answers the
 //! requests of that path in their order. Every other request gets an empty answer, which ends its
 //! column. The cargo feature `fuzzing` compiles this module, so a build of `app` alone leaves it
-//! out. It names no type of `proto-snmp` or async-snmp (API-snmp-through-proto-snmp §1).
+//! out. It names no type of `proto-snmp` or async-snmp (API-proto-snmp-on-the-release §1).
 //!
 //! # The script
 //!

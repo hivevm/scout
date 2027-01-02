@@ -184,11 +184,13 @@ from the library's errors.
 ## ADR impact
 
 - **New:** `API-proto-snmp-on-the-release`, proposed by ticket 01 (#206) and superseding
-  API-snmp-through-proto-snmp, whose clause 8 asks for it. Ticket 02, the switch, and tickets 06 and
+  API-snmp-through-proto-snmp (superseded by API-proto-snmp-on-the-release), whose clause 8 asks
+  for it. Ticket 02, the switch, and tickets 06 and
   07, the tests of the decoding and of the lock file it leaves, implement it while it is proposed.
   Ticket 05 is its acceptance, after tickets 03, 04, 06, and 07 and with the specification change of
   decision 7, which only the maintainer decides (decision 13). From the merge of ticket 02 until
-  then, `main` departs from clauses 3 and 4 of the accepted API-snmp-through-proto-snmp, which ask
+  then, `main` departs from clauses 3 and 4 of the accepted
+  API-snmp-through-proto-snmp (superseded by API-proto-snmp-on-the-release), which ask
   for the patch and for `=0.18.1`; the maintainer took that with the order (decision 13). A finding
   of the device or the load test is a revision of the ADR while it is proposed, and a further ADR
   once it is accepted (decision 13).
@@ -199,5 +201,6 @@ from the library's errors.
   recordings of ticket 03), DEV-agent-harness-of-three, and the `NUC-` ADRs that
   `nuc sense binding-adrs` lists, NUC-decisions-are-proposed-then-accepted,
   NUC-documents-are-fixed, NUC-decisions-cite-tests, and NUC-large-work-is-planned among them.
-- **The specification change** of ticket 05 names API-snmp-through-proto-snmp, whose basis it
+- **The specification change** of ticket 05 names
+  API-snmp-through-proto-snmp (superseded by API-proto-snmp-on-the-release), whose basis it
   moves, and lands with the acceptance that supersedes it.
