@@ -37,7 +37,8 @@ The size is about 260 lines with this file's deletion.
 - [ ] Given a routing neighbour at a link-local address, or with `address` empty, when discovery
       yields the targets, then no job names it, and it is named as not queried for having no
       address. The one observation of an empty complete list, which sets `protocol` alone, is such
-      a neighbour with `address` empty, as the one entry of an empty list of neighbour reports is.
+      a neighbour with `address` empty, as the one entry of an empty list of neighbour reports is,
+      with no address announced, so that a reporter names it once.
 - [ ] Given a hop limit of 0, when discovery yields the targets, then no routing neighbour is
       followed. Given a routing neighbour whose address a neighbour report names too, then one job
       names it.
