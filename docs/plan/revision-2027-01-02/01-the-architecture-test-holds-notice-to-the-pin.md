@@ -48,7 +48,7 @@ NUC-decisions-are-proposed-then-accepted §6; the test cites it. About 80 change
 
 ## Blocked by
 
-- None (can start immediately)
+- docs/plan/revision-2027-01-02/02-the-lock-file-test-drops-its-assertion-that-the-file-was-read.md
 
 ## Mode
 
@@ -57,6 +57,8 @@ unattended, under [NUC-large-work-is-planned §10](../../adr/NUC-large-work-is-p
 - a test decides each criterion;
 - the change touches one test file and no code of the crates, so a wrong result costs one revert;
 - it touches no credential code, which DEV-agent-harness-of-three keeps with the human;
+- it is one open ticket under the cap of three of DEV-agent-harness-of-three §9, worked after
+  ticket 02 of this directory, so the two never change `architecture.rs` at once;
 - a wrong check shows as a failure of the real-tree test, or as a violation test that passes
   with its rule taken out, which the hand-off shows;
 - stop: where the real `NOTICE` fails the check, the session hands off with the failure and

@@ -4,7 +4,9 @@
      drop (the quality bar of AGENTS.md; NUC-design-is-revised §7). Evidence: the review of
      ticket 07 of that spec (finding 3) read the assertion as adding nothing; the hand-off of
      ticket 07 kept it by the maintainer's answer and named it under *Unsure*. It prevented
-     nothing since. The maintainer decides whether it goes. -->
+     nothing since. Only the maintainer decides a drop (NUC-design-is-revised §7). The maintainer
+     kept the assertion on 2027-01-01 (the hand-off of ticket 07, 8f010a2f) and said yes to its
+     drop on 2027-01-02, answering round 1 of the review of this revision. -->
 
 ## What to build
 
@@ -50,7 +52,10 @@ unattended, under [NUC-large-work-is-planned §10](../../adr/NUC-large-work-is-p
 
 - a test decides each criterion;
 - the change removes one assertion of one test, so a wrong result costs one revert;
-- it touches no credential code;
+- it touches no credential code, and the maintainer said yes to the drop on 2027-01-02, so
+  nothing in it waits for the human;
+- it is one open ticket under the cap of three of DEV-agent-harness-of-three §9, and ticket 01
+  of this directory, which changes the same test file, waits for it;
 - the violation test of an empty lock file proves the case still fails;
 - stop: where the assertion turns out to decide a case no other test does, the session hands off
   with that case and keeps it.
