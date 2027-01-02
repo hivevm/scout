@@ -47,7 +47,10 @@ measure alone. The maintainer decided on 2027-01-02 that it stays as it reads.
 The change moves the basis of OPS-rust-toolchain-gated-by-nuc: its *Context* on Q-8, the seventh
 item of "The choices this ADR carries over", and the rejected alternative above. A new ADR
 supersedes it, through the skill `propose-adr` and its `supersede.md`, without the stale seventh
-item. The specification change and the ADR land in one change, by the maintainer.
+item. The specification change and the ADR land in one change, by the maintainer. The ADR is
+proposed in that change. Its acceptance, which flips the old ADR and moves each citation of it
+([`supersede.md`, *The acceptance*](../../../.agents/skills/propose-adr/supersede.md)), is a
+change of its own by the maintainer, and is no part of this ticket.
 
 The diff passes the limit of 400 lines. The superseding ADR restates the 338 lines of
 OPS-rust-toolchain-gated-by-nuc, and the specification change lands with it in one change

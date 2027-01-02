@@ -22,11 +22,12 @@ again, with room for the targets already planned, and passes its own guard.
   clause 16 of API-routing-neighbours.
 - `timeout-minutes` of the job rises with it, by the 20 minutes the job's comment gives the
   toolchain, the build of the targets, and the caches, to 210.
-- The comment above `timeout-minutes` names the new budget.
+- The comment above `timeout-minutes` names the new budget, 190 minutes, and the comment at the
+  head of the file names nineteen targets in place of thirteen.
 
 The sum stays below the time GitHub lets one job run on a hosted runner; the session confirms
 that limit from GitHub's documentation and cites it in the hand-off. The guard stays as it reads,
-so a target beyond the 19 fails the run again and asks for the next raise. About 5 changed lines,
+so a target beyond the 19 fails the run again and asks for the next raise. About 6 changed lines,
 and the deletion of this file.
 
 ## Acceptance criteria
