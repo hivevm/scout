@@ -80,6 +80,9 @@ inside a longer term of this glossary, such as "shape" in **Node shape**, is no 
   denied, or unknown, with the path.
 - **Resolution entry** — one row of a device's resolution table, ARP in IPv4 and Neighbor
   Discovery in IPv6: an IP address, the MAC address it resolves to, the interface, and its type.
+- **Routing address** — the address of an OSPF or BGP neighbour that a router reports: the
+  neighbour's interface address on the shared link, or the address its BGP session runs to. It is
+  never a router ID.
 - **Rule** — one entry that allows or denies communication: a firewall rule, NAT, an ACL, a host
   firewall rule, a virtual network rule, or a Kubernetes NetworkPolicy.
 - **Run** — one pass of discovery over a scope.

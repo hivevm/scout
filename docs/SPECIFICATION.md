@@ -74,9 +74,9 @@ wireless, telephony, and virtualization) become goals when their feature spec is
 1. **G-1** — When a run starts for a scope, the system shall query every address in the run's
    start ranges, which lie within the scope's allowed ranges and default to them, and never a
    device with an address in an exclusion.
-2. **G-2** — When a device reports a neighbour whose management address lies in an allowed range,
-   the system shall query that neighbour in the same run, once, within the configured hop limit;
-   a neighbour outside the ranges shall be recorded but not queried.
+2. **G-2** — When a device reports a neighbour whose management or routing address lies in an
+   allowed range, the system shall query that neighbour in the same run, once, within the
+   configured hop limit; a neighbour outside the ranges shall be recorded but not queried.
 3. **G-3** — When a device answers, the system shall determine its vendor, model, and device type.
 4. **G-4** — When a network device is queried, the system shall record its modules, serial
    numbers, firmware, and interfaces.
