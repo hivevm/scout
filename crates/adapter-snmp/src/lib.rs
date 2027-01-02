@@ -2,7 +2,7 @@
 //! observes its system, components, interfaces, addresses, the neighbours it reports by LLDP
 //! and CDP, and the entries of its forwarding and resolution tables.
 //!
-//! It queries through `proto-snmp` of IMEdge (API-snmp-through-proto-snmp), and only reads: Get
+//! It queries through `proto-snmp` of IMEdge (API-proto-snmp-on-the-release), and only reads: Get
 //! and GetBulk, never Set. Its public items name no type of `proto-snmp` or async-snmp.
 
 mod aggregates;

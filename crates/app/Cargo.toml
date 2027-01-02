@@ -31,7 +31,8 @@ tokio = { version = "1.55.0", features = ["rt-multi-thread"] }
 prost.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
-# API-snmp-through-proto-snmp §1: the end-to-end tests reach their SNMP agents through the adapter.
+# API-proto-snmp-on-the-release §1: the end-to-end tests reach their SNMP agents through the
+# adapter.
 adapter-snmp = { workspace = true, features = ["simulator"] }
 # The network of the load test, which a run end to end queries.
 simulator = { path = "../simulator" }

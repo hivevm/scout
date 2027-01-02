@@ -13,7 +13,8 @@ name = "simulator"
 path = "src/main.rs"
 
 [dependencies]
-# API-snmp-through-proto-snmp §1: the agents answer through the adapter's simulator module, so the
+# API-proto-snmp-on-the-release §1: the agents answer through the adapter's simulator module, so
+# the
 # workspace keeps one encoder of SNMP messages for its tests.
 adapter-snmp = { workspace = true, features = ["simulator"] }
 # The census of the stored observations, which the load test reports.

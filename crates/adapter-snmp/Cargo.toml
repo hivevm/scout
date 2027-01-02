@@ -33,7 +33,7 @@ workspace = true
 # (OPS-rust-toolchain-gated-by-nuc §10, §14). A build of app alone leaves it out.
 fuzzing = []
 # SNMPv2c agents on the standard library alone, for the tests of other crates, which reach an
-# SNMP agent through this crate (API-snmp-through-proto-snmp §1), and the list of the reader's
+# SNMP agent through this crate (API-proto-snmp-on-the-release §1), and the list of the reader's
 # steps for `simulator record`. A build of app alone leaves it out.
 simulator = []
 

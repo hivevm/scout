@@ -1,5 +1,5 @@
 //! The agents of the simulator, which other crates reach an SNMP agent through
-//! (API-snmp-through-proto-snmp §1), queried by the adapter itself at the scan dispatch port.
+//! (API-proto-snmp-on-the-release §1), queried by the adapter itself at the scan dispatch port.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
@@ -64,7 +64,7 @@ fn of_kind<M: Message + Default>(batch: &Batch, kind: (&str, u32)) -> Vec<M> {
         .collect()
 }
 
-// Verifies: API-snmp-through-proto-snmp
+// Verifies: API-proto-snmp-on-the-release
 #[test]
 fn the_adapter_reads_a_simulated_device_and_its_lldp_neighbour() {
     let address: SocketAddr = "127.0.0.2:0".parse().unwrap();
@@ -92,7 +92,7 @@ fn the_adapter_reads_a_simulated_device_and_its_lldp_neighbour() {
     assert!(agent.requests() > 0);
 }
 
-// Verifies: API-snmp-through-proto-snmp
+// Verifies: API-proto-snmp-on-the-release
 #[test]
 fn a_silent_agent_or_another_community_is_not_answered() {
     let address: SocketAddr = "127.0.0.2:0".parse().unwrap();

@@ -3,7 +3,7 @@
 //! the inventory and the topology; the API lists what was found and how far the run came.
 //!
 //! The SNMP agents are those of the simulator of `adapter-snmp`, in the test process, each on an
-//! address of its own in 127.0.0.0/8 (API-snmp-through-proto-snmp §1). The secrets are obvious
+//! address of its own in 127.0.0.0/8 (API-proto-snmp-on-the-release §1). The secrets are obvious
 //! fakes (SEC-secret-scan-as-declared-check).
 
 mod common;

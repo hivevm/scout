@@ -1,7 +1,8 @@
 //! SNMP agents for the tests of other crates: each answers SNMPv2c Get, GetNext, and GetBulk for
 //! the objects it is given, on a UDP socket of its own, in a thread of the caller's process.
 //!
-//! It is how a crate other than this one reaches an SNMP agent (API-snmp-through-proto-snmp §1). It
+//! It is how a crate other than this one reaches an SNMP agent (API-proto-snmp-on-the-release §1).
+//! It
 //! is written on the standard library alone, since this crate may take async-snmp only for its own
 //! tests (§4). It answers no SNMPv1 or SNMPv3 message, and no Set; it keeps the objects as given.
 //! Its encoding is the BER of X.690 that RFC 3416 asks of a message of SNMPv2c.

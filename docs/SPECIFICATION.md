@@ -286,7 +286,7 @@ maintained.
 - **Reused crates:**
   - The Rust port of IMEdge and the hivevm crates of opamp-fleet stay maintained.
   - Their SNMP, ICMP, and TCP parts can be extracted as neutral crates.
-  - The SNMP part depends on a locally changed async-snmp (DES padding).
+  - The SNMP part builds on the release of async-snmp from crates.io.
 - **IMEdge license:** the IMEdge repositories may be reused under MIT. Some of them carry no
   license file yet, so this holds only once a license file or a written confirmation exists.
 - **Batfish:** whether Batfish supports the vendors in view is untested.
