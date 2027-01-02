@@ -17,13 +17,14 @@ Two effects follow:
   in `crates/proto-snmp/src/convert.rs` of IMEdge, at the pinned commit `7c7c62a7`). The
   adapter words that error as above. A device that stops answering in the middle of a query
   gives the same failure: its step, the same reason, and `answered` set. So an operator
-  cannot tell the two apart. The proposed ADR API-proto-snmp-on-the-release accepts the
+  cannot tell the two apart. The ADR API-proto-snmp-on-the-release accepts the
   stricter decoding as "an incomplete list with its reason", and names that under Q-3.
 - The adapter sends a request again after a timeout while retries are left (`session.rs:181`),
   and its settings hold one retry (`lib.rs:57`). So it asks such a device twice for an answer
   that fails the same way, and waits out the timeout each time.
 
-The review of ticket 06 found it (finding 6). Ticket 05 of that spec accepts the ADR.
+The review of ticket 06 found it (finding 6). Ticket 05 of that spec accepted the ADR on
+2027-01-02.
 
 **Where:** `crates/adapter-snmp/src/session.rs`, the retry after `Error::Timeout` in `request`
 and the wording of a timeout in `reason`; `error` in `crates/proto-snmp/src/convert.rs` of
