@@ -31,11 +31,11 @@ From this ticket until ticket 06, `simulator record` refuses every database, sin
 sends an empty list of a kind the anonymizer does not know. No ticket between them records, so it
 costs nothing, and ticket 06 is best worked right after ticket 02.
 
-The size is about 480 lines with this file's deletion, past the limit: the kind with its
+The size is about 580 lines with this file's deletion, past the limit: the kind with its
 schema and recorded bytes about 75, the reading with its columns and its step about 115, the
 agent and its test about 70, the three tests of the reading about 170, the names of the
-architecture test about 35, the overview about 15, and this file 91. It cannot be cut below. A
-tracer bullet is the kind, one reading, and its agent proven together, and none of the three
+architecture test about 35, the overview about 15, and this file 100. It cannot be cut below.
+A tracer bullet is the kind, one reading, and its agent proven together, and none of the three
 is verifiable alone. The fields of clause 7 that need rules of their own are already left to
 ticket 10. The session names the diff's size in the doubts of its hand-off
 ([NUC-large-work-is-planned §3](../../adr/NUC-large-work-is-planned.md)).
