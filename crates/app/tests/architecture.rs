@@ -323,6 +323,39 @@ fn lock_violations(crates: &[Krate], lock: &str) -> Vec<String> {
     found
 }
 
+/// Each violation of the rules of API-proto-snmp-on-the-release that `NOTICE` must keep:
+/// - a `NOTICE` that names async-snmp (§6);
+/// - a commit that `NOTICE` names by the words `at commit` other than the `rev` of the
+///   dependency of `adapter-snmp` on proto-snmp, or none (§6, §7).
+fn notice_violations(crates: &[Krate], notice: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    if notice.contains("async-snmp") {
+        found.push("NOTICE names async-snmp".to_owned());
+    }
+    let pinned = crates
+        .iter()
+        .filter(|c| c.name == "adapter-snmp")
+        .flat_map(|c| &c.deps)
+        .filter(|d| d.name == "proto-snmp")
+        .find_map(|d| d.source.as_deref().and_then(imedge_rev))
+        .unwrap_or("no commit");
+    let words: Vec<&str> = notice.split_whitespace().collect();
+    let named: Vec<&str> = words
+        .windows(3)
+        .filter(|w| w[..2] == ["at", "commit"])
+        .map(|w| w[2])
+        .collect();
+    if named.is_empty() {
+        found.push("NOTICE names no commit of proto-snmp".to_owned());
+    }
+    for commit in named.into_iter().filter(|commit| *commit != pinned) {
+        found.push(format!(
+            "NOTICE names commit {commit} of proto-snmp, but adapter-snmp pins {pinned}"
+        ));
+    }
+    found
+}
+
 /// Each crate whose manifest does not live under `crates/` (OPS-rust-toolchain-gated-by-nuc §3).
 fn placement_violations(crates: &[Krate], root: &Path) -> Vec<String> {
     let home = root.join("crates");
@@ -1501,6 +1534,59 @@ fn a_requirement_that_differs_from_the_lock_file_fails() {
     assert_eq!(
         lock_violations(&[adapter], &locked),
         ["adapter-snmp requires async-snmp =0.20.1, but Cargo.lock holds 0.20.2"]
+    );
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn the_notice_names_the_pinned_commit_and_no_async_snmp() {
+    let notice = std::fs::read_to_string(workspace_root().join("NOTICE")).unwrap();
+    assert_eq!(
+        notice_violations(&workspace(), &notice),
+        Vec::<String>::new()
+    );
+}
+
+/// The origin of proto-snmp in a `NOTICE` of the tests' own data, at the commit given.
+fn notice_at(commit: &str) -> String {
+    format!(
+        "proto-snmp\n  Origin:  https://github.com/mbrigl/imedge, crates/proto-snmp, at commit\n\
+         \x20          {commit}\n  License: MIT\n  Its LICENSE at that commit states it.\n"
+    )
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn a_notice_that_names_async_snmp_fails() {
+    let notice = format!(
+        "{}\n  It builds on async-snmp from crates.io.\n",
+        notice_at(REV)
+    );
+    assert_eq!(
+        notice_violations(&[sound_snmp_adapter()], &notice),
+        ["NOTICE names async-snmp"]
+    );
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn a_notice_whose_commit_differs_from_the_rev_fails() {
+    let old = "7c7c62a78bce723f27b6debb0495f6bc2384ea23";
+    assert_eq!(
+        notice_violations(&[sound_snmp_adapter()], &notice_at(old)),
+        [format!(
+            "NOTICE names commit {old} of proto-snmp, but adapter-snmp pins {REV}"
+        )]
+    );
+}
+
+// Verifies: API-proto-snmp-on-the-release
+#[test]
+fn a_notice_that_names_no_commit_fails() {
+    let notice = "proto-snmp\n  Origin:  https://github.com/mbrigl/imedge, crates/proto-snmp\n";
+    assert_eq!(
+        notice_violations(&[sound_snmp_adapter()], notice),
+        ["NOTICE names no commit of proto-snmp"]
     );
 }
 
