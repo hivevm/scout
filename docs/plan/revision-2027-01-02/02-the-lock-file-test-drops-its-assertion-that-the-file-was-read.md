@@ -27,8 +27,9 @@ reports nothing on a lock file it could not read, so there the assertion decides
       `a_lock_file_with_no_async_snmp_fails` runs, then it passes, unchanged; the hand-off names
       it as what still decides the case the assertion held.
 - [ ] Given the branch, when `git diff --name-only <base>...HEAD` runs, then it lists
-      `crates/app/tests/architecture.rs` and the deletion of this file alone, the hand-off names
-      the changed test with its reason under *Tests changed*, and `nuc gate` passes.
+      `crates/app/tests/architecture.rs`, the deletion of this file, and at most a backlog entry
+      in a commit of its own (NUC-large-work-is-planned §6 and §7), the hand-off names the changed
+      test with its reason under *Tests changed*, and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from.
 

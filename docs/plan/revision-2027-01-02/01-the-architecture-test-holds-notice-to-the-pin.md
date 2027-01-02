@@ -31,8 +31,8 @@ NUC-decisions-are-proposed-then-accepted §6; the test cites it. About 80 change
 - [ ] Given each new test, then it cites `Verifies: API-proto-snmp-on-the-release`, and the
       hand-off shows each violation test seen to fail with its rule taken out of the check.
 - [ ] Given the branch, when `git diff --name-only <base>...HEAD` runs, then it lists
-      `crates/app/tests/architecture.rs` and the deletion of this file alone, and `nuc gate`
-      passes.
+      `crates/app/tests/architecture.rs`, the deletion of this file, and at most a backlog entry
+      in a commit of its own (NUC-large-work-is-planned §6 and §7), and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from.
 

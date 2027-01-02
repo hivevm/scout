@@ -31,8 +31,9 @@ Nothing else of ticket 08 changes. The change is a plan change of about 15 lines
 - [ ] Given that ticket, when it is read, then it holds a criterion that its runs are those it
       names, each with the credential the maintainer handed over for it, and that any other run
       is made only on the maintainer's word and named in the hand-off with it.
-- [ ] Given the branch, when `git diff --stat <base>...HEAD` runs, then it lists that ticket file
-      and the deletion of this file alone, and `nuc gate` passes.
+- [ ] Given the branch, when `git diff --stat <base>...HEAD` runs, then it lists that ticket
+      file, the deletion of this file, and at most a backlog entry in a commit of its own
+      (NUC-large-work-is-planned §6 and §7), and `nuc gate` passes.
 
 `<base>` is the commit this ticket's branch was cut from.
 
