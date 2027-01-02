@@ -580,12 +580,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   The BER decoding of an SNMP answer, by the async-snmp release, is not fuzzed here; the
   maintainer left it to IMEdge on 2026-12-24, when IMEdge held the copy. IMEdge held no such
   target at its commit 212aaa4 of 2026-12-24, so Q-8 is not measured for that parser until
-  IMEdge has one, and the system departs there from clause 10 of
-  [OPS-rust-toolchain-gated-by-nuc](adr/OPS-rust-toolchain-gated-by-nuc.md), one target per parser
-  of device data. The seventh item of the list "The choices this ADR carries over" in its
-  *Context*, "What the targets reach", still names IMEdge's copy and is stale since
+  IMEdge has one. Clause 10 of
+  [OPS-rust-toolchain-gated-by-nuc](adr/OPS-rust-toolchain-gated-by-nuc.md) asks for one target
+  per parser of device data, and the seventh item of the list "The choices this ADR carries over"
+  in its *Context*, "What the targets reach", takes the decoder to IMEdge where async-snmp offers
+  no decoding from bytes. That item still names IMEdge's copy and is stale since
   [API-proto-snmp-on-the-release](adr/API-proto-snmp-on-the-release.md). The design revision of
-  2027-01-02 put both to the maintainer with a drafted change of Q-8 (ticket 04 of
+  2027-01-02 put the item and the measure of Q-8 to the maintainer (ticket 04 of
   `revision-2027-01-02`).
 - **`adapter-secrets-file`** — the Sealer: XChaCha20-Poly1305 of RustCrypto under the key of a key
   file of the server, the one crate that names the cipher
