@@ -480,7 +480,10 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   protocol and names no neighbour. The local LLDP port comes from the local port table, with its
   number beside it. A table cut off, or a neighbour table with a row whose index has not the arcs
   of its MIB, is marked incomplete, with a `collect.failure/1` that names the step and says the
-  target answered. A v3 request whose engine proto-snmp may not know takes two slots of the pace,
+  target answered. An answer that the async-snmp release refuses to decode, such as one with an
+  INTEGER out of its range, ends its request as a timeout: the request is sent again while retries
+  are left, and its list is marked incomplete in the same way, with the reason of a timeout.
+  A v3 request whose engine proto-snmp may not know takes two slots of the pace,
   one for the engine discovery. The pair at a rate of one per second and the repeat after an agent
   restarted are the exceptions to the rate per target, in the doc of the `Pacer` of
   `collector`. It must not write the credentials anywhere, log them, or return them, nor name one
@@ -489,8 +492,9 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   and keys; the next query opens a new one
   ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)). A query in
   flight ends on the client it began with.
-  Its tests query an agent of async-snmp in the test process, and a responder of their own that
-  pads DES and 3DES with a whole block. Its cargo feature `fuzzing` opens a hidden seam, the
+  Its tests query an agent of async-snmp in the test process, a responder of their own that
+  pads DES and 3DES with a whole block, and one that answers SNMPv2c with an INTEGER out of its
+  range. Its cargo feature `fuzzing` opens a hidden seam, the
   decoding of a query fed with answers a script of bytes makes up, one path per part of the query,
   among them `snmp_forwarding` for BRIDGE-MIB's forwarding table and `snmp_vlan_forwarding` for
   Q-BRIDGE-MIB's with its VLAN map, each with the map of the bridge ports, `snmp_vlans` for the
@@ -576,11 +580,13 @@ crate of none of them, such as `fuzz`, has the role other, which no role rule bi
   The BER decoding of an SNMP answer, by the async-snmp release, is not fuzzed here; the
   maintainer left it to IMEdge on 2026-12-24, when IMEdge held the copy. IMEdge held no such
   target at its commit 212aaa4 of 2026-12-24, so Q-8 is not measured for that parser until
-  IMEdge has one. The seventh item of the list "The
-  choices this ADR carries over" in the *Context* of OPS-rust-toolchain-gated-by-nuc, "What the
-  targets reach", still names IMEdge's copy and is stale since
-  [API-proto-snmp-on-the-release](adr/API-proto-snmp-on-the-release.md); the next design revision
-  takes it up.
+  IMEdge has one, and the system departs there from clause 10 of
+  [OPS-rust-toolchain-gated-by-nuc](adr/OPS-rust-toolchain-gated-by-nuc.md), one target per parser
+  of device data. The seventh item of the list "The choices this ADR carries over" in its
+  *Context*, "What the targets reach", still names IMEdge's copy and is stale since
+  [API-proto-snmp-on-the-release](adr/API-proto-snmp-on-the-release.md). The design revision of
+  2027-01-02 put both to the maintainer with a drafted change of Q-8 (ticket 04 of
+  `revision-2027-01-02`).
 - **`adapter-secrets-file`** — the Sealer: XChaCha20-Poly1305 of RustCrypto under the key of a key
   file of the server, the one crate that names the cipher
   ([SEC-credentials-sealed-in-sqlite](adr/SEC-credentials-sealed-in-sqlite.md)). A sealed value
