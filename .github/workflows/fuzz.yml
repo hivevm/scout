@@ -3,7 +3,7 @@ name: Fuzz
 # Runs every cargo-fuzz target of crates/fuzz once a week, as Q-8 measures the parsers of device
 # data (OPS-rust-toolchain-gated-by-nuc §10, §11). A fixed budget of fuzzing time is divided by
 # the count of targets that `cargo fuzz list` gives, so each target gets its share and the job
-# ends before its timeout. The budget is ten minutes for each of thirteen targets. Fewer targets
+# ends before its timeout. The budget is ten minutes for each of nineteen targets. Fewer targets
 # get ten minutes each, no more. A target beyond them shortens each share below the ten minutes of
 # OPS-rust-toolchain-gated-by-nuc §11. The run then still fuzzes every target and fails at its
 # end, so that GitHub mails it: the budget and the timeout need a raise.
@@ -42,13 +42,13 @@ permissions:
 jobs:
   fuzz:
     runs-on: ubuntu-latest
-    # The budget of FUZZ_BUDGET_SECONDS (130 minutes), and 20 minutes for the toolchain, the build
+    # The budget of FUZZ_BUDGET_SECONDS (190 minutes), and 20 minutes for the toolchain, the build
     # of the targets, and the caches.
-    timeout-minutes: 150
+    timeout-minutes: 210
     env:
       NIGHTLY: nightly-2026-12-22
       CARGO_FUZZ: 0.13.2
-      FUZZ_BUDGET_SECONDS: 7800
+      FUZZ_BUDGET_SECONDS: 11400
     steps:
       - uses: actions/checkout@v7
         with:
