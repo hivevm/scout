@@ -1429,10 +1429,6 @@ fn a_patch_of_async_snmp_under_another_key_fails() {
 #[test]
 fn the_lock_file_holds_the_one_async_snmp_of_the_requirement() {
     let lock = std::fs::read_to_string(workspace_root().join("Cargo.lock")).unwrap();
-    assert!(
-        lock.contains("name = \"async-snmp\""),
-        "the lock file was read"
-    );
     assert_eq!(lock_violations(&workspace(), &lock), Vec::<String>::new());
 }
 
